@@ -21,6 +21,10 @@ import { recordFirstWinReturn, todayKey } from "../../src/first-win/first-win-se
 import { nearMilestoneHeadline } from "../../src/components/retention/honest-milestones";
 import { StreakWeekCard } from "../../src/components/home-layout-sections";
 import {
+  HomeFlashcardCarousel,
+  HOME_CAROUSEL_LIMIT,
+} from "../../src/components/learning/home-flashcard-carousel";
+import {
   continueLearningRows,
   firstName,
   greetingPeriod,
@@ -64,12 +68,13 @@ import { useTheme, useTypography } from "../../src/theme-context";
  * Home = ONLY today, and the print fold ends the screen (slice 1,
  * Gabriel 2026-12-24): greeting + gear; ONE hero (exact resume >
  * continue lesson > first-use goal > all-done; never empty);
- * "Para hoje" rows (Questões do dia, flashcards vencendo, next
- * subject or agenda); Sequência card. Below the fold there is at
- * most ONE quiet next-step line the app decides (homeNextStep) —
- * no second copy of Estudar/Praticar/Progresso sections: continue
- * rows, subject tiles, stat cards, flashcard carousel, retention
- * and first-week arc live in their tabs, nothing deleted.
+ * "Para hoje" (Questões do dia, compact flashcard carousel
+ * restored 2026-12-24 at Gabriel's request, next subject or
+ * agenda); Sequência card. Below the fold there is at most ONE
+ * quiet next-step line the app decides (homeNextStep) — no
+ * second copy of Estudar/Praticar/Progresso sections: continue
+ * rows, subject tiles, stat cards, retention and first-week arc
+ * live in their tabs, nothing deleted.
  * Settings is the header gear again (its only entry was the cut
  * below-fold row).
  */
@@ -312,12 +317,8 @@ export default function HomeScreen() {
     }
   };
 
-  const dueCount = learning ? learning.due : 0;
-
-  // 1-tap budgets: header/second tap starts the review session;
-  // Questões do dia starts the daily session. No hub in between.
-  const openFlashcards = () =>
-    router.navigate({ pathname: "/practice", params: { section: "flashcards", start: "1" } });
+  // 1-tap budgets: Questões do dia starts the daily session;
+  // flashcards review inline in the Home carousel. No hub between.
   const openFlashcardsSection = () =>
     router.navigate({ pathname: "/practice", params: { section: "flashcards" } });
   const openDaily = () => router.navigate({ pathname: "/practice", params: { section: "daily" } });
@@ -776,21 +777,38 @@ export default function HomeScreen() {
                     }
                     onPress={openDaily}
                   />
-                  <FeatureCard
-                    variant="row"
-                    area={theme.areas.ai}
-                    icon="cards"
-                    title={t("declutter.flashcardsDueTitle")}
-                    subtitle={
-                      // Unknown (stats load failed) never claims
-                      // "none due": neutral label, section decides.
-                      learning === null
-                        ? t("declutter.flashcardsToday")
-                        : dueCount > 0
-                          ? t("declutter.flashcardsDueRow", { count: dueCount })
-                          : t("declutter.flashcardsNoneDue")
+                  {/* Flashcard carousel restored (Gabriel,
+                      2026-12-24): compact snap row, front only,
+                      tap expands the real card with grades.
+                      Due cards come from the refinement load Home
+                      already does — no extra query, no lag. */}
+                  <HomeFlashcardCarousel
+                    cards={(refinement?.flashcards ?? [])
+                      .filter((card) => !card.deletedAt && card.dueAt <= new Date().toISOString())
+                      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+                      .slice(0, HOME_CAROUSEL_LIMIT)}
+                    totalFlashcards={learning?.total ?? 0}
+                    subjectName={(card) =>
+                      refinement?.subjects.find((subject) => subject.id === card.subjectId)?.name ??
+                      t("declutter.flashcardsDueTitle")
                     }
-                    onPress={dueCount > 0 ? openFlashcards : openFlashcardsSection}
+                    onOpenSection={openFlashcardsSection}
+                    onReviewed={() => {
+                      void Promise.allSettled([loadRefinementData(), getLearningStats()]).then(
+                        ([nextRefinement, nextLearning]) => {
+                          if (nextRefinement.status === "fulfilled") {
+                            setRefinement(nextRefinement.value);
+                          }
+                          if (nextLearning.status === "fulfilled" && nextLearning.value) {
+                            setLearning({
+                              due: nextLearning.value.dueFlashcards,
+                              total: nextLearning.value.flashcards,
+                              reviewsTotal: nextLearning.value.reviewsTotal,
+                            });
+                          }
+                        },
+                      );
+                    }}
                   />
                   {nextSubjectRow ? (
                     <FeatureCard
