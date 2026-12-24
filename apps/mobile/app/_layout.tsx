@@ -66,7 +66,19 @@ function RootNavigator() {
     installGlobalDiagnosticsHandler();
     const unsubscribe = subscribeDatabaseRecovery(setRecovery);
     void ensureDatabaseReady().then(setRecovery);
-    return unsubscribe;
+    // Warm the embedded question seed in idle time (perf, Gabriel
+    // 2026-12-24): decoding 18k questions on first Praticar/bank
+    // entry froze the UI; sliced decode in background makes the
+    // first entry instant. Failure is silent — entry retries.
+    const warm = setTimeout(() => {
+      void import("../src/practice/question-seed-logic")
+        .then((module) => module.loadQuestionSeedCandidates())
+        .catch(() => undefined);
+    }, 2500);
+    return () => {
+      unsubscribe();
+      clearTimeout(warm);
+    };
   }, []);
   const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();

@@ -2,11 +2,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useState } from "react";
-import {
-  Alert,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -369,6 +365,7 @@ export default function ProfilesScreen() {
               onChangeText={setPassword}
               placeholder={t("profiles.passwordPlaceholder")}
               secureTextEntry
+              testID="profile-import-password"
               autoFocus
             />
             <AppButton

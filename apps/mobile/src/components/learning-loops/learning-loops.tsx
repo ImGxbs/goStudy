@@ -7,9 +7,7 @@
  * here during feedback/retry (the logic payload cannot carry it).
  */
 import { useState } from "react";
-import {
-  View,
-} from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -197,16 +195,19 @@ export function LadderCard({
         <RichText text={view.prompt} style={styles.prompt} />
         {step.kind === "resolved-example" ? (
           <>
-            {view.options.map((option, index) => (
-              <OptionRow
-                key={index}
-                label={option}
-                badge={String.fromCharCode(65 + index)}
-                selected={index === step.publicView.correctIndex}
-                disabled
-                onPress={() => undefined}
-              />
-            ))}
+            <View style={styles.actions} accessibilityRole="radiogroup">
+              {view.options.map((option, index) => (
+                <OptionRow
+                  key={index}
+                  label={option}
+                  position={{ index, total: view.options.length }}
+                  badge={String.fromCharCode(65 + index)}
+                  selected={index === step.publicView.correctIndex}
+                  disabled
+                  onPress={() => undefined}
+                />
+              ))}
+            </View>
             {step.publicView.workedSteps.map((workedStep, index) => (
               <View key={index} style={styles.subCard}>
                 <RichText text={workedStep} style={styles.alternative} />
@@ -242,15 +243,18 @@ export function LadderCard({
                 count: step.publicView.hiddenStepCount,
               })}
             />
-            {view.options.map((option, index) => (
-              <OptionRow
-                key={index}
-                label={option}
-                badge={String.fromCharCode(65 + index)}
-                selected={selected === index}
-                onPress={() => setSelected(index)}
-              />
-            ))}
+            <View style={styles.actions} accessibilityRole="radiogroup">
+              {view.options.map((option, index) => (
+                <OptionRow
+                  key={index}
+                  label={option}
+                  position={{ index, total: view.options.length }}
+                  badge={String.fromCharCode(65 + index)}
+                  selected={selected === index}
+                  onPress={() => setSelected(index)}
+                />
+              ))}
+            </View>
             <AppButton
               label={t("learningLoops.ladder.continue")}
               icon="chevron-right"

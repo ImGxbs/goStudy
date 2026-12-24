@@ -21,18 +21,13 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
-import {
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import type { Difficulty, Question, QuestionType } from "@study-platform/core";
+import { isMergedQuestion } from "@study-platform/discovery";
 import { formatPercent } from "@study-platform/i18n";
 
 import { subjectProgress, type ContinueWatching } from "../../catalog/auto-track-logic";
@@ -61,6 +56,15 @@ import {
   type BankFilters,
 } from "../../refinement/refinement2a-logic";
 import { loadStudyData } from "../../services/content-service";
+import { saveQuestionCandidatesReturning } from "../../services/discovery-service";
+import {
+  buildSeedBank,
+  isSeedQuestionId,
+  loadQuestionSeedCandidates,
+  mergeBankPool,
+  seedCandidateToCandidate,
+  type SeedBank,
+} from "../../practice/question-seed-logic";
 import {
   addToQuestionList,
   createQuestion,
@@ -136,6 +140,7 @@ const PRESET_ICONS: Record<BankPresetId, IconName> = {
 
 const EMPTY_DRAFT_COUNTS = {
   subjects: [],
+  topics: [],
   difficulties: [],
   types: [],
   bancas: [],
@@ -270,8 +275,60 @@ export function QuestionBank({
     }
   }, [solvingId, showForm, editingId, screenScroll]);
 
-  const subjectName = (id: string) =>
-    data.subjects.find((subject) => subject.id === id)?.name ?? id;
+  // Full in-app bank (Gabriel, 2026-12-24): the embedded seed is
+  // decoded lazily once and merged virtually with local questions,
+  // so filters/counts/sessions expose all ~18k usable questions —
+  // not only the ones already saved on this device.
+  const [seedBank, setSeedBank] = useState<SeedBank | null>(null);
+  const seedLoadRef = useRef<Promise<SeedBank> | null>(null);
+  const loadSeedBank = () => {
+    if (!seedLoadRef.current) {
+      seedLoadRef.current = loadQuestionSeedCandidates().then((candidates) =>
+        buildSeedBank({
+          candidates,
+          subjects: data.subjects,
+          localQuestions: data.questions,
+          profileId: data.profileId,
+        }),
+      );
+    }
+    return seedLoadRef.current;
+  };
+  useEffect(() => {
+    seedLoadRef.current = null;
+    let alive = true;
+    loadSeedBank()
+      .then((bank) => {
+        if (alive) setSeedBank(bank);
+      })
+      .catch((error) => logBestEffortFailure("question_seed_load_failed", error));
+    return () => {
+      alive = false;
+    };
+    // Rebuild when local bank/subjects change (materialized seed
+    // questions drop out of the virtual pool, never double-count).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.subjects, data.questions, data.profileId]);
+  const pool = useMemo(
+    () =>
+      mergeBankPool(
+        data.questions.filter(
+          (question) =>
+            !isMergedQuestion(
+              question.prompt,
+              question.type === "multiple_choice" ? question.payload.options : undefined,
+            ),
+        ),
+        seedBank?.questions ?? [],
+      ),
+    [data.questions, seedBank],
+  );
+  const allSubjects = useMemo(
+    () => [...data.subjects, ...(seedBank?.subjects ?? [])],
+    [data.subjects, seedBank],
+  );
+
+  const subjectName = (id: string) => allSubjects.find((subject) => subject.id === id)?.name ?? id;
   const topicName = (id: string) => data.topics.find((topic) => topic.id === id)?.name ?? id;
 
   const aiCache = useAiCache();
@@ -293,10 +350,10 @@ export function QuestionBank({
           : null,
         subjects: data.subjects,
         topics: data.topics,
-        questions: data.questions,
+        questions: pool,
         attempts: data.attempts,
       }),
-    [continueEntry, lessonsProgress, data],
+    [continueEntry, lessonsProgress, data, pool],
   );
   const track = trackId ? trackById(trackId) : null;
   const banca = bancaForTrack(trackId);
@@ -305,21 +362,21 @@ export function QuestionBank({
       bankPresets({
         context,
         banca,
-        questions: data.questions,
+        questions: pool,
         attempts: data.attempts,
         tagAssignments: data.tagAssignments,
       }),
-    [context, banca, data],
+    [context, banca, data, pool],
   );
   const subjectRows = useMemo(
     () =>
       subjectBankRows({
-        subjects: data.subjects,
-        questions: data.questions,
+        subjects: allSubjects,
+        questions: pool,
         attempts: data.attempts,
         context,
       }),
-    [data, context],
+    [data, context, allSubjects, pool],
   );
   // Perf: typing/search updates stay responsive; filtering runs on
   // the deferred value instead of every keystroke.
@@ -327,13 +384,13 @@ export function QuestionBank({
   const visibleQuestions = useMemo(
     () =>
       filterBankQuestions(
-        data.questions,
+        pool,
         data.attempts,
         data.tagAssignments,
         deferredFilters,
         cachedCommentaryIds,
       ),
-    [data, deferredFilters, cachedCommentaryIds],
+    [data, pool, deferredFilters, cachedCommentaryIds],
   );
   // Perf: faceted counts are 50-100 full scans; only compute while
   // the filter sheet is actually open.
@@ -342,39 +399,39 @@ export function QuestionBank({
       !sheetOpen
         ? []
         : filterBankQuestions(
-            data.questions,
+            pool,
             data.attempts,
             data.tagAssignments,
             draftFilters,
             cachedCommentaryIds,
           ),
-    [sheetOpen, data, draftFilters, cachedCommentaryIds],
+    [sheetOpen, data, pool, draftFilters, cachedCommentaryIds],
   );
   const draftDiagnosis = useMemo(
     () =>
-      sheetOpen && draftQuestions.length === 0 && data.questions.length > 0
+      sheetOpen && draftQuestions.length === 0 && pool.length > 0
         ? diagnoseEmptyBank(
-            data.questions,
+            pool,
             data.attempts,
             data.tagAssignments,
             draftFilters,
             cachedCommentaryIds,
           )
         : null,
-    [sheetOpen, draftQuestions.length, data, draftFilters, cachedCommentaryIds],
+    [sheetOpen, draftQuestions.length, data, pool, draftFilters, cachedCommentaryIds],
   );
   const draftCounts = useMemo(
     () =>
       !sheetOpen
         ? EMPTY_DRAFT_COUNTS
         : filterValueCounts({
-            questions: data.questions,
+            questions: pool,
             attempts: data.attempts,
             tagAssignments: data.tagAssignments,
             filters: draftFilters,
             cachedCommentaryIds,
           }),
-    [sheetOpen, data, draftFilters, cachedCommentaryIds],
+    [sheetOpen, data, pool, draftFilters, cachedCommentaryIds],
   );
   const searching = filters.search.trim().length > 0 || activeFilterCount(filters) > 0;
   const selectedList = data.questionLists.find((list) => list.id === selectedListId) ?? null;
@@ -387,21 +444,75 @@ export function QuestionBank({
   const solving = data.questions.find((question) => question.id === solvingId) ?? null;
   const inSession = sessionIds.length > 0 && solvingId !== null;
 
+  /**
+   * Materialize drawn seed questions into real local rows through
+   * the normal save path (dedup + provenance), grouped by subject.
+   * Returns seed-id -> saved-id; failures keep the local subset.
+   */
+  const materializeSeedQuestions = async (
+    drawn: readonly Question[],
+  ): Promise<Map<string, string>> => {
+    const idMap = new Map<string, string>();
+    if (!seedBank) return idMap;
+    const groups = new Map<string, { seedId: string; externalId: string }[]>();
+    for (const question of drawn) {
+      if (!isSeedQuestionId(question.id)) continue;
+      const entry = seedBank.candidateBySeedId.get(question.id);
+      if (!entry) continue;
+      const group = groups.get(entry.subjectName) ?? [];
+      group.push({ seedId: question.id, externalId: entry.candidate.externalId });
+      groups.set(entry.subjectName, group);
+    }
+    for (const [subjectNameValue, group] of groups) {
+      const candidates = group
+        .map((item) => seedBank.candidateBySeedId.get(item.seedId)?.candidate)
+        .filter((candidate) => candidate !== undefined)
+        .map((candidate) => seedCandidateToCandidate(candidate));
+      const saved = await saveQuestionCandidatesReturning(candidates, {
+        subjectId: null,
+        subjectName: subjectNameValue,
+        topicId: null,
+        topicName: null,
+      });
+      for (const item of group) {
+        const match = saved.find((question) =>
+          question.explanation?.includes(`ref:${item.externalId}`),
+        );
+        if (match) idMap.set(item.seedId, match.id);
+      }
+    }
+    return idMap;
+  };
+
   const startSession = (sessionFilters: BankFilters, size = sessionSize) => {
-    const pool = filterBankQuestions(
-      data.questions,
+    const filtered = filterBankQuestions(
+      pool,
       data.attempts,
       data.tagAssignments,
       sessionFilters,
       cachedCommentaryIds,
     );
-    const drawn = drawBankSession(pool, data.attempts, size);
+    const drawn = drawBankSession(filtered, data.attempts, size);
     if (drawn.length === 0) return;
     setFilters({ ...EMPTY_BANK_FILTERS, ...sessionFilters });
-    setSessionIds(drawn.map((question) => question.id));
-    setSessionIndex(0);
-    setSolvingId(drawn[0]?.id ?? null);
     setSheetOpen(false);
+    if (!drawn.some((question) => isSeedQuestionId(question.id))) {
+      setSessionIds(drawn.map((question) => question.id));
+      setSessionIndex(0);
+      setSolvingId(drawn[0]?.id ?? null);
+      return;
+    }
+    void run(async () => {
+      const idMap = await materializeSeedQuestions(drawn);
+      const ids = drawn
+        .map((question) => idMap.get(question.id) ?? question.id)
+        .filter((id) => !isSeedQuestionId(id));
+      if (ids.length === 0) return;
+      setSessionIds(ids);
+      setSessionIndex(0);
+      setSolvingId(ids[0] ?? null);
+      onRecorded();
+    });
   };
   const advanceSession = () => {
     const next = sessionIndex + 1;
@@ -537,15 +648,30 @@ export function QuestionBank({
             variant="primary"
             onPress={() => {
               setSessionIds([]);
-              setSolvingId(question.id);
+              if (!isSeedQuestionId(question.id)) {
+                setSolvingId(question.id);
+                return;
+              }
+              // Seed question: materialize into a real local row
+              // first so the attempt records against SQLite.
+              void run(async () => {
+                const idMap = await materializeSeedQuestions([question]);
+                const savedId = idMap.get(question.id);
+                if (savedId) {
+                  setSolvingId(savedId);
+                  onRecorded();
+                }
+              });
             }}
           />
-          <Chip
-            label={t("bankHome.moreOptions")}
-            icon={expanded ? "chevron-up" : "dots-horizontal"}
-            selected={expanded}
-            onPress={() => setExpandedId(expanded ? null : question.id)}
-          />
+          {isSeedQuestionId(question.id) ? null : (
+            <Chip
+              label={t("bankHome.moreOptions")}
+              icon={expanded ? "chevron-up" : "dots-horizontal"}
+              selected={expanded}
+              onPress={() => setExpandedId(expanded ? null : question.id)}
+            />
+          )}
         </View>
         {expanded ? (
           <View style={styles.actions}>
@@ -620,9 +746,18 @@ export function QuestionBank({
     );
   };
 
-  const openSheet = () => {
+  const openSheet = async () => {
     setDraftFilters({ ...EMPTY_BANK_FILTERS, ...filters });
     setPresetMessage(null);
+    // Counts must include the embedded seed, never local-only
+    // totals while the seed is still decoding.
+    if (!seedBank) {
+      try {
+        setSeedBank(await loadSeedBank());
+      } catch (error) {
+        logBestEffortFailure("question_seed_load_failed", error);
+      }
+    }
     setSheetOpen(true);
   };
 
@@ -736,13 +871,12 @@ export function QuestionBank({
                   .map((topic) => ({
                     value: topic.id,
                     label: topic.name,
-                    count: filterBankQuestions(
-                      data.questions,
-                      data.attempts,
-                      data.tagAssignments,
-                      { ...draftFilters, topicId: topic.id },
-                      cachedCommentaryIds,
-                    ).length,
+                    // From the one-pass faceted counts; this used
+                    // to run a full 18k filter scan per topic on
+                    // every render.
+                    count:
+                      draftCounts.topics.find((entry) => entry.value === topic.id)
+                        ?.count ?? 0,
                     icon: "tag-outline" as const,
                   })),
                 draftFilters.topicId,
@@ -888,6 +1022,7 @@ export function QuestionBank({
               })}
               icon={draftFilters.bookmarkedOnly ? "bookmark" : "bookmark-outline"}
               selected={draftFilters.bookmarkedOnly}
+              accessibilityRole="switch"
               onPress={() => patchDraft({ bookmarkedOnly: !draftFilters.bookmarkedOnly })}
             />
           </View>
@@ -1133,7 +1268,7 @@ export function QuestionBank({
             selected={String(sessionSize)}
             onSelect={(value) => setSessionSize(Number(value))}
           />
-          {data.questions.length === 0 ? (
+          {pool.length === 0 ? (
             <EmptyState
               icon="help-circle-outline"
               title={t("practice.bankTitle")}

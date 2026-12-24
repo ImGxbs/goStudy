@@ -1,0 +1,30 @@
+# Praticar home: exactly Gabriel's 5 modes, app draws questions.
+appId: app.gostudy
+tags:
+  - smoke
+  - praticar
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-practice"
+    timeout: 30000
+- tapOn:
+    id: "tab-practice"
+- extendedWaitUntil:
+    visible:
+      id: "practice-mode-daily"
+    timeout: 30000
+- assertVisible:
+    id: "practice-mode-fixation"
+- scrollUntilVisible:
+    element:
+      id: "practice-mode-simulado"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "practice-mode-review"
+- assertVisible:
+    id: "practice-mode-challenge"
+- assertVisible: "Fixação"
+- takeScreenshot: praticar-modes

@@ -1,12 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -530,6 +524,60 @@ export default function StudyScreen() {
     [data],
   );
 
+  // Hooks before the loading/no-profile early returns below:
+  // rules-of-hooks (eslint-plugin-react-hooks) — these memos used
+  // to sit after `if (!data) return`, so the first loaded render
+  // called more hooks than the loading render. Null data yields
+  // empty lists; the early returns render skeleton/empty state.
+  // Subject-tap hero: track subjects auto-populated as large cards.
+  const chosenTrack = autoStatus ? trackById(autoStatus.state.trackId) : null;
+  const heroSubjects = useMemo(
+    () => (data ? orderedTrackSubjects(chosenTrack, data.subjects) : []),
+    [chosenTrack, data],
+  );
+  const tileRows = useMemo(
+    () => (data ? subjectTiles(data.subjects, data.topics, data.lessons) : []),
+    [data],
+  );
+  // Matérias (UX refinement): in-progress first (recent first),
+  // not-started next, completed demoted to neutral compact cards.
+  const subjectEntries = useMemo(() => {
+    const topics = data?.topics ?? [];
+    const lessons = data?.lessons ?? [];
+    return heroSubjects.map((subject, order) => {
+      const progress = subjectProgress(subject, topics, lessons, chosenTrack);
+      const lastOpenedAt =
+        lessons
+          .filter((lesson) => lesson.subjectId === subject.id && lesson.lastOpenedAt)
+          .map((lesson) => lesson.lastOpenedAt as string)
+          .sort()
+          .at(-1) ?? null;
+      return {
+        subject,
+        progress,
+        id: subject.id,
+        lessonsWatched: progress.lessonsWatched,
+        lessonsTotal: progress.lessonsTotal,
+        lastOpenedAt,
+        order,
+      };
+    });
+  }, [heroSubjects, data, chosenTrack]);
+  const sortedSubjectEntries = useMemo(
+    () => sortSubjectsForStudy(subjectEntries),
+    [subjectEntries],
+  );
+  const subjectGroups: { bucket: SubjectBucket; entries: typeof subjectEntries }[] = useMemo(
+    () =>
+      (["inProgress", "notStarted", "completed"] as SubjectBucket[])
+        .map((bucket) => ({
+          bucket,
+          entries: sortedSubjectEntries.filter((entry) => subjectBucket(entry) === bucket),
+        }))
+        .filter((group) => group.entries.length > 0),
+    [sortedSubjectEntries],
+  );
+
   if (loaded && !data) {
     return (
       <Screen
@@ -820,45 +868,7 @@ export default function StudyScreen() {
     />
   );
 
-  // Subject-tap hero: track subjects auto-populated as large cards.
-  const chosenTrack = autoStatus ? trackById(autoStatus.state.trackId) : null;
-  const heroSubjects = useMemo(
-    () => orderedTrackSubjects(chosenTrack, data.subjects),
-    [chosenTrack, data.subjects],
-  );
-  const tileRows = useMemo(
-    () => subjectTiles(data.subjects, data.topics, data.lessons),
-    [data.subjects, data.topics, data.lessons],
-  );
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
-  // Matérias (UX refinement): in-progress first (recent first),
-  // not-started next, completed demoted to neutral compact cards.
-  const subjectEntries = useMemo(
-    () =>
-      heroSubjects.map((subject, order) => {
-        const progress = subjectProgress(subject, data.topics, data.lessons, chosenTrack);
-        const lastOpenedAt =
-          data.lessons
-            .filter((lesson) => lesson.subjectId === subject.id && lesson.lastOpenedAt)
-            .map((lesson) => lesson.lastOpenedAt as string)
-            .sort()
-            .at(-1) ?? null;
-        return {
-          subject,
-          progress,
-          id: subject.id,
-          lessonsWatched: progress.lessonsWatched,
-          lessonsTotal: progress.lessonsTotal,
-          lastOpenedAt,
-          order,
-        };
-      }),
-    [heroSubjects, data.topics, data.lessons, chosenTrack],
-  );
-  const sortedSubjectEntries = useMemo(
-    () => sortSubjectsForStudy(subjectEntries),
-    [subjectEntries],
-  );
   // Gradient budget: only the first not-completed subject (the
   // "do now" one, in-progress first) is vivid; the rest are compact
   // neutral cards, or Matérias is a wall of ~10 gradients/176dp.
@@ -902,16 +912,6 @@ export default function StudyScreen() {
       />
     );
   };
-  const subjectGroups: { bucket: SubjectBucket; entries: typeof subjectEntries }[] = useMemo(
-    () =>
-      (["inProgress", "notStarted", "completed"] as SubjectBucket[])
-        .map((bucket) => ({
-          bucket,
-          entries: sortedSubjectEntries.filter((entry) => subjectBucket(entry) === bucket),
-        }))
-        .filter((group) => group.entries.length > 0),
-    [sortedSubjectEntries],
-  );
 
   // Declutter hub: featured hero state (pure selection, tested in
   // study-hub-logic) + goal picker/change affordances shared by the

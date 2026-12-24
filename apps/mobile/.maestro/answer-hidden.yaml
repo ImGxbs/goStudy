@@ -1,0 +1,45 @@
+# Answer hidden before attempt (inviolable): Questões do dia opens
+# a question with NO correct-answer seal; selecting alone reveals
+# nothing; the seal appears only after tapping Responder.
+# Prerequisite: profile with a goal/subjects (run onboarding first
+# on a fresh install). First session may fetch official questions.
+appId: app.gostudy
+tags:
+  - smoke
+  - answers-hidden
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-practice"
+    timeout: 30000
+- tapOn:
+    id: "tab-practice"
+- extendedWaitUntil:
+    visible:
+      id: "practice-mode-daily"
+    timeout: 30000
+- tapOn:
+    id: "practice-mode-daily"
+# Session preparation (official bank first) can take a while once.
+- extendedWaitUntil:
+    visible:
+      id: "question-option-0"
+    timeout: 120000
+- assertVisible:
+    id: "answer-hidden-note"
+- assertNotVisible: "Resposta correta"
+- assertNotVisible: "É esta aqui"
+# Selecting is not attempting: still hidden.
+- tapOn:
+    id: "question-option-0"
+- assertNotVisible: "Resposta correta"
+- assertNotVisible: "É esta aqui"
+- takeScreenshot: answer-hidden-before-attempt
+# Confirm the attempt: only now may feedback appear.
+- tapOn:
+    id: "answer-pill"
+- extendedWaitUntil:
+    visible: "Próxima questão"
+    timeout: 30000
+- takeScreenshot: answer-revealed-after-attempt

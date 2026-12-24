@@ -1,47 +1,44 @@
 /**
- * App-wide text in the print font: Noto Sans (the exact family the
+ * App-wide text in the ACTIVE THEME's font (slice 4).
+ *
+ * The goStudy print theme uses Noto Sans (the exact family the
  * print generator tools/visual-identity-preview.py draws with),
  * bundled offline in assets/fonts (SIL OFL 1.1, subset latin +
- * punctuation + math symbols, ~107 KB per weight).
+ * punctuation + math symbols, ~107 KB per weight), mapping the
+ * requested weight to the real file: 400 Regular, 500 Medium,
+ * 600 SemiBold, 700+ Bold — the weights the prints use.
  *
- * React Native cannot pick a weight file from fontFamily +
- * fontWeight for custom fonts, so this wrapper maps the requested
- * weight to the real Noto Sans file: 400 Regular, 500 Medium,
- * 600 SemiBold, 700+ Bold — the weights the prints use. A style
- * that sets its own fontFamily (math notation) is respected.
+ * Authentic themes keep their own voice instead of inheriting the
+ * print font: their typography token declares "System", so One UI
+ * reads in the Samsung system face, Material in Roboto, Liquid
+ * Glass in SF/system, minimalist in the system face. A style that
+ * sets its own fontFamily (math notation) is always respected.
+ * Resolution rules live in app-text-logic (unit-tested).
  */
 import { StyleSheet, Text as RNText, type TextProps } from "react-native";
 
-export const PRINT_FONT = {
-  regular: "NotoSans",
-  medium: "NotoSans-Medium",
-  semiBold: "NotoSans-SemiBold",
-  bold: "NotoSans-Bold",
-} as const;
+import { useTheme } from "../theme-context";
+import { PRINT_FONT, resolveTextFont } from "./app-text-logic";
 
-function familyForWeight(weight: unknown): string {
-  const numeric =
-    weight === "bold" ? 700 : weight === "normal" || weight == null ? 400 : Number(weight);
-  if (Number.isNaN(numeric) || numeric < 500) return PRINT_FONT.regular;
-  if (numeric < 600) return PRINT_FONT.medium;
-  if (numeric < 700) return PRINT_FONT.semiBold;
-  return PRINT_FONT.bold;
-}
+export { PRINT_FONT };
 
 export function Text({ style, ...props }: TextProps) {
+  const theme = useTheme();
   const flat = StyleSheet.flatten(style) ?? {};
-  const ownFamily =
-    typeof flat.fontFamily === "string" && !flat.fontFamily.startsWith("NotoSans")
-      ? flat.fontFamily
-      : null;
+  const resolved = resolveTextFont(theme.typography.fontFamily, flat.fontFamily, flat.fontWeight);
   return (
     <RNText
       {...props}
       style={[
         style,
-        ownFamily
-          ? null
-          : { fontFamily: familyForWeight(flat.fontWeight), fontWeight: "normal" as const },
+        {
+          // Always present (possibly undefined = system face) so a
+          // stray print-family in a style cannot leak into an
+          // authentic theme; fontWeight only when the print file
+          // carries the weight itself.
+          fontFamily: resolved.fontFamily,
+          ...(resolved.fontWeight !== undefined ? { fontWeight: resolved.fontWeight } : null),
+        },
       ]}
     />
   );

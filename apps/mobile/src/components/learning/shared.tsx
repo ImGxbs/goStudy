@@ -11,17 +11,8 @@
  * design-system components.
  */
 import { memo, useEffect, useRef } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
-import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -30,7 +21,6 @@ import {
   questionSourceName,
   type Question,
 } from "@study-platform/core";
-import { goStudyBrand } from "@study-platform/theme";
 
 import { expandedOriginLabel, questionOriginKey } from "../../services/discovery-logic";
 
@@ -39,6 +29,12 @@ import { resolveMotion } from "../../motion-logic";
 import { DrawnCheck, GlowSweep } from "../../session/session-viva";
 import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
 import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
+import {
+  radioAccessibilityState,
+  spokenLabel,
+  validRadioPosition,
+  type RadioPosition,
+} from "../accessibility-logic";
 import { Chip } from "../chip";
 import { MetaLine, QuestionMetaLine, UnofficialBadge } from "../meta-line";
 import { ICON_SIZES, registryIcon } from "../icon-registry";
@@ -214,10 +210,12 @@ export function ChipRow({ label, options, selected, onSelect }: ChipRowProps) {
   return (
     <View style={styles.actions}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={styles.rowActions}>
-        {options.map((option) => (
+      <View style={styles.rowActions} accessibilityRole="radiogroup">
+        {options.map((option, index) => (
           <Chip
             key={option.value}
+            accessibilityRole="radio"
+            position={{ index, total: options.length }}
             label={option.label}
             icon={option.icon}
             selected={selected === option.value}
@@ -385,6 +383,13 @@ interface OptionRowProps {
   feedbackKey?: string | number | undefined;
   /** Text seal paired with feedback color (never color alone). */
   feedbackSeal?: string | undefined;
+  testID?: string | undefined;
+  /**
+   * Position inside the single-choice group (slice 4): TalkBack
+   * announces "alternativa 2 de 5" with the radio role + checked
+   * state. Spoken only — zero visual change.
+   */
+  position?: RadioPosition | undefined;
 }
 
 /**
@@ -412,6 +417,8 @@ export const OptionRow = memo(function OptionRow({
   feedback = null,
   feedbackKey,
   feedbackSeal,
+  testID,
+  position,
 }: OptionRowProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -520,22 +527,25 @@ export const OptionRow = memo(function OptionRow({
             badgeBg: selected ? theme.colors.islandSelected : theme.colors.surfaceContainerHigh,
             badgeFg: selected ? theme.colors.onIslandSelected : theme.colors.onSurface,
           };
-  const accessibilityLabel = [
+  const radioPosition = validRadioPosition(position);
+  // Radio semantics carry selection (TalkBack: "selecionado"/
+  // checked), so the spoken label no longer repeats the visible
+  // "selecionada" tag; position + post-attempt seal stay spoken.
+  const accessibilityLabel = spokenLabel([
     badge ? `${badge}) ${richTextPlain(label) || label}` : richTextPlain(label) || label,
+    radioPosition ? t("practice.alternativePosition", radioPosition) : null,
     feedback && feedbackSeal ? feedbackSeal : null,
-    selected && !feedback ? t("practice.selectedLabel") : null,
-  ]
-    .filter(Boolean)
-    .join(". ");
+  ]);
   return (
     <Pressable
+      testID={testID}
       {...(disabled ? {} : press.handlers)}
       style={flex ? optionStyles.flex : undefined}
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole="radio"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={radioAccessibilityState(selected, disabled)}
     >
       <Animated.View
         style={[
@@ -687,84 +697,19 @@ const chipStyles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: "700" },
 });
 
-/**
- * Print "Responder" pill: full width, 52dp, g gradient
- * (#FF2D96 → #913CFF) in gradient themes, filled-button token
- * otherwise, 17sp bold centered label, no icon. One instance
- * morphs label/action in place (verify → continue) so the next
- * tap never waits for a remount.
- */
-export const AnswerPill = memo(function AnswerPill({
-  label,
-  onPress,
-  busy = false,
-  disabled = false,
-}: {
-  label: string;
-  onPress: () => void;
-  busy?: boolean;
-  disabled?: boolean;
-}) {
-  const theme = useTheme();
-  const press = usePressMotion({ kind: "pill", haptic: "light" });
-  const gradient = theme.effects.gradientEnabled && !disabled;
-  const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
-  return (
-    <Pressable
-      {...(disabled || busy ? {} : press.handlers)}
-      onPress={onPress}
-      disabled={disabled || busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || busy, busy }}
-    >
-      <Animated.View
-        style={[
-          pillStyles.pill,
-          {
-            backgroundColor: disabled
-              ? theme.colors.surfaceContainerHighest
-              : theme.colors.filledButton,
-          },
-          press.style,
-        ]}
-      >
-        {gradient ? (
-          <LinearGradient
-            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        ) : null}
-        {busy ? <ActivityIndicator color={fg} size="small" /> : null}
-        <Text style={[pillStyles.label, { color: fg }]}>{label}</Text>
-      </Animated.View>
-    </Pressable>
-  );
-});
-
-const pillStyles = StyleSheet.create({
-  pill: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 24,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  label: { fontSize: 17, fontWeight: "700", textAlign: "center" },
-});
+// AnswerPill lives in ../answer-pill (slice 1: the Screen shell
+// pins it above the island); re-exported for existing imports.
+export { AnswerPill } from "../answer-pill";
 
 /** Print note under the alternatives, pre-answer only. */
 export function AnswerHiddenNote() {
   const { t } = useTranslation();
   const theme = useTheme();
   return (
-    <Text style={[noteStyles.note, { color: theme.colors.onSurfaceMuted }]}>
+    <Text
+      testID="answer-hidden-note"
+      style={[noteStyles.note, { color: theme.colors.onSurfaceMuted }]}
+    >
       {t("practice.answerHiddenNote")}
     </Text>
   );

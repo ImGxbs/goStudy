@@ -1,10 +1,5 @@
 import { memo, useMemo } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -38,6 +33,8 @@ interface FeatureCardProps {
   variant?: "vivid" | "compact" | "row" | undefined;
   /** Optional x/y progress bar (Netflix-style continue signal). */
   progress?: { value: number; label: string } | undefined;
+  /** Maestro/RNTL selector (slice 5); no behavior change. */
+  testID?: string | undefined;
 }
 
 /**
@@ -66,6 +63,7 @@ export const FeatureCard = memo(function FeatureCard({
   onPress,
   variant = "compact",
   progress,
+  testID,
 }: FeatureCardProps) {
   const theme = useTheme();
   const typography = useTypography();
@@ -187,14 +185,32 @@ export const FeatureCard = memo(function FeatureCard({
   );
   const content = row ? (
     <GlassSurface style={styles.rowSurface}>
-      <LinearGradient
-        colors={lowEnd ? [area.container, area.container] : [area.gradient[0], area.gradient[1]]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.rowTile}
-      >
-        <Icon name={icon} size={21} color={area.onContainer} />
-      </LinearGradient>
+      {theme.effects.gradientEnabled ? (
+        // Print / One UI pastel / Liquid Glass tinted tile.
+        <LinearGradient
+          colors={lowEnd ? [area.container, area.container] : [area.gradient[0], area.gradient[1]]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.rowTile}
+        >
+          <Icon name={icon} size={21} color={area.onContainer} />
+        </LinearGradient>
+      ) : (
+        // Material 3 / minimalist: no vivid tile — tonal wash
+        // badge + accent glyph, same geometry (slice 4).
+        <View
+          style={[
+            styles.rowTile,
+            {
+              backgroundColor: badge.backgroundColor,
+              borderWidth: 1,
+              borderColor: badge.borderColor,
+            },
+          ]}
+        >
+          <Icon name={icon} size={21} color={area.accent} />
+        </View>
+      )}
       <View style={styles.rowTexts}>
         <Text style={styles.rowTitle}>{title}</Text>
         {compactLine ? <Text style={styles.rowSubtitle}>{compactLine}</Text> : null}
@@ -237,6 +253,7 @@ export const FeatureCard = memo(function FeatureCard({
   if (!onPress) return <View style={styles.pressable}>{content}</View>;
   return (
     <Pressable
+      testID={testID}
       {...press.handlers}
       style={styles.pressable}
       onPress={onPress}

@@ -1,14 +1,10 @@
 import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
 import { usePressMotion } from "../motion";
+import { switchAccessibilityState } from "./accessibility-logic";
 
 import type { AreaTokens } from "@study-platform/theme";
 
@@ -26,6 +22,12 @@ interface ListRowProps {
   icon?: IconName | undefined;
   onPress?: (() => void | Promise<void>) | undefined;
   selected?: boolean | undefined;
+  /**
+   * Boolean setting row (slice 4): announces as a switch, so
+   * TalkBack speaks on/off from `selected` alongside the visible
+   * Ativado/Desativado value. Spoken only, zero visual change.
+   */
+  toggle?: boolean | undefined;
   accessibilityLabel?: string | undefined;
   /**
    * Direction A: tint badge/icon/value with this area's accent on
@@ -48,6 +50,7 @@ export const ListRow = memo(function ListRow({
   icon,
   onPress,
   selected,
+  toggle = false,
   accessibilityLabel,
   area: areaProp,
 }: ListRowProps) {
@@ -83,14 +86,16 @@ export const ListRow = memo(function ListRow({
           borderColor: badgeTint?.borderColor ?? "transparent",
           backgroundColor: selected
             ? theme.colors.chipSelectedSurface
-            : area && !surfaceArea
+            : area && !surfaceArea && theme.effects.gradientEnabled
               ? area.container
-              : (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
+              : // Material/minimalist: tonal wash, never a vivid
+                // saturated container tile (slice 4).
+                (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
         },
-        texts: { flex: 1, minWidth: 0, gap: 2 },
+        texts: { flexGrow: 1, flexShrink: 1, flexBasis: "52%", minWidth: 0, gap: 2 },
         label: { color: labelColor, ...roles.cardTitle },
         subtitle: { color: mutedColor, ...roles.meta, ...TABULAR_NUMBERS },
         value: {
@@ -100,8 +105,9 @@ export const ListRow = memo(function ListRow({
           // A long value (en-US) must not starve the label into
           // syllable wraps; it wraps inside its own half instead.
           flexShrink: 1,
+          flexBasis: "30%",
           minWidth: 0,
-          maxWidth: "45%",
+          maxWidth: "34%",
           textAlign: "right",
         },
       }),
@@ -120,7 +126,7 @@ export const ListRow = memo(function ListRow({
   const content = (
     <>
       {icon ? (
-        area && !surfaceArea && !selected && !lowEnd ? (
+        area && !surfaceArea && !selected && !lowEnd && theme.effects.gradientEnabled ? (
           <LinearGradient
             colors={[area.gradient[0], area.gradient[1]]}
             start={{ x: 0, y: 0 }}
@@ -138,7 +144,9 @@ export const ListRow = memo(function ListRow({
                 selected
                   ? theme.colors.onChipSelectedSurface
                   : area && !surfaceArea
-                    ? area.onContainer
+                    ? theme.effects.gradientEnabled
+                      ? area.onContainer
+                      : area.accent
                     : theme.colors.onSurfaceVariant
               }
             />
@@ -163,9 +171,15 @@ export const ListRow = memo(function ListRow({
     <Pressable
       {...press.handlers}
       onPress={onPress}
-      accessibilityRole="button"
+      accessibilityRole={toggle ? "switch" : "button"}
       accessibilityLabel={accessibilityLabel ?? [label, subtitle, value].filter(Boolean).join(": ")}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityState={
+        toggle
+          ? switchAccessibilityState(selected ?? false)
+          : selected === undefined
+            ? undefined
+            : { selected }
+      }
     >
       <Animated.View style={[styles.row, press.style]}>{content}</Animated.View>
     </Pressable>

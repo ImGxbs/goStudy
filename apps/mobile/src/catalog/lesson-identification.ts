@@ -603,7 +603,8 @@ export function identifyLesson(
     (channelTier(candidate.channelTitle) === "B" && role === "theory" ? tierBonus / 2 : tierBonus);
   if (sequence !== null) score += 0.3;
   if (isMegaLesson) score -= 1.1 * (coveredSubmoduleIndices.length - 1);
-  if (duration !== null && duration < 300) score -= role === "theory" || role === "intro" ? 0.9 : 0.5;
+  if (duration !== null && duration < 300)
+    score -= role === "theory" || role === "intro" ? 0.9 : 0.5;
   // Marathon lessons crowd out the line: beyond one hour the
   // penalty scales, and a giant intro front-loads the module.
   if (duration !== null && duration > 3600) {
@@ -997,7 +998,12 @@ export function assessAssembly(
   score += sequenceValid ? 5 : 0;
   if (!sequenceValid) reasons.push("prática/revisão sem teoria antes");
   score += Math.max(0, 15 - redundancyCount * 6);
-  if (redundancyCount > 0) reasons.push(`${redundancyCount} redundância(s)/mega-aula(s)`);
+  if (redundancyCount > 0)
+    reasons.push(
+      redundancyCount === 1
+        ? "1 redundância/mega-aula"
+        : `${redundancyCount} redundâncias/mega-aulas`,
+    );
   const meanConfidence =
     lessons.length === 0
       ? 0
@@ -1011,7 +1017,9 @@ export function assessAssembly(
   ).length;
   if (hugeCount > 0) {
     score -= Math.min(9, hugeCount * 3);
-    reasons.push(`${hugeCount} aula(s) maratona (>90 min)`);
+    reasons.push(
+      hugeCount === 1 ? "1 aula maratona (>90 min)" : `${hugeCount} aulas maratona (>90 min)`,
+    );
   }
   if (channelCounts.size > 5) {
     score -= Math.min(6, (channelCounts.size - 5) * 2);
@@ -1028,7 +1036,11 @@ export function assessAssembly(
   }).length;
   if (truncatedParts > 0) {
     score -= Math.min(6, truncatedParts * 3);
-    reasons.push(`${truncatedParts} série(s) truncada(s) na Parte 1`);
+    reasons.push(
+      truncatedParts === 1
+        ? "1 série truncada na Parte 1"
+        : `${truncatedParts} séries truncadas na Parte 1`,
+    );
   }
   if (lessons.length === 0) score = 0;
 

@@ -1,10 +1,5 @@
 import { memo, useMemo } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
 import { Entrance, FeedbackPulse, usePressMotion } from "../motion";
@@ -33,6 +28,8 @@ interface HeroCardProps {
   /** Optional x/y progress bar under the subtitle (continue signal). */
   progress?: { value: number; label: string } | undefined;
   gradient?: readonly [string, string] | undefined;
+  /** Maestro/RNTL selector (slice 5); no behavior change. */
+  testID?: string | undefined;
 }
 
 /**
@@ -57,6 +54,7 @@ export const HeroCard = memo(function HeroCard({
   accessibilityHint,
   progress,
   gradient,
+  testID,
 }: HeroCardProps) {
   const theme = useTheme();
   const typography = useTypography();
@@ -225,6 +223,7 @@ export const HeroCard = memo(function HeroCard({
   return (
     <Entrance hero>
       <Pressable
+        testID={testID}
         {...press.handlers}
         style={styles.pressable}
         onPress={onPress}

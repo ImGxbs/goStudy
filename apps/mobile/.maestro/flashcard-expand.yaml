@@ -1,0 +1,36 @@
+# Expanded flashcard: preview expands to center, flip shows the
+# back, close returns (hooks-crash regression, Gabriel 2026-12-22).
+# Conditional: only runs when a flashcard preview is on screen
+# (review session / featured card); otherwise it is a no-op pass.
+appId: app.gostudy
+tags:
+  - smoke
+  - flashcard
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-index"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "flashcard-preview"
+    commands:
+      - tapOn:
+          id: "flashcard-preview"
+      - extendedWaitUntil:
+          visible:
+            id: "flashcard-expanded-card"
+          timeout: 15000
+      - tapOn:
+          id: "flashcard-flip"
+      - tapOn:
+          id: "flashcard-flip"
+      - tapOn:
+          id: "flashcard-close"
+      - extendedWaitUntil:
+          visible:
+            id: "tab-index"
+          timeout: 15000
+- takeScreenshot: flashcard-expand

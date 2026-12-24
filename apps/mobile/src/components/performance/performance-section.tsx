@@ -11,12 +11,7 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { memo } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -937,7 +932,13 @@ export const ProgressPrintHub = memo(function ProgressPrintHub({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
-          <Icon name="creation" size={26} color={goStudyBrand.sGradient[0]} />
+          <Icon
+            name="creation"
+            size={26}
+            color={
+              theme.effects.brandGradientEnabled ? goStudyBrand.sGradient[0] : theme.colors.warning
+            }
+          />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             <Text
               style={{

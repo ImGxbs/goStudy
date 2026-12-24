@@ -8,11 +8,7 @@
  * the same dual-write settings path as theme/font.
  */
 import { useCallback, useEffect, useState } from "react";
-import {
-  Alert,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { useTranslation } from "react-i18next";
 
@@ -128,6 +124,7 @@ export function DataSaverSettingsCard() {
           subtitle={t("dataSaver.wifiOnlyNote")}
           value={t(wifiOnlyFills ? "dataSaver.wifiOnlyOn" : "dataSaver.wifiOnlyOff")}
           selected={wifiOnlyFills}
+          toggle
           onPress={() => {
             const next = !wifiOnlyFills;
             setWifiOnlyFills(next);

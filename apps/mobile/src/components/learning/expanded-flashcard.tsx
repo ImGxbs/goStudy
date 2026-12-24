@@ -678,7 +678,7 @@ export function ExpandedFlashcard({
                 element itself, so deck label, card text, hint and the
                 close button stay individually reachable. Flipping is
                 also on the labeled nav button below. */}
-                <Pressable onPress={toggleFlip} accessible={false}>
+                <Pressable testID="flashcard-expanded-card" onPress={toggleFlip} accessible={false}>
                   <GradientSurface
                     area={area}
                     decorativeIcon="cards-outline"
@@ -701,6 +701,7 @@ export function ExpandedFlashcard({
                           </Text>
                         </View>
                         <Pressable
+                          testID="flashcard-close"
                           style={styles.closeButton}
                           onPress={onClose}
                           accessibilityRole="button"
@@ -775,6 +776,7 @@ export function ExpandedFlashcard({
               <View style={styles.navRow}>
                 <View style={styles.navPrevious}>
                   <AppButton
+                    testID="flashcard-previous"
                     label={t("practice.previous")}
                     icon="chevron-left"
                     variant="secondary"
@@ -785,6 +787,7 @@ export function ExpandedFlashcard({
                 </View>
                 <View style={styles.navFlip}>
                   <AppButton
+                    testID="flashcard-flip"
                     label={t("declutter.flashcardFlipShort")}
                     accessibilityLabel={t("declutter.flashcardFlip")}
                     icon="swap-horizontal"
@@ -795,6 +798,7 @@ export function ExpandedFlashcard({
                 </View>
                 <View style={styles.navNext}>
                   <AppButton
+                    testID="flashcard-next"
                     label={t("practice.next")}
                     icon="chevron-right"
                     variant="secondary"

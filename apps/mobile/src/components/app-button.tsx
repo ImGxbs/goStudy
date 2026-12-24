@@ -1,11 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -35,6 +29,7 @@ interface AppButtonProps {
    * mid-word in a narrow button.
    */
   compact?: boolean | undefined;
+  testID?: string | undefined;
 }
 
 /**
@@ -60,6 +55,7 @@ export const AppButton = memo(function AppButton({
   accessibilityHint,
   accessibilityLabel,
   compact = false,
+  testID,
 }: AppButtonProps) {
   const theme = useTheme();
   const typography = useTypography();
@@ -118,7 +114,13 @@ export const AppButton = memo(function AppButton({
         fg: theme.colors.onSurfaceMuted,
         border: theme.colors.outlineVariant,
       }
-    : palette;
+    : theme.effects.translucent && effective !== "ghost"
+      ? // Liquid Glass: the filled/tonal/outlined button is tinted
+        // translucent glass (token alpha < 1) edged with the bright
+        // glass hairline + specular catch below — never the opaque
+        // print gradient (brandGradientEnabled is default-only).
+        { ...palette, border: theme.colors.glassBorder }
+      : palette;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -162,6 +164,7 @@ export const AppButton = memo(function AppButton({
   );
   return (
     <Pressable
+      testID={testID}
       {...press.handlers}
       onPress={onPress}
       disabled={disabled || busy}
@@ -173,14 +176,39 @@ export const AppButton = memo(function AppButton({
     >
       <Animated.View style={press.style}>
         <GlassSurface style={styles.button} intensityScale={0.8}>
-          {effective === "primary" && !disabled && theme.effects.gradientEnabled ? (
+          {effective === "primary" && !disabled && theme.effects.brandGradientEnabled ? (
+            <>
+              <LinearGradient
+                // Print primary action is the brand g gradient.
+                colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+              {/* AA veil under the pill label only: white on the
+                  raw pink stop is 3.46:1; the calculated veil
+                  lifts it past 4.5:1, stops stay print-verbatim. */}
+              <View
+                style={[StyleSheet.absoluteFill, { backgroundColor: goStudyBrand.pillTextVeil }]}
+                pointerEvents="none"
+              />
+            </>
+          ) : null}
+          {theme.effects.translucent && effective !== "ghost" && !disabled ? (
+            // Specular top-edge light catch (glass material).
             <LinearGradient
-              // Print primary action is the brand g gradient.
-              colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+              colors={["transparent", theme.colors.specular, "transparent"]}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
+              end={{ x: 1, y: 0 }}
               pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 16,
+                right: 16,
+                height: theme.effects.specularWidth,
+              }}
             />
           ) : null}
           <PressGlow press={press} color={effectivePalette.fg} />

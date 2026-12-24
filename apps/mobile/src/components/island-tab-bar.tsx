@@ -1,10 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -55,6 +50,7 @@ export interface IslandTabBarProps {
 }
 
 interface IslandTabProps {
+  testID: string;
   label: string;
   accessibilityLabel: string;
   focused: boolean;
@@ -64,6 +60,7 @@ interface IslandTabProps {
 }
 
 const IslandTab = memo(function IslandTab({
+  testID,
   label,
   accessibilityLabel,
   focused,
@@ -145,6 +142,7 @@ const IslandTab = memo(function IslandTab({
   );
   return (
     <Pressable
+      testID={testID}
       {...press.handlers}
       style={{ flex: 1 }}
       onPress={onPress}
@@ -201,6 +199,7 @@ function NowBar() {
   const reduced = reducedMotion || lowEnd;
   const locale = useUiStore((state) => state.locale);
   const nowBar = useUiStore((state) => state.nowBar);
+  const setIslandHeight = useUiStore((state) => state.setIslandHeight);
   const press = usePressMotion({ kind: "pill", haptic: "selection" });
   const pulse = useRef(new Animated.Value(1)).current;
   const paused = nowBar?.paused ?? false;
@@ -256,6 +255,7 @@ function NowBar() {
       }}
       intensityScale={1.35}
       accessibilityRole="tablist"
+      onLayout={(event) => setIslandHeight(event.nativeEvent.layout.height)}
     >
       {theme.effects.translucent ? (
         <View
@@ -394,6 +394,7 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   const reduced = reducedMotion || lowEnd;
   const haptics = useHaptics();
   const nowBar = useUiStore((state) => state.nowBar);
+  const setIslandHeight = useUiStore((state) => state.setIslandHeight);
   const [barWidth, setBarWidth] = useState(0);
   const indicator = useRef(new Animated.Value(state.index)).current;
   useEffect(() => {
@@ -482,7 +483,10 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
       style={styles.wrapper}
       intensityScale={1.35}
       accessibilityRole="tablist"
-      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => {
+        setBarWidth(event.nativeEvent.layout.width);
+        setIslandHeight(event.nativeEvent.layout.height);
+      }}
     >
       {/* Adaptive tint behind the glass: current area accent at a
           whisper opacity so vivid cards passing underneath never
@@ -556,6 +560,7 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
         return (
           <IslandTab
             key={route.key}
+            testID={"tab-" + route.name}
             label={label}
             accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
             focused={focused}

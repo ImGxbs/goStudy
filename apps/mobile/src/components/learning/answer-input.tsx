@@ -10,10 +10,7 @@
  * never color alone.
  */
 import { memo, useCallback, useMemo, useRef } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -86,7 +83,7 @@ export const AnswerInput = memo(function AnswerInput({
   switch (question.type) {
     case "multiple_choice":
       return (
-        <View style={altStyles.list}>
+        <View style={altStyles.list} accessibilityRole="radiogroup">
           {question.payload.options.map((option, index) => {
             const isCorrectOption = feedback !== null && index === question.payload.correctIndex;
             const isChosen = draft.mcIndex === index;
@@ -103,6 +100,7 @@ export const AnswerInput = memo(function AnswerInput({
               <McOptionRow
                 key={index}
                 index={index}
+                total={question.payload.options.length}
                 label={option}
                 selected={isChosen}
                 disabled={disabled || (disabledMcIndexes?.has(index) ?? false)}
@@ -118,6 +116,7 @@ export const AnswerInput = memo(function AnswerInput({
                         : undefined
                 }
                 onSelect={selectMc}
+                testID={"question-option-" + index}
               />
             );
           })}
@@ -143,9 +142,10 @@ export const AnswerInput = memo(function AnswerInput({
               ? t("sessionViva.wrongSeal")
               : undefined;
       return (
-        <View style={altStyles.list}>
+        <View style={altStyles.list} accessibilityRole="radiogroup">
           <TfOptionRow
             value
+            position={{ index: 0, total: 2 }}
             label={t("practice.trueLabel")}
             icon="check"
             feedback={tfState(true)}
@@ -154,9 +154,11 @@ export const AnswerInput = memo(function AnswerInput({
             selected={draft.tfValue === true}
             disabled={disabled || disabledTfValue === true}
             onSelect={selectTf}
+            testID="question-option-true"
           />
           <TfOptionRow
             value={false}
+            position={{ index: 1, total: 2 }}
             label={t("practice.falseLabel")}
             icon="close"
             feedback={tfState(false)}
@@ -165,6 +167,7 @@ export const AnswerInput = memo(function AnswerInput({
             selected={draft.tfValue === false}
             disabled={disabled || disabledTfValue === false}
             onSelect={selectTf}
+            testID="question-option-false"
           />
         </View>
       );
@@ -187,13 +190,15 @@ export const AnswerInput = memo(function AnswerInput({
           {question.payload.pairs.map((pair, leftIndex) => (
             <View key={leftIndex} style={styles.subCard}>
               <RichText text={pair.left} style={styles.alternative} />
-              <View style={styles.rowActions}>
-                {matchingOrder.map((rightIndex) => {
+              <View style={styles.rowActions} accessibilityRole="radiogroup">
+                {matchingOrder.map((rightIndex, positionIndex) => {
                   const right = question.payload.pairs[rightIndex];
                   if (!right) return null;
                   return (
                     <Chip
                       key={rightIndex}
+                      accessibilityRole="radio"
+                      position={{ index: positionIndex, total: matchingOrder.length }}
                       label={right.right}
                       icon="link-variant"
                       size="small"
@@ -254,6 +259,7 @@ type OptionFeedback = "correct" | "wrong" | "reveal" | null;
 
 const McOptionRow = memo(function McOptionRow({
   index,
+  total,
   label,
   selected,
   disabled,
@@ -261,8 +267,10 @@ const McOptionRow = memo(function McOptionRow({
   feedbackKey,
   feedbackSeal,
   onSelect,
+  testID,
 }: {
   index: number;
+  total: number;
   label: string;
   selected: boolean;
   disabled: boolean;
@@ -270,11 +278,13 @@ const McOptionRow = memo(function McOptionRow({
   feedbackKey: string | number | undefined;
   feedbackSeal: string | undefined;
   onSelect: (index: number) => void;
+  testID?: string;
 }) {
   const onPress = useCallback(() => onSelect(index), [index, onSelect]);
   return (
     <OptionRow
       label={label}
+      position={{ index, total }}
       badge={String.fromCharCode(65 + index)}
       selected={selected}
       disabled={disabled}
@@ -282,12 +292,14 @@ const McOptionRow = memo(function McOptionRow({
       feedbackKey={feedbackKey}
       feedbackSeal={feedbackSeal}
       onPress={onPress}
+      testID={testID}
     />
   );
 });
 
 const TfOptionRow = memo(function TfOptionRow({
   value,
+  position,
   label,
   icon,
   selected,
@@ -296,8 +308,10 @@ const TfOptionRow = memo(function TfOptionRow({
   feedbackKey,
   feedbackSeal,
   onSelect,
+  testID,
 }: {
   value: boolean;
+  position: { index: number; total: number };
   label: string;
   icon: "check" | "close";
   selected: boolean;
@@ -306,11 +320,13 @@ const TfOptionRow = memo(function TfOptionRow({
   feedbackKey: string | number | undefined;
   feedbackSeal: string | undefined;
   onSelect: (value: boolean) => void;
+  testID?: string;
 }) {
   const onPress = useCallback(() => onSelect(value), [value, onSelect]);
   return (
     <OptionRow
       label={label}
+      position={position}
       icon={icon}
       selected={selected}
       disabled={disabled}
@@ -318,6 +334,7 @@ const TfOptionRow = memo(function TfOptionRow({
       feedbackKey={feedbackKey}
       feedbackSeal={feedbackSeal}
       onPress={onPress}
+      testID={testID}
     />
   );
 });

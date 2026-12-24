@@ -11,13 +11,7 @@
  * hidden until reveal.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
@@ -649,6 +643,7 @@ export function FlashcardsSection({
               />
               <FlipIn key={flipKey}>
                 <Pressable
+                  testID="flashcard-preview"
                   onPress={() => setExpanded(true)}
                   accessibilityRole="button"
                   accessibilityLabel={t("declutter.flashcardExpand")}

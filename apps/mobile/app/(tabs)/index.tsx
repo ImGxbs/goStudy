@@ -1,78 +1,41 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type NativeScrollEvent,
-  type ScrollViewInstance,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
-import {
-  agendaInWindow,
-  dayWindow,
-  localDateKey,
-  type Flashcard,
-  type Profile,
-} from "@study-platform/core";
+import { agendaInWindow, dayWindow, localDateKey, type Profile } from "@study-platform/core";
 
-import { Notice } from "../../src/components/learning/shared";
-import { ExpandedFlashcard } from "../../src/components/learning/expanded-flashcard";
 import { EmptyState } from "../../src/components/empty-state";
-import { DoneRow, FeatureCard } from "../../src/components/feature-card";
+import { FeatureCard } from "../../src/components/feature-card";
 import { GlassIconTile, GradientSurface } from "../../src/components/gradient-surface";
 import { BACK_PRIORITY } from "../../src/navigation/back-registry";
 import { useBackHandler } from "../../src/navigation/use-back-handler";
 import { HeroCard } from "../../src/components/hero-card";
-import { Icon } from "../../src/components/icon";
-import { RichText } from "../../src/components/rich-text";
-import {
-  HeroSecondaryRow,
-  ResumeHero,
-  StudyNowRow,
-} from "../../src/components/refinement/home-cards";
+import { Icon, type IconName } from "../../src/components/icon";
+import { ResumeHero } from "../../src/components/refinement/home-cards";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
-import { FirstWinWeekCard } from "../../src/components/first-win/first-win-week-card";
 import { OnboardingCard } from "../../src/components/refinement/slice-c-cards";
 import { firstWinHomeMode, starterPackById } from "../../src/first-win/first-win-logic";
 import { recordFirstWinReturn, todayKey } from "../../src/first-win/first-win-service";
-import { HomeRetentionCard } from "../../src/components/retention/retention-cards";
-import { NearMilestoneLine } from "../../src/components/retention/honest-milestones";
-import {
-  ContinueLearningSection,
-  HomeStatCards,
-  StreakWeekCard,
-  SubjectTilesSection,
-} from "../../src/components/home-layout-sections";
+import { nearMilestoneHeadline } from "../../src/components/retention/honest-milestones";
+import { StreakWeekCard } from "../../src/components/home-layout-sections";
 import {
   continueLearningRows,
   firstName,
   greetingPeriod,
-  subjectTiles,
+  homeNextStep,
+  type HomeNextStepKind,
 } from "../../src/home/home-layout-logic";
-import { loadDailyGoal } from "../../src/refinement/refinement2c-service";
-import { clozeFilledText, parseCloze } from "../../src/product/slice7-logic";
 import { resumeClaimsHomeHero } from "../../src/retention/slice5-logic";
 import { onboardingSurface, type OnboardingState } from "../../src/refinement/refinement2c-logic";
 import { advanceOnboarding, loadOnboardingState } from "../../src/refinement/refinement2c-service";
-import type { ResumeState } from "../../src/refinement/refinement-logic";
+import { guidedEstimatedMinutes, type ResumeState } from "../../src/refinement/refinement-logic";
 import { loadRefinementData, type RefinementData } from "../../src/refinement/refinement-service";
 import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { openLesson } from "../../src/services/content-service";
 import { subjectProgress } from "../../src/catalog/auto-track-logic";
-import {
-  flashcardsSurfaceState,
-  nextLessonAfter,
-  planHomeHero,
-  resumeDuplicatesContinue,
-  surfaceWeight,
-} from "../../src/ux/ux-logic";
+import { nextLessonAfter, planHomeHero, resumeDuplicatesContinue } from "../../src/ux/ux-logic";
 import type { Lesson } from "@study-platform/core";
 import { Screen } from "../../src/components/screen";
 import { SectionHeader } from "../../src/components/section-header";
@@ -86,32 +49,29 @@ import {
   type AutoTrackStatus,
   type ContinueWatching,
 } from "../../src/catalog/auto-track-service";
-import { getContentCounts, loadSubjectNames } from "../../src/services/content-service";
-import {
-  HOME_FLASHCARD_MAX_LINES,
-  homeFlashcardContentHeight,
-  pickHomeFlashcardsState,
-} from "../../src/services/home-logic";
-import { dueFlashcards, getLearningStats } from "../../src/services/learning-service";
+import { getContentCounts } from "../../src/services/content-service";
+import { getLearningStats } from "../../src/services/learning-service";
 import { loadPlanningData } from "../../src/services/planning-service";
 import { loadPerformanceData, type PerformanceData } from "../../src/services/performance-service";
 import { listProfiles } from "../../src/services/profile-service";
 import { applyStoredSettings } from "../../src/services/settings-service";
-import { Entrance, FeedbackPulse, usePressMotion } from "../../src/motion";
+import { Entrance, usePressMotion } from "../../src/motion";
 import { createLoaderGate } from "../../src/store/loader-gate";
 import { useUiStore } from "../../src/store/ui-store";
 import { useTheme, useTypography } from "../../src/theme-context";
 
 /**
- * Home = ONLY today (UX refinement, docs/UX-REFINEMENT.md).
- * Greeting + streak (once) + gear; ONE hero (exact resume >
- * continue lesson > first-use goal > all-done; never empty) with a
- * single secondary row (Estudar agora / continue); Meta do dia as a
- * compact strip; due flashcards carousel (front only, header or
- * second tap starts review); Questões do dia (1 tap into the
- * session) + Agenda as compact cards; done states as one-line rows.
- * Busca/Foco/Meta-exam/backup live in Estudar › Mais / Progresso.
- * Budget ≤ ~950dp (ux-logic HOME_BUDGET_DP).
+ * Home = ONLY today, and the print fold ends the screen (slice 1,
+ * Gabriel 2026-12-24): greeting + gear; ONE hero (exact resume >
+ * continue lesson > first-use goal > all-done; never empty);
+ * "Para hoje" rows (Questões do dia, flashcards vencendo, next
+ * subject or agenda); Sequência card. Below the fold there is at
+ * most ONE quiet next-step line the app decides (homeNextStep) —
+ * no second copy of Estudar/Praticar/Progresso sections: continue
+ * rows, subject tiles, stat cards, flashcard carousel, retention
+ * and first-week arc live in their tabs, nothing deleted.
+ * Settings is the header gear again (its only entry was the cut
+ * below-fold row).
  */
 
 interface LearningSummary {
@@ -127,284 +87,28 @@ interface AgendaToday {
   timeZone: string;
 }
 
-/** Card text for accessibility labels, without raw image markdown/URLs. */
-function spokenCardText(text: string): string {
-  return text
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-interface DueFlashcardCardProps {
-  card: Flashcard;
-  subjectName: string | null;
-  index: number;
-  total: number;
-  width: number;
-  height: number;
-  flipped: boolean;
-  onPressCard: (card: Flashcard) => void;
-}
-
-/**
- * One due flashcard in the Home carousel. Front only until tapped;
- * the tap flips it locally to reveal the back, and tapping again
- * (the white "open review" pill) opens the full review in Praticar.
- * Nothing is graded here.
- */
-const DueFlashcardCard = memo(function DueFlashcardCard({
-  card,
-  subjectName,
-  index,
-  total,
-  width,
-  height,
-  flipped,
-  onPressCard,
-}: DueFlashcardCardProps) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const typography = useTypography();
-  const press = usePressMotion({ haptic: "light" });
-  const area = theme.areas.practice;
-  // Explicit adaptive height (parent sizes the carousel to the
-  // longest due card): a percentage/flex chain rendered a giant
-  // empty card, then a fixed 208dp clipped front+back stacked
-  // together (Gabriel's 2026-12-22 screenshots).
-  const cardHeight = height;
-  const styles = StyleSheet.create({
-    // Extra height so the pile peeking below the card is not
-    // clipped by the carousel row.
-    pressable: { width, height: cardHeight + 22 },
-    surface: { width, height: cardHeight },
-    stackEdge: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      width,
-      height: cardHeight,
-      borderRadius: theme.shape.card,
-      backgroundColor: area.container,
-    },
-    content: {
-      height: cardHeight,
-      padding: theme.spacing.lg,
-      gap: theme.spacing.sm,
-    },
-    deckLabel: {
-      flex: 1,
-      minWidth: 0,
-      color: area.onContainerMuted,
-      fontSize: typography.label,
-      fontWeight: "700",
-    },
-    topRow: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      justifyContent: "space-between",
-      gap: theme.spacing.md,
-    },
-    badge: {
-      minHeight: 36,
-      justifyContent: "center",
-      paddingHorizontal: theme.spacing.md,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.badgeSurface,
-      borderWidth: theme.effects.glassBorderWidth,
-      borderColor: area.glassBorder,
-    },
-    badgeText: {
-      color: theme.colors.onBadgeSurface,
-      fontSize: typography.label,
-      fontWeight: "800",
-    },
-    texts: { flex: 1, justifyContent: "center" },
-    front: {
-      textAlign: "center",
-      color: area.onContainer,
-      fontSize: typography.questionStem,
-      lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
-      fontWeight: "600",
-    },
-    back: {
-      textAlign: "center",
-      color: area.onContainer,
-      fontSize: typography.questionAlternative,
-      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
-      fontWeight: "600",
-    },
-    hintRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
-    hint: {
-      flexShrink: 1,
-      color: area.onContainerMuted,
-      fontSize: typography.label,
-      fontWeight: "700",
-    },
-    openPill: {
-      alignSelf: "flex-start",
-      minHeight: 48,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.lg,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.ctaSurface,
-    },
-    openPillText: {
-      flexShrink: 1,
-      color: theme.colors.onCtaSurface,
-      fontSize: typography.body,
-      fontWeight: "800",
-    },
-  });
-  const badgeLabel = [index + 1, total].join(" / ");
-  const frontDisplay = flipped
-    ? clozeFilledText(card.front)
-    : (parseCloze(card.front)?.blankedText ?? card.front);
-  const deckLabel = subjectName?.trim() ? subjectName.trim() : t("declutter.flashcardsToday");
-  const accessibilityLabel = flipped
-    ? [
-        deckLabel,
-        spokenCardText(frontDisplay),
-        spokenCardText(card.back),
-        t("declutter.flashcardOpenReview"),
-      ]
-        .filter(Boolean)
-        .join(". ")
-    : [deckLabel, spokenCardText(frontDisplay), t("declutter.flashcardExpand")]
-        .filter(Boolean)
-        .join(". ");
-  return (
-    <Pressable
-      {...press.handlers}
-      style={styles.pressable}
-      onPress={() => onPressCard(card)}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ expanded: flipped }}
-    >
-      <Animated.View style={press.style}>
-        {/* Real pile: the next cards peek below this one, scaled,
-            offset and counter-rotated (Gabriel, 2026-12-22).
-            Decorative only — hidden from TalkBack, front text of
-            the real next card is its own carousel item. */}
-        {index < total - 2 ? (
-          <View
-            style={[
-              styles.stackEdge,
-              {
-                opacity: 0.38,
-                transform: [{ translateY: 20 }, { scale: 0.94 }, { rotate: "2.4deg" }],
-              },
-            ]}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        ) : null}
-        {index < total - 1 ? (
-          <View
-            style={[
-              styles.stackEdge,
-              {
-                opacity: 0.58,
-                transform: [{ translateY: 11 }, { scale: 0.97 }, { rotate: "-1.6deg" }],
-              },
-            ]}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        ) : null}
-        <GradientSurface area={area} decorativeIcon="cards-outline" style={styles.surface}>
-          <View style={styles.content}>
-            <View style={styles.topRow}>
-              <GlassIconTile area={area} icon="cards-outline" size={44} iconSize={24} />
-              {/* Truncated visually at 2 lines; the full label is
-                  in the card's accessibilityLabel above and here. */}
-              <Text style={styles.deckLabel} numberOfLines={2} accessibilityLabel={deckLabel}>
-                {deckLabel}
-              </Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{badgeLabel}</Text>
-              </View>
-            </View>
-            {/* Front OR back only — never both stacked/overlapping. */}
-            <View style={styles.texts}>
-              {flipped ? (
-                <RichText
-                  text={card.back}
-                  style={styles.back}
-                  numberOfLines={HOME_FLASHCARD_MAX_LINES}
-                />
-              ) : (
-                <RichText
-                  text={frontDisplay}
-                  style={styles.front}
-                  numberOfLines={HOME_FLASHCARD_MAX_LINES}
-                />
-              )}
-            </View>
-            {flipped ? (
-              <View style={styles.openPill}>
-                <Text style={styles.openPillText}>{t("declutter.flashcardOpenReview")}</Text>
-                <Icon name="chevron-right" size={22} color={theme.colors.onCtaSurface} />
-              </View>
-            ) : (
-              <View style={styles.hintRow}>
-                <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />
-                <Text style={styles.hint}>{t("declutter.flashcardExpand")}</Text>
-              </View>
-            )}
-          </View>
-        </GradientSurface>
-      </Animated.View>
-    </Pressable>
-  );
-});
-
 export default function HomeScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const theme = useTheme();
   const typography = useTypography();
   const locale = useUiStore((state) => state.locale);
-  const { width: windowWidth, fontScale: osFontScale } = useWindowDimensions();
   const [loaded, setLoaded] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [subjects, setSubjects] = useState<number | null>(null);
   const [learning, setLearning] = useState<LearningSummary | null>(null);
-  const [dueCards, setDueCards] = useState<Flashcard[]>([]);
-  const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
   const [agenda, setAgenda] = useState<AgendaToday | null>(null);
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
   const [continueEntry, setContinueEntry] = useState<ContinueWatching | null>(null);
   const [autoStatus, setAutoStatus] = useState<AutoTrackStatus | null>(null);
   const [assembling, setAssembling] = useState(isAssembling());
-  const [expandedCardIndex, setExpandedCardIndex] = useState<number | null>(null);
-  const [carouselIndex, setCarouselIndex] = useState(0);
   // R2.9 guided first opening (skippable/resumable, never a wall).
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
   const [busyTrackId, setBusyTrackId] = useState<string | null>(null);
   const [refinement, setRefinement] = useState<RefinementData | null>(null);
   const [playerLesson, setPlayerLesson] = useState<Lesson | null>(null);
-  const [dailyGoalMinutes, setDailyGoalMinutes] = useState(25);
-  const carouselRef = useRef<ScrollViewInstance>(null);
-  // Perf: the print fold (hero + Para hoje + Sequência) mounts
-  // first; everything below it (stat cards, tiles, flashcard
-  // carousel with RichText, retention) mounts after the first
-  // interactions settle, so tab arrival never pays for off-screen
-  // gradient/blur surfaces. Once mounted it stays mounted.
-  const [belowFoldReady, setBelowFoldReady] = useState(false);
-  useEffect(() => {
-    if (!loaded || belowFoldReady) return;
-    const timer = setTimeout(() => setBelowFoldReady(true), 300);
-    return () => clearTimeout(timer);
-  }, [loaded, belowFoldReady]);
-
   // Android back closes the lesson player overlay first (the
   // Modal's onRequestClose does the same; this is idempotent).
   useBackHandler(
@@ -443,26 +147,20 @@ export default function HomeScreen() {
           profilesResult,
           countsResult,
           learningResult,
-          dueResult,
           planningResult,
           performanceResult,
           continueResult,
           autoResult,
           refinementResult,
-          subjectNamesResult,
-          dailyGoalResult,
         ] = await Promise.allSettled([
           listProfiles(),
           getContentCounts(),
           getLearningStats(),
-          dueFlashcards(10),
           loadPlanningData(),
           loadPerformanceData(),
           loadContinueWatching(),
           loadAutoTrackStatus(locale),
           loadRefinementData(),
-          loadSubjectNames(),
-          loadDailyGoal(),
         ]);
         if (isStale()) return;
         if (profilesResult.status === "fulfilled") {
@@ -479,8 +177,6 @@ export default function HomeScreen() {
             reviewsTotal: learningResult.value.reviewsTotal,
           });
         }
-        if (dueResult.status === "fulfilled") setDueCards(dueResult.value);
-        if (subjectNamesResult.status === "fulfilled") setSubjectNames(subjectNamesResult.value);
         if (planningResult.status === "fulfilled" && planningResult.value) {
           const data = planningResult.value;
           const today = agendaInWindow(
@@ -505,26 +201,18 @@ export default function HomeScreen() {
         if (continueResult.status === "fulfilled") setContinueEntry(continueResult.value);
         if (autoResult.status === "fulfilled") setAutoStatus(autoResult.value);
         if (refinementResult.status === "fulfilled") setRefinement(refinementResult.value);
-        if (dailyGoalResult.status === "fulfilled")
-          setDailyGoalMinutes(dailyGoalResult.value.minutes);
         setAssembling(isAssembling());
-        // Expanded card never stays open across visits.
-        setExpandedCardIndex(null);
-        setCarouselIndex(0);
-        carouselRef.current?.scrollTo({ x: 0, animated: false });
         // Progressive assembly resumes automatically on Home mount, in
         // the background; refresh what it may have added when it lands.
         resumeAutoTrackAssembly(locale)
           .then(async (result) => {
             if (isStale() || result.assembledModules === 0) return;
-            const [nextContinue, nextStatus, nextCounts, nextLearning, nextDue] =
-              await Promise.allSettled([
-                loadContinueWatching(),
-                loadAutoTrackStatus(locale),
-                getContentCounts(),
-                getLearningStats(),
-                dueFlashcards(10),
-              ]);
+            const [nextContinue, nextStatus, nextCounts, nextLearning] = await Promise.allSettled([
+              loadContinueWatching(),
+              loadAutoTrackStatus(locale),
+              getContentCounts(),
+              getLearningStats(),
+            ]);
             if (isStale()) return;
             if (nextContinue.status === "fulfilled") setContinueEntry(nextContinue.value);
             if (nextStatus.status === "fulfilled") setAutoStatus(nextStatus.value);
@@ -538,7 +226,6 @@ export default function HomeScreen() {
                 reviewsTotal: nextLearning.value.reviewsTotal,
               });
             }
-            if (nextDue.status === "fulfilled") setDueCards(nextDue.value);
             setAssembling(isAssembling());
           })
           .catch(() => undefined);
@@ -625,15 +312,7 @@ export default function HomeScreen() {
     }
   };
 
-  const dueCount = learning ? learning.due : dueCards.length;
-  const flashcardsState = pickHomeFlashcardsState({
-    dueCount,
-    totalFlashcards: learning ? learning.total : dueCards.length,
-    reviewsTotal: learning ? learning.reviewsTotal : 0,
-  });
-  // Due count says cards exist but the queue fetch came back empty
-  // (race/failure): invite opening the review instead of an empty row.
-  const showCarousel = flashcardsState === "due" && dueCards.length > 0;
+  const dueCount = learning ? learning.due : 0;
 
   // 1-tap budgets: header/second tap starts the review session;
   // Questões do dia starts the daily session. No hub in between.
@@ -706,62 +385,6 @@ export default function HomeScreen() {
     else void openLesson(lesson).catch(() => undefined);
   };
 
-  // Carousel is the preview; tapping expands the card to the
-  // center of the screen like a real card (Gabriel, 2026-12-22).
-  const onFlashcardPress = useCallback(
-    (card: Flashcard) => {
-      const index = dueCards.findIndex((entry) => entry.id === card.id);
-      setExpandedCardIndex(index >= 0 ? index : 0);
-    },
-    [dueCards],
-  );
-
-  // Carousel geometry: card peeks the next one at the screen edge.
-  const cardGap = theme.spacing.md;
-  const cardWidth = Math.max(240, Math.round(windowWidth * 0.78));
-  // Uniform carousel height = longest due card (front or back), so
-  // flipping never resizes and no card clips its text.
-  const carouselCardHeight = useMemo(
-    () =>
-      dueCards.reduce(
-        (max, card) =>
-          Math.max(
-            max,
-            homeFlashcardContentHeight({
-              front: card.front,
-              back: card.back,
-              cardWidth,
-              stemSize: typography.questionStem,
-              alternativeSize: typography.questionAlternative,
-              lineHeightMultiplier: typography.readingLineHeightMultiplier,
-              osFontScale,
-            }),
-          ),
-        0,
-      ),
-    [dueCards, cardWidth, typography, osFontScale],
-  );
-  // Render at most six preview cards; the expanded review still
-  // receives the full due queue.
-  const visibleDueCards = useMemo(() => dueCards.slice(0, 6), [dueCards]);
-  const onCarouselScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.x / (cardWidth + cardGap));
-    const clamped = Math.min(Math.max(next, 0), Math.max(visibleDueCards.length - 1, 0));
-    if (clamped !== carouselIndex) setCarouselIndex(clamped);
-  };
-
-  const continueRows = useMemo(
-    () =>
-      refinement
-        ? continueLearningRows(refinement.subjects, refinement.topics, refinement.lessons)
-        : [],
-    [refinement],
-  );
-  const tileRows = useMemo(
-    () =>
-      refinement ? subjectTiles(refinement.subjects, refinement.topics, refinement.lessons) : [],
-    [refinement],
-  );
   // Para hoje third row (print): the next subject after the hero's,
   // with its real module position and next-lesson duration.
   const nextSubjectRow = useMemo(() => {
@@ -801,10 +424,112 @@ export default function HomeScreen() {
       }).format(new Date(agenda.first.startsAt))
     : null;
 
+  // Slice 1: at most one quiet next-step line below the fold, the
+  // app decides which (homeNextStep). Suppressed while goal choice
+  // or Primeira vitória session 1 own the screen with one hero.
+  const nextStepPress = usePressMotion({ haptic: "selection" });
+  const nextStepKind: HomeNextStepKind | null =
+    onboardingView === "goal" || firstWinMode === "session1"
+      ? null
+      : homeNextStep({
+          preparing: Boolean(autoStatus && !autoStatus.progress.complete),
+          newlyUnlocked: performance?.newlyUnlocked.length ?? 0,
+          agendaHiddenFromFold: Boolean(nextSubjectRow && agenda?.first && agendaFirstTime),
+          continueLessonPending: heroPlan.secondary === "continue" && continueEntry !== null,
+          nearMilestone: Boolean(refinement?.nearMilestone) && featuredState !== "continue",
+          studyNowAvailable: heroPlan.secondary === "studyNow",
+        });
+  const nextStep: {
+    icon: IconName;
+    text: string;
+    accessibilityLabel?: string;
+    onPress: () => void;
+  } | null = (() => {
+    switch (nextStepKind) {
+      case "preparing":
+        if (!autoStatus) return null;
+        return {
+          icon: "progress-clock",
+          text: [
+            t("autoTrack.preparingModules", {
+              done: autoStatus.progress.watchableModules,
+              total: autoStatus.progress.totalModules,
+            }),
+            assembling ? t("catalog.statusPreparing") : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          onPress: () => router.navigate({ pathname: "/study", params: { section: undefined } }),
+        };
+      case "achievement": {
+        const count = performance?.newlyUnlocked.length ?? 0;
+        return {
+          icon: "medal-outline",
+          text:
+            count === 1
+              ? t("performance.achievementUnlocked")
+              : t("performance.achievementsUnlockedMany", { count }),
+          onPress: () =>
+            router.navigate({ pathname: "/progress", params: { section: "performance" } }),
+        };
+      }
+      case "agenda": {
+        if (!agenda?.first || !agendaFirstTime) return null;
+        const text = `${agendaFirstTime} · ${agenda.first.title}`;
+        return {
+          icon: "calendar-today",
+          text,
+          accessibilityLabel: [t("declutter.agendaToday"), text].join(". "),
+          onPress: () => router.navigate({ pathname: "/progress", params: { section: "agenda" } }),
+        };
+      }
+      case "continueLesson":
+        if (!continueEntry) return null;
+        return {
+          icon: "play",
+          text: [
+            t("declutter.continueWatching"),
+            continueEntry.subject.name,
+            continueEntry.lesson.title,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          onPress: openContinueLesson,
+        };
+      case "nearMilestone":
+        if (!refinement?.nearMilestone) return null;
+        return {
+          icon: "target",
+          text: nearMilestoneHeadline(refinement.nearMilestone, t),
+          onPress: () =>
+            router.navigate({ pathname: "/progress", params: { section: "performance" } }),
+        };
+      case "studyNow": {
+        const guided = refinement?.guided ?? null;
+        const subtitle = guided?.completedAt
+          ? t("refinement.nowDone")
+          : guided
+            ? t("refinement.nowContinue", {
+                current: Math.min(guided.currentBlock + 1, guided.blocks.length),
+                total: guided.blocks.length,
+              })
+            : t("ux.studyNowRowSubtitle", {
+                minutes: guided ? guidedEstimatedMinutes(guided) : 35,
+              });
+        return {
+          icon: "play",
+          text: [t("refinement.nowTitle"), subtitle].join(" · "),
+          onPress: () => router.navigate({ pathname: "/study", params: { section: "now" } }),
+        };
+      }
+      case null:
+        return null;
+    }
+  })();
+
   const styles = StyleSheet.create({
     // Print fold rhythm: hero -> "Para hoje" 22dp, rows 13dp.
     sections: { gap: 22 },
-    belowFold: { gap: theme.spacing.lg, marginTop: theme.spacing.sm },
     printRows: { gap: 13 },
     skeletonSurface: { minHeight: 193 },
     skeletonContent: {
@@ -827,39 +552,23 @@ export default function HomeScreen() {
       borderRadius: theme.shape.full,
       backgroundColor: theme.colors.glassSurface,
     },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    achievementRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
-    achievementTexts: { flex: 1, gap: 2 },
-    achievementTitle: {
-      color: theme.areas.ai.onContainer,
-      fontSize: typography.heading,
-      fontWeight: "800",
+    // The one quiet line below the fold: no card, no gradient,
+    // muted label + chevron, full 48dp target.
+    nextStepRow: {
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.sm,
+      paddingHorizontal: theme.spacing.xs,
     },
-    achievementBody: {
-      color: theme.areas.ai.onContainerMuted,
+    nextStepText: {
+      flex: 1,
+      minWidth: 0,
+      color: theme.colors.onSurfaceMuted,
       fontSize: typography.label,
       lineHeight: typography.label * typography.lineHeightMultiplier,
+      fontWeight: "600",
     },
-    flashcardsSection: { gap: theme.spacing.sm },
-    carousel: { marginHorizontal: -theme.spacing.md },
-    carouselContent: {
-      paddingHorizontal: theme.spacing.md,
-      gap: cardGap,
-      alignItems: "flex-start",
-    },
-    dots: {
-      flexDirection: "row",
-      justifyContent: "center",
-      alignItems: "center",
-      gap: theme.spacing.xs,
-    },
-    dot: {
-      width: 8,
-      height: 8,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.surfaceVariant,
-    },
-    dotActive: { width: 24, backgroundColor: theme.colors.primary },
   });
 
   const hero = (() => {
@@ -979,6 +688,11 @@ export default function HomeScreen() {
           : t("home.greetingNoProfile")
       }
       subtitle={t("declutter.homeSubtitle")}
+      headerAction={{
+        icon: "cog-outline",
+        label: t("declutter.settingsOpen"),
+        onPress: () => router.push("/settings"),
+      }}
     >
       <View style={styles.sections}>
         {loaded && !activeProfile ? (
@@ -1068,9 +782,13 @@ export default function HomeScreen() {
                     icon="cards"
                     title={t("declutter.flashcardsDueTitle")}
                     subtitle={
-                      dueCount > 0
-                        ? t("declutter.flashcardsDueRow", { count: dueCount })
-                        : t("declutter.flashcardsNoneDue")
+                      // Unknown (stats load failed) never claims
+                      // "none due": neutral label, section decides.
+                      learning === null
+                        ? t("declutter.flashcardsToday")
+                        : dueCount > 0
+                          ? t("declutter.flashcardsDueRow", { count: dueCount })
+                          : t("declutter.flashcardsNoneDue")
                     }
                     onPress={dueCount > 0 ? openFlashcards : openFlashcardsSection}
                   />
@@ -1137,272 +855,28 @@ export default function HomeScreen() {
               </>
             )}
 
-            {/* Below the print fold: real extra content, mounted
-                after first interactions settle (perf). */}
-            {belowFoldReady ? (
-              <View style={styles.belowFold}>
-                {firstWinMode === "week" ? <FirstWinWeekCard variant="home" /> : null}
-
-                {/* One secondary row: Estudar agora, or the continue
-                lesson when exact resume owns the hero. */}
-                {onboardingView === "goal" ||
-                firstWinMode === "session1" ? null : heroPlan.secondary === "studyNow" ? (
-                  <StudyNowRow
-                    data={refinement}
-                    onPress={() =>
-                      router.navigate({ pathname: "/study", params: { section: "now" } })
-                    }
-                  />
-                ) : heroPlan.secondary === "continue" && continueEntry ? (
-                  <HeroSecondaryRow
-                    icon="play"
-                    title={t("declutter.continueWatching")}
-                    subtitle={[continueEntry.subject.name, continueEntry.lesson.title]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    onPress={openContinueLesson}
-                  />
-                ) : null}
-
-                {/* Theory slice 4: honest near milestone under the hero
-                (hidden when far/complete; never during first win). */}
-                {refinement?.nearMilestone &&
-                featuredState !== "continue" &&
-                onboardingView !== "goal" &&
-                firstWinMode !== "session1" ? (
-                  <NearMilestoneLine milestone={refinement.nearMilestone} />
-                ) : null}
-
-                {/* Reference layout: stat cards, continue rows and
-                subject tiles from real records. Suppressed during
-                Primeira vitória session 1 (one hero only) and goal
-                choice; flashcards below stay featured. */}
-                {performance && onboardingView !== "goal" && firstWinMode !== "session1" ? (
-                  <HomeStatCards
-                    weekly={performance.retentionSummary.weekly}
-                    weekMinutes={performance.weekMinutes}
-                    weekGoalMinutes={
-                      dailyGoalMinutes * performance.retentionSummary.weekly.targetDays
-                    }
-                    onOpenProgress={() =>
-                      router.navigate({ pathname: "/progress", params: { section: "performance" } })
-                    }
-                  />
-                ) : null}
-                {refinement && onboardingView !== "goal" && firstWinMode !== "session1" ? (
-                  <>
-                    <ContinueLearningSection
-                      rows={continueRows}
-                      onOpenSubject={(subjectId) =>
-                        router.navigate({
-                          pathname: "/study",
-                          params: { section: undefined, subjectId, lessonId: undefined },
-                        })
-                      }
-                      onSeeAll={() =>
-                        router.navigate({ pathname: "/study", params: { section: "subjects" } })
-                      }
-                    />
-                    <SubjectTilesSection
-                      rows={tileRows}
-                      onOpenSubject={(subjectId) =>
-                        router.navigate({
-                          pathname: "/study",
-                          params: { section: undefined, subjectId, lessonId: undefined },
-                        })
-                      }
-                      onSeeAll={() =>
-                        router.navigate({ pathname: "/study", params: { section: "subjects" } })
-                      }
-                    />
-                  </>
-                ) : null}
-
-                {autoStatus && !autoStatus.progress.complete ? (
-                  <Notice
-                    tone="primary"
-                    icon="progress-clock"
-                    text={[
-                      t("autoTrack.preparingModules", {
-                        done: autoStatus.progress.watchableModules,
-                        total: autoStatus.progress.totalModules,
-                      }),
-                      assembling ? t("catalog.statusPreparing") : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  />
-                ) : null}
-
-                {performance && performance.newlyUnlocked.length > 0 ? (
-                  <FeedbackPulse signal="correct" signalKey={performance.newlyUnlocked.join(",")}>
-                    <DoneRow
-                      icon="medal-outline"
-                      title={
-                        performance.newlyUnlocked.length === 1
-                          ? t("performance.achievementUnlocked")
-                          : t("performance.achievementsUnlockedMany", {
-                              count: performance.newlyUnlocked.length,
-                            })
-                      }
-                      meta={t("performance.achievementsBody")}
-                      onPress={() =>
-                        router.navigate({
-                          pathname: "/progress",
-                          params: { section: "performance" },
-                        })
-                      }
-                    />
-                  </FeedbackPulse>
-                ) : null}
-
-                <View style={styles.flashcardsSection}>
-                  <SectionHeader
-                    title={t("declutter.flashcardsToday")}
-                    icon="cards-outline"
-                    area={theme.areas.practice}
-                    subtitle={
-                      flashcardsState === "due"
-                        ? t("declutter.flashcardsDueCount", { count: dueCount })
-                        : undefined
-                    }
-                    actionLabel={t("declutter.flashcardOpenReview")}
-                    onAction={flashcardsState === "due" ? openFlashcards : openFlashcardsSection}
-                  />
-                  {showCarousel ? (
-                    <>
-                      <ScrollView
-                        ref={carouselRef}
-                        horizontal
-                        style={styles.carousel}
-                        contentContainerStyle={styles.carouselContent}
-                        showsHorizontalScrollIndicator={false}
-                        snapToInterval={cardWidth + cardGap}
-                        decelerationRate={0.99}
-                        onMomentumScrollEnd={onCarouselScroll}
-                        accessibilityLabel={t("declutter.flashcardsDueCount", { count: dueCount })}
-                      >
-                        {visibleDueCards.map((card, index) => (
-                          <DueFlashcardCard
-                            key={card.id}
-                            card={card}
-                            subjectName={subjectNames[card.subjectId] ?? null}
-                            index={index}
-                            total={dueCount}
-                            width={cardWidth}
-                            height={carouselCardHeight}
-                            flipped={false}
-                            onPressCard={onFlashcardPress}
-                          />
-                        ))}
-                      </ScrollView>
-                      {visibleDueCards.length > 1 ? (
-                        <View
-                          style={styles.dots}
-                          accessibilityElementsHidden
-                          importantForAccessibility="no-hide-descendants"
-                        >
-                          {visibleDueCards.map((card, index) => (
-                            <View
-                              key={card.id}
-                              style={[
-                                styles.dot,
-                                index === carouselIndex ? styles.dotActive : null,
-                              ]}
-                            />
-                          ))}
-                        </View>
-                      ) : null}
-                    </>
-                  ) : surfaceWeight(flashcardsSurfaceState(flashcardsState)) === "row" ? (
-                    <DoneRow
-                      icon="check-circle"
-                      title={t("declutter.flashcardsAllDone")}
-                      meta={t("declutter.flashcardsAllDoneBody")}
-                      onPress={openFlashcardsSection}
-                    />
-                  ) : (
-                    <FeatureCard
-                      variant="compact"
-                      area={theme.areas.practice}
-                      icon="cards-outline"
-                      title={t("declutter.flashcardsFirst")}
-                      subtitle={t("declutter.goalFirstFlashcards")}
-                      meta={t("declutter.flashcardOpenReview")}
-                      onPress={openFlashcardsSection}
-                    />
-                  )}
-                </View>
-
-                {firstWinMode === "session1" || !nextSubjectRow ? null : (
-                  <FeatureCard
-                    variant="row"
-                    area={theme.areas.planning}
-                    icon="calendar-today"
-                    title={t("declutter.agendaToday")}
-                    subtitle={
-                      agenda?.first && agendaFirstTime
-                        ? `${agendaFirstTime} · ${agenda.first.title}`
-                        : agenda && agenda.count > 0
-                          ? t("declutter.agendaTodayCount", { count: agenda.count })
-                          : t("declutter.agendaNone")
-                    }
-                    onPress={() =>
-                      router.navigate({ pathname: "/progress", params: { section: "agenda" } })
-                    }
-                  />
-                )}
-                {/* Settings lives below the fold now: the print header
-                carries no gear, but the route stays one tap away. */}
-                <FeatureCard
-                  variant="row"
-                  area={theme.areas.settings}
-                  icon="cog-outline"
-                  title={t("declutter.settingsRow")}
-                  subtitle={t("declutter.settingsRowSubtitle")}
-                  onPress={() => router.push("/settings")}
-                />
-                {/* Retention/micro-sessions after today's primary
-                surfaces: weekly+presence already headline the
-                greeting/meta strip, and this card pushed due
-                flashcards ~500dp down (visual audit). */}
-                {performance && firstWinMode !== "session1" ? (
-                  <HomeRetentionCard
-                    performance={performance}
-                    onOpenSession={(kind) =>
-                      router.navigate({
-                        pathname: "/practice",
-                        params: { section: "micro", kind },
-                      })
-                    }
-                  />
-                ) : null}
-              </View>
+            {/* Slice 1: the fold ends the screen. Below it, at
+                most one quiet next-step line the app decides;
+                everything else lives in its tab. */}
+            {nextStep ? (
+              <Pressable
+                {...nextStepPress.handlers}
+                onPress={nextStep.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={nextStep.accessibilityLabel ?? nextStep.text}
+              >
+                <Animated.View style={[styles.nextStepRow, nextStepPress.style]}>
+                  <Icon name={nextStep.icon} size={20} color={theme.colors.onSurfaceMuted} />
+                  <Text style={styles.nextStepText} numberOfLines={2}>
+                    {nextStep.text}
+                  </Text>
+                  <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
+                </Animated.View>
+              </Pressable>
             ) : null}
           </>
         )}
       </View>
-      <ExpandedFlashcard
-        visible={expandedCardIndex !== null}
-        cards={dueCards}
-        initialIndex={expandedCardIndex ?? 0}
-        subjectName={(card) => subjectNames[card.subjectId] ?? t("declutter.flashcardsToday")}
-        onClose={() => setExpandedCardIndex(null)}
-        onPositionChange={(index) => {
-          setCarouselIndex(index);
-          carouselRef.current?.scrollTo({
-            x: index * (cardWidth + cardGap),
-            animated: false,
-          });
-        }}
-        primaryAction={{
-          label: t("declutter.flashcardOpenReview"),
-          onPress: () => {
-            setExpandedCardIndex(null);
-            openFlashcards();
-          },
-        }}
-      />
       {playerLesson ? (
         <LessonPlayer
           key={playerLesson.id}

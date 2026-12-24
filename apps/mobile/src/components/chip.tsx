@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, memo } from "react";
+import { Animated, Pressable, StyleSheet } from "react-native";
+import { useTranslation } from "react-i18next";
+
 import {
-  Animated,
-  Pressable,
-  StyleSheet,
-} from "react-native";
+  radioAccessibilityState,
+  spokenLabel,
+  switchAccessibilityState,
+  validRadioPosition,
+  type RadioPosition,
+} from "./accessibility-logic";
 import { Text } from "./app-text";
 
 import { usePressMotion, useReducedMotion } from "../motion";
@@ -23,8 +28,13 @@ interface ChipProps {
   /** Slice 7: long-press secondary action (e.g. delete a saved preset). */
   onLongPress?: (() => void) | undefined;
   accessibilityLabel?: string | undefined;
-  /** Segmented single-choice chips announce as radios, like MD3. */
-  accessibilityRole?: "button" | "radio" | undefined;
+  /**
+   * Segmented/matching single-choice chips announce as radios
+   * (checked + position); boolean setting chips announce as
+   * switches (on/off). Spoken only, zero visual change.
+   */
+  accessibilityRole?: "button" | "radio" | "switch" | undefined;
+  position?: RadioPosition | undefined;
   /** Compact meta chip (question subject/topic/banca rows): smaller
       type and padding so metadata never competes with the stem.
       Non-interactive meta chips may be under 48dp; interactive
@@ -55,8 +65,10 @@ export const Chip = memo(function Chip({
   onLongPress,
   accessibilityLabel,
   accessibilityRole = "button",
+  position,
   size = "regular",
 }: ChipProps) {
+  const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
@@ -141,6 +153,7 @@ export const Chip = memo(function Chip({
       <Text style={styles.label}>{label}</Text>
     </>
   );
+  const radioPosition = accessibilityRole === "radio" ? validRadioPosition(position) : null;
   if (!onPress) {
     return (
       <Animated.View
@@ -161,9 +174,16 @@ export const Chip = memo(function Chip({
         onPress={onPress}
         onLongPress={onLongPress}
         accessibilityRole={accessibilityRole}
-        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityLabel={spokenLabel([
+          accessibilityLabel ?? label,
+          radioPosition ? t("practice.alternativePosition", radioPosition) : null,
+        ])}
         accessibilityState={
-          accessibilityRole === "radio" ? { selected, checked: selected } : { selected }
+          accessibilityRole === "radio"
+            ? radioAccessibilityState(selected)
+            : accessibilityRole === "switch"
+              ? switchAccessibilityState(selected)
+              : { selected }
         }
       >
         <Animated.View style={press.style}>

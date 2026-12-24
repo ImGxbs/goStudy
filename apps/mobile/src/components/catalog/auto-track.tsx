@@ -4,10 +4,7 @@
  * every subject/module and starts progressive assembly. There are
  * no subject/module checkboxes in this flow, by design.
  */
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -96,6 +93,7 @@ export function GoalPicker({
                       })
               }
               onPress={busyTrackId ? undefined : () => onChooseGoal(entry.id)}
+              testID={"onboarding-goal-" + entry.id}
             />
           );
         })}

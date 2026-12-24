@@ -43,8 +43,12 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.0",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "~58.0.31",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.18",
     "typescript": "~6.0.3",
     "vitest": "^3.2.0"
   },
@@ -56,7 +60,8 @@
     "android": "expo run:android",
     "lint": "eslint app src",
     "start": "expo start",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests && jest --runInBand",
+    "test:component": "jest --runInBand",
     "typecheck": "tsc --noEmit"
   },
   "version": "1.1.0"

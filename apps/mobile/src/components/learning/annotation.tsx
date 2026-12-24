@@ -12,9 +12,7 @@
  * stored note only in those same contexts.
  */
 import { useEffect, useRef, useState } from "react";
-import {
-  View,
-} from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +28,7 @@ import {
 } from "../../services/learning-service";
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
+import { IconButton } from "../icon-button";
 import { Notice, TextField, useLearningStyles } from "./shared";
 
 const QUESTION_ENTITY = "question" as const;
@@ -124,6 +123,13 @@ interface QuestionAnnotationBarProps {
    * false, only the bookmark toggle renders (note stays hidden).
    */
   noteVisible: boolean;
+  /**
+   * Slice 1 question screen: extras as quiet icon buttons in the
+   * caller's icon row (fragment; expanded note/report panels take
+   * a full-width line below the icons). Note/report still render
+   * only when noteVisible (post-attempt).
+   */
+  iconOnly?: boolean | undefined;
   /** Tag data; when provided, the tag editor renders too. */
   tags?: Tag[] | undefined;
   tagAssignments?: TagAssignment[] | undefined;
@@ -133,6 +139,7 @@ interface QuestionAnnotationBarProps {
 export function QuestionAnnotationBar({
   question,
   noteVisible,
+  iconOnly = false,
   tags,
   tagAssignments,
   onChanged,
@@ -220,35 +227,8 @@ export function QuestionAnnotationBar({
     }
   };
 
-  return (
-    <View style={styles.actions}>
-      <View style={styles.rowActions}>
-        <Chip
-          label={t(bookmarked ? "refinement2.bookmarked" : "refinement2.bookmark")}
-          icon={bookmarked ? "bookmark" : "bookmark-outline"}
-          selected={bookmarked}
-          onPress={() => void toggleBookmark()}
-        />
-        {noteVisible ? (
-          <Chip
-            label={t(reported ? "practice.undoReport" : "practice.reportQuestion")}
-            icon={reported ? "flag" : "flag-outline"}
-            selected={reported}
-            onPress={() => void toggleReport()}
-          />
-        ) : null}
-        {noteVisible ? (
-          <Chip
-            label={t(note ? "refinement2.editNote" : "refinement2.addNote")}
-            icon="note-text-outline"
-            selected={editingNote}
-            onPress={() => {
-              setDraft(note ?? "");
-              setEditingNote(!editingNote);
-            }}
-          />
-        ) : null}
-      </View>
+  const panels = (
+    <>
       {noteVisible && note && !editingNote ? (
         <View style={styles.subCard}>
           <Text style={styles.caption}>{t("refinement2.myNote")}</Text>
@@ -317,6 +297,77 @@ export function QuestionAnnotationBar({
           onChanged={onChanged}
         />
       ) : null}
+    </>
+  );
+
+  if (iconOnly) {
+    return (
+      <>
+        <IconButton
+          icon={bookmarked ? "bookmark" : "bookmark-outline"}
+          label={t(bookmarked ? "refinement2.bookmarked" : "refinement2.bookmark")}
+          selected={bookmarked}
+          onPress={() => void toggleBookmark()}
+        />
+        {noteVisible ? (
+          <IconButton
+            icon={editingNote ? "note-text" : "note-text-outline"}
+            label={t(note ? "refinement2.editNote" : "refinement2.addNote")}
+            selected={editingNote}
+            onPress={() => {
+              setDraft(note ?? "");
+              setEditingNote(!editingNote);
+            }}
+          />
+        ) : null}
+        {noteVisible ? (
+          <IconButton
+            icon={reported ? "flag" : "flag-outline"}
+            label={t(reported ? "practice.undoReport" : "practice.reportQuestion")}
+            selected={reported}
+            busy={reportBusy}
+            onPress={() => void toggleReport()}
+          />
+        ) : null}
+        {/* Full-width line only when a panel actually shows, so
+            the icon row never breaks on an empty container. */}
+        {(noteVisible && (note || editingNote || reported)) || failed || tags ? (
+          <View style={{ width: "100%", gap: 8 }}>{panels}</View>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <View style={styles.actions}>
+      <View style={styles.rowActions}>
+        <Chip
+          label={t(bookmarked ? "refinement2.bookmarked" : "refinement2.bookmark")}
+          icon={bookmarked ? "bookmark" : "bookmark-outline"}
+          selected={bookmarked}
+          onPress={() => void toggleBookmark()}
+        />
+        {noteVisible ? (
+          <Chip
+            label={t(reported ? "practice.undoReport" : "practice.reportQuestion")}
+            icon={reported ? "flag" : "flag-outline"}
+            selected={reported}
+            onPress={() => void toggleReport()}
+          />
+        ) : null}
+        {noteVisible ? (
+          <Chip
+            label={t(note ? "refinement2.editNote" : "refinement2.addNote")}
+            icon="note-text-outline"
+            selected={editingNote}
+            onPress={() => {
+              setDraft(note ?? "");
+              setEditingNote(!editingNote);
+            }}
+          />
+        ) : null}
+      </View>
+      {panels}
     </View>
   );
 }

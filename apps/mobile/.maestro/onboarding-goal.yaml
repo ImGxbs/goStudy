@@ -1,0 +1,37 @@
+# Onboarding: fresh profile chooses ONE goal and the app seeds
+# subjects/modules automatically (zero marking). Adaptive: on an
+# already-set-up profile this only asserts the island tabs.
+appId: app.gostudy
+tags:
+  - smoke
+  - onboarding
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-index"
+    timeout: 30000
+# Fresh profile only: onboarding card with goal cards.
+- runFlow:
+    when:
+      visible: "Vamos começar estudando"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "onboarding-goal-ensino-fundamental"
+          direction: DOWN
+          timeout: 30000
+      - tapOn:
+          id: "onboarding-goal-ensino-fundamental"
+      # Preparing/ready surface or seeded home: tabs stay reachable.
+      - extendedWaitUntil:
+          visible:
+            id: "tab-practice"
+          timeout: 120000
+- assertVisible:
+    id: "tab-study"
+- assertVisible:
+    id: "tab-practice"
+- assertVisible:
+    id: "tab-progress"
+- takeScreenshot: onboarding-goal

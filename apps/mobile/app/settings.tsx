@@ -1,14 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { memo, useCallback, useState } from "react";
 import Constants from "expo-constants";
-import {
-  Image,
-  Pressable,
-  Share,
-  StyleSheet,
-  useColorScheme,
-  View,
-} from "react-native";
+import { Image, Pressable, Share, StyleSheet, useColorScheme, View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -359,6 +352,7 @@ export default function SettingsScreen() {
                     subtitle={t("settings.reduceMotionNote")}
                     value={t(reduceMotion ? "settings.motionOn" : "settings.motionOff")}
                     selected={reduceMotion}
+                    toggle
                     onPress={() => {
                       setReduceMotion(!reduceMotion);
                       persist({ reduceMotion: !reduceMotion });
@@ -369,6 +363,7 @@ export default function SettingsScreen() {
                     label={t("settings.haptics")}
                     value={t(hapticsEnabled ? "settings.motionOn" : "settings.motionOff")}
                     selected={hapticsEnabled}
+                    toggle
                     onPress={() => {
                       setHapticsEnabled(!hapticsEnabled);
                       persist({ hapticsEnabled: !hapticsEnabled });
@@ -380,6 +375,7 @@ export default function SettingsScreen() {
                     subtitle={t("sessionViva.feedbackSoundNote")}
                     value={t(feedbackSoundEnabled ? "settings.motionOn" : "settings.motionOff")}
                     selected={feedbackSoundEnabled}
+                    toggle
                     onPress={() => {
                       setFeedbackSoundEnabled(!feedbackSoundEnabled);
                       persist({ feedbackSoundEnabled: !feedbackSoundEnabled });

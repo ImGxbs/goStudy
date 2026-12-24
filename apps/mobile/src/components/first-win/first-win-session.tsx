@@ -16,11 +16,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -499,7 +495,13 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                     const showCorrect = result !== null && result.correctIndex === index;
                     const showWrong = result !== null && isSelected && !result.correct;
                     const optionKey = [currentQuestion.id, index].join("-");
-                    const optionLabel = [String.fromCharCode(65 + index), option].join(". ");
+                    const optionLabel = [
+                      `${String.fromCharCode(65 + index)}) ${option}`,
+                      t("practice.alternativePosition", {
+                        position: index + 1,
+                        total: publicQuestionView(currentQuestion).options.length,
+                      }),
+                    ].join(". ");
                     return (
                       <Pressable
                         key={optionKey}
@@ -512,7 +514,11 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                         disabled={result !== null}
                         onPress={() => setSelected(index)}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected: isSelected, disabled: result !== null }}
+                        accessibilityState={{
+                          selected: isSelected,
+                          checked: isSelected,
+                          disabled: result !== null,
+                        }}
                         accessibilityLabel={optionLabel}
                       >
                         <Text style={local.optionLetter}>{String.fromCharCode(65 + index)}</Text>

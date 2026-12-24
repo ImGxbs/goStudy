@@ -1,10 +1,5 @@
 import { memo } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -653,7 +648,13 @@ export function GradientProgressBar({
     >
       {clamped > 0 ? (
         <LinearGradient
-          colors={[colors[0], colors[1]]}
+          // Brand stops are print-theme only; authentic themes
+          // fill with their own primary (slice 4, no print leak).
+          colors={
+            theme.effects.brandGradientEnabled
+              ? [colors[0], colors[1]]
+              : [theme.colors.primary, theme.colors.primary]
+          }
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={{

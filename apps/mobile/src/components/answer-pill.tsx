@@ -1,0 +1,118 @@
+/**
+ * Print "Responder" pill: full width, 52dp, g gradient
+ * (#FF2D96 → #913CFF) in the print theme only, filled-button token
+ * otherwise, 17sp bold centered label, no icon. One instance
+ * morphs label/action in place (verify → continue) so the next
+ * tap never waits for a remount.
+ *
+ * Extracted from learning/shared (slice 1) so the Screen shell can
+ * pin it fixed above the island during a practice session without
+ * importing the whole learning surface into every screen.
+ * learning/shared re-exports it; existing imports keep working.
+ */
+import { memo } from "react";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+
+import { goStudyBrand } from "@study-platform/theme";
+
+import { usePressMotion } from "../motion";
+import { useTheme } from "../theme-context";
+import { Text } from "./app-text";
+
+export const AnswerPill = memo(function AnswerPill({
+  label,
+  onPress,
+  busy = false,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  const press = usePressMotion({ kind: "pill", haptic: "light" });
+  const gradient = theme.effects.brandGradientEnabled && !disabled;
+  const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
+  return (
+    <Pressable
+      testID="answer-pill"
+      {...(disabled || busy ? {} : press.handlers)}
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+    >
+      <Animated.View
+        style={[
+          pillStyles.pill,
+          {
+            backgroundColor: disabled
+              ? theme.colors.surfaceContainerHighest
+              : theme.colors.filledButton,
+            // Liquid Glass: translucent tinted-glass pill edged
+            // with the glass hairline (transparent elsewhere, so
+            // the print pill is byte-identical).
+            borderWidth: 1,
+            borderColor:
+              theme.effects.translucent && !disabled ? theme.colors.glassBorder : "transparent",
+          },
+          press.style,
+        ]}
+      >
+        {gradient ? (
+          <>
+            <LinearGradient
+              colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            {/* AA veil under the pill label only (white on raw
+                pink is 3.46:1; veil lifts past 4.5:1, print
+                stops unchanged underneath). */}
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: goStudyBrand.pillTextVeil }]}
+              pointerEvents="none"
+            />
+          </>
+        ) : null}
+        {theme.effects.translucent && !disabled ? (
+          // Specular top-edge light catch (glass material).
+          <LinearGradient
+            colors={["transparent", theme.colors.specular, "transparent"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 16,
+              right: 16,
+              height: theme.effects.specularWidth,
+            }}
+          />
+        ) : null}
+        {busy ? <ActivityIndicator color={fg} size="small" /> : null}
+        <Text style={[pillStyles.label, { color: fg }]}>{label}</Text>
+      </Animated.View>
+    </Pressable>
+  );
+});
+
+const pillStyles = StyleSheet.create({
+  pill: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  label: { fontSize: 17, fontWeight: "700", textAlign: "center" },
+});
