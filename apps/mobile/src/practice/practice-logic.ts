@@ -1,0 +1,1244 @@
+/**
+ * Pure draw/selection logic for the five Praticar modes (Gabriel's
+ * specification, 2026-12-22). No Expo/SQLite/React imports: the
+ * service feeds plain pool entries and persists results; this module
+ * decides WHICH questions a session gets, in which order, and the
+ * daily/streak bookkeeping.
+ *
+ * Gabriel's rules encoded here:
+ * - Fixação: user picks a subject; questions go easy -> hard and at
+ *   most ONE question may be hard. Session size 10 (5 easy, 4 medium,
+ *   1 hard) — Gabriel fixed the difficulty rule, not the count.
+ * - Revisar conteúdos: varied questions from subjects already seen,
+ *   at most 20 (his "max 15-20"); wrong-before questions return first
+ *   (spaced return), subjects rotate for variety.
+ * - Desafie-se: 5 or 10 HARD questions from a chosen module, timed
+ *   40 min for 5 and 1h20 (80 min) for 10.
+ * - Simulado: 40/50/60 questions from a chosen course/track (or a
+ *   vestibulinho institution's fixed format), proportional mix
+ *   across the track subjects, exam-like difficulty distribution
+ *   (~30% easy, ~50% medium, ~20% hard). No repeats inside one
+ *   simulado (id + stem dedup); unseen questions draw before
+ *   already-seen ones, which refill oldest-first only when the
+ *   fresh pool cannot fill the format.
+ * - Questões do dia: 4 easy + 1 medium, deterministic per calendar
+ *   day (same five all day, new set next day), streak persisted.
+ *
+ * Difficulty comes from the question's stored difficulty field.
+ * Sources without a real difficulty (ENEM) are saved as "medium" by
+ * the discovery adapter, so they fill medium slots; AI/OpenTDB carry
+ * real difficulties. When a quota cannot be met from the pool, draws
+ * substitute from the nearest easier difficulty first (never adding
+ * extra hard questions to Fixação/Dia) and may return a partial
+ * session — the service tries keyless fill before accepting partial.
+ */
+import { scoreDistractorQuality } from "@study-platform/ai";
+import {
+  areDuplicateQuestions,
+  dedupeQuestions,
+  normalizeQuestionStem,
+  questionProvenanceTier,
+  type Difficulty,
+  type DistractorNote,
+  type ProvenanceTier,
+  type Question,
+} from "@study-platform/core";
+
+import { STARTER_AI_PROVIDER } from "../first-win/first-win-content";
+
+export type PracticeMode = "daily" | "fixation" | "review" | "challenge" | "simulado";
+
+/** Minimal pool entry the draw logic needs (Question satisfies it). */
+export interface PoolQuestion {
+  id: string;
+  subjectId: string;
+  topicId: string | null;
+  difficulty: Difficulty;
+  /** Provenance; first-win warm-up content is excluded from
+   * Desafie-se/Simulado draws (see drawChallenge/drawSimulado). */
+  aiProvider?: string | null;
+  /** Question source ("ai" | "imported" | "manual"); provenance rank. */
+  source?: string | null;
+  /** Explicit provenance tier (official/unofficial/own/ai). */
+  provenanceTier?: ProvenanceTier | null;
+  /** Preserved source name for "Não oficial · {source}" labeling. */
+  sourceName?: string | null;
+  banca?: string | null;
+  /** Stem text, when available: simulado dedup keys on it, so the
+   * same question banked twice under different ids (own + similar
+   * pool, surplus cache, manual copy) never repeats in one exam. */
+  prompt?: string;
+  /** Question type/payload when available (legacy AI tier check). */
+  type?: string;
+  payload?: unknown;
+  /** Saved provenance text; carries the last-resort relaxation note. */
+  explanation?: string | null;
+}
+
+export const FIXATION_COUNT = 10;
+export const FIXATION_QUOTA: Record<Difficulty, number> = { easy: 5, medium: 4, hard: 1 };
+export const REVIEW_MAX = 20;
+export const REVIEW_MIN_TARGET = 15;
+export const CHALLENGE_COUNTS = [5, 10] as const;
+export const SIMULADO_COUNTS = [40, 50, 60] as const;
+export const DAILY_QUOTA: Record<Difficulty, number> = { easy: 4, medium: 1, hard: 0 };
+
+/** Gabriel's Desafie-se timing: 5 questions -> 40min, 10 -> 1h20. */
+export function challengeTimeLimitSeconds(count: number): number {
+  return count <= 5 ? 40 * 60 : 80 * 60;
+}
+
+/** Simulado pacing: 3 minutes per question (40 -> 2h, 60 -> 3h). */
+export function simuladoTimeLimitSeconds(count: number): number {
+  return count * 3 * 60;
+}
+
+export function targetCountFor(mode: PracticeMode, chosen?: number): number {
+  switch (mode) {
+    case "daily":
+      return 5;
+    case "fixation":
+      return FIXATION_COUNT;
+    case "review":
+      return REVIEW_MAX;
+    case "challenge":
+      return chosen === 10 ? 10 : 5;
+    case "simulado":
+      // Generic tracks offer 40/50/60; Slice 8 vestibulinho
+      // formats fix their own count (20/30/36/40/48/50).
+      return chosen !== undefined && Number.isInteger(chosen) && chosen >= 10 && chosen <= 60
+        ? chosen
+        : 40;
+  }
+}
+
+/* Seeded randomness --------------------------------------------------- */
+
+/** FNV-1a hash of a seed string (same family as shuffledOrder). */
+export function hashSeed(seed: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** Deterministic PRNG (mulberry32) from a string seed. */
+export function seededRandom(seed: string): () => number {
+  let state = hashSeed(seed);
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Fisher-Yates copy shuffled by the seeded PRNG; input untouched. */
+export function shuffleSeeded<T>(items: readonly T[], seed: string): T[] {
+  const random = seededRandom(seed);
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const tmp = out[i] as T;
+    out[i] = out[j] as T;
+    out[j] = tmp;
+  }
+  return out;
+}
+
+/**
+ * Normalized stem identity (core question-dedup): diacritics/case/
+ * punctuation/math-glyph insensitive, exam numbering and banca
+ * header stripped, texto-base kept so siblings stay distinct.
+ */
+export function questionStemKey(prompt: string): string {
+  return normalizeQuestionStem(prompt);
+}
+
+/** Short hash of the stem key (diagnostics/grouping; dedup itself
+ * compares the full normalized text, so a hash collision can never
+ * merge two different questions). */
+export function questionStemHash(prompt: string): string {
+  return hashSeed(questionStemKey(prompt)).toString(36);
+}
+
+const DIFFICULTY_RANK: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 };
+
+/* Provenance draw order + AI share cap (Gabriel, 2026-12-23) ------- */
+
+/**
+ * Draw-order rank by provenance tier (Gabriel, 2026-12-23):
+ * official exam questions first, then unofficial-bank questions
+ * (human-written with gabarito, always labeled "banco não
+ * oficial"), then the student's own/manual bank, AI strictly
+ * last and capped at 10% of the session. Own/manual sits after
+ * unofficial because automatic draws should prefer vetted
+ * human-written bank content over unvetted copies; the student's
+ * own questions still outrank AI and remain fully available in
+ * the bank/favorites. Rank is the primary sort inside
+ * orderByBand (Fixação/Revisar/Desafie-se/Dia) and the simulado
+ * priority.
+ */
+export function provenanceRank(question: PoolQuestion): 0 | 1 | 2 | 3 {
+  switch (questionProvenanceTier(question)) {
+    case "official":
+      return 0;
+    case "unofficial":
+      return 1;
+    case "own":
+      return 2;
+    case "ai":
+      return 3;
+  }
+}
+
+export function isAiQuestion(question: PoolQuestion): boolean {
+  return provenanceRank(question) === 3;
+}
+
+export function isOfficialQuestion(question: PoolQuestion): boolean {
+  return provenanceRank(question) === 0;
+}
+
+export function isUnofficialQuestion(question: PoolQuestion): boolean {
+  return provenanceRank(question) === 1;
+}
+
+/**
+ * Cross-source dedup of a draw pool: the same question banked
+ * twice (official + unofficial/AI/manual copies) enters a session
+ * once, keeping the best copy (official wins). Pool entries
+ * without a prompt cannot be fingerprinted and pass through.
+ */
+export function dedupPool<T extends PoolQuestion>(
+  pool: readonly T[],
+): { pool: T[]; duplicatesRemoved: number; idRemap: ReadonlyMap<string, string> } {
+  const withPrompt = pool.filter((q) => q.prompt);
+  const result = dedupeQuestions(withPrompt as (T & { prompt: string })[]);
+  const keptIds = new Set(result.kept.map((q) => q.id));
+  return {
+    pool: pool.filter((q) => !q.prompt || keptIds.has(q.id)),
+    duplicatesRemoved: result.duplicatesRemoved,
+    // Removed copy id -> kept copy id, so wrong-before/recent
+    // history recorded against a duplicate still applies.
+    idRemap: new Map(result.removed.map((entry) => [entry.item.id, entry.kept.id])),
+  };
+}
+
+/**
+ * Legacy AI questions banked before the distractor quality gate
+ * (2026-12-23) that would fail it today draw after gate-passing
+ * AI questions — deprioritized, never deleted: attempt history
+ * and provenance stay, and a thin pool can still use them last.
+ * Non-AI and non-MC questions are tier 0 (unaffected).
+ */
+export function weakAiDistractorTier(question: PoolQuestion): 0 | 1 {
+  if (!isAiQuestion(question)) return 0;
+  if (question.type !== "multiple_choice") return 0;
+  const payload = question.payload as
+    | { options?: string[]; correctIndex?: number; distractorNotes?: DistractorNote[] }
+    | null
+    | undefined;
+  const options = payload?.options;
+  const correctIndex = payload?.correctIndex;
+  if (!options || correctIndex === undefined || !question.prompt) return 0;
+  const quality = scoreDistractorQuality({
+    prompt: question.prompt,
+    options,
+    correctIndex,
+    distractorNotes: payload?.distractorNotes,
+  });
+  return quality.passed ? 0 : 1;
+}
+
+/**
+ * Max AI-generated questions in one session: 10% of the target,
+ * at least 1 (Dia 5→1, Fixação 10→1, Revisar 20→2, Simulado
+ * 40→4 / 50→5 / 60→6). AI is a free plus and last resort, never
+ * the bulk of a session; when official fill cannot replace the
+ * excess, the session starts partial/honest instead of padding
+ * with AI beyond the cap (new generation only — already-banked AI
+ * beyond the cap triggers an official replacement fill).
+ */
+export function aiShareCap(targetCount: number): number {
+  if (targetCount <= 0) return 0;
+  return Math.max(1, Math.ceil(targetCount * 0.1));
+}
+
+/** How many NEW AI questions may still enter this session. */
+export function aiFillAllowance(targetCount: number, aiAlreadyDrawn: number): number {
+  return Math.max(0, aiShareCap(targetCount) - aiAlreadyDrawn);
+}
+
+export interface SessionComposition {
+  officialCount: number;
+  unofficialCount: number;
+  aiCount: number;
+  /** Own/manual bank questions. */
+  otherCount: number;
+  /** Official certo/errado (UnB/PAS UnB) inside officialCount. */
+  certoErradoCount: number;
+  /** Official questions admitted by a last-resort gate relaxation. */
+  relaxedCount: number;
+}
+
+/** Official certo/errado item (UnB/PAS UnB true_false, capped fill). */
+export function isCertoErradoQuestion(question: PoolQuestion): boolean {
+  return (
+    question.type === "true_false" &&
+    provenanceRank(question) === 0 &&
+    (question.banca === "UnB" ||
+      question.banca === "PAS UnB" ||
+      question.banca === "unb" ||
+      question.banca === "pas_unb")
+  );
+}
+
+/** Official question saved with the last-resort relaxation note. */
+export function isRelaxedOfficialQuestion(question: PoolQuestion): boolean {
+  return (
+    provenanceRank(question) === 0 &&
+    (question.explanation?.includes("incluída só como último recurso") ?? false)
+  );
+}
+
+/**
+ * Draw sub-rank inside the official tier: strict multiple-choice
+ * first, then capped certo/errado, then last-resort relaxed rows —
+ * all still official (before unofficial/own/AI), so a banked
+ * certo/errado or relaxed question never displaces a strict
+ * official multiple-choice question in a later local draw.
+ */
+export function officialSubRank(question: PoolQuestion): number {
+  if (provenanceRank(question) !== 0) return 0;
+  return (
+    (isCertoErradoQuestion(question) ? 0.25 : 0) + (isRelaxedOfficialQuestion(question) ? 0.5 : 0)
+  );
+}
+
+/** Honest provenance composition shown with the session. */
+export function sessionComposition(questions: readonly PoolQuestion[]): SessionComposition {
+  let officialCount = 0;
+  let unofficialCount = 0;
+  let aiCount = 0;
+  let otherCount = 0;
+  let certoErradoCount = 0;
+  let relaxedCount = 0;
+  for (const question of questions) {
+    const rank = provenanceRank(question);
+    if (rank === 0) officialCount += 1;
+    else if (rank === 1) unofficialCount += 1;
+    else if (rank === 3) aiCount += 1;
+    else otherCount += 1;
+    if (isCertoErradoQuestion(question)) certoErradoCount += 1;
+    if (isRelaxedOfficialQuestion(question)) relaxedCount += 1;
+  }
+  return { officialCount, unofficialCount, aiCount, otherCount, certoErradoCount, relaxedCount };
+}
+
+function byDifficulty<T extends PoolQuestion>(pool: readonly T[]): Record<Difficulty, T[]> {
+  return {
+    easy: pool.filter((q) => q.difficulty === "easy"),
+    medium: pool.filter((q) => q.difficulty === "medium"),
+    hard: pool.filter((q) => q.difficulty === "hard"),
+  };
+}
+
+/**
+ * Take up to `quota` per difficulty from shuffled buckets. Shortfalls
+ * substitute from the nearest easier bucket first, then harder —
+ * except substitutions never exceed `hardCap` hard questions total
+ * (Fixação/Dia guarantee). Returns picks grouped easy->hard.
+ */
+/** Slice 4 calibration: predicted success per question (Elo). */
+export interface DrawCalibration<T extends PoolQuestion> {
+  successScore?: ((question: T) => number) | undefined;
+  /** Center of the mode's target success band. */
+  bandCenter?: number | undefined;
+  /**
+   * Banca priority inside a provenance tier (vestibulinho Fixação:
+   * 0 = institution's own, 1 = similar pool, 2 = other). Without
+   * it the local redraw shuffled own and similar official
+   * questions together, losing the fill assignment's own-first
+   * order as soon as surplus was banked.
+   */
+  priorityOf?: ((question: T) => number) | undefined;
+  /**
+   * Attempt history (question id -> last answered-at epoch ms).
+   * Unseen questions draw before seen ones inside a provenance
+   * tier — fresh similar-pool questions beat repeating the thin
+   * own pool, exactly as in the simulado draw — and seen ones
+   * refill oldest-first. Seen questions are never excluded
+   * outright: exclusion would break the fill guarantee on a
+   * small bank, so they are the refill, not a dead end.
+   */
+  lastSeenAtById?: ReadonlyMap<string, number> | undefined;
+}
+
+/**
+ * Order by provenance rank first (official before own-bank before
+ * AI), then unseen-before-seen, banca priority (own before
+ * similar), and closeness to the band center; seeded shuffle
+ * breaks ties inside a rank so sessions still vary.
+ */
+function orderByBand<T extends PoolQuestion>(
+  items: readonly T[],
+  seed: string,
+  calibration?: DrawCalibration<T>,
+): T[] {
+  const shuffled = shuffleSeeded(items, seed);
+  const center = calibration?.bandCenter;
+  const score = calibration?.successScore;
+  const priorityOf = calibration?.priorityOf;
+  const seenAtOf = (question: T): number | null =>
+    calibration?.lastSeenAtById?.get(question.id) ?? null;
+  return shuffled
+    .map((question, index) => ({ question, index }))
+    .sort((a, b) => {
+      const rank =
+        provenanceRank(a.question) +
+        officialSubRank(a.question) -
+        (provenanceRank(b.question) + officialSubRank(b.question));
+      if (rank !== 0) return rank;
+      const seenA = seenAtOf(a.question);
+      const seenB = seenAtOf(b.question);
+      const seenGroup = (seenA === null ? 0 : 1) - (seenB === null ? 0 : 1);
+      if (seenGroup !== 0) return seenGroup;
+      if (priorityOf) {
+        const priority = priorityOf(a.question) - priorityOf(b.question);
+        if (priority !== 0) return priority;
+      }
+      const weakTier = weakAiDistractorTier(a.question) - weakAiDistractorTier(b.question);
+      if (weakTier !== 0) return weakTier;
+      if (score && center !== undefined) {
+        const band = Math.abs(score(a.question) - center) - Math.abs(score(b.question) - center);
+        if (band !== 0) return band;
+      }
+      // Seen refill is oldest-first, never a reshuffle of the
+      // most recent session.
+      if (seenA !== null && seenB !== null && seenA !== seenB) return seenA - seenB;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.question);
+}
+
+function takeQuota<T extends PoolQuestion>(
+  pool: readonly T[],
+  quota: Record<Difficulty, number>,
+  seed: string,
+  hardCap: number,
+  calibration?: DrawCalibration<T>,
+): T[] {
+  const buckets = byDifficulty(orderByBand(pool, seed, calibration));
+  const taken = new Set<string>();
+  const picks: Record<Difficulty, T[]> = { easy: [], medium: [], hard: [] };
+  const order: Difficulty[] = ["easy", "medium", "hard"];
+  for (const difficulty of order) {
+    for (const question of buckets[difficulty]) {
+      if (picks[difficulty].length >= quota[difficulty]) break;
+      picks[difficulty].push(question);
+      taken.add(question.id);
+    }
+  }
+  // Substitute shortfalls, easiest available first, respecting hardCap.
+  let total = picks.easy.length + picks.medium.length + picks.hard.length;
+  const wanted = quota.easy + quota.medium + quota.hard;
+  for (const difficulty of order) {
+    if (total >= wanted) break;
+    for (const question of buckets[difficulty]) {
+      if (total >= wanted) break;
+      if (taken.has(question.id)) continue;
+      if (difficulty === "hard" && picks.hard.length >= hardCap) continue;
+      picks[difficulty].push(question);
+      taken.add(question.id);
+      total += 1;
+    }
+  }
+  return [...picks.easy, ...picks.medium, ...picks.hard];
+}
+
+/** Difficulty deficit of a draw vs a quota (for automatic fill). */
+export function quotaDeficit<T extends { difficulty: Difficulty }>(
+  drawn: readonly T[],
+  quota: Record<Difficulty, number>,
+): Record<Difficulty, number> {
+  const have: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
+  for (const question of drawn) have[question.difficulty] += 1;
+  return {
+    easy: Math.max(0, quota.easy - have.easy),
+    medium: Math.max(0, quota.medium - have.medium),
+    hard: Math.max(0, quota.hard - have.hard),
+  };
+}
+
+/* Mode draws ------------------------------------------------------------ */
+
+/**
+ * Fixação: one subject, easy->hard ladder, at most one hard question
+ * (the last one). Partial when the subject pool is small.
+ */
+export interface FixationDrawOptions<T extends PoolQuestion> extends DrawCalibration<T> {
+  /**
+   * Slice 4 discrimination set (confusable types, alternating
+   * order). Swapped in preserving the difficulty quota; never
+   * first exposure — the caller only passes seen topics.
+   */
+  discriminationIds?: readonly string[] | undefined;
+}
+
+export function drawFixation<T extends PoolQuestion>(
+  pool: readonly T[],
+  subjectId: string,
+  seed: string,
+  options: FixationDrawOptions<T> = {},
+): T[] {
+  const scoped = dedupPool(pool.filter((q) => q.subjectId === subjectId)).pool;
+  const picks = takeQuota(scoped, FIXATION_QUOTA, seed, 1, options);
+  const discrimination = (options.discriminationIds ?? [])
+    .map((id) => scoped.find((q) => q.id === id))
+    .filter((q): q is T => Boolean(q));
+  if (discrimination.length === 0) return picks;
+  const discriminationSet = new Set(discrimination.map((q) => q.id));
+  const result = [...picks];
+  for (const question of discrimination.slice(0, 4)) {
+    if (result.some((q) => q.id === question.id)) continue;
+    // Replace a same-difficulty non-discrimination pick (from the
+    // end) so Gabriel's quota + one-hard rule survive the swap.
+    const index = [...result]
+      .map((q, i) => ({ q, i }))
+      .reverse()
+      .find(({ q }) => q.difficulty === question.difficulty && !discriminationSet.has(q.id))?.i;
+    if (index !== undefined) result[index] = question;
+  }
+  // Easy->hard ladder; discrimination items lead their difficulty
+  // band in set order so confusable types sit side by side.
+  const order = new Map(discrimination.map((q, i) => [q.id, i]));
+  return result.sort(
+    (a, b) =>
+      DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty] ||
+      (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99),
+  );
+}
+
+export interface FixationTopUp<T extends PoolQuestion> {
+  questions: T[];
+  /** Extra hard questions admitted past Gabriel's one-hard rule. */
+  difficultyRelaxedCount: number;
+  /** Questions from adjacent subjects (labeled by subject name). */
+  adjacentCount: number;
+  /** Adjacent subject ids actually used, in adjacency order. */
+  adjacentSubjectIds: string[];
+}
+
+/**
+ * Final Fixação fill guarantee, applied ONLY after the extraction
+ * chain (own banca -> similar official pool -> labeled AI last
+ * resort) has run or cannot run (offline, data saver, budget
+ * spent): a session that is still short tops up from the local
+ * bank instead of starting partial while usable questions sit in
+ * it. Order inside the top-up:
+ * 1. same subject, difficulty relaxed — extra hard questions past
+ *    the one-hard rule (the initial draw keeps that rule, so the
+ *    fill chain still hunts easier official questions first;
+ *    relaxation is the last resort, counted and labeled);
+ * 2. adjacent subjects in the caller's adjacency order, easier
+ *    difficulties first, deduped by id and stem against the
+ *    session (a question banked under two subjects never repeats).
+ * Partial remains possible only when subject + adjacent local
+ * pools are genuinely exhausted. Pure; input untouched.
+ */
+export function topUpFixation<T extends PoolQuestion>(
+  drawn: readonly T[],
+  pool: readonly T[],
+  subjectId: string,
+  adjacentSubjectIds: readonly string[],
+  seed: string,
+  options: DrawCalibration<T> = {},
+): FixationTopUp<T> {
+  const questions = [...drawn].slice(0, FIXATION_COUNT);
+  let difficultyRelaxedCount = 0;
+  let adjacentCount = 0;
+  const usedAdjacent: string[] = [];
+  if (questions.length >= FIXATION_COUNT) {
+    return { questions, difficultyRelaxedCount, adjacentCount, adjacentSubjectIds: usedAdjacent };
+  }
+  const takenIds = new Set(questions.map((q) => q.id));
+  const takenStems = new Set(
+    questions.map((q) => (q.prompt ? questionStemKey(q.prompt) : "")).filter(Boolean),
+  );
+  const isTaken = (q: T): boolean =>
+    takenIds.has(q.id) || (q.prompt ? takenStems.has(questionStemKey(q.prompt)) : false);
+  const take = (question: T) => {
+    questions.push(question);
+    takenIds.add(question.id);
+    if (question.prompt) takenStems.add(questionStemKey(question.prompt));
+  };
+
+  // 1) Same subject, difficulty relaxed. Only hard questions can
+  // remain here in practice (the quota draw substitutes easy/
+  // medium freely), but take any difficulty the draw left behind
+  // (e.g. group-expansion trimming) before reaching adjacency.
+  const sameSubject = dedupPool(pool.filter((q) => q.subjectId === subjectId)).pool.filter(
+    (q) => !isTaken(q),
+  );
+  const hardAlready = questions.filter((q) => q.difficulty === "hard").length;
+  for (const question of orderByBand(sameSubject, `${seed}:topup-subject`, options)) {
+    if (questions.length >= FIXATION_COUNT) break;
+    if (question.difficulty === "hard" && hardAlready + difficultyRelaxedCount >= 1) {
+      difficultyRelaxedCount += 1;
+    }
+    take(question);
+  }
+
+  // 2) Adjacent subjects, nearest first; inside each, easier
+  // difficulties lead so the ladder shape survives.
+  for (const adjacentId of adjacentSubjectIds) {
+    if (questions.length >= FIXATION_COUNT) break;
+    if (adjacentId === subjectId) continue;
+    const adjacent = dedupPool(pool.filter((q) => q.subjectId === adjacentId)).pool.filter(
+      (q) => !isTaken(q),
+    );
+    const ordered = orderByBand(adjacent, `${seed}:topup-${adjacentId}`, options).sort(
+      (a, b) => DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty],
+    );
+    let usedHere = 0;
+    for (const question of ordered) {
+      if (questions.length >= FIXATION_COUNT) break;
+      if (isTaken(question)) continue;
+      take(question);
+      adjacentCount += 1;
+      usedHere += 1;
+    }
+    if (usedHere > 0) usedAdjacent.push(adjacentId);
+  }
+
+  // Easy->hard ladder over the completed session.
+  questions.sort((a, b) => DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty]);
+  return { questions, difficultyRelaxedCount, adjacentCount, adjacentSubjectIds: usedAdjacent };
+}
+
+/**
+ * How many local questions a Fixação top-up could still add
+ * (same-subject relaxed + adjacent), capped at the open slots.
+ * The service checks this before the AI leg: when the local bank
+ * can already complete the session, AI must not run at all.
+ */
+export function fixationTopUpAvailable<T extends PoolQuestion>(
+  drawn: readonly T[],
+  pool: readonly T[],
+  subjectId: string,
+  adjacentSubjectIds: readonly string[],
+): number {
+  const missing = Math.max(0, FIXATION_COUNT - drawn.length);
+  if (missing === 0) return 0;
+  const probe = topUpFixation(drawn, pool, subjectId, adjacentSubjectIds, "topup-probe");
+  return Math.min(missing, probe.questions.length - drawn.length);
+}
+
+export interface ReviewDrawOptions<
+  T extends PoolQuestion = PoolQuestion,
+> extends DrawCalibration<T> {
+  /** Subjects the student has already seen (modules/attempts/etc.). */
+  seenSubjectIds: ReadonlySet<string>;
+  /** Question ids answered wrong before (spaced return priority). */
+  wrongBeforeIds?: ReadonlySet<string>;
+  /** Recently answered ids, deprioritized so review stays fresh. */
+  recentIds?: ReadonlySet<string>;
+  cap?: number;
+  /** Max due wrong returns in one session (R1.3, default 6). */
+  wrongCap?: number;
+  /**
+   * Slice 4 ordered priorities after wrong returns: pretest
+   * variants due back + prerequisite-remediation easy questions.
+   */
+  priorityIds?: readonly string[] | undefined;
+  /**
+   * Slice 4 discrimination set (confusable types alternating).
+   * Placed right after due wrong returns; seen topics only.
+   */
+  discriminationIds?: readonly string[] | undefined;
+}
+
+/**
+ * Revisar conteúdos: only seen subjects, at most `cap` (20), varied
+ * across subjects (round-robin), wrong-before first inside each
+ * subject, recent answers last. Difficulty mix comes from rotating
+ * subjects whose pools are pre-sorted easy/medium/hard interleaved.
+ */
+export function drawReview<T extends PoolQuestion>(
+  pool: readonly T[],
+  options: ReviewDrawOptions<T>,
+  seed: string,
+): T[] {
+  const cap = Math.min(options.cap ?? REVIEW_MAX, REVIEW_MAX);
+  const deduped = dedupPool(pool.filter((q) => options.seenSubjectIds.has(q.subjectId)));
+  const remapIds = (ids: ReadonlySet<string> | undefined): ReadonlySet<string> =>
+    new Set([...(ids ?? [])].map((id) => deduped.idRemap.get(id) ?? id));
+  const wrong = remapIds(options.wrongBeforeIds);
+  const recent = remapIds(options.recentIds);
+  const scoped = deduped.pool;
+  const priority = (q: T): number => (wrong.has(q.id) ? 0 : recent.has(q.id) ? 2 : 1);
+
+  const bySubject = new Map<string, T[]>();
+  for (const question of orderByBand(scoped, seed, options)) {
+    const list = bySubject.get(question.subjectId) ?? [];
+    list.push(question);
+    bySubject.set(question.subjectId, list);
+  }
+  // Inside a subject: wrong-before first, then fresh, then recent;
+  // difficulty interleaved so a subject does not dump only hards.
+  for (const [subjectId, list] of bySubject) {
+    const sorted = [...list].sort(
+      (a, b) =>
+        priority(a) - priority(b) || DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty],
+    );
+    const interleaved: T[] = [];
+    const buckets = byDifficulty(sorted);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const difficulty of ["easy", "medium", "hard"] as Difficulty[]) {
+        const next = buckets[difficulty].shift();
+        if (next) {
+          interleaved.push(next);
+          added = true;
+        }
+      }
+    }
+    bySubject.set(subjectId, interleaved);
+  }
+
+  const subjectOrder = shuffleSeeded([...bySubject.keys()], `${seed}:subjects`);
+  const wrongCap = options.wrongCap ?? 6;
+  const out: T[] = [];
+  let wrongTaken = 0;
+  let progressed = true;
+  while (out.length < cap && progressed) {
+    progressed = false;
+    for (const subjectId of subjectOrder) {
+      if (out.length >= cap) break;
+      const list = bySubject.get(subjectId) ?? [];
+      // Cap due wrong returns per session (R1.3): once the cap is
+      // hit, skip remaining wrongs and take the next fresh question.
+      const index = list.findIndex(
+        (question) => !(wrong.has(question.id) && wrongTaken >= wrongCap),
+      );
+      if (index === -1) continue;
+      const [next] = list.splice(index, 1);
+      if (!next) continue;
+      if (wrong.has(next.id)) wrongTaken += 1;
+      out.push(next);
+      progressed = true;
+    }
+  }
+  // Slice 4: discrimination set + ordered priorities lead the
+  // session after due wrong returns, replacing fresh picks so the
+  // cap and wrong-return cap both survive.
+  const injectIds = [
+    ...(options.discriminationIds ?? []).slice(0, 6),
+    ...(options.priorityIds ?? []).slice(0, 4),
+  ].map((id) => deduped.idRemap.get(id) ?? id);
+  if (injectIds.length === 0) return out;
+  const scopedById = new Map(scoped.map((q) => [q.id, q]));
+  const injected = injectIds
+    .map((id) => scopedById.get(id))
+    .filter((q): q is T => Boolean(q))
+    .filter((q, index, list) => list.findIndex((entry) => entry.id === q.id) === index);
+  if (injected.length === 0) return out;
+  const injectedIds = new Set(injected.map((q) => q.id));
+  const wrongPicks = out.filter((q) => wrong.has(q.id) && !injectedIds.has(q.id));
+  const rest = out.filter((q) => !wrong.has(q.id) && !injectedIds.has(q.id));
+  return [...wrongPicks, ...injected, ...rest].slice(0, cap);
+}
+
+/**
+ * Desafie-se: hard questions only, restricted to the chosen module
+ * (the module topic plus its subtopics, resolved by the caller).
+ */
+export function drawChallenge<T extends PoolQuestion>(
+  pool: readonly T[],
+  topicIds: ReadonlySet<string>,
+  count: number,
+  seed: string,
+  calibration: DrawCalibration<T> = {},
+): T[] {
+  const scoped = dedupPool(
+    pool.filter(
+      (q) =>
+        q.difficulty === "hard" &&
+        q.topicId !== null &&
+        topicIds.has(q.topicId) &&
+        q.aiProvider !== STARTER_AI_PROVIDER,
+    ),
+  ).pool;
+  return orderByBand(scoped, seed, calibration).slice(0, count);
+}
+
+/** Exam-like difficulty quota for a simulado of `count` questions. */
+export function simuladoQuota(count: number): Record<Difficulty, number> {
+  const easy = Math.round(count * 0.3);
+  const hard = Math.round(count * 0.2);
+  return { easy, medium: count - easy - hard, hard };
+}
+
+/**
+ * Simulado: proportional mix across the track subjects (equal share,
+ * remainder to the earliest subjects in track order), exam-like
+ * difficulty distribution overall. Subjects with small pools give
+ * their unused share to the others so the total still fills when the
+ * combined pool allows it.
+ */
+export interface SimuladoDrawOptions<T extends PoolQuestion> {
+  /**
+   * Slice 8 vestibulinho format: exact objective questions per
+   * profile subject id (the institution's distribution). Subjects
+   * missing from the map get no guaranteed share; unused share
+   * still redistributes so the simulado fills when possible.
+   */
+  subjectCaps?: ReadonlyMap<string, number> | undefined;
+  /**
+   * Lower wins inside each subject (0 = institution's own banca,
+   * 1 = similar pool, 2 = other). Seeded order breaks ties.
+   */
+  priorityOf?: ((question: T) => number) | undefined;
+  /**
+   * Attempt history: question id -> last answered-at (epoch ms).
+   * Unseen questions draw first (own banca before similar pool);
+   * already-seen ones are refill only, oldest-seen first, so a
+   * repeat simulado does not reshuffle the same exam while fresh
+   * questions exist anywhere in the pool. A seen stem marks every
+   * banked copy of that stem as seen.
+   */
+  lastSeenAtById?: ReadonlyMap<string, number> | undefined;
+}
+
+/**
+ * Draw without replacement, deterministic for a given seed:
+ * 1. the pool is deduped by id AND normalized stem (best copy kept:
+ *    unseen, then lowest priority tier, then seeded order), so no
+ *    question repeats inside one simulado however it was banked;
+ * 2. inside each subject the order is unseen own-banca, unseen
+ *    similar, unseen other, then seen in the same tier order,
+ *    oldest-seen first — fresh similar-pool questions (labeled as
+ *    such by the caller) beat repeating the thin own pool;
+ * 3. subject caps (vestibulinho distribution) fill round-robin,
+ *    preferring under-quota difficulties inside the best tier;
+ * 4. unused share redistributes in the same freshness/tier order,
+ *    and seen questions refill only when unseen ones cannot fill
+ *    the format — the exam still reaches its full count whenever
+ *    the combined pool allows it.
+ */
+export function drawSimulado<T extends PoolQuestion>(
+  pool: readonly T[],
+  trackSubjectIds: readonly string[],
+  count: number,
+  seed: string,
+  options: SimuladoDrawOptions<T> = {},
+): T[] {
+  const inTrack = new Set(trackSubjectIds);
+  // Primeira vitória warm-up questions are not exam material:
+  // they never enter a simulado, even as easy-quota filler.
+  const scoped = dedupPool(
+    pool.filter((q) => inTrack.has(q.subjectId) && q.aiProvider !== STARTER_AI_PROVIDER),
+  ).pool;
+  if (scoped.length === 0 || trackSubjectIds.length === 0 || count <= 0) return [];
+
+  const priorityOf = options.priorityOf ?? (() => 0);
+  const stemOf = (q: T): string | null => (q.prompt ? questionStemKey(q.prompt) || null : null);
+  // Seen-ness is per stem, not per row: answering one banked copy
+  // means the student has seen every copy of that question.
+  const seenAtByStem = new Map<string, number>();
+  for (const question of scoped) {
+    const seenAt = options.lastSeenAtById?.get(question.id);
+    const stem = stemOf(question);
+    if (seenAt !== undefined && stem) {
+      seenAtByStem.set(stem, Math.max(seenAtByStem.get(stem) ?? 0, seenAt));
+    }
+  }
+  const seenAtOf = (q: T): number | null => {
+    const byId = options.lastSeenAtById?.get(q.id);
+    const stem = stemOf(q);
+    const byStem = stem ? seenAtByStem.get(stem) : undefined;
+    if (byId === undefined && byStem === undefined) return null;
+    return Math.max(byId ?? 0, byStem ?? 0);
+  };
+  // Freshness group first, banca tier second, oldest-seen third.
+  const rankOf = (q: T): [number, number, number] => {
+    const seenAt = seenAtOf(q);
+    return [seenAt === null ? 0 : 1, priorityOf(q), seenAt ?? 0];
+  };
+  const compareRank = (a: T, b: T): number => {
+    const ra = rankOf(a);
+    const rb = rankOf(b);
+    return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2];
+  };
+
+  // Dedup by id + stem over the seeded order, keeping the best copy.
+  const shuffled = shuffleSeeded(scoped, seed);
+  const bestByKey = new Map<string, T>();
+  for (const question of shuffled) {
+    const keys = [`id:${question.id}`];
+    const stem = stemOf(question);
+    if (stem) keys.push(`stem:${stem}`);
+    const existing = keys.map((key) => bestByKey.get(key)).find(Boolean);
+    if (!existing) {
+      for (const key of keys) bestByKey.set(key, question);
+    } else if (existing !== question && compareRank(question, existing) < 0) {
+      for (const [key, value] of bestByKey) {
+        if (value === existing) bestByKey.set(key, question);
+      }
+      for (const key of keys) bestByKey.set(key, question);
+    }
+  }
+  const kept = new Set(bestByKey.values());
+  const emitted = new Set<T>();
+  const deduped = shuffled.filter((q) => {
+    if (!kept.has(q) || emitted.has(q)) return false;
+    emitted.add(q);
+    return true;
+  });
+
+  const quota = simuladoQuota(count);
+  const bySubject = new Map<string, T[]>();
+  for (const subjectId of trackSubjectIds) bySubject.set(subjectId, []);
+  for (const question of deduped) bySubject.get(question.subjectId)?.push(question);
+  for (const list of bySubject.values()) {
+    // Stable sort: freshness/tier/age order, seeded order inside.
+    list.sort(compareRank);
+  }
+
+  const share = Math.floor(count / trackSubjectIds.length);
+  const remainder = count - share * trackSubjectIds.length;
+  const caps = new Map<string, number>();
+  trackSubjectIds.forEach((subjectId, index) => {
+    caps.set(subjectId, options.subjectCaps?.get(subjectId) ?? share + (index < remainder ? 1 : 0));
+  });
+
+  const takenIds = new Set<string>();
+  const takenStems = new Set<string>();
+  const picks: T[] = [];
+  const have: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
+  const isTaken = (q: T): boolean => {
+    const stem = stemOf(q);
+    return takenIds.has(q.id) || (stem !== null && takenStems.has(stem));
+  };
+  const take = (question: T) => {
+    takenIds.add(question.id);
+    const stem = stemOf(question);
+    if (stem) takenStems.add(stem);
+    picks.push(question);
+    have[question.difficulty] += 1;
+  };
+  /** Best freshness/tier group first; under-quota difficulty inside it. */
+  const pickFrom = (candidates: readonly T[]): T | null => {
+    const available = candidates.filter((q) => !isTaken(q));
+    if (available.length === 0) return null;
+    const best = rankOf(available[0]!);
+    const tier = available.filter((q) => {
+      const rank = rankOf(q);
+      return rank[0] === best[0] && rank[1] === best[1];
+    });
+    return tier.find((q) => have[q.difficulty] < quota[q.difficulty]) ?? tier[0]!;
+  };
+
+  // Round-robin across subjects until every subject hits its cap.
+  // Candidates are pre-sorted, so a subject reaches its seen refill
+  // only after its unseen own/similar/other questions are used.
+  let progressed = true;
+  while (picks.length < count && progressed) {
+    progressed = false;
+    for (const subjectId of trackSubjectIds) {
+      if (picks.length >= count) break;
+      const subjectPicks = picks.filter((q) => q.subjectId === subjectId).length;
+      if (subjectPicks >= (caps.get(subjectId) ?? 0)) continue;
+      const preferred = pickFrom(bySubject.get(subjectId) ?? []);
+      if (!preferred) continue;
+      take(preferred);
+      progressed = true;
+    }
+  }
+  // Redistribute unused share from any track subject, same order.
+  if (picks.length < count) {
+    const rest = deduped.filter((q) => !isTaken(q)).sort(compareRank);
+    while (picks.length < count) {
+      const preferred = pickFrom(rest);
+      if (!preferred) break;
+      take(preferred);
+    }
+  }
+  // Exam order: subjects interleaved as drawn is fine; keep stable.
+  return picks;
+}
+
+/**
+ * Final guard for a prepared simulado (e.g. after base-text group
+ * expansion, which can pull in extra pool rows): drop repeats by
+ * id and by cross-source fingerprint/near-duplicate, never exceed
+ * the format count (ETEC stays 50). When a later copy is a better
+ * tier (official over unofficial/AI), it replaces the kept copy
+ * in place — official wins without changing the exam shape.
+ * Pure; input untouched.
+ */
+export function dedupSimuladoQuestionsWithReport<T extends PoolQuestion>(
+  questions: readonly T[],
+  count: number,
+): { questions: T[]; duplicatesRemoved: number } {
+  const out: T[] = [];
+  const seenIds = new Set<string>();
+  let duplicatesRemoved = 0;
+  for (const question of questions) {
+    if (seenIds.has(question.id)) {
+      duplicatesRemoved += 1;
+      continue;
+    }
+    const prompt = question.prompt;
+    const duplicateIndex = prompt
+      ? out.findIndex(
+          (kept) =>
+            kept.prompt &&
+            areDuplicateQuestions({ ...kept, prompt: kept.prompt }, { ...question, prompt })
+              .duplicate,
+        )
+      : -1;
+    if (duplicateIndex >= 0) {
+      duplicatesRemoved += 1;
+      const kept = out[duplicateIndex] as T;
+      if (provenanceRank(question) < provenanceRank(kept)) {
+        seenIds.delete(kept.id);
+        seenIds.add(question.id);
+        out[duplicateIndex] = question;
+      }
+      continue;
+    }
+    if (out.length >= count) continue;
+    seenIds.add(question.id);
+    out.push(question);
+  }
+  return { questions: out, duplicatesRemoved };
+}
+
+export function dedupSimuladoQuestions<T extends PoolQuestion>(
+  questions: readonly T[],
+  count: number,
+): T[] {
+  return dedupSimuladoQuestionsWithReport(questions, count).questions;
+}
+
+/* Questões do dia + streak ---------------------------------------------- */
+
+/** Local calendar date key "YYYY-MM-DD" (device timezone). */
+export function dateKeyOf(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/** Shift a date key by whole days (UTC-noon arithmetic, DST-safe). */
+export function shiftDateKey(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1, 12));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export interface DailyRecord {
+  dateKey: string;
+  questionIds: string[];
+  completedAt: string | null;
+  correct: number;
+  total: number;
+}
+
+export type DailyRecords = Record<string, DailyRecord>;
+
+/**
+ * Questões do dia draw: 4 easy + 1 medium from seen subjects
+ * (fallback subjects when nothing seen yet — caller decides),
+ * deterministic for (profile, date): the same five all day, a new
+ * set tomorrow. Subject variety preferred via round-robin buckets.
+ */
+export function drawDaily<T extends PoolQuestion>(
+  pool: readonly T[],
+  subjectIds: ReadonlySet<string>,
+  dateKey: string,
+  profileSeed: string,
+  calibration: DrawCalibration<T> = {},
+): T[] {
+  const scoped = dedupPool(pool.filter((q) => subjectIds.has(q.subjectId))).pool;
+  const seed = `daily:${profileSeed}:${dateKey}`;
+  const shuffled = orderByBand(scoped, seed, calibration);
+  // Prefer subject variety: stable-sort by how many already picked
+  // from that subject is complex; instead bucket-shuffle then take
+  // quota with a variety pass first.
+  const picks: T[] = [];
+  const taken = new Set<string>();
+  const quotaLeft = { ...DAILY_QUOTA };
+  const usedSubjects = new Set<string>();
+  for (const pass of [0, 1]) {
+    for (const question of shuffled) {
+      if (taken.has(question.id)) continue;
+      if (quotaLeft[question.difficulty] <= 0) continue;
+      if (pass === 0 && usedSubjects.has(question.subjectId)) continue;
+      picks.push(question);
+      taken.add(question.id);
+      usedSubjects.add(question.subjectId);
+      quotaLeft[question.difficulty] -= 1;
+    }
+  }
+  if (picks.length < 5) {
+    // Substitute missing slots (never hard): medium for easy or the
+    // reverse, so the day still offers five when the pool allows.
+    for (const question of shuffled) {
+      if (picks.length >= 5) break;
+      if (taken.has(question.id) || question.difficulty === "hard") continue;
+      picks.push(question);
+      taken.add(question.id);
+    }
+  }
+  // Easy first, the medium last (warm-up shape of the day).
+  return picks.sort((a, b) => DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty]);
+}
+
+/**
+ * Current streak: consecutive completed days ending today, or ending
+ * yesterday when today is not done yet (streak still alive).
+ */
+export function currentStreak(records: DailyRecords, todayKey: string): number {
+  let cursor = records[todayKey]?.completedAt ? todayKey : shiftDateKey(todayKey, -1);
+  let streak = 0;
+  while (records[cursor]?.completedAt) {
+    streak += 1;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  return streak;
+}
+
+/** Record today's completion (idempotent per day) and new streak. */
+export function completeDaily(
+  records: DailyRecords,
+  input: { dateKey: string; questionIds: string[]; correct: number; completedAt: string },
+): { records: DailyRecords; streak: number; alreadyDone: boolean } {
+  const existing = records[input.dateKey];
+  const alreadyDone = Boolean(existing?.completedAt);
+  const next: DailyRecords = {
+    ...records,
+    [input.dateKey]: {
+      dateKey: input.dateKey,
+      questionIds: input.questionIds,
+      completedAt: existing?.completedAt ?? input.completedAt,
+      correct: alreadyDone ? (existing?.correct ?? input.correct) : input.correct,
+      total: input.questionIds.length,
+    },
+  };
+  return { records: next, streak: currentStreak(next, input.dateKey), alreadyDone };
+}
+
+/* Answer hiding / session feedback --------------------------------------- */
+
+/**
+ * What a session may render before answering: prompt + options only.
+ * No correctIndex, no expected answer, no accepted answers, no
+ * explanation — the gabarito exists only in the full Question, which
+ * the UI reveals after the answer is confirmed (or, in Simulado,
+ * after finishing). Matching right sides are shown scrambled by the
+ * answer input; the pairing itself is the answer and stays hidden.
+ */
+export interface PublicQuestionView {
+  id: string;
+  subjectId: string;
+  topicId: string | null;
+  difficulty: Difficulty;
+  type: Question["type"];
+  prompt: string;
+  options: string[];
+}
+
+export function publicQuestionView(question: Question): PublicQuestionView {
+  const options =
+    question.type === "multiple_choice"
+      ? [...question.payload.options]
+      : question.type === "matching"
+        ? question.payload.pairs.map((pair) => pair.right)
+        : [];
+  return {
+    id: question.id,
+    subjectId: question.subjectId,
+    topicId: question.topicId,
+    difficulty: question.difficulty,
+    type: question.type,
+    prompt: question.prompt,
+    options,
+  };
+}
+
+/**
+ * Feedback timing per mode (documented decision): immediate in
+ * Fixação/Revisar/Desafie-se/Questões do dia; Simulado is exam-like —
+ * feedback and gabarito only after finishing the whole session.
+ */
+export function feedbackTiming(mode: PracticeMode): "immediate" | "atEnd" {
+  return mode === "simulado" ? "atEnd" : "immediate";
+}
+
+export function isFeedbackVisible(
+  mode: PracticeMode,
+  answered: boolean,
+  finished: boolean,
+): boolean {
+  if (finished) return true;
+  return answered && feedbackTiming(mode) === "immediate";
+}
+
+/* Results ------------------------------------------------------------------ */
+
+export interface SessionAnswerResult {
+  questionId: string;
+  subjectId: string;
+  topicId: string | null;
+  isCorrect: boolean | null;
+  score: number | null;
+}
+
+export interface WeakArea {
+  subjectId: string;
+  topicId: string | null;
+  wrong: number;
+  total: number;
+}
+
+/** Weakest subjects/modules of a session (most wrong first). */
+export function weakAreas(results: readonly SessionAnswerResult[], cap = 3): WeakArea[] {
+  const byKey = new Map<string, WeakArea>();
+  for (const result of results) {
+    const key = `${result.subjectId}:${result.topicId ?? ""}`;
+    const entry = byKey.get(key) ?? {
+      subjectId: result.subjectId,
+      topicId: result.topicId,
+      wrong: 0,
+      total: 0,
+    };
+    entry.total += 1;
+    if (result.isCorrect !== true) entry.wrong += 1;
+    byKey.set(key, entry);
+  }
+  return [...byKey.values()]
+    .filter((entry) => entry.wrong > 0)
+    .sort((a, b) => b.wrong - a.wrong || b.total - a.total)
+    .slice(0, cap);
+}
+
+export function sessionSummary(results: readonly SessionAnswerResult[]): {
+  total: number;
+  correct: number;
+  wrong: number;
+  score: number;
+} {
+  const total = results.length;
+  const correct = results.filter((r) => r.isCorrect === true).length;
+  const score = total === 0 ? 0 : results.reduce((sum, r) => sum + (r.score ?? 0), 0) / total;
+  return { total, correct, wrong: total - correct, score };
+}

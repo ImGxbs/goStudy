@@ -1,0 +1,640 @@
+/**
+ * Motion system (animation pass): One UI depth/settle, Material 3
+ * easing/duration/stagger, Duolingo tactile press and celebratory
+ * feedback — implemented with React Native Animated on the native
+ * driver (transform/opacity only, sampled by the UI thread at the
+ * display refresh rate — 60/90/120/144Hz identical feel, denser
+ * sampling on high-rate panels; no new animation runtime;
+ * Reanimated was evaluated and not needed for these patterns, which
+ * keeps Expo Go SDK 58 reliability maximal).
+ *
+ * Rules everywhere: animations never block touch, are interruptible
+ * (a new gesture/value replaces the running animation), and collapse
+ * to instant/short fade under reduced motion (system setting or the
+ * in-app toggle).
+ */
+import * as Haptics from "expo-haptics";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, type StyleProp, type ViewStyle } from "react-native";
+
+import type { CubicBezier, SpringTokens } from "@study-platform/theme";
+
+import {
+  effectiveDurationMs,
+  effectiveEntranceOffset,
+  effectivePressScale,
+  hapticTokenFor,
+  resolveMotion,
+  staggerDelayMs,
+  tabSceneRanges,
+  type HapticToken,
+  type LegacyHapticKind,
+} from "./motion-logic";
+import {
+  ANSWER_CHOREOGRAPHY,
+  PRESS_GLOW,
+  pressGlowEnabled,
+  pressScaleFor,
+  type PressKind,
+} from "./session/session-viva-logic";
+import { useUiStore } from "./store/ui-store";
+import { useLowEndMode, useTheme } from "./theme-context";
+
+/**
+ * Perf: ONE app-wide reduced-motion subscription. Previously every
+ * pressable/card/chip called AccessibilityInfo + addEventListener
+ * per instance (~400 listeners on a 30-card list). The provider
+ * reads the system setting once; consumers read context. Outside a
+ * provider (tests/isolated trees) the in-app toggle still applies.
+ */
+const ReducedMotionContext = createContext<boolean | null>(null);
+
+export function ReducedMotionProvider({ children }: { children: ReactNode }) {
+  const inApp = useUiStore((state) => state.reduceMotion);
+  const [system, setSystem] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setSystem(enabled);
+      })
+      .catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setSystem);
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+  return (
+    <ReducedMotionContext.Provider value={inApp || system}>
+      {children}
+    </ReducedMotionContext.Provider>
+  );
+}
+
+/** System reduce-motion OR the in-app toggle. */
+export function useReducedMotion(): boolean {
+  const fromProvider = useContext(ReducedMotionContext);
+  const inApp = useUiStore((state) => state.reduceMotion);
+  return fromProvider ?? inApp;
+}
+
+function bezier(curve: CubicBezier) {
+  return Easing.bezier(curve[0], curve[1], curve[2], curve[3]);
+}
+
+function springConfig(spring: SpringTokens) {
+  return { ...spring, useNativeDriver: true as const };
+}
+
+/**
+ * 4-token haptic palette (theory item 10): tap / select / success /
+ * warning. Legacy names ("light", "selection", "error") still map
+ * in — "error" lands on warning, never the harsh buzz: correct
+ * celebrates more than error punishes.
+ */
+export type HapticKind = HapticToken | LegacyHapticKind;
+
+export function useHaptics(): (kind: HapticKind) => void {
+  const enabled = useUiStore((state) => state.hapticsEnabled);
+  const theme = useTheme();
+  return (kind) => {
+    if (!enabled) return;
+    const paletteKind = theme.motion.haptic[hapticTokenFor(kind)].kind;
+    const run =
+      paletteKind === "success"
+        ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        : paletteKind === "warning"
+          ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+          : paletteKind === "selection"
+            ? Haptics.selectionAsync()
+            : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    run.catch(() => undefined);
+  };
+}
+
+export interface PressMotion {
+  style: {
+    opacity: Animated.AnimatedInterpolation<number>;
+    transform: (
+      | { scale: Animated.AnimatedInterpolation<number> }
+      | { translateY: Animated.AnimatedInterpolation<number> }
+    )[];
+  };
+  handlers: {
+    onPressIn: (event?: { nativeEvent?: { locationX?: number; locationY?: number } }) => void;
+    onPressOut: () => void;
+  };
+  /** Finger-following glass glow values; render <PressGlow press={...} />. */
+  glow: {
+    x: Animated.Value;
+    y: Animated.Value;
+    opacity: Animated.Value;
+    enabled: boolean;
+  };
+}
+
+/**
+ * Universal press token (Sessão viva): instant scale-down + depth
+ * collapse on press-in (One UI instant touch response), elastic
+ * spring rebound on release. Cards settle to 0.97, pills to 0.94
+ * (`kind`), heroes stay subtle; an explicit `scale` still wins for
+ * legacy callers. Glass surfaces also get a glow that follows the
+ * finger (fast up, slow down, frozen where the finger lifted) via
+ * <PressGlow>. Spread `handlers` on the Pressable and `style` on
+ * the animated surface inside it. Interruptible: a new press
+ * retargets the same values, never queues.
+ */
+export function usePressMotion(options?: {
+  scale?: number;
+  kind?: PressKind;
+  haptic?: HapticKind | undefined;
+}): PressMotion {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const haptics = useHaptics();
+  const progress = useRef(new Animated.Value(0)).current;
+  const glowX = useRef(new Animated.Value(0)).current;
+  const glowY = useRef(new Animated.Value(0)).current;
+  const glowOpacity = useRef(new Animated.Value(0)).current;
+  const glowEnabled = pressGlowEnabled({ reducedMotion: reduced, lowEnd });
+  const pressMotion = resolveMotion(theme.motion, "press", { reducedMotion: reduced, lowEnd });
+  const targetScale = effectivePressScale(
+    options?.scale ?? pressScaleFor(options?.kind ?? "card", false),
+    reduced,
+  );
+  const depth = reduced ? 0 : theme.motion.press.translateY;
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, targetScale] });
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, depth] });
+  const opacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.92] });
+  return {
+    style: { opacity, transform: [{ scale }, { translateY }] },
+    glow: { x: glowX, y: glowY, opacity: glowOpacity, enabled: glowEnabled },
+    handlers: {
+      onPressIn: (event) => {
+        if (options?.haptic) haptics(options.haptic);
+        if (glowEnabled) {
+          const locationX = event?.nativeEvent?.locationX;
+          const locationY = event?.nativeEvent?.locationY;
+          if (typeof locationX === "number" && typeof locationY === "number") {
+            glowX.setValue(locationX);
+            glowY.setValue(locationY);
+          }
+          Animated.timing(glowOpacity, {
+            toValue: PRESS_GLOW.peakOpacity,
+            duration: PRESS_GLOW.upMs,
+            easing: bezier(theme.motion.curve.decelerate),
+            useNativeDriver: true,
+          }).start();
+        }
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: pressMotion.durationMs,
+          easing: bezier(pressMotion.curve),
+          useNativeDriver: true,
+        }).start();
+      },
+      onPressOut: () => {
+        if (glowEnabled) {
+          // Freeze position, decay slowly — the light lingers where
+          // the finger was instead of snapping off.
+          Animated.timing(glowOpacity, {
+            toValue: 0,
+            duration: PRESS_GLOW.downMs,
+            easing: bezier(theme.motion.curve.standard),
+            useNativeDriver: true,
+          }).start();
+        }
+        // Constrained tier: short timing return instead of spring
+        // physics on every card (frame-budget protection).
+        if (lowEnd) {
+          Animated.timing(progress, {
+            toValue: 0,
+            duration: pressMotion.durationMs,
+            easing: bezier(pressMotion.curve),
+            useNativeDriver: true,
+          }).start();
+          return;
+        }
+        Animated.spring(progress, {
+          toValue: 0,
+          ...springConfig(pressMotion.spring),
+        }).start();
+      },
+    },
+  };
+}
+
+/**
+ * Finger-following glow for glass tiles/pills. Render inside a
+ * surface with overflow hidden; purely decorative (pointerEvents
+ * none, hidden from assistive tech). Two stacked discs fake a
+ * radial falloff without a gradient dependency per pressable.
+ */
+export function PressGlow({ press, color }: { press: PressMotion; color: string }) {
+  if (!press.glow.enabled) return null;
+  const radius = PRESS_GLOW.radius;
+  const disc = (size: number, opacityScale: number) => (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: "absolute",
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: color,
+        opacity: Animated.multiply(press.glow.opacity, opacityScale),
+        transform: [
+          { translateX: Animated.subtract(press.glow.x, size / 2) },
+          { translateY: Animated.subtract(press.glow.y, size / 2) },
+        ],
+      }}
+    />
+  );
+  return (
+    <>
+      {disc(radius * 2, 0.45)}
+      {disc(radius, 0.8)}
+    </>
+  );
+}
+
+// Mount-order cascade: siblings mounting in the same frame stagger
+// in order; the counter resets after a quiet gap so later mounts
+// (section changes, list appends) cascade afresh, capped by tokens.
+let entranceCounter = 0;
+let entranceResetTimer: ReturnType<typeof setTimeout> | null = null;
+function nextEntranceIndex(): number {
+  const index = entranceCounter;
+  entranceCounter += 1;
+  if (entranceResetTimer) clearTimeout(entranceResetTimer);
+  entranceResetTimer = setTimeout(() => {
+    entranceCounter = 0;
+  }, 600);
+  return index;
+}
+
+/**
+ * When a screen transition is already carrying the motion (section
+ * change, deep-link arrival), the Screen shell suppresses the card
+ * cascade inside it: stacking stagger on top of the surface settle
+ * made screen changes feel dry and slow. Suppressed entrances render
+ * settled immediately; the surface transition is the one motion.
+ */
+const EntranceCascadeContext = createContext(false);
+
+export function EntranceCascadeProvider({
+  suppressed,
+  children,
+}: {
+  suppressed: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <EntranceCascadeContext.Provider value={suppressed}>{children}</EntranceCascadeContext.Provider>
+  );
+}
+
+interface EntranceProps {
+  children: ReactNode;
+  /** Explicit cascade position; defaults to mount order. */
+  index?: number | undefined;
+  /** Hero scale-in instead of fade+rise. */
+  hero?: boolean | undefined;
+  style?: StyleProp<ViewStyle> | undefined;
+}
+
+/** M3 fade-through/rise entrance with stagger; hero gets scale-in. */
+export function Entrance({ children, index, hero = false, style }: EntranceProps) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const cascadeSuppressed = useContext(EntranceCascadeContext);
+  // Slice 3 M9: entrance cascades are heavy animation; low-end
+  // renders settled immediately.
+  const suppressed = cascadeSuppressed || lowEnd;
+  const progress = useRef(new Animated.Value(suppressed ? 1 : 0)).current;
+  const [mountIndex] = useState(() => index ?? (suppressed ? 0 : nextEntranceIndex()));
+  useEffect(() => {
+    if (suppressed) return;
+    const delay = staggerDelayMs(
+      mountIndex,
+      theme.motion.staggerMs,
+      theme.motion.maxStaggeredEntrances,
+      reduced,
+    );
+    const entranceMotion = resolveMotion(theme.motion, hero ? "card" : "entrance", {
+      reducedMotion: reduced,
+      lowEnd,
+    });
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: entranceMotion.durationMs,
+      delay,
+      easing: bezier(entranceMotion.curve),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Entrance runs once on mount; token/reduced changes don't replay it.
+  }, []);
+  const offset = effectiveEntranceOffset(theme.motion.entrance.translateY, reduced);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] });
+  const scale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [hero && !reduced ? theme.motion.entrance.heroScaleFrom : 1, 1],
+  });
+  return (
+    <Animated.View style={[style, { opacity: progress, transform: [{ translateY }, { scale }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+interface FeedbackPulseProps {
+  /** Change this value to replay: "correct" bounces, "wrong" shakes gently. */
+  signal: "correct" | "wrong" | "pop" | "celebration" | null;
+  /** Distinguishes repeated signals of the same kind. */
+  signalKey?: string | number | undefined;
+  /** Set false for decorative pops (badge, phase change). */
+  haptic?: boolean | undefined;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle> | undefined;
+}
+
+/**
+ * Feedback moment by intent (theory item 10): correct = feedback
+ * bounce (repeated, subtle), wrong = shake intent (damped, never
+ * harsh), pop = selection spring. Reduced-motion variants keep
+ * the meaning statically: shake -> warning border overlay,
+ * correct/pop -> static seal (children already carry icon+text),
+ * with only a short opacity settle. Haptics from the 4-token
+ * palette via the intent token.
+ */
+export function FeedbackPulse({
+  signal,
+  signalKey,
+  haptic = true,
+  children,
+  style,
+}: FeedbackPulseProps) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const reduced = reducedMotion || lowEnd;
+  const haptics = useHaptics();
+  const scale = useRef(new Animated.Value(1)).current;
+  const translateX = useRef(new Animated.Value(0)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  const intent =
+    signal === "wrong"
+      ? "shake"
+      : signal === "pop"
+        ? "selection"
+        : signal === "celebration"
+          ? "celebration"
+          : "feedback";
+  const feedbackMotion = resolveMotion(theme.motion, intent, {
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  useEffect(() => {
+    if (!signal) return;
+    if (first.current) {
+      first.current = false;
+      // A signal present on first mount is a real event (the banner
+      // mounts because the answer was just graded), so still play it.
+    }
+    if (haptic && feedbackMotion.haptic) haptics(feedbackMotion.haptic);
+    if (reduced) {
+      // Static variant: brief opacity settle only; the border
+      // overlay below (wrong) / seal+text (correct) carry meaning.
+      opacity.setValue(0.55);
+      const fade = Animated.timing(opacity, {
+        toValue: 1,
+        duration: feedbackMotion.durationMs,
+        easing: bezier(feedbackMotion.curve),
+        useNativeDriver: true,
+      });
+      fade.start();
+      return () => fade.stop();
+    }
+    if (signal === "wrong") {
+      // Damped shake: offsets decay (5,-5,3,-2,0) — a nudge, not
+      // a punishment. Shorter and smaller than the correct bounce.
+      const shake = Animated.sequence(
+        ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
+          Animated.timing(translateX, {
+            toValue,
+            duration: feedbackMotion.durationMs / ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
+            easing: bezier(feedbackMotion.curve),
+            useNativeDriver: true,
+          }),
+        ),
+      );
+      shake.start();
+      return () => shake.stop();
+    }
+    scale.setValue(1 - feedbackMotion.maxScaleDeviation);
+    const bounce = Animated.spring(scale, {
+      toValue: 1,
+      ...springConfig(feedbackMotion.spring),
+    });
+    bounce.start();
+    return () => bounce.stop();
+  }, [signal, signalKey]);
+  return (
+    <Animated.View style={[style, { opacity, transform: [{ scale }, { translateX }] }]}>
+      {children}
+      {reduced && signal === "wrong" ? (
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: theme.shape.card,
+            borderWidth: 2,
+            borderColor: theme.colors.warning,
+          }}
+        />
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** Gentle looping float for empty-state icons; still under reduced motion. */
+export function Float({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const reduced = reducedMotion || lowEnd;
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: resolveMotion(theme.motion, "ambient", { reducedMotion: reduced }).durationMs,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: resolveMotion(theme.motion, "ambient", { reducedMotion: reduced }).durationMs,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced]);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
+  return <Animated.View style={[style, { transform: [{ translateY }] }]}>{children}</Animated.View>;
+}
+
+/**
+ * Flashcard flip (flip intent): mount (or remount via key when
+ * front/back swaps) rotates in around the vertical axis with
+ * perspective. Reduced-motion variant: crossfade, no rotation.
+ */
+export function FlipIn({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const reduced = reducedMotion || lowEnd;
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const flipMotion = resolveMotion(theme.motion, "flip", {
+      reducedMotion: reduced,
+      lowEnd,
+    });
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: flipMotion.durationMs,
+      easing: bezier(flipMotion.curve),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Flip runs once on mount/remount-by-key.
+  }, []);
+  const rotateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: reduced ? ["0deg", "0deg"] : ["72deg", "0deg"],
+  });
+  return (
+    <Animated.View
+      style={[style, { opacity: progress, transform: [{ perspective: 900 }, { rotateY }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+interface FadeThroughProps {
+  /** Changing this key fades/slides the new content in (M3 fade-through). */
+  swapKey: string;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle> | undefined;
+}
+
+/**
+ * In-screen content swap (agenda day/week, filter/mode changes):
+ * the incoming content settles from a partial-opacity floor with a
+ * short rise instead of replacing the old content in one dry frame.
+ * First mount renders settled (the screen entrance owns that
+ * motion); only key changes animate. Interruptible: a new key
+ * restarts from the floor, never queues.
+ */
+export function FadeThrough({ swapKey, children, style }: FadeThroughProps) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const progress = useRef(new Animated.Value(1)).current;
+  const previousKey = useRef(swapKey);
+  useEffect(() => {
+    if (previousKey.current === swapKey) return;
+    previousKey.current = swapKey;
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: effectiveDurationMs(theme.motion.transition.fadeThroughMs, reduced),
+      easing: bezier(theme.motion.curve.decelerate),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [progress, swapKey, reduced, theme]);
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+          transform: [
+            {
+              translateY: progress.interpolate({
+                inputRange: [0, 1],
+                // Sessão viva: 8px shared-axis fade-through shift.
+                outputRange: [reduced ? 0 : 8, 0],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {/* The fade-through is the one motion; row/card entrances
+          inside must not cascade on top of it. */}
+      <EntranceCascadeProvider suppressed>{children}</EntranceCascadeProvider>
+    </Animated.View>
+  );
+}
+
+/**
+ * Tab scene interpolator (smooth-transition pass): overlapping
+ * crossfade + short direction-aware slide + subtle scale, driven by
+ * React Navigation's per-scene progress. Replaces the stock "shift"
+ * preset (150ms, both scenes half-transparent mid-way = dry dip).
+ * Ranges are pure logic in motion-logic (unit-tested for the
+ * no-alpha-dip property); the previous scene stays attached and
+ * opaque underneath while the incoming scene settles on top.
+ */
+export function tabSceneStyleInterpolator(
+  slideDistance: number,
+  scaleFrom: number,
+  reducedMotion: boolean,
+) {
+  const ranges = tabSceneRanges(slideDistance, scaleFrom, reducedMotion);
+  return ({ current }: { current: { progress: Animated.Value } }) => ({
+    sceneStyle: {
+      opacity: current.progress.interpolate({
+        inputRange: ranges.inputRange,
+        outputRange: ranges.opacity,
+      }),
+      transform: [
+        {
+          translateX: current.progress.interpolate({
+            inputRange: ranges.inputRange,
+            outputRange: ranges.translateX,
+          }),
+        },
+        {
+          scale: current.progress.interpolate({
+            inputRange: ranges.inputRange,
+            outputRange: ranges.scale,
+          }),
+        },
+      ],
+    },
+  });
+}
