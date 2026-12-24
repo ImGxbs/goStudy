@@ -11,10 +11,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -56,6 +53,7 @@ import { TextField } from "../text-field";
 import { institutionForTrack } from "../../catalog/vestibulinho-logic";
 import { AssemblyStatus, GoalPicker } from "./auto-track";
 import { VestibulinhoCard } from "./vestibulinho-card";
+import { moduleIcon } from "../../knowledge-web/knowledge-icons";
 
 export interface CatalogSectionProps {
   subjects: Subject[];
@@ -281,7 +279,7 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
               <View style={styles.moduleRow}>
                 <ListRow
                   label={t("catalog.moduleOrder", { order: index + 1, name: moduleName })}
-                  icon={present ? "check-circle-outline" : "file-tree"}
+                  icon={moduleIcon(catalogModule.id, subject.id)}
                   value={present ? t("catalog.modulePresent") : undefined}
                 />
                 <View style={styles.subtopics}>
@@ -443,7 +441,7 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
                       : catalogName(hit.subject.name, locale)
                   }
                   subtitle={catalogName(hit.track.name, locale)}
-                  icon={hit.subject.icon}
+                  icon={hit.module ? moduleIcon(hit.module.id, hit.subject.id) : hit.subject.icon}
                   onPress={() => {
                     setTrackId(hit.track.id);
                     setSubjectId(hit.subject.id);

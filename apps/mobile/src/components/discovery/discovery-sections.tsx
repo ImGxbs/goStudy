@@ -76,6 +76,12 @@ import { Segmented } from "../segmented";
 import { TextField } from "../text-field";
 import { hasRichImages } from "../../services/rich-text-logic";
 import { RichText } from "../rich-text";
+import {
+  enemAreaIcon,
+  profileModuleIcon,
+  profileSubjectIcon,
+  subjectIcon,
+} from "../../knowledge-web/knowledge-icons";
 
 const NONE = "none";
 const COUNTS = ["5", "10", "20"] as const;
@@ -360,7 +366,7 @@ export function LessonDiscoverySection({
             ...subjects.map((entry) => ({
               value: entry.id,
               label: entry.name,
-              icon: "book-open-outline" as const,
+              icon: profileSubjectIcon(entry),
             })),
           ]}
           selected={subjectId}
@@ -377,7 +383,7 @@ export function LessonDiscoverySection({
               ...subjectTopics.map((topic) => ({
                 value: topic.id,
                 label: topic.name,
-                icon: "file-tree" as const,
+                icon: profileModuleIcon(subject?.name ?? "", topic.name),
               })),
             ]}
             selected={topicId}
@@ -914,7 +920,7 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
                 ...MATERIAS.map((entry) => ({
                   value: entry.value,
                   label: t(entry.labelKey),
-                  icon: "book-open-outline" as const,
+                  icon: subjectIcon(entry.value),
                 })),
               ]}
               selected={materia}
@@ -964,7 +970,7 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
               options={DISCIPLINES.map((entry) => ({
                 value: entry.value,
                 label: t(entry.labelKey),
-                icon: "bookshelf" as const,
+                icon: enemAreaIcon(entry.value),
               }))}
               selected={discipline}
               onSelect={(value) => setDiscipline(value as EnemDiscipline)}
@@ -984,7 +990,7 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
               options={unofficialSubjects.map((entry) => ({
                 value: entry.value,
                 label: t(entry.labelKey),
-                icon: "book-open-outline" as const,
+                icon: subjectIcon(entry.value),
               }))}
               selected={effectiveUnofficialSubject ?? ""}
               onSelect={setUnofficialSubject}
@@ -1061,7 +1067,7 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
             ...subjects.map((entry) => ({
               value: entry.id,
               label: entry.name,
-              icon: "book-open-outline" as const,
+              icon: profileSubjectIcon(entry),
             })),
           ]}
           selected={subjectId}

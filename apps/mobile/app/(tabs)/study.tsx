@@ -25,7 +25,6 @@ import { SectionHeader } from "../../src/components/section-header";
 import { Segmented } from "../../src/components/segmented";
 import { TextField } from "../../src/components/text-field";
 import {
-  catalogSubjectForProfileSubject,
   durationParts,
   orderedTrackSubjects,
   subjectProgress,
@@ -49,6 +48,7 @@ import {
 } from "../../src/catalog/module-prep-service";
 import { AssemblyStatus, GoalPicker } from "../../src/components/catalog/auto-track";
 import { CatalogSection } from "../../src/components/catalog/catalog-section";
+import { KnowledgeWebSection } from "../../src/components/knowledge-web/knowledge-web-section";
 import {
   SubjectLessons,
   type SubjectAnchorInfo,
@@ -105,6 +105,8 @@ import { GuidedSessionSection } from "../../src/components/refinement/guided-ses
 import { GlobalSearchSection } from "../../src/components/refinement/slice-d-cards";
 import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
+import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/knowledge-icons";
+import { SubjectBadge } from "../../src/components/subject-badge";
 
 const KINDS: LessonKind[] = ["video", "article", "document", "link", "other"];
 const KIND_KEYS: Record<LessonKind, string> = {
@@ -172,6 +174,7 @@ const STUDY_SECTION_TITLES = {
   notes: "declutter.notesButton",
   discover: "declutter.discoverButton",
   catalog: "catalog.title",
+  knowledge: "knowledgeWeb.title",
   search: "study.search",
   playlists: "study.playlists",
   tags: "study.tags",
@@ -192,6 +195,7 @@ export default function StudyScreen() {
     "notes",
     "discover",
     "catalog",
+    "knowledge",
     "search",
     "playlists",
     "tags",
@@ -760,7 +764,7 @@ export default function StudyScreen() {
     return (
       <Card key={subject.id} backgroundColor={cardArea.container}>
         <View style={styles.headerRow}>
-          <Icon name="book-open" size={30} color={cardArea.accent} />
+          <SubjectBadge subjectName={subject.name} storedIcon={subject.icon} track={chosenTrack} size={44} />
           <View style={styles.headerTexts}>
             <Text style={[styles.heroTitle, { color: cardArea.onContainer }]}>{subject.name}</Text>
             <Text style={[styles.heroSubtitle, { color: cardArea.onContainerMuted }]}>
@@ -880,7 +884,6 @@ export default function StudyScreen() {
     sortedSubjectEntries.find((entry) => subjectBucket(entry) !== "completed")?.id ?? null;
   const heroSubjectCard = (entry: (typeof subjectEntries)[number]) => {
     const { subject, progress } = entry;
-    const catalogSubject = catalogSubjectForProfileSubject(subject.name, chosenTrack);
     const subtitle = progress.nextLesson
       ? [
           progress.currentModule
@@ -898,7 +901,7 @@ export default function StudyScreen() {
         key={subject.id}
         variant={entry.id === vividSubjectId ? "vivid" : "compact"}
         area={subjectAreas[entry.order % subjectAreas.length] ?? area}
-        icon={catalogSubject?.icon ?? "book-open"}
+        icon={progress.currentModule ? profileModuleIcon(subject.name, progress.currentModule.name, chosenTrack) : profileSubjectIcon(subject, chosenTrack)}
         title={subject.name}
         subtitle={subtitle}
         meta={t("ux.lessonsProgress", {
@@ -980,7 +983,11 @@ export default function StudyScreen() {
     hero.kind === "first" || hero.kind === "continue" ? (
       <HeroCard
         area={theme.areas.study}
-        icon="book-open"
+        icon={
+          hero.entry.topic
+            ? profileModuleIcon(hero.entry.subject.name, hero.entry.topic.name, chosenTrack)
+            : profileSubjectIcon(hero.entry.subject, chosenTrack)
+        }
         title={
           hero.kind === "first"
             ? t("declutter.firstLessonTitle")
@@ -1210,6 +1217,14 @@ export default function StudyScreen() {
                     subtitle={t("declutter.discoverButtonSubtitle")}
                     onPress={() => open("discover")}
                   />
+                  <FeatureCard
+                    variant="row"
+                    area={theme.areas.study}
+                    icon="sitemap-outline"
+                    title={t("knowledgeWeb.title")}
+                    subtitle={t("knowledgeWeb.subtitle")}
+                    onPress={() => open("knowledge")}
+                  />
                   <NavGroup>
                     <ListRow
                       area={theme.areas.settings}
@@ -1365,7 +1380,7 @@ export default function StudyScreen() {
                         ? t("declutter.reviewModule", { module: reviewTarget.topic.name })
                         : t("declutter.quickReview")
                     }
-                    icon="timer-outline"
+                    icon={reviewTarget.topic ? profileModuleIcon(reviewTarget.subject.name, reviewTarget.topic.name, chosenTrack) : profileSubjectIcon(reviewTarget.subject, chosenTrack)}
                     subtitle={reviewTarget.subject.name}
                   />
                   <View style={styles.rowActions}>
@@ -1413,6 +1428,12 @@ export default function StudyScreen() {
                 playlists={data.playlists}
                 lessons={data.lessons}
                 onSaved={() => void refresh()}
+              />
+            ) : null}
+            {section === "knowledge" ? (
+              <KnowledgeWebSection
+                subjects={data.subjects}
+                onOpenSubject={(id) => openSubjectLessons(id)}
               />
             ) : null}
             {section === "search" ? <GlobalSearchSection /> : null}
@@ -1551,7 +1572,7 @@ export default function StudyScreen() {
                   <>
                     <SectionHeader
                       title={t("study.selectedSubjectName", { name: selectedSubject.name })}
-                      icon="book-open"
+                      icon={profileSubjectIcon(selectedSubject, chosenTrack)}
                     />
                     <View style={styles.rowActions}>
                       <AppButton
@@ -1581,7 +1602,7 @@ export default function StudyScreen() {
                           >
                             <ListRow
                               label={topic.name}
-                              icon={depth > 0 ? "subdirectory-arrow-right" : "file-tree"}
+                              icon={depth > 0 ? "subdirectory-arrow-right" : profileModuleIcon(selectedSubject.name, topic.name, chosenTrack)}
                               selected={parentTopicId === topic.id}
                             />
                             <View style={styles.rowActions}>
@@ -1625,7 +1646,7 @@ export default function StudyScreen() {
                           <View style={styles.rowActions}>
                             <Chip
                               label={parentTopic.name}
-                              icon="file-tree"
+                              icon={profileModuleIcon(selectedSubject.name, parentTopic.name, chosenTrack)}
                               tone="primary"
                               selected
                               onPress={() => setParentTopicId(null)}
@@ -1706,13 +1727,13 @@ export default function StudyScreen() {
                         {selectedSubject ? (
                           <Chip
                             label={selectedSubject.name}
-                            icon="book-open"
+                            icon={profileSubjectIcon(selectedSubject, chosenTrack)}
                             tone="primary"
                             selected
                           />
                         ) : null}
                         {parentTopic ? (
-                          <Chip label={parentTopic.name} icon="file-tree" tone="primary" selected />
+                          <Chip label={parentTopic.name} icon={selectedSubject ? profileModuleIcon(selectedSubject.name, parentTopic.name, chosenTrack) : "file-tree"} tone="primary" selected />
                         ) : null}
                       </View>
                     ) : null}
@@ -1911,7 +1932,7 @@ export default function StudyScreen() {
                       <View style={styles.rowActions}>
                         <Chip
                           label={selectedSubject.name}
-                          icon="book-open"
+                          icon={profileSubjectIcon(selectedSubject, chosenTrack)}
                           tone="primary"
                           selected
                         />
@@ -1950,13 +1971,13 @@ export default function StudyScreen() {
                     return (
                       <Card key={note.id}>
                         <View style={styles.headerRow}>
-                          <View style={styles.badge}>
-                            <Icon
-                              name="note-text-outline"
-                              size={24}
-                              color={theme.colors.onPrimaryContainer}
-                            />
-                          </View>
+                          {noteSubject ? (
+                            <SubjectBadge subjectName={noteSubject.name} storedIcon={noteSubject.icon} track={chosenTrack} size={40} />
+                          ) : (
+                            <View style={styles.badge}>
+                              <Icon name="note-text-outline" size={24} color={theme.colors.onPrimaryContainer} />
+                            </View>
+                          )}
                           <View style={styles.headerTexts}>
                             <Text style={styles.label}>{note.title}</Text>
                             {noteSubject ? (

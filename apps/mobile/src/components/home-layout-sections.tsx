@@ -13,9 +13,11 @@ import type { WeeklyConsistency } from "../retention/slice5-logic";
 import { useUiStore } from "../store/ui-store";
 import { useTheme, useTypography } from "../theme-context";
 import { Card } from "./card";
-import { Icon, type IconName } from "./icon";
+import { Icon } from "./icon";
 import { ProgressBar } from "./progress-bar";
+import { profileSubjectIcon } from "../knowledge-web/knowledge-icons";
 import { SectionHeader } from "./section-header";
+import { SubjectBadge } from "./subject-badge";
 import { accentBadge, typeRoles } from "./ui-rhythm";
 
 /**
@@ -35,10 +37,6 @@ function subjectAreas(theme: ReturnType<typeof useTheme>): AreaTokens[] {
     theme.areas.ai,
     theme.areas.home,
   ];
-}
-
-function subjectIcon(row: HomeSubjectRow): IconName {
-  return (row.subject.icon as IconName | null) ?? "book-open";
 }
 
 /* ------------------------------------------------------------------ */
@@ -345,20 +343,12 @@ const ContinueRow = memo(function ContinueRow({
           },
         ]}
       >
-        <View
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: theme.shape.tile,
-            borderWidth: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-            ...accentBadge(theme, area.accent),
-          }}
-        >
-          <Icon name={subjectIcon(row)} size={24} color={area.accent} />
-        </View>
+        <SubjectBadge
+          subjectName={row.subject.name}
+          storedIcon={row.subject.icon}
+          moduleName={row.moduleName}
+          size={48}
+        />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text numberOfLines={2} style={{ color: theme.colors.onSurface, ...roles.cardTitle }}>
             {title}
@@ -506,15 +496,7 @@ const SubjectTile = memo(function SubjectTile({
               justifyContent: "center",
             }}
           >
-            <Text
-              style={{
-                color: area.onContainer,
-                fontSize: typography.label + 3,
-                fontWeight: "800",
-              }}
-            >
-              {row.subject.name.trim().charAt(0).toUpperCase()}
-            </Text>
+            <Icon name={profileSubjectIcon(row.subject)} size={20} color={area.onContainer} />
           </View>
           <View style={{ gap: 4 }}>
             <Text

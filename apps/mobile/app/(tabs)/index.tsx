@@ -63,6 +63,11 @@ import { Entrance, usePressMotion } from "../../src/motion";
 import { createLoaderGate } from "../../src/store/loader-gate";
 import { useUiStore } from "../../src/store/ui-store";
 import { useTheme, useTypography } from "../../src/theme-context";
+import {
+  moduleIcon,
+  profileModuleIcon,
+  profileSubjectIcon,
+} from "../../src/knowledge-web/knowledge-icons";
 
 /**
  * Home = ONLY today, and the print fold ends the screen (slice 1,
@@ -408,6 +413,8 @@ export default function HomeScreen() {
     const parts = progress.nextLesson ? durationParts(progress.nextLesson.durationSeconds) : null;
     return {
       subjectId: row.subject.id,
+      subjectName: row.subject.name,
+      moduleName: progress.currentModule?.name ?? null,
       title: [row.subject.name, progress.currentModule?.name].filter(Boolean).join(" · "),
       current:
         lessonIndex >= 0 ? lessonIndex + 1 : Math.min(row.lessonsWatched + 1, row.lessonsTotal),
@@ -631,7 +638,7 @@ export default function HomeScreen() {
         return (
           <HeroCard
             area={theme.areas.practice}
-            icon="play"
+            icon={continueEntry.topic ? profileModuleIcon(continueEntry.subject.name, continueEntry.topic.name) : profileSubjectIcon(continueEntry.subject)}
             title={
               [continueEntry.subject.name, continueEntry.topic?.name].filter(Boolean).join(" · ") ||
               continueEntry.lesson.title
@@ -740,7 +747,7 @@ export default function HomeScreen() {
                  the win (seeded flashcards below remain). */
               <HeroCard
                 area={theme.areas.practice}
-                icon="trophy-outline"
+                icon={moduleIcon(firstWinPack.catalogModuleId, firstWinPack.catalogSubjectId)}
                 eyebrow={t("firstWin.homeHeroEyebrow")}
                 title={t(
                   firstWin && firstWin.answered.length > 0
@@ -814,7 +821,11 @@ export default function HomeScreen() {
                     <FeatureCard
                       variant="row"
                       area={theme.areas.study}
-                      icon="book-open"
+                      icon={
+                        nextSubjectRow.moduleName
+                          ? profileModuleIcon(nextSubjectRow.subjectName, nextSubjectRow.moduleName)
+                          : profileSubjectIcon({ name: nextSubjectRow.subjectName })
+                      }
                       title={nextSubjectRow.title}
                       subtitle={
                         nextSubjectRow.minutes !== null

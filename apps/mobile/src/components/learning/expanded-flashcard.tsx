@@ -57,6 +57,7 @@ import {
   STACK_VERTICAL_FOLLOW,
 } from "./card-stack-logic";
 import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
+import { SubjectBadge } from "../subject-badge";
 
 const GRADES: FlashcardGrade[] = ["again", "hard", "good", "easy"];
 const GRADE_KEYS: Record<FlashcardGrade, string> = {
@@ -609,6 +610,7 @@ export function ExpandedFlashcard({
         >
           <View style={styles.content}>
             <View style={styles.topRow}>
+              <SubjectBadge subjectName={subjectName(layerCard)} size={28} />
               <Text style={styles.deckLabel} numberOfLines={2}>
                 {subjectName(layerCard)}
               </Text>
@@ -686,6 +688,7 @@ export function ExpandedFlashcard({
                   >
                     <View style={styles.content}>
                       <View style={styles.topRow}>
+                        <SubjectBadge subjectName={subjectName(card)} size={28} />
                         {/* 2-line visual cap; TalkBack gets the full
                           deck label, never the ellipsized text. */}
                         <Text

@@ -64,6 +64,7 @@ import { AnswerInput, AnswerKeyView, GradeResultView } from "./answer-input";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { DIFFICULTIES, DIFFICULTY_ICONS, DIFFICULTY_KEYS } from "./question-form";
 import { QuestionStemCard } from "./question-stem";
+import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 import {
   ChipRow,
   Notice,
@@ -691,7 +692,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
               ...data.subjects.map((subject) => ({
                 value: subject.id,
                 label: subject.name,
-                icon: "book-open" as const,
+                icon: profileSubjectIcon(subject),
               })),
             ]}
             selected={subjectId ?? ""}
@@ -764,7 +765,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
             return (
               <View key={entry.subjectId} style={styles.actions}>
                 <ListRow
-                  icon="alert-circle-outline"
+                  icon={profileSubjectIcon({ name: subjectName(entry.subjectId) })}
                   label={subjectName(entry.subjectId)}
                   subtitle={meta}
                 />

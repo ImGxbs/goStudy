@@ -8,10 +8,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -31,6 +28,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { SectionHeader } from "../section-header";
+import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
 
 export function NextModuleSuggestion({
   subjects,
@@ -142,7 +140,10 @@ export function NextModuleSuggestion({
 
   return (
     <Card backgroundColor={theme.areas.ai.container}>
-      <SectionHeader title={t("catalog.suggestedForYou")} icon="creation" />
+      <SectionHeader
+        title={t("catalog.suggestedForYou")}
+        icon={profileModuleIcon(subject.name, moduleTopic.name)}
+      />
       <Text style={styles.body}>
         {t("catalog.nextModuleLabel", { subject: subject.name, module: moduleTopic.name })}
       </Text>

@@ -517,7 +517,7 @@ export const CATALOG_SUBJECTS: CatalogSubject[] = [
       ["comparativos", "Comparativos e superlativos", "Comparatives and superlatives"],
     ]),
   ]),
-  s("espanhol", "translate", "linguagens", "Espanhol", "Spanish", [
+  s("espanhol", "comment-text-outline", "linguagens", "Espanhol", "Spanish", [
     m("esp-leitura", "Leitura e interpretação", "Reading comprehension", [
       ["estrategias", "Estratégias de leitura", "Reading strategies"],
       ["heterossemanticos", "Heterossemânticos", "False friends"],
@@ -708,7 +708,7 @@ CATALOG_SUBJECTS.push(
       ["dre", "Demonstração do resultado", "Income statement"],
     ]),
   ]),
-  s("portugues-ef", "book-open-page-variant-outline", null, "Português", "Portuguese", [
+  s("portugues-ef", "book-alphabet", null, "Português", "Portuguese", [
     m("pef-leitura", "Leitura e interpretação", "Reading comprehension", [
       ["generos", "Gêneros textuais", "Text genres"],
       ["inferencia", "Inferência e ideia central", "Inference and main idea"],
@@ -730,7 +730,7 @@ CATALOG_SUBJECTS.push(
       ["literatura", "Gêneros literários e poesia", "Literary genres and poetry"],
     ]),
   ]),
-  s("matematica-ef", "calculator-variant-outline", null, "Matemática", "Mathematics", [
+  s("matematica-ef", "abacus", null, "Matemática", "Mathematics", [
     m("mef-numeros", "Números e operações", "Numbers and operations", [
       ["inteiros", "Números inteiros", "Integers"],
       ["fracoes", "Frações e decimais", "Fractions and decimals"],
@@ -764,7 +764,7 @@ CATALOG_SUBJECTS.push(
       ["volumes", "Volumes de sólidos", "Volumes of solids"],
     ]),
   ]),
-  s("ciencias-ef", "flask-outline", null, "Ciências", "Science", [
+  s("ciencias-ef", "microscope", null, "Ciências", "Science", [
     m("cef-vida", "Vida e evolução", "Life and evolution", [
       ["celula", "Célula e corpo humano", "Cell and human body"],
       ["ecossistemas", "Ecossistemas", "Ecosystems"],
@@ -789,7 +789,7 @@ CATALOG_SUBJECTS.push(
       ["acidos-bases", "Ácidos, bases e pH", "Acids, bases and pH"],
     ]),
   ]),
-  s("historia-ef", "bank-outline", null, "História", "History", [
+  s("historia-ef", "castle", null, "História", "History", [
     m("hef-antiga-medieval", "Mundo antigo e medieval", "Ancient and medieval world", [
       ["civilizacoes", "Civilizações antigas", "Ancient civilizations"],
       ["feudalismo", "Feudalismo", "Feudalism"],
@@ -803,7 +803,7 @@ CATALOG_SUBJECTS.push(
       ["atual", "Brasil e mundo atual", "Brazil and world today"],
     ]),
   ]),
-  s("geografia-ef", "earth", null, "Geografia", "Geography", [
+  s("geografia-ef", "compass-outline", null, "Geografia", "Geography", [
     m("gef-cartografia", "Cartografia e orientação", "Cartography and orientation", [
       ["mapas", "Mapas e escalas", "Maps and scales"],
       ["coordenadas", "Coordenadas geográficas", "Geographic coordinates"],
@@ -817,7 +817,7 @@ CATALOG_SUBJECTS.push(
       ["cidades", "Cidades e campo", "Cities and countryside"],
     ]),
   ]),
-  s("ingles-ef", "translate", null, "Inglês", "English", [
+  s("ingles-ef", "alphabetical-variant", null, "Inglês", "English", [
     m("ief-basico", "Inglês básico", "Basic English", [
       ["vocabulario", "Vocabulário essencial", "Essential vocabulary"],
       ["presente", "Present simple e continuous", "Present simple and continuous"],
@@ -835,7 +835,7 @@ CATALOG_SUBJECTS.push(
   ]),
   s(
     "redacao-ef",
-    "pencil-outline",
+    "fountain-pen",
     null,
     "Redação e produção de texto",
     "Essay and text production",

@@ -1,11 +1,5 @@
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Text } from "./app-text";
 import { Children, isValidElement, useEffect } from "react";
 

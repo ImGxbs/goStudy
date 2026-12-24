@@ -14,12 +14,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -50,6 +45,7 @@ import { SummaryPanel } from "../refinement/ai-tools";
 import { MasteryPlacementSection } from "../refinement/mastery-placement";
 import { useScreenScroll, type MeasurableNode, type ScreenAnchor } from "../screen";
 import { ShareModuleButton } from "../refinement/slice-d-cards";
+import { SubjectBadge } from "../subject-badge";
 
 export interface SubjectAnchorInfo {
   anchor: ScreenAnchor | null;
@@ -571,22 +567,11 @@ export function SubjectLessons({
                     ].join(". ")}
                     accessibilityState={{ expanded: isExpanded }}
                   >
-                    <Icon
-                      name={
-                        state === "completed"
-                          ? "check-circle"
-                          : state === "current"
-                            ? "play-circle"
-                            : "file-tree"
-                      }
-                      size={28}
-                      color={
-                        state === "completed"
-                          ? theme.colors.success
-                          : state === "current"
-                            ? theme.colors.primary
-                            : theme.colors.onSurfaceMuted
-                      }
+                    <SubjectBadge
+                      subjectName={subject.name}
+                      storedIcon={subject.icon}
+                      moduleName={entry.topic.name}
+                      size={40}
                     />
                     <View style={styles.moduleTexts}>
                       <Text style={styles.moduleTitle}>

@@ -5,10 +5,7 @@
  * revealed only after the attempt, Planalto attribution).
  */
 import { useMemo, useState } from "react";
-import {
-  Linking,
-  View,
-} from "react-native";
+import { Linking, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 

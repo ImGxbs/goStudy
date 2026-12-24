@@ -8,10 +8,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -50,6 +47,7 @@ import { Notice } from "../learning/shared";
 import { SummaryPanel } from "../refinement/ai-tools";
 import { SectionHeader } from "../section-header";
 import { ShareModuleButton } from "../refinement/slice-d-cards";
+import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
 
 export interface ModuleHomeProps {
   subject: Subject;
@@ -218,7 +216,7 @@ export function ModuleHome({
               subject: subject.name,
               module: next.topic.name,
             })}
-            icon="compass-outline"
+            icon={profileModuleIcon(subject.name, next.topic.name)}
             tone="primary"
           />
         </View>
@@ -233,7 +231,7 @@ export function ModuleHome({
           <View style={styles.moduleCard}>
             <ListRow
               label={t("catalog.moduleOrder", { order: index + 1, name: entry.topic.name })}
-              icon={entry.status?.status === "ready" ? "check-circle-outline" : "file-tree"}
+              icon={profileModuleIcon(subject.name, entry.topic.name)}
               value={
                 entry.status
                   ? t(
