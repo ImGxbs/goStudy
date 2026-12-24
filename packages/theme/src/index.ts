@@ -1,0 +1,1965 @@
+/**
+ * Design tokens and themes.
+ *
+ * A theme is a complete token set plus metadata. Themes change
+ * appearance only — never hierarchy, navigation, or behavior
+ * (see docs/THEMING.md). Adding a theme (Stage 10) means adding a
+ * token set here; screens do not change.
+ */
+
+export interface ColorTokens {
+  background: string;
+  surface: string;
+  surfaceElevated: string;
+  onSurface: string;
+  onSurfaceMuted: string;
+  primary: string;
+  onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
+  secondary: string;
+  onSecondary: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+  success: string;
+  successContainer: string;
+  onSuccessContainer: string;
+  warning: string;
+  warningContainer: string;
+  onWarningContainer: string;
+  error: string;
+  errorContainer: string;
+  onErrorContainer: string;
+  surfaceVariant: string;
+  onSurfaceVariant: string;
+  outline: string;
+  divider: string;
+  /** Translucent white tile used for icons over vivid gradients. */
+  glassSurface: string;
+  glassBorder: string;
+  onGlass: string;
+  /** White pill call-to-action shown over colorful hero cards. */
+  ctaSurface: string;
+  onCtaSurface: string;
+  /** Floating island navigation surface and vivid selected segment. */
+  islandSurface: string;
+  islandBorder: string;
+  islandSelected: string;
+  onIslandSelected: string;
+  /** Translucent badge surface shown over colorful hero cards. */
+  badgeSurface: string;
+  onBadgeSurface: string;
+  /* MD3 surface-container tonal ladder (lowest..highest) + dim/bright.
+     Every theme provides the full ladder so components can pick a
+     tonal tier instead of inventing grays; Liquid Glass tiers are
+     translucent rgba so the ambient background shows through. */
+  surfaceDim: string;
+  surfaceBright: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  outlineVariant: string;
+  tertiary: string;
+  onTertiary: string;
+  tertiaryContainer: string;
+  onTertiaryContainer: string;
+  onError: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+  inversePrimary: string;
+  scrim: string;
+  shadow: string;
+  /** MD3 state layers: hover 8%, focus/pressed 10% overlays. */
+  stateHover: string;
+  stateFocus: string;
+  statePressed: string;
+  /** Specular top-edge highlight (Liquid Glass light catch). */
+  specular: string;
+  /* Semantic component surfaces: filled / tonal / outlined buttons
+     and chips resolve per theme (MD3 filled=primary, tonal=
+     secondaryContainer, outlined=transparent+outline; Liquid Glass
+     = tinted/translucent glass; goStudy = vivid island violet). */
+  filledButton: string;
+  onFilledButton: string;
+  tonalButton: string;
+  onTonalButton: string;
+  outlinedButtonSurface: string;
+  onOutlinedButton: string;
+  outlinedButtonBorder: string;
+  chipSurface: string;
+  onChipSurface: string;
+  chipBorder: string;
+  chipSelectedSurface: string;
+  onChipSelectedSurface: string;
+}
+
+export interface TypographyTokens {
+  fontFamily: string;
+  display: number;
+  title: number;
+  heading: number;
+  body: number;
+  label: number;
+  caption: number;
+  /** MD3 headlineMedium tier between title and heading. */
+  headline: number;
+  /**
+   * Reading scale for question content (2026-12-22 fix): stems are
+   * long-form reading, never display/title type. Derived from body
+   * in completeTypography so every theme lands in the same
+   * comfortable band: stem 16-18, alternative 15-17, base text
+   * (texto-base/quote) one step below the stem, meta chips small.
+   */
+  questionStem: number;
+  questionAlternative: number;
+  questionBaseText: number;
+  questionMeta: number;
+  /** Line-height multiplier for stem/alternative/base text (~1.45). */
+  readingLineHeightMultiplier: number;
+  letterSpacingDisplay: number;
+  letterSpacingTitle: number;
+  letterSpacingBody: number;
+  letterSpacingLabel: number;
+  lineHeightMultiplier: number;
+}
+
+export interface ShapeTokens {
+  /** MD3 shape scale: extraSmall 4, small 8, medium 12, large 16,
+      extraLarge 28, full. Other themes carry their own scale. */
+  extraSmall: number;
+  small: number;
+  medium: number;
+  large: number;
+  extraLarge: number;
+  full: number;
+  /* Semantic radii: components consume these so each theme's
+     geometry is authentic (MD3 card=large 16 / chip=small 8,
+     One UI squircle card 30, Liquid Glass card 34, minimalist
+     flat 12) without screens branching on theme id. */
+  card: number;
+  hero: number;
+  chip: number;
+  button: number;
+  island: number;
+  tile: number;
+}
+
+export interface SpacingTokens {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xxl: number;
+}
+
+export interface ElevationTokens {
+  /** MD3 elevation levels 0-5 (dp): 0, 1, 3, 6, 8, 12. */
+  level0: number;
+  level1: number;
+  level2: number;
+  level3: number;
+  level4: number;
+  level5: number;
+}
+
+export type CubicBezier = readonly [number, number, number, number];
+
+export interface SpringTokens {
+  damping: number;
+  stiffness: number;
+  mass: number;
+}
+
+/**
+ * Motion system (animation pass). Bases, researched from the
+ * systems Gabriel asked to adopt:
+ * - Samsung One UI: motion shows depth/spatial structure; basic
+ *   path interpolator cubic-bezier(0.22, 0.25, 0, 1) — accelerate
+ *   fast, settle gently; minimum ~100ms; instant touch response;
+ *   transitions are never interrupted by the next touch.
+ * - Material Design 3: emphasized easing cubic-bezier(0.2, 0, 0, 1),
+ *   decelerate entering / accelerate leaving, duration scale
+ *   short 50-200ms / medium 250-400ms / long 450-600ms, stagger
+ *   cascades of 30-60ms, spring physics (M3 Expressive).
+ * - Duolingo: tactile press (depth collapses, element shifts down),
+ *   springy bounce back, instant celebratory right / gentle wrong
+ *   feedback — motion as reward, never punishment.
+ */
+/** Theory item 10: motion is named by intent, never by raw numbers. */
+export type MotionIntentName =
+  | "press"
+  | "selection"
+  | "card"
+  | "celebration"
+  | "feedback"
+  | "shake"
+  | "flip"
+  | "entrance"
+  | "transition"
+  | "ambient";
+
+/**
+ * Frequency rule (delight fatigue): what the student sees dozens of
+ * times a session stays subtle; expressive motion is reserved for
+ * rare moments, or it stops reading as a reward.
+ */
+export type MotionFrequency = "repeated" | "occasional" | "rare";
+
+/** What an animation becomes under reduced motion (never just "off"
+ * when the motion carried meaning — the meaning moves to a static
+ * signifier: border, seal, crossfade). */
+export type ReducedMotionVariant =
+  "opacity-only" | "crossfade" | "fade" | "static-seal" | "static-border" | "static";
+
+/** The whole haptic palette: exactly four tokens, no error buzz. */
+export type HapticToken = "tap" | "select" | "success" | "warning";
+
+export interface MotionIntentTokens {
+  durationMs: number;
+  curve: "oneUi" | "emphasized" | "decelerate" | "accelerate" | "standard";
+  spring: "press" | "pop" | "gentle";
+  frequency: MotionFrequency;
+  /** Largest scale deviation from 1 (squash/bounce budget). */
+  maxScaleDeviation: number;
+  reducedVariant: ReducedMotionVariant;
+  haptic: HapticToken | null;
+}
+
+export interface MotionTokens {
+  /** Legacy quick aliases, kept for existing call sites. */
+  fastMs: number;
+  normalMs: number;
+  slowMs: number;
+  duration: {
+    /** Touch response floor (One UI minimum ~100ms). */
+    instantMs: number;
+    shortMs: number;
+    mediumMs: number;
+    longMs: number;
+    celebrationMs: number;
+  };
+  curve: {
+    /** One UI basic path interpolator. */
+    oneUi: CubicBezier;
+    /** M3 emphasized. */
+    emphasized: CubicBezier;
+    /** M3 emphasized-decelerate (entering). */
+    decelerate: CubicBezier;
+    /** M3 emphasized-accelerate (leaving). */
+    accelerate: CubicBezier;
+    standard: CubicBezier;
+  };
+  spring: {
+    /** Tactile press release (Duolingo bounce, controlled). */
+    press: SpringTokens;
+    /** Celebratory pop (correct answer, badge, tab icon). */
+    pop: SpringTokens;
+    /** Gentle settle (island indicator, entrances). */
+    gentle: SpringTokens;
+  };
+  /** Cascade step between entering siblings (M3: 30-60ms). */
+  staggerMs: number;
+  /** Long lists animate at most this many entrances. */
+  maxStaggeredEntrances: number;
+  press: {
+    /** Scale while pressed (cards/buttons/chips). */
+    scale: number;
+    /** Downward shift while pressed — depth collapse. */
+    translateY: number;
+    /** Hero/large card press scale (subtler). */
+    heroScale: number;
+  };
+  entrance: {
+    /** Rise distance for fade+rise entrances. */
+    translateY: number;
+    /** Starting scale for hero scale-in. */
+    heroScaleFrom: number;
+  };
+  /**
+   * Screen-to-screen transitions (smooth-transition pass). One UI:
+   * the new surface fades/slides in overlapping the old one dimming
+   * behind, decelerate settling, never a hard cut. Durations sit in
+   * the M3 medium band; exits are shorter than entrances (M3
+   * asymmetry: accelerate out, decelerate in).
+   */
+  transition: {
+    /** Tab crossfade + shared-axis slide. */
+    tabMs: number;
+    /** Hub -> section (and back) incoming settle. */
+    sectionEnterMs: number;
+    /** Hub -> section outgoing dim/slide before the swap. */
+    sectionExitMs: number;
+    /** In-screen content swap (filters, day/week, modes). */
+    fadeThroughMs: number;
+    /** Cold-start fade from splash/black. */
+    coldStartMs: number;
+    /** Lateral travel for tab scenes (shared-axis X). */
+    tabSlideDistance: number;
+    /** Lateral travel for hub <-> section. */
+    sectionSlideDistance: number;
+    /** Incoming surfaces start at this scale (subtle depth). */
+    scaleFrom: number;
+    /**
+     * Incoming section opacity floor: content is present from the
+     * first frame and settles, instead of dipping to bare background
+     * (the outgoing section unmounts in the same commit, so a true
+     * two-surface overlap is approximated by exit-dim + floor).
+     */
+    incomingOpacityFloor: number;
+    /** Outgoing section dims to this opacity before the swap. */
+    outgoingOpacityFloor: number;
+  };
+  /**
+   * Intent tokens (theory item 10): every main animation resolves
+   * duration/curve/spring/frequency/reduced-variant/haptic from
+   * here. Bands: press 80-120ms, selection 150-200, card 250-350,
+   * celebration 450-600 (Material/NN-g timing research).
+   */
+  intent: Record<MotionIntentName, MotionIntentTokens>;
+  /** 4-token haptic palette; call sites name a token, not a buzz. */
+  haptic: Record<HapticToken, { kind: "impact-light" | "selection" | "success" | "warning" }>;
+}
+
+export type BlurTintToken =
+  "dark" | "light" | "default" | "systemUltraThinMaterialDark" | "systemUltraThinMaterialLight";
+
+export interface EffectTokens {
+  /** Opacity of the oversized decorative icon bleeding off a card. */
+  decorativeIconOpacity: number;
+  /** Opacity of soft decorative circles over gradient cards. */
+  decorativeShapeOpacity: number;
+  glassBorderWidth: number;
+  /**
+   * Real backdrop blur (expo-blur BlurView). 0 = no blur views are
+   * rendered at all; only Liquid Glass sets this (>0), so other
+   * themes pay zero blur cost. Intensity 1-100.
+   */
+  blurIntensity: number;
+  blurTint: BlurTintToken;
+  /** Surfaces are translucent rgba and content shows through. */
+  translucent: boolean;
+  /** Area cards render a gradient (false = flat tonal / flat). */
+  gradientEnabled: boolean;
+  /** Colorful ambient background stops behind glass (Liquid Glass). */
+  ambientColors: readonly string[];
+  ambientOpacity: number;
+  /** Specular highlight line along the top edge of glass surfaces. */
+  specularWidth: number;
+  cardBorderWidth: number;
+  /** Soft-shadow model paired with elevation dp. */
+  shadowOpacity: number;
+  shadowRadius: number;
+  shadowOffsetY: number;
+  /** MD3 state-layer opacities: hover .08, focus/pressed .10. */
+  stateLayerOpacity: { hover: number; focus: number; pressed: number };
+  /** Continuous (squircle) corners where the platform supports it. */
+  cornerCurve: "circular" | "continuous";
+}
+
+/**
+ * Per-theme component character, consumed by card/chip/button/
+ * island/segmented so authenticity lives in tokens, not theme-id
+ * branches scattered through screens.
+ */
+export interface ComponentTokens {
+  cardStyle: "gradient" | "pastel" | "glass" | "tonal" | "flat";
+  /** MD3 navigation-bar indicator is a pill behind the icon only;
+      other themes highlight the whole segment. */
+  navigationIndicator: "segment" | "pill";
+  navigationBorderWidth: number;
+  /** MD3 single-choice segmented button vs. free chips. */
+  segmentedStyle: "chips" | "segmented";
+  chipStyle: "filled" | "outlined" | "glass";
+}
+
+export interface AreaTokens {
+  /**
+   * Saturated card background. Retained as the readable fallback and
+   * as the darker gradient stop; `gradient` carries the vivid pair.
+   */
+  container: string;
+  /** Vivid diagonal gradient stops, both AA-safe for card text. */
+  gradient: readonly [string, string];
+  onContainer: string;
+  onContainerMuted: string;
+  accent: string;
+  /** Translucent glass tile behind the card icon. */
+  glassSurface: string;
+  glassBorder: string;
+  /** Oversized translucent decorative icon color. */
+  decorative: string;
+}
+
+export interface Theme {
+  id: string;
+  /** i18n key for the theme display name. */
+  nameKey: string;
+  /** i18n key for the one-line character shown in the picker. */
+  descriptionKey: string;
+  dark: boolean;
+  colors: ColorTokens;
+  typography: TypographyTokens;
+  shape: ShapeTokens;
+  spacing: SpacingTokens;
+  elevation: ElevationTokens;
+  motion: MotionTokens;
+  effects: EffectTokens;
+  components: ComponentTokens;
+  /** Curated subject colors with contrast on this theme's surfaces. */
+  subjectPalette: readonly string[];
+  /** Per-area accent cards (home/study/practice/planning/settings/ai). */
+  areas: {
+    home: AreaTokens;
+    study: AreaTokens;
+    practice: AreaTokens;
+    planning: AreaTokens;
+    settings: AreaTokens;
+    ai: AreaTokens;
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Token completion: themes declare their authentic values; anything */
+/* a theme does not specialize is derived from its own palette, so   */
+/* every theme always exposes the complete token surface.            */
+/* ------------------------------------------------------------------ */
+
+type NewColorKeys =
+  | "surfaceDim"
+  | "surfaceBright"
+  | "surfaceContainerLowest"
+  | "surfaceContainerLow"
+  | "surfaceContainer"
+  | "surfaceContainerHigh"
+  | "surfaceContainerHighest"
+  | "outlineVariant"
+  | "tertiary"
+  | "onTertiary"
+  | "tertiaryContainer"
+  | "onTertiaryContainer"
+  | "onError"
+  | "inverseSurface"
+  | "inverseOnSurface"
+  | "inversePrimary"
+  | "scrim"
+  | "shadow"
+  | "stateHover"
+  | "stateFocus"
+  | "statePressed"
+  | "specular"
+  | "filledButton"
+  | "onFilledButton"
+  | "tonalButton"
+  | "onTonalButton"
+  | "outlinedButtonSurface"
+  | "onOutlinedButton"
+  | "outlinedButtonBorder"
+  | "chipSurface"
+  | "onChipSurface"
+  | "chipBorder"
+  | "chipSelectedSurface"
+  | "onChipSelectedSurface";
+
+export type ColorSeed = Omit<ColorTokens, NewColorKeys> & Partial<Pick<ColorTokens, NewColorKeys>>;
+
+function completeColors(seed: ColorSeed, dark: boolean): ColorTokens {
+  const state = (alpha: number) => (dark ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`);
+  return {
+    surfaceDim: seed.background,
+    surfaceBright: seed.surfaceElevated,
+    surfaceContainerLowest: seed.background,
+    surfaceContainerLow: seed.surface,
+    surfaceContainer: seed.surface,
+    surfaceContainerHigh: seed.surfaceElevated,
+    surfaceContainerHighest: seed.surfaceVariant,
+    outlineVariant: seed.divider,
+    tertiary: seed.secondary,
+    onTertiary: seed.onSecondary,
+    tertiaryContainer: seed.secondaryContainer,
+    onTertiaryContainer: seed.onSecondaryContainer,
+    onError: dark ? "#690005" : "#FFFFFF",
+    inverseSurface: seed.onSurface,
+    inverseOnSurface: seed.surface,
+    inversePrimary: seed.primary,
+    scrim: "#000000",
+    shadow: "#000000",
+    stateHover: state(0.08),
+    stateFocus: state(0.1),
+    statePressed: state(0.1),
+    specular: seed.glassBorder,
+    filledButton: seed.islandSelected,
+    onFilledButton: seed.onIslandSelected,
+    tonalButton: seed.primaryContainer,
+    onTonalButton: seed.onPrimaryContainer,
+    outlinedButtonSurface: seed.surfaceElevated,
+    onOutlinedButton: seed.onSurface,
+    outlinedButtonBorder: seed.outline,
+    chipSurface: seed.surfaceVariant,
+    onChipSurface: seed.onSurfaceVariant,
+    // Chip boundary must identify the control: divider is ~1.3:1
+    // on cards (invisible in daylight); outline is the weakest
+    // token that still reads as a boundary in every theme.
+    chipBorder: seed.outline,
+    chipSelectedSurface: seed.islandSelected,
+    onChipSelectedSurface: seed.onIslandSelected,
+    ...seed,
+  };
+}
+
+type NewShapeKeys = "extraSmall" | "card" | "hero" | "chip" | "button" | "island" | "tile";
+export type ShapeSeed = Omit<ShapeTokens, NewShapeKeys> & Partial<Pick<ShapeTokens, NewShapeKeys>>;
+
+function completeShape(seed: ShapeSeed): ShapeTokens {
+  return {
+    extraSmall: Math.round(seed.small * 0.6),
+    card: seed.extraLarge,
+    hero: seed.extraLarge,
+    chip: seed.full,
+    button: seed.full,
+    island: seed.full,
+    tile: seed.medium,
+    ...seed,
+  };
+}
+
+export type ElevationSeed = Omit<ElevationTokens, "level4" | "level5"> &
+  Partial<Pick<ElevationTokens, "level4" | "level5">>;
+
+function completeElevation(seed: ElevationSeed): ElevationTokens {
+  return { level4: 8, level5: 12, ...seed };
+}
+
+type NewTypographyKeys =
+  | "headline"
+  | "questionStem"
+  | "questionAlternative"
+  | "questionBaseText"
+  | "questionMeta"
+  | "readingLineHeightMultiplier"
+  | "letterSpacingDisplay"
+  | "letterSpacingTitle"
+  | "letterSpacingBody"
+  | "letterSpacingLabel";
+export type TypographySeed = Omit<TypographyTokens, NewTypographyKeys> &
+  Partial<Pick<TypographyTokens, NewTypographyKeys>>;
+
+function completeTypography(seed: TypographySeed): TypographyTokens {
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  const stem = clamp(seed.body + 1, 16, 18);
+  return {
+    headline: seed.title,
+    // Reading scale derives from the theme's own body size, so a
+    // theme with body 15 still reads at 16 and body 17 caps at 18.
+    questionStem: stem,
+    questionAlternative: clamp(seed.body, 15, 17),
+    questionBaseText: stem - 1,
+    questionMeta: clamp(seed.caption + 1, 12, 13),
+    readingLineHeightMultiplier: Math.max(1.45, seed.lineHeightMultiplier),
+    letterSpacingDisplay: -0.5,
+    letterSpacingTitle: -0.3,
+    letterSpacingBody: 0,
+    letterSpacingLabel: 0.1,
+    ...seed,
+  };
+}
+
+type NewEffectKeys =
+  | "blurIntensity"
+  | "blurTint"
+  | "translucent"
+  | "gradientEnabled"
+  | "ambientColors"
+  | "ambientOpacity"
+  | "specularWidth"
+  | "cardBorderWidth"
+  | "shadowOpacity"
+  | "shadowRadius"
+  | "shadowOffsetY"
+  | "stateLayerOpacity"
+  | "cornerCurve";
+export type EffectSeed = Omit<EffectTokens, NewEffectKeys> &
+  Partial<Pick<EffectTokens, NewEffectKeys>>;
+
+function completeEffects(seed: EffectSeed, dark: boolean): EffectTokens {
+  return {
+    blurIntensity: 0,
+    blurTint: dark ? "dark" : "light",
+    translucent: false,
+    gradientEnabled: true,
+    ambientColors: [],
+    ambientOpacity: 0,
+    specularWidth: 1,
+    cardBorderWidth: 1,
+    shadowOpacity: dark ? 0.35 : 0.12,
+    shadowRadius: 12,
+    shadowOffsetY: 4,
+    stateLayerOpacity: { hover: 0.08, focus: 0.1, pressed: 0.1 },
+    cornerCurve: "circular",
+    ...seed,
+  };
+}
+
+function completeComponents(seed?: Partial<ComponentTokens>): ComponentTokens {
+  return {
+    cardStyle: "gradient",
+    navigationIndicator: "segment",
+    navigationBorderWidth: 1,
+    segmentedStyle: "chips",
+    chipStyle: "filled",
+    ...seed,
+  };
+}
+
+const glassSurface = "rgba(255,255,255,0.18)";
+const glassBorder = "rgba(255,255,255,0.30)";
+
+/**
+ * Base identity approved by Gabriel on 2026-12-22 from the Praticar
+ * mockup: black background, vivid saturated gradient cards, glass
+ * icon tiles, decorative translucent shapes, white pill CTAs, and a
+ * floating island menu with a vivid violet selected segment.
+ */
+export const initialDarkTheme: Theme = {
+  id: "initial-dark",
+  nameKey: "settings.themeGoStudy",
+  descriptionKey: "settings.themeGoStudyDesc",
+  dark: true,
+  colors: completeColors(
+    {
+      background: "#000000",
+      surface: "#15171D",
+      surfaceElevated: "#21242D",
+      onSurface: "#FFFFFF",
+      onSurfaceMuted: "#B8BDC9",
+      primary: "#A78BFA",
+      onPrimary: "#2E1065",
+      primaryContainer: "#4C1D95",
+      onPrimaryContainer: "#EDE9FE",
+      secondary: "#F9A8D4",
+      onSecondary: "#500724",
+      secondaryContainer: "#831843",
+      onSecondaryContainer: "#FCE7F3",
+      success: "#7BD88F",
+      successContainer: "#173D24",
+      onSuccessContainer: "#C9F2D4",
+      warning: "#F2C94C",
+      warningContainer: "#453A12",
+      onWarningContainer: "#FBEFC0",
+      error: "#F28B82",
+      errorContainer: "#4A201D",
+      onErrorContainer: "#FFD9D4",
+      surfaceVariant: "#23262F",
+      onSurfaceVariant: "#D5D9E2",
+      // Boundary token: >=3:1 on background and card (was
+      // #454B59 at 2.05-2.40:1 — chip/field edges vanished).
+      outline: "#707888",
+      divider: "#2B2F39",
+      glassSurface,
+      glassBorder,
+      onGlass: "#FFFFFF",
+      ctaSurface: "#FFFFFF",
+      onCtaSurface: "#111318",
+      islandSurface: "#24262D",
+      islandBorder: "#3A3E49",
+      islandSelected: "#7C3AED",
+      onIslandSelected: "#FFFFFF",
+      badgeSurface: "rgba(0,0,0,0.22)",
+      onBadgeSurface: "#FFFFFF",
+    },
+    true,
+  ),
+  typography: completeTypography({
+    fontFamily: "System",
+    display: 36,
+    title: 28,
+    heading: 19,
+    body: 16,
+    label: 14,
+    caption: 12,
+    lineHeightMultiplier: 1.35,
+  }),
+  shape: completeShape({
+    extraSmall: 6,
+    small: 10,
+    medium: 18,
+    large: 26,
+    extraLarge: 34,
+    full: 999,
+    card: 34,
+    hero: 34,
+    chip: 999,
+    button: 999,
+    island: 999,
+    tile: 19,
+  }),
+  spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 },
+  elevation: completeElevation({ level0: 0, level1: 1, level2: 3, level3: 6 }),
+  motion: {
+    fastMs: 120,
+    normalMs: 220,
+    slowMs: 360,
+    duration: {
+      instantMs: 100,
+      shortMs: 150,
+      mediumMs: 300,
+      longMs: 500,
+      celebrationMs: 450,
+    },
+    curve: {
+      oneUi: [0.22, 0.25, 0, 1],
+      emphasized: [0.2, 0, 0, 1],
+      decelerate: [0.05, 0.7, 0.1, 1],
+      accelerate: [0.3, 0, 0.8, 0.15],
+      standard: [0.2, 0, 0, 1],
+    },
+    spring: {
+      press: { damping: 18, stiffness: 420, mass: 0.9 },
+      pop: { damping: 11, stiffness: 320, mass: 0.8 },
+      gentle: { damping: 24, stiffness: 260, mass: 1 },
+    },
+    staggerMs: 45,
+    maxStaggeredEntrances: 8,
+    press: { scale: 0.97, translateY: 2, heroScale: 0.985 },
+    entrance: { translateY: 18, heroScaleFrom: 0.96 },
+    transition: {
+      tabMs: 320,
+      sectionEnterMs: 340,
+      sectionExitMs: 130,
+      fadeThroughMs: 220,
+      coldStartMs: 450,
+      tabSlideDistance: 30,
+      sectionSlideDistance: 40,
+      scaleFrom: 0.985,
+      incomingOpacityFloor: 0.55,
+      outgoingOpacityFloor: 0.25,
+    },
+    intent: {
+      // Repeated = subtle: dozens of times a session, ≤3% squash.
+      press: {
+        durationMs: 100,
+        curve: "oneUi",
+        spring: "press",
+        frequency: "repeated",
+        maxScaleDeviation: 0.03,
+        reducedVariant: "opacity-only",
+        haptic: "tap",
+      },
+      selection: {
+        durationMs: 180,
+        curve: "emphasized",
+        spring: "pop",
+        frequency: "repeated",
+        maxScaleDeviation: 0.02,
+        reducedVariant: "crossfade",
+        haptic: "select",
+      },
+      feedback: {
+        durationMs: 300,
+        curve: "decelerate",
+        spring: "pop",
+        frequency: "repeated",
+        maxScaleDeviation: 0.03,
+        reducedVariant: "static-seal",
+        haptic: "success",
+      },
+      shake: {
+        durationMs: 250,
+        curve: "standard",
+        spring: "gentle",
+        frequency: "repeated",
+        maxScaleDeviation: 0,
+        reducedVariant: "static-border",
+        haptic: "warning",
+      },
+      // Occasional = one clear gesture (card, flip, screen change).
+      card: {
+        durationMs: 300,
+        curve: "decelerate",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0.04,
+        reducedVariant: "crossfade",
+        haptic: "select",
+      },
+      flip: {
+        durationMs: 320,
+        curve: "oneUi",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0,
+        reducedVariant: "crossfade",
+        haptic: "select",
+      },
+      entrance: {
+        durationMs: 300,
+        curve: "decelerate",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0.04,
+        reducedVariant: "fade",
+        haptic: null,
+      },
+      transition: {
+        durationMs: 320,
+        curve: "oneUi",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0.015,
+        reducedVariant: "crossfade",
+        haptic: null,
+      },
+      ambient: {
+        durationMs: 1600,
+        curve: "standard",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0,
+        reducedVariant: "static",
+        haptic: null,
+      },
+      // Rare = expressive: milestones only, never per-question.
+      celebration: {
+        durationMs: 520,
+        curve: "decelerate",
+        spring: "pop",
+        frequency: "rare",
+        maxScaleDeviation: 0.08,
+        reducedVariant: "static-seal",
+        haptic: "success",
+      },
+    },
+    haptic: {
+      tap: { kind: "impact-light" },
+      select: { kind: "selection" },
+      success: { kind: "success" },
+      warning: { kind: "warning" },
+    },
+  },
+  effects: completeEffects(
+    {
+      decorativeIconOpacity: 0.16,
+      decorativeShapeOpacity: 0.1,
+      glassBorderWidth: 1,
+      cornerCurve: "continuous",
+    },
+    true,
+  ),
+  components: completeComponents(),
+  subjectPalette: [
+    "#60A5FA",
+    "#34D399",
+    "#FBBF24",
+    "#FB7185",
+    "#A78BFA",
+    "#22D3EE",
+    "#FB923C",
+    "#A3E635",
+  ],
+  areas: {
+    home: {
+      container: "#1E3A8A",
+      gradient: ["#075985", "#1E3A8A"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#E0F2FE",
+      accent: "#7DD3FC",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+    study: {
+      container: "#065F46",
+      gradient: ["#047857", "#065F46"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#D1FAE5",
+      accent: "#6EE7B7",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+    practice: {
+      container: "#831843",
+      gradient: ["#BE185D", "#831843"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#FCE7F3",
+      accent: "#F9A8D4",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+    planning: {
+      container: "#7C2D12",
+      gradient: ["#C2410C", "#7C2D12"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#FFEDD5",
+      accent: "#FDBA74",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+    settings: {
+      container: "#134E4A",
+      gradient: ["#0F766E", "#134E4A"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#CCFBF1",
+      accent: "#5EEAD4",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+    ai: {
+      container: "#4C1D95",
+      gradient: ["#6D28D9", "#4C1D95"],
+      onContainer: "#FFFFFF",
+      onContainerMuted: "#EDE9FE",
+      accent: "#C4B5FD",
+      glassSurface,
+      glassBorder,
+      decorative: "#FFFFFF",
+    },
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Stage 10 themes. Appearance only: every theme is a complete token  */
+/* set over the same structure. Motion/spacing are shared so layout,  */
+/* hierarchy and behavior are identical in every theme; typography,  */
+/* shape, elevation and effects carry each theme's personality.      */
+/* ------------------------------------------------------------------ */
+
+type AreaSeed = readonly [gradient: readonly [string, string], accent: string];
+
+function makeAreas(
+  seeds: Record<keyof Theme["areas"], AreaSeed>,
+  onContainer: string,
+  onContainerMuted: string,
+  glass: string,
+  border: string,
+  decorative: string,
+): Theme["areas"] {
+  const build = ([gradient, accent]: AreaSeed): AreaTokens => ({
+    container: gradient[1],
+    gradient,
+    onContainer,
+    onContainerMuted,
+    accent,
+    glassSurface: glass,
+    glassBorder: border,
+    decorative,
+  });
+  return {
+    home: build(seeds.home),
+    study: build(seeds.study),
+    practice: build(seeds.practice),
+    planning: build(seeds.planning),
+    settings: build(seeds.settings),
+    ai: build(seeds.ai),
+  };
+}
+
+const darkSemantic = {
+  success: "#7BD88F",
+  successContainer: "#173D24",
+  onSuccessContainer: "#C9F2D4",
+  warning: "#F2C94C",
+  warningContainer: "#453A12",
+  onWarningContainer: "#FBEFC0",
+  error: "#F28B82",
+  errorContainer: "#4A201D",
+  onErrorContainer: "#FFD9D4",
+};
+
+const lightSemantic = {
+  success: "#146C2E",
+  successContainer: "#D3E8D2",
+  onSuccessContainer: "#0B3D1A",
+  warning: "#7A5A00",
+  warningContainer: "#F7E7B4",
+  onWarningContainer: "#4A3600",
+  error: "#B3261E",
+  errorContainer: "#F9DEDC",
+  onErrorContainer: "#410E0B",
+};
+
+const darkPalette = initialDarkTheme.subjectPalette;
+const lightPalette = [
+  "#1D4ED8",
+  "#047857",
+  "#B45309",
+  "#BE123C",
+  "#6D28D9",
+  "#0E7490",
+  "#C2410C",
+  "#4D7C0F",
+] as const;
+const monoPaletteDark = [
+  "#E5E5E5",
+  "#D4D4D4",
+  "#C2C2C2",
+  "#B0B0B0",
+  "#9E9E9E",
+  "#8C8C8C",
+  "#7A7A7A",
+  "#686868",
+] as const;
+const monoPaletteLight = [
+  "#171717",
+  "#262626",
+  "#333333",
+  "#404040",
+  "#4D4D4D",
+  "#595959",
+  "#666666",
+  "#737373",
+] as const;
+
+interface ThemeSeed {
+  id: string;
+  nameKey: string;
+  descriptionKey: string;
+  dark: boolean;
+  colors: ColorSeed;
+  areas: Theme["areas"];
+  typography?: Partial<TypographyTokens>;
+  shape?: ShapeSeed;
+  elevation?: ElevationSeed;
+  effects?: EffectSeed;
+  components?: Partial<ComponentTokens>;
+  subjectPalette?: readonly string[];
+}
+
+function makeTheme(seed: ThemeSeed): Theme {
+  return {
+    id: seed.id,
+    nameKey: seed.nameKey,
+    descriptionKey: seed.descriptionKey,
+    dark: seed.dark,
+    colors: completeColors(seed.colors, seed.dark),
+    // Reading tokens are stripped from the inherited set so they
+    // re-derive from this theme's own body size.
+    typography: completeTypography({
+      ...Object.fromEntries(
+        Object.entries(initialDarkTheme.typography).filter(
+          ([key]) => !key.startsWith("question") && key !== "readingLineHeightMultiplier",
+        ),
+      ),
+      ...seed.typography,
+    } as TypographySeed),
+    shape: seed.shape ? completeShape(seed.shape) : initialDarkTheme.shape,
+    spacing: initialDarkTheme.spacing,
+    elevation: seed.elevation ? completeElevation(seed.elevation) : initialDarkTheme.elevation,
+    motion: initialDarkTheme.motion,
+    effects: seed.effects ? completeEffects(seed.effects, seed.dark) : initialDarkTheme.effects,
+    components: completeComponents(seed.components),
+    subjectPalette: seed.subjectPalette ?? (seed.dark ? darkPalette : lightPalette),
+    areas: seed.areas,
+  };
+}
+
+/** Samsung One UI, dark: calm gray surfaces, soft blue, huge rounding. */
+export const oneUiDarkTheme = makeTheme({
+  id: "one-ui-dark",
+  nameKey: "settings.themeOneUiDark",
+  descriptionKey: "settings.themeOneUiDarkDesc",
+  dark: true,
+  typography: {
+    display: 34,
+    title: 26,
+    heading: 18,
+    headline: 24,
+    letterSpacingDisplay: -0.4,
+    letterSpacingTitle: -0.2,
+  },
+  // One UI squircle geometry: very large continuous corners.
+  shape: {
+    extraSmall: 10,
+    small: 14,
+    medium: 22,
+    large: 30,
+    extraLarge: 38,
+    full: 999,
+    card: 30,
+    hero: 38,
+    chip: 999,
+    button: 999,
+    island: 999,
+    tile: 20,
+  },
+  elevation: { level0: 0, level1: 0, level2: 1, level3: 3, level4: 5, level5: 8 },
+  effects: {
+    decorativeIconOpacity: 0.08,
+    decorativeShapeOpacity: 0.05,
+    glassBorderWidth: 1,
+    cornerCurve: "continuous",
+    shadowOpacity: 0.3,
+    shadowRadius: 18,
+    shadowOffsetY: 6,
+  },
+  components: { cardStyle: "pastel" },
+  colors: {
+    background: "#0F0F10",
+    surface: "#1E1E20",
+    surfaceElevated: "#2A2A2D",
+    onSurface: "#FFFFFF",
+    onSurfaceMuted: "#C7C7CC",
+    primary: "#7FB8FF",
+    onPrimary: "#001E3C",
+    primaryContainer: "#173A5E",
+    onPrimaryContainer: "#D6EAF8",
+    secondary: "#A8C7FA",
+    onSecondary: "#0A2A52",
+    secondaryContainer: "#243A56",
+    onSecondaryContainer: "#D6EAF8",
+    ...darkSemantic,
+    surfaceVariant: "#2E2E31",
+    onSurfaceVariant: "#E3E3E6",
+    outline: "#7A7A80",
+    divider: "#333336",
+    glassSurface,
+    glassBorder,
+    onGlass: "#FFFFFF",
+    ctaSurface: "#FFFFFF",
+    onCtaSurface: "#111318",
+    islandSurface: "#262628",
+    islandBorder: "#3D3D40",
+    islandSelected: "#0B57D0",
+    onIslandSelected: "#FFFFFF",
+    badgeSurface: "rgba(0,0,0,0.25)",
+    onBadgeSurface: "#FFFFFF",
+    surfaceDim: "#0F0F10",
+    surfaceBright: "#3A3A3E",
+    surfaceContainerLowest: "#0A0A0B",
+    surfaceContainerLow: "#242426",
+    surfaceContainer: "#2A2A2D",
+    surfaceContainerHigh: "#323235",
+    surfaceContainerHighest: "#3A3A3E",
+    outlineVariant: "#3D3D40",
+    filledButton: "#0B57D0",
+    onFilledButton: "#FFFFFF",
+    chipSelectedSurface: "#0B57D0",
+    onChipSelectedSurface: "#FFFFFF",
+  },
+  areas: makeAreas(
+    {
+      home: [["#1B4F72", "#123A56"], "#AED6F1"],
+      study: [["#145A32", "#0E4225"], "#A9DFBF"],
+      practice: [["#922B5A", "#6E1F45"], "#F5B7D0"],
+      planning: [["#935116", "#6E3B0F"], "#FAD7A0"],
+      settings: [["#117A65", "#0B5345"], "#A3E4D7"],
+      ai: [["#5B2C6F", "#43204F"], "#D2B4DE"],
+    },
+    "#FFFFFF",
+    "#EAF2F8",
+    glassSurface,
+    glassBorder,
+    "#FFFFFF",
+  ),
+});
+
+/** Samsung One UI, light: soft gray canvas, white cards, calm blue. */
+export const oneUiLightTheme = makeTheme({
+  id: "one-ui-light",
+  nameKey: "settings.themeOneUiLight",
+  descriptionKey: "settings.themeOneUiLightDesc",
+  dark: false,
+  typography: {
+    display: 34,
+    title: 26,
+    heading: 18,
+    headline: 24,
+    letterSpacingDisplay: -0.4,
+    letterSpacingTitle: -0.2,
+  },
+  shape: {
+    extraSmall: 10,
+    small: 14,
+    medium: 22,
+    large: 30,
+    extraLarge: 38,
+    full: 999,
+    card: 30,
+    hero: 38,
+    chip: 999,
+    button: 999,
+    island: 999,
+    tile: 20,
+  },
+  elevation: { level0: 0, level1: 1, level2: 2, level3: 4, level4: 6, level5: 8 },
+  effects: {
+    decorativeIconOpacity: 0.1,
+    decorativeShapeOpacity: 0.14,
+    glassBorderWidth: 1,
+    cornerCurve: "continuous",
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    shadowOffsetY: 6,
+  },
+  components: { cardStyle: "pastel" },
+  colors: {
+    background: "#F2F2F7",
+    surface: "#FFFFFF",
+    surfaceElevated: "#FFFFFF",
+    onSurface: "#111114",
+    onSurfaceMuted: "#4A4A52",
+    primary: "#0B57D0",
+    onPrimary: "#FFFFFF",
+    primaryContainer: "#D6EAF8",
+    onPrimaryContainer: "#0A2A52",
+    secondary: "#33546E",
+    onSecondary: "#FFFFFF",
+    secondaryContainer: "#DCE9F2",
+    onSecondaryContainer: "#173A5E",
+    ...lightSemantic,
+    surfaceVariant: "#E9E9EF",
+    onSurfaceVariant: "#333338",
+    outline: "#6E6E76",
+    divider: "#DDDDE3",
+    glassSurface: "rgba(255,255,255,0.55)",
+    glassBorder: "rgba(17,36,62,0.18)",
+    onGlass: "#10243E",
+    ctaSurface: "#111318",
+    onCtaSurface: "#FFFFFF",
+    islandSurface: "#FFFFFF",
+    islandBorder: "#DDDDE3",
+    islandSelected: "#0B57D0",
+    onIslandSelected: "#FFFFFF",
+    badgeSurface: "rgba(255,255,255,0.65)",
+    onBadgeSurface: "#10243E",
+    // One UI light: soft gray viewing area, white interaction cards.
+    surfaceDim: "#E9E9EF",
+    surfaceBright: "#FFFFFF",
+    surfaceContainerLowest: "#FFFFFF",
+    surfaceContainerLow: "#FFFFFF",
+    surfaceContainer: "#F7F7FA",
+    surfaceContainerHigh: "#EFEFF4",
+    surfaceContainerHighest: "#E9E9EF",
+    outlineVariant: "#DDDDE3",
+    filledButton: "#0B57D0",
+    onFilledButton: "#FFFFFF",
+    outlinedButtonSurface: "#FFFFFF",
+    // Was #DDDDE3 (1.35:1 on white — invisible boundary in
+    // daylight); outline reads on both canvas and card.
+    outlinedButtonBorder: "#6E6E76",
+    chipSelectedSurface: "#0B57D0",
+    onChipSelectedSurface: "#FFFFFF",
+  },
+  areas: makeAreas(
+    {
+      home: [["#D6EAF8", "#BDD9F2"], "#1B4F72"],
+      study: [["#D5F5E3", "#B7EAD0"], "#145A32"],
+      practice: [["#FADBD8", "#F5C6C0"], "#922B5A"],
+      planning: [["#FDEBD0", "#FAD9A8"], "#935116"],
+      settings: [["#D1F2EB", "#B0E7DB"], "#117A65"],
+      ai: [["#E8DAEF", "#D8BFE6"], "#5B2C6F"],
+    },
+    "#10243E",
+    "#33475E",
+    "rgba(255,255,255,0.55)",
+    "rgba(17,36,62,0.18)",
+    "#10243E",
+  ),
+});
+
+/**
+ * Liquid Glass (Apple WWDC25 material, adapted to Android/Expo Go):
+ * REAL translucency, not opaque blue cards. Surfaces are low-alpha
+ * rgba, a colorful ambient gradient + blobs sit behind every screen
+ * and show through, and expo-blur BlurViews (intensity token below,
+ * ultra-thin dark tint so the tint layer stays clear) blur whatever
+ * scrolls underneath the island/cards/hero/chips. Specular top-edge
+ * highlights + bright hairline borders catch the light like glass.
+ * Fallback where blur is unavailable (Android < 31): the same
+ * translucent surfaces over the ambient background, no BlurView.
+ */
+export const liquidGlassTheme = makeTheme({
+  id: "liquid-glass",
+  nameKey: "settings.themeLiquidGlass",
+  descriptionKey: "settings.themeLiquidGlassDesc",
+  dark: true,
+  typography: {
+    display: 34,
+    title: 28,
+    heading: 20,
+    headline: 24,
+    body: 17,
+    label: 15,
+    letterSpacingDisplay: -0.5,
+    letterSpacingTitle: -0.4,
+    lineHeightMultiplier: 1.4,
+  },
+  shape: {
+    extraSmall: 12,
+    small: 16,
+    medium: 24,
+    large: 34,
+    extraLarge: 42,
+    full: 999,
+    card: 34,
+    hero: 42,
+    chip: 999,
+    button: 999,
+    island: 999,
+    tile: 20,
+  },
+  elevation: { level0: 0, level1: 0, level2: 0, level3: 2, level4: 4, level5: 6 },
+  effects: {
+    decorativeIconOpacity: 0.22,
+    decorativeShapeOpacity: 0.16,
+    glassBorderWidth: 1,
+    blurIntensity: 45,
+    blurTint: "systemUltraThinMaterialDark",
+    translucent: true,
+    gradientEnabled: true,
+    ambientColors: ["#1D4ED8", "#7C3AED", "#DB2777", "#0D9488"],
+    ambientOpacity: 0.6,
+    specularWidth: 1.5,
+    cardBorderWidth: 1,
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffsetY: 10,
+    cornerCurve: "continuous",
+  },
+  components: { cardStyle: "glass", chipStyle: "glass" },
+  colors: {
+    background: "#050A18",
+    // Low-alpha glass tiers: alpha < 0.25 so content/ambient reads
+    // through; the dark blur tint keeps white text AA (tested by
+    // compositing over every ambient stop).
+    surface: "rgba(120,160,255,0.12)",
+    surfaceElevated: "rgba(150,190,255,0.16)",
+    surfaceDim: "rgba(80,120,210,0.08)",
+    surfaceBright: "rgba(180,215,255,0.20)",
+    surfaceContainerLowest: "rgba(90,130,220,0.08)",
+    surfaceContainerLow: "rgba(120,160,255,0.10)",
+    surfaceContainer: "rgba(130,170,255,0.14)",
+    surfaceContainerHigh: "rgba(150,190,255,0.18)",
+    surfaceContainerHighest: "rgba(170,205,255,0.18)",
+    onSurface: "#FFFFFF",
+    // Slice 3 M6: muted/placeholder must stay AA on every glass
+    // tier composited over the brightest ambient stop.
+    onSurfaceMuted: "#EAF2FF",
+    primary: "#C4DBFF",
+    onPrimary: "#061A3A",
+    primaryContainer: "rgba(80,140,255,0.35)",
+    onPrimaryContainer: "#EAF2FF",
+    secondary: "#F5C6FE",
+    onSecondary: "#4A044E",
+    secondaryContainer: "rgba(217,70,239,0.28)",
+    onSecondaryContainer: "#FAE8FF",
+    tertiary: "#A5E3FD",
+    onTertiary: "#082F49",
+    tertiaryContainer: "rgba(14,165,233,0.30)",
+    onTertiaryContainer: "#E0F2FE",
+    ...darkSemantic,
+    // Slice 3 M6: semantic text on glass cards needs brighter
+    // values than the opaque dark themes (worst ambient backdrop).
+    success: "#95E6A8",
+    warning: "#F7D774",
+    error: "#FFC9C2",
+    surfaceVariant: "rgba(150,190,255,0.16)",
+    onSurfaceVariant: "#EAF2FF",
+    outline: "rgba(255,255,255,0.55)",
+    outlineVariant: "rgba(255,255,255,0.22)",
+    divider: "rgba(255,255,255,0.16)",
+    glassSurface: "rgba(255,255,255,0.16)",
+    glassBorder: "rgba(255,255,255,0.45)",
+    onGlass: "#FFFFFF",
+    specular: "rgba(255,255,255,0.75)",
+    ctaSurface: "rgba(255,255,255,0.92)",
+    onCtaSurface: "#0A1E42",
+    // Floating surfaces (island/FAB/return pill) sit over SCROLLED
+    // CONTENT, not just the ambient background: over a white card
+    // the old 0.38 alpha measured 2.0-2.3:1. Darker glass at
+    // 0.59 alpha keeps translucency (<0.6) and AA over white
+    // (muted 4.65:1, white 5.24:1; matrix-tested over white).
+    islandSurface: "rgba(2,6,18,0.59)",
+    islandBorder: "rgba(255,255,255,0.40)",
+    // Was white 0.25: selected white label measured 1.82:1 over
+    // bright content. Saturated blue glass stays AA floating.
+    islandSelected: "rgba(0,90,210,0.65)",
+    onIslandSelected: "#FFFFFF",
+    // Dark glass badge: white badge text stays AA over every
+    // gradient stop + ambient (white-tint badge failed at ~3.5).
+    badgeSurface: "rgba(0,0,0,0.22)",
+    onBadgeSurface: "#FFFFFF",
+    inverseSurface: "rgba(255,255,255,0.92)",
+    inverseOnSurface: "#0A1E42",
+    inversePrimary: "#0A84FF",
+    stateHover: "rgba(255,255,255,0.10)",
+    stateFocus: "rgba(255,255,255,0.14)",
+    statePressed: "rgba(255,255,255,0.16)",
+    // FAB/return pill float over content: 0.58 bright blue over
+    // white measured 2.11:1 for the white label. Deeper blue at
+    // 0.88 is still tinted glass and AA over white (4.92:1).
+    filledButton: "rgba(0,90,210,0.88)",
+    onFilledButton: "#FFFFFF",
+    tonalButton: "rgba(255,255,255,0.16)",
+    onTonalButton: "#FFFFFF",
+    outlinedButtonSurface: "rgba(255,255,255,0.08)",
+    onOutlinedButton: "#FFFFFF",
+    outlinedButtonBorder: "rgba(255,255,255,0.55)",
+    chipSurface: "rgba(255,255,255,0.12)",
+    onChipSurface: "#FFFFFF",
+    chipBorder: "rgba(255,255,255,0.55)",
+    chipSelectedSurface: "rgba(0,90,210,0.72)",
+    onChipSelectedSurface: "#FFFFFF",
+  },
+  // Translucent vivid glass gradients: color tints the glass while
+  // the ambient background and blur remain visible through the card.
+  areas: makeAreas(
+    {
+      home: [["rgba(37,99,235,0.58)", "rgba(29,78,216,0.40)"], "#BFDBFE"],
+      study: [["rgba(5,150,105,0.56)", "rgba(4,120,87,0.38)"], "#A7F3D0"],
+      practice: [["rgba(219,39,119,0.56)", "rgba(190,24,93,0.38)"], "#FBCFE8"],
+      planning: [["rgba(234,88,12,0.56)", "rgba(194,65,12,0.40)"], "#FDE68A"],
+      settings: [["rgba(13,148,136,0.56)", "rgba(15,118,110,0.38)"], "#99F6E4"],
+      ai: [["rgba(124,58,237,0.58)", "rgba(109,40,217,0.40)"], "#DDD6FE"],
+    },
+    "#FFFFFF",
+    "#EDF3FF",
+    "rgba(255,255,255,0.20)",
+    "rgba(255,255,255,0.50)",
+    "#FFFFFF",
+  ),
+});
+
+/**
+ * Material Design 3, dark baseline (seed #6750A4): exact MD3 tonal
+ * roles — primary #D0BCFF, surface-container ladder
+ * #0F0D13/#1D1B20/#211F26/#2B2930/#36343B, outline #938F99 /
+ * outlineVariant #49454F — flat tonal cards (no gradients, no
+ * decoration), MD3 shape scale, tonal elevation, state layers,
+ * navigation-bar indicator pill in secondaryContainer.
+ */
+export const materialDarkTheme = makeTheme({
+  id: "material-dark",
+  nameKey: "settings.themeMaterialDark",
+  descriptionKey: "settings.themeMaterialDarkDesc",
+  dark: true,
+  // MD3 type scale: displaySmall 36 / headlineMedium 28 /
+  // titleLarge 22 / bodyLarge 16 (+0.5) / labelLarge 14 (+0.1).
+  typography: {
+    display: 36,
+    title: 28,
+    heading: 22,
+    headline: 28,
+    body: 16,
+    label: 14,
+    caption: 12,
+    letterSpacingDisplay: 0,
+    letterSpacingTitle: 0,
+    letterSpacingBody: 0.5,
+    letterSpacingLabel: 0.1,
+    lineHeightMultiplier: 1.5,
+  },
+  shape: {
+    extraSmall: 4,
+    small: 8,
+    medium: 12,
+    large: 16,
+    extraLarge: 28,
+    full: 999,
+    card: 16,
+    hero: 28,
+    chip: 8,
+    button: 999,
+    island: 28,
+    tile: 12,
+  },
+  elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
+  effects: {
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 1,
+    gradientEnabled: false,
+    cardBorderWidth: 1,
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffsetY: 2,
+  },
+  components: {
+    cardStyle: "tonal",
+    navigationIndicator: "pill",
+    navigationBorderWidth: 0,
+    segmentedStyle: "segmented",
+    chipStyle: "outlined",
+  },
+  colors: {
+    background: "#141218",
+    surface: "#141218",
+    surfaceElevated: "#211F26",
+    surfaceDim: "#141218",
+    surfaceBright: "#3B383E",
+    surfaceContainerLowest: "#0F0D13",
+    surfaceContainerLow: "#1D1B20",
+    surfaceContainer: "#211F26",
+    surfaceContainerHigh: "#2B2930",
+    surfaceContainerHighest: "#36343B",
+    onSurface: "#E6E0E9",
+    onSurfaceMuted: "#CAC4D0",
+    primary: "#D0BCFF",
+    onPrimary: "#381E72",
+    primaryContainer: "#4F378B",
+    onPrimaryContainer: "#EADDFF",
+    secondary: "#CCC2DC",
+    onSecondary: "#332D41",
+    secondaryContainer: "#4A4458",
+    onSecondaryContainer: "#E8DEF8",
+    tertiary: "#EFB8C8",
+    onTertiary: "#492532",
+    tertiaryContainer: "#633B48",
+    onTertiaryContainer: "#FFD8E4",
+    ...darkSemantic,
+    error: "#FFB4AB",
+    onError: "#690005",
+    errorContainer: "#93000A",
+    onErrorContainer: "#FFDAD6",
+    surfaceVariant: "#49454F",
+    onSurfaceVariant: "#CAC4D0",
+    outline: "#938F99",
+    outlineVariant: "#49454F",
+    divider: "#49454F",
+    glassSurface: "#36343B",
+    glassBorder: "#49454F",
+    onGlass: "#E6E0E9",
+    ctaSurface: "#D0BCFF",
+    onCtaSurface: "#381E72",
+    islandSurface: "#211F26",
+    islandBorder: "transparent",
+    islandSelected: "#4A4458",
+    onIslandSelected: "#E8DEF8",
+    badgeSurface: "#4A4458",
+    onBadgeSurface: "#E8DEF8",
+    inverseSurface: "#E6E0E9",
+    inverseOnSurface: "#322F35",
+    inversePrimary: "#6750A4",
+    stateHover: "rgba(230,224,233,0.08)",
+    stateFocus: "rgba(230,224,233,0.10)",
+    statePressed: "rgba(230,224,233,0.10)",
+    filledButton: "#D0BCFF",
+    onFilledButton: "#381E72",
+    tonalButton: "#4A4458",
+    onTonalButton: "#E8DEF8",
+    outlinedButtonSurface: "transparent",
+    onOutlinedButton: "#D0BCFF",
+    outlinedButtonBorder: "#938F99",
+    chipSurface: "transparent",
+    onChipSurface: "#CAC4D0",
+    chipBorder: "#938F99",
+    chipSelectedSurface: "#4A4458",
+    onChipSelectedSurface: "#E8DEF8",
+  },
+  // Flat tonal containers (both gradient stops equal): primary /
+  // secondary / tertiary / error containers + surface tiers.
+  areas: makeAreas(
+    {
+      home: [["#4F378B", "#4F378B"], "#D0BCFF"],
+      study: [["#4A4458", "#4A4458"], "#CCC2DC"],
+      practice: [["#633B48", "#633B48"], "#EFB8C8"],
+      planning: [["#93000A", "#93000A"], "#FFB4AB"],
+      settings: [["#2B2930", "#2B2930"], "#CAC4D0"],
+      ai: [["#381E72", "#381E72"], "#D0BCFF"],
+    },
+    "#EADDFF",
+    "#CAC4D0",
+    "#36343B",
+    "#49454F",
+    "#E6E0E9",
+  ),
+});
+
+/**
+ * Material Design 3, light baseline (seed #6750A4): primary
+ * #6750A4, surface #FEF7FF, container ladder
+ * #FFFFFF/#F7F2FA/#F3EDF7/#ECE6F0/#E6E0E9, outline #79747E /
+ * outlineVariant #CAC4D0. Filled button = primary, tonal =
+ * secondaryContainer, outlined = transparent + outline; chips are
+ * outlined (small 8 radius), selected = secondaryContainer;
+ * navigation bar = surfaceContainer with indicator pill.
+ */
+export const materialLightTheme = makeTheme({
+  id: "material-light",
+  nameKey: "settings.themeMaterialLight",
+  descriptionKey: "settings.themeMaterialLightDesc",
+  dark: false,
+  typography: {
+    display: 36,
+    title: 28,
+    heading: 22,
+    headline: 28,
+    body: 16,
+    label: 14,
+    caption: 12,
+    letterSpacingDisplay: 0,
+    letterSpacingTitle: 0,
+    letterSpacingBody: 0.5,
+    letterSpacingLabel: 0.1,
+    lineHeightMultiplier: 1.5,
+  },
+  shape: {
+    extraSmall: 4,
+    small: 8,
+    medium: 12,
+    large: 16,
+    extraLarge: 28,
+    full: 999,
+    card: 16,
+    hero: 28,
+    chip: 8,
+    button: 999,
+    island: 28,
+    tile: 12,
+  },
+  elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
+  effects: {
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 1,
+    gradientEnabled: false,
+    cardBorderWidth: 1,
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffsetY: 2,
+  },
+  components: {
+    cardStyle: "tonal",
+    navigationIndicator: "pill",
+    navigationBorderWidth: 0,
+    segmentedStyle: "segmented",
+    chipStyle: "outlined",
+  },
+  colors: {
+    background: "#FEF7FF",
+    surface: "#FEF7FF",
+    surfaceElevated: "#F3EDF7",
+    surfaceDim: "#DED8E1",
+    surfaceBright: "#FEF7FF",
+    surfaceContainerLowest: "#FFFFFF",
+    surfaceContainerLow: "#F7F2FA",
+    surfaceContainer: "#F3EDF7",
+    surfaceContainerHigh: "#ECE6F0",
+    surfaceContainerHighest: "#E6E0E9",
+    onSurface: "#1D1B20",
+    onSurfaceMuted: "#49454F",
+    primary: "#6750A4",
+    onPrimary: "#FFFFFF",
+    primaryContainer: "#EADDFF",
+    onPrimaryContainer: "#21005D",
+    secondary: "#625B71",
+    onSecondary: "#FFFFFF",
+    secondaryContainer: "#E8DEF8",
+    onSecondaryContainer: "#1D192B",
+    tertiary: "#7D5260",
+    onTertiary: "#FFFFFF",
+    tertiaryContainer: "#FFD8E4",
+    onTertiaryContainer: "#31111D",
+    ...lightSemantic,
+    error: "#BA1A1A",
+    onError: "#FFFFFF",
+    errorContainer: "#FFDAD6",
+    onErrorContainer: "#410002",
+    surfaceVariant: "#E7E0EC",
+    onSurfaceVariant: "#49454F",
+    outline: "#79747E",
+    outlineVariant: "#CAC4D0",
+    divider: "#CAC4D0",
+    glassSurface: "#E6E0E9",
+    glassBorder: "#CAC4D0",
+    onGlass: "#1D1B20",
+    ctaSurface: "#6750A4",
+    onCtaSurface: "#FFFFFF",
+    islandSurface: "#F3EDF7",
+    islandBorder: "transparent",
+    islandSelected: "#E8DEF8",
+    onIslandSelected: "#1D192B",
+    badgeSurface: "#E8DEF8",
+    onBadgeSurface: "#1D192B",
+    inverseSurface: "#322F35",
+    inverseOnSurface: "#F5EFF7",
+    inversePrimary: "#D0BCFF",
+    stateHover: "rgba(29,27,32,0.08)",
+    stateFocus: "rgba(29,27,32,0.10)",
+    statePressed: "rgba(29,27,32,0.10)",
+    filledButton: "#6750A4",
+    onFilledButton: "#FFFFFF",
+    tonalButton: "#E8DEF8",
+    onTonalButton: "#1D192B",
+    outlinedButtonSurface: "transparent",
+    onOutlinedButton: "#6750A4",
+    outlinedButtonBorder: "#79747E",
+    chipSurface: "transparent",
+    onChipSurface: "#49454F",
+    chipBorder: "#79747E",
+    chipSelectedSurface: "#E8DEF8",
+    onChipSelectedSurface: "#1D192B",
+  },
+  areas: makeAreas(
+    {
+      home: [["#EADDFF", "#EADDFF"], "#6750A4"],
+      study: [["#E8DEF8", "#E8DEF8"], "#625B71"],
+      practice: [["#FFD8E4", "#FFD8E4"], "#7D5260"],
+      planning: [["#FFDAD6", "#FFDAD6"], "#BA1A1A"],
+      settings: [["#ECE6F0", "#ECE6F0"], "#49454F"],
+      ai: [["#D8C2FF", "#D8C2FF"], "#6750A4"],
+    },
+    "#21005D",
+    "#49454F",
+    "#FFFFFF",
+    "#CAC4D0",
+    "#1D1B20",
+  ),
+});
+
+/** Minimalist dark: near-monochrome, no decoration, high contrast. */
+export const minimalistDarkTheme = makeTheme({
+  id: "minimalist-dark",
+  nameKey: "settings.themeMinimalistDark",
+  descriptionKey: "settings.themeMinimalistDarkDesc",
+  dark: true,
+  typography: {
+    display: 30,
+    title: 24,
+    heading: 17,
+    headline: 20,
+    body: 15,
+    label: 13,
+    letterSpacingDisplay: 0,
+    letterSpacingTitle: 0,
+    letterSpacingLabel: 0,
+    lineHeightMultiplier: 1.45,
+  },
+  shape: {
+    extraSmall: 2,
+    small: 4,
+    medium: 8,
+    large: 12,
+    extraLarge: 16,
+    full: 999,
+    card: 12,
+    hero: 16,
+    chip: 8,
+    button: 8,
+    island: 16,
+    tile: 8,
+  },
+  elevation: { level0: 0, level1: 0, level2: 0, level3: 0, level4: 0, level5: 0 },
+  // Flat: no gradients, no decoration, no shadow — hairlines only.
+  effects: {
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 1,
+    gradientEnabled: false,
+    cardBorderWidth: 1,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffsetY: 0,
+  },
+  components: { cardStyle: "flat", chipStyle: "outlined" },
+  subjectPalette: monoPaletteDark,
+  colors: {
+    background: "#000000",
+    surface: "#111111",
+    surfaceElevated: "#1A1A1A",
+    onSurface: "#FFFFFF",
+    onSurfaceMuted: "#C9C9C9",
+    primary: "#FFFFFF",
+    onPrimary: "#000000",
+    primaryContainer: "#262626",
+    onPrimaryContainer: "#FFFFFF",
+    secondary: "#D4D4D4",
+    onSecondary: "#111111",
+    secondaryContainer: "#262626",
+    onSecondaryContainer: "#FFFFFF",
+    ...darkSemantic,
+    surfaceVariant: "#222222",
+    onSurfaceVariant: "#E5E5E5",
+    outline: "#7A7A7A",
+    divider: "#2A2A2A",
+    glassSurface: "rgba(255,255,255,0.10)",
+    glassBorder: "rgba(255,255,255,0.25)",
+    onGlass: "#FFFFFF",
+    ctaSurface: "#FFFFFF",
+    onCtaSurface: "#000000",
+    islandSurface: "#171717",
+    islandBorder: "#333333",
+    islandSelected: "#FFFFFF",
+    onIslandSelected: "#000000",
+    badgeSurface: "rgba(255,255,255,0.14)",
+    onBadgeSurface: "#FFFFFF",
+    surfaceDim: "#000000",
+    surfaceBright: "#222222",
+    surfaceContainerLowest: "#000000",
+    surfaceContainerLow: "#111111",
+    surfaceContainer: "#161616",
+    surfaceContainerHigh: "#1A1A1A",
+    surfaceContainerHighest: "#222222",
+    outlineVariant: "#2A2A2A",
+    filledButton: "#FFFFFF",
+    onFilledButton: "#000000",
+    tonalButton: "#222222",
+    onTonalButton: "#FFFFFF",
+    outlinedButtonSurface: "transparent",
+    onOutlinedButton: "#FFFFFF",
+    outlinedButtonBorder: "#7A7A7A",
+    chipSurface: "transparent",
+    onChipSurface: "#E5E5E5",
+    chipBorder: "#7A7A7A",
+    chipSelectedSurface: "#FFFFFF",
+    onChipSelectedSurface: "#000000",
+  },
+  areas: makeAreas(
+    {
+      home: [["#1C1C1C", "#1C1C1C"], "#FFFFFF"],
+      study: [["#191919", "#191919"], "#FFFFFF"],
+      practice: [["#202020", "#202020"], "#FFFFFF"],
+      planning: [["#1B1B1B", "#1B1B1B"], "#FFFFFF"],
+      settings: [["#171717", "#171717"], "#FFFFFF"],
+      ai: [["#1E1E1E", "#1E1E1E"], "#FFFFFF"],
+    },
+    "#FFFFFF",
+    "#D9D9D9",
+    "rgba(255,255,255,0.10)",
+    "rgba(255,255,255,0.25)",
+    "#FFFFFF",
+  ),
+});
+
+/** Minimalist light: paper white, ink black, no decoration. */
+export const minimalistLightTheme = makeTheme({
+  id: "minimalist-light",
+  nameKey: "settings.themeMinimalistLight",
+  descriptionKey: "settings.themeMinimalistLightDesc",
+  dark: false,
+  typography: {
+    display: 30,
+    title: 24,
+    heading: 17,
+    headline: 20,
+    body: 15,
+    label: 13,
+    letterSpacingDisplay: 0,
+    letterSpacingTitle: 0,
+    letterSpacingLabel: 0,
+    lineHeightMultiplier: 1.45,
+  },
+  shape: {
+    extraSmall: 2,
+    small: 4,
+    medium: 8,
+    large: 12,
+    extraLarge: 16,
+    full: 999,
+    card: 12,
+    hero: 16,
+    chip: 8,
+    button: 8,
+    island: 16,
+    tile: 8,
+  },
+  elevation: { level0: 0, level1: 0, level2: 0, level3: 0, level4: 0, level5: 0 },
+  effects: {
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 1,
+    gradientEnabled: false,
+    cardBorderWidth: 1,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffsetY: 0,
+  },
+  components: { cardStyle: "flat", chipStyle: "outlined" },
+  subjectPalette: monoPaletteLight,
+  colors: {
+    background: "#FFFFFF",
+    surface: "#F5F5F5",
+    surfaceElevated: "#FFFFFF",
+    onSurface: "#111111",
+    onSurfaceMuted: "#444444",
+    primary: "#111111",
+    onPrimary: "#FFFFFF",
+    primaryContainer: "#E8E8E8",
+    onPrimaryContainer: "#111111",
+    secondary: "#333333",
+    onSecondary: "#FFFFFF",
+    secondaryContainer: "#E8E8E8",
+    onSecondaryContainer: "#111111",
+    ...lightSemantic,
+    surfaceVariant: "#EBEBEB",
+    onSurfaceVariant: "#262626",
+    outline: "#8A8A8A",
+    divider: "#E0E0E0",
+    glassSurface: "rgba(255,255,255,0.6)",
+    glassBorder: "rgba(17,17,17,0.18)",
+    onGlass: "#111111",
+    ctaSurface: "#111111",
+    onCtaSurface: "#FFFFFF",
+    islandSurface: "#FFFFFF",
+    islandBorder: "#E0E0E0",
+    islandSelected: "#111111",
+    onIslandSelected: "#FFFFFF",
+    badgeSurface: "rgba(255,255,255,0.7)",
+    onBadgeSurface: "#111111",
+    surfaceDim: "#E8E8E8",
+    surfaceBright: "#FFFFFF",
+    surfaceContainerLowest: "#FFFFFF",
+    surfaceContainerLow: "#F5F5F5",
+    surfaceContainer: "#F0F0F0",
+    surfaceContainerHigh: "#EBEBEB",
+    surfaceContainerHighest: "#E0E0E0",
+    outlineVariant: "#E0E0E0",
+    filledButton: "#111111",
+    onFilledButton: "#FFFFFF",
+    tonalButton: "#EBEBEB",
+    onTonalButton: "#111111",
+    outlinedButtonSurface: "transparent",
+    onOutlinedButton: "#111111",
+    outlinedButtonBorder: "#8A8A8A",
+    chipSurface: "transparent",
+    onChipSurface: "#262626",
+    chipBorder: "#8A8A8A",
+    chipSelectedSurface: "#111111",
+    onChipSelectedSurface: "#FFFFFF",
+  },
+  areas: makeAreas(
+    {
+      home: [["#DEDEDE", "#DEDEDE"], "#111111"],
+      study: [["#DADADA", "#DADADA"], "#111111"],
+      practice: [["#E1E1E1", "#E1E1E1"], "#111111"],
+      planning: [["#DDDDDD", "#DDDDDD"], "#111111"],
+      settings: [["#D8D8D8", "#D8D8D8"], "#111111"],
+      ai: [["#E0E0E0", "#E0E0E0"], "#111111"],
+    },
+    "#111111",
+    "#3D3D3D",
+    "rgba(255,255,255,0.6)",
+    "rgba(17,17,17,0.18)",
+    "#111111",
+  ),
+});
+
+export const themes: readonly Theme[] = [
+  initialDarkTheme,
+  oneUiDarkTheme,
+  oneUiLightTheme,
+  liquidGlassTheme,
+  materialDarkTheme,
+  materialLightTheme,
+  minimalistDarkTheme,
+  minimalistLightTheme,
+];
+
+/** Pseudo theme id: follow the OS light/dark setting (One UI pair). */
+export const SYSTEM_THEME_ID = "system";
+
+export function resolveTheme(id: string, systemDark: boolean): Theme {
+  if (id === SYSTEM_THEME_ID) return systemDark ? oneUiDarkTheme : oneUiLightTheme;
+  return getTheme(id);
+}
+
+export const DEFAULT_THEME: Theme = initialDarkTheme;
+
+export function getTheme(id: string): Theme {
+  return themes.find((theme) => theme.id === id) ?? DEFAULT_THEME;
+}
