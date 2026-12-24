@@ -20,8 +20,11 @@
 import type { Difficulty } from "@study-platform/core";
 
 import {
+  adjustedReturnIntervalDays,
+  calibrationKind,
   difficultyAdjustedFraction,
   isLikelyGuess,
+  returnIntervalMultiplierForKind,
   sessionDayOf,
 } from "../learning-science/slice4-logic";
 
@@ -75,6 +78,16 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
  * (guess detector). Pretest attempts never enter this system.
  * Derived entirely from attempt history; recomputes identically
  * after a .studyprofile import.
+ *
+ * Calibration shapes dueAt (slice 2): every scheduled interval is
+ * the stage base (1/3/7, confirm 3) scaled by the attempt's
+ * return-interval multiplier — confident-wrong and known-gap
+ * errors return sooner, well-calibrated strong answers later
+ * (returnIntervalMultiplierForKind; services may layer the
+ * per-area calibration multiplier via WrongReturnOptions).
+ * adjustedReturnIntervalDays floors at 1 day, so the first return
+ * is always next day and the multiplier bites from the 3-day
+ * stage on; it caps at 3x so strong areas still return.
  */
 export const WRONG_RETURN_INTERVALS_DAYS = [1, 3, 7] as const;
 /** Spaced correct sessions needed with concept consolidation. */
@@ -99,6 +112,9 @@ export interface AttemptFactR {
   durationMs?: number | null;
   difficulty?: Difficulty | null;
   hintLevel?: number;
+  /* Taxonomy for per-area calibration (AttemptFact4 carries it). */
+  subjectId?: string | null;
+  topicId?: string | null;
 }
 
 export type WrongReturnReason = "error" | "confirm";
@@ -119,6 +135,14 @@ export interface WrongReturnState {
   stage: number;
   /** When it should return next; null when retired/never wrong. */
   dueAt: string | null;
+  /**
+   * Calibration multiplier that produced dueAt (<1 sooner:
+   * confident-wrong/known-gap; >1 later: strong). Null when
+   * retired/never scheduled. Evidence, never shown as a grade.
+   */
+  returnIntervalMultiplier: number | null;
+  /** Adjusted interval in days that produced dueAt; null if none. */
+  returnIntervalDays: number | null;
   wrongCount: number;
   gradedCount: number;
   lastWrongAt: string | null;
@@ -133,6 +157,15 @@ const isCorrectAttempt = (attempt: AttemptFactR): boolean => attempt.isCorrect =
 export interface WrongReturnOptions {
   /** Questions whose concept is consolidated (successive relearning). */
   consolidatedQuestionIds?: ReadonlySet<string>;
+  /**
+   * Per-attempt return-interval multiplier (learning-loops
+   * returnIntervalMultiplierForFact over areaCalibrations): the
+   * attempt arrives with isCorrect resolved to a boolean (partial
+   * scores count as wrong). Defaults to the attempt's own
+   * calibration kind, so confident-wrong returns sooner and
+   * calibrated-sure later even without area data.
+   */
+  returnIntervalMultiplierForAttempt?: (attempt: AttemptFactR & { isCorrect: boolean }) => number;
 }
 
 /** Derive per-question spaced-return state from attempt history. */
@@ -152,7 +185,14 @@ export function wrongReturnStates(
   }
   const states = new Map<string, WrongReturnState>();
   for (const [questionId, list] of byQuestion) {
-    const ordered = [...list].sort((a, b) => a.answeredAt.localeCompare(b.answeredAt));
+    // Same-instant pairs are the repair-retry record (first wrong +
+    // hinted correct): the wrong attempt must fold first regardless
+    // of history order (repository returns most-recent-first).
+    const ordered = [...list].sort(
+      (a, b) =>
+        a.answeredAt.localeCompare(b.answeredAt) ||
+        Number(isWrongAttempt(b)) - Number(isWrongAttempt(a)),
+    );
     const state: WrongReturnState = {
       questionId,
       active: false,
@@ -162,6 +202,8 @@ export function wrongReturnStates(
       spacedCorrectSessions: 0,
       stage: 0,
       dueAt: null,
+      returnIntervalMultiplier: null,
+      returnIntervalDays: null,
       wrongCount: 0,
       gradedCount: 0,
       lastWrongAt: null,
@@ -174,11 +216,27 @@ export function wrongReturnStates(
       state.reason = null;
       state.highConfidenceError = false;
       state.dueAt = null;
+      state.returnIntervalMultiplier = null;
+      state.returnIntervalDays = null;
       state.stage = 0;
       state.correctStreak = 0;
       state.spacedCorrectSessions = 0;
       spacedDays.clear();
       confirmDay = null;
+    };
+    // Calibration-scaled scheduling: base stage interval x the
+    // attempt's return multiplier (confident-wrong sooner,
+    // strong later), floored/capped by adjustedReturnIntervalDays.
+    const scheduleReturn = (attempt: AttemptFactR, baseDays: number) => {
+      const isCorrect = isCorrectAttempt(attempt);
+      const raw =
+        options.returnIntervalMultiplierForAttempt?.({ ...attempt, isCorrect }) ??
+        returnIntervalMultiplierForKind(calibrationKind(attempt.confidence ?? null, isCorrect));
+      const multiplier = Number.isFinite(raw) ? Math.min(3, Math.max(0.4, raw)) : 1;
+      const days = adjustedReturnIntervalDays(baseDays, multiplier);
+      state.returnIntervalMultiplier = multiplier;
+      state.returnIntervalDays = days;
+      state.dueAt = addDaysIso(attempt.answeredAt, days);
     };
     for (const attempt of ordered) {
       state.gradedCount += 1;
@@ -199,11 +257,13 @@ export function wrongReturnStates(
         }
         state.active = true;
         state.reason = "error";
-        state.dueAt = addDaysIso(attempt.answeredAt, WRONG_RETURN_INTERVALS_DAYS[state.stage] ?? 1);
+        scheduleReturn(attempt, WRONG_RETURN_INTERVALS_DAYS[state.stage] ?? 1);
       } else if (state.active && state.reason === "confirm") {
-        // Confirm-mastery: one spaced, non-guess correct retires it;
-        // another fast guess just re-schedules the confirmation.
+        // Confirm-mastery: one spaced, non-guess, hint-free correct
+        // retires it; another fast guess or a hinted correct just
+        // re-schedules the confirmation.
         if (
+          (attempt.hintLevel ?? 0) === 0 &&
           sessionDayOf(attempt.answeredAt) !== confirmDay &&
           !isLikelyGuess({
             isCorrect: true,
@@ -215,30 +275,42 @@ export function wrongReturnStates(
           retire();
         } else {
           confirmDay = sessionDayOf(attempt.answeredAt);
-          state.dueAt = addDaysIso(attempt.answeredAt, CONFIRM_RETURN_DAYS);
+          scheduleReturn(attempt, CONFIRM_RETURN_DAYS);
         }
       } else if (state.active) {
-        state.correctStreak += 1;
         const day = sessionDayOf(attempt.answeredAt);
         const lastWrongDay = state.lastWrongAt ? sessionDayOf(state.lastWrongAt) : null;
-        // Only spaced sessions count: a same-day retry right after
-        // seeing the gabarito is not relearning evidence.
-        if (day !== lastWrongDay && !spacedDays.has(day) && (attempt.hintLevel ?? 0) < 2) {
-          spacedDays.add(day);
-          state.spacedCorrectSessions = spacedDays.size;
-        }
-        const conceptDone = consolidated.has(questionId);
-        if (
-          (conceptDone && state.spacedCorrectSessions >= WRONG_RETIRE_SPACED_SESSIONS) ||
-          state.spacedCorrectSessions >= WRONG_RETIRE_FALLBACK_SESSIONS
-        ) {
-          retire();
-        } else if (spacedDays.has(day)) {
-          state.stage = Math.min(WRONG_RETURN_INTERVALS_DAYS.length - 1, state.stage + 1);
-          state.dueAt = addDaysIso(
-            attempt.answeredAt,
-            WRONG_RETURN_INTERVALS_DAYS[state.stage] ?? 3,
-          );
+        const hinted = (attempt.hintLevel ?? 0) >= 1;
+        if (hinted) {
+          // Correct WITH a hint (AI ladder or repair retry) is not
+          // relearning evidence: the question keeps returning spaced
+          // until answered correctly without a hint. Same-day repair
+          // keeps the wrong attempt's next-day due date; a hinted
+          // correct on a later return re-spaces to the next interval
+          // instead of retiring or bouncing back immediately.
+          state.correctStreak = 0;
+          if (day !== lastWrongDay) {
+            state.stage = Math.min(WRONG_RETURN_INTERVALS_DAYS.length - 1, state.stage + 1);
+            scheduleReturn(attempt, WRONG_RETURN_INTERVALS_DAYS[state.stage] ?? 3);
+          }
+        } else {
+          state.correctStreak += 1;
+          // Only spaced, hint-free sessions count: a same-day retry
+          // right after seeing the gabarito is not evidence either.
+          if (day !== lastWrongDay && !spacedDays.has(day)) {
+            spacedDays.add(day);
+            state.spacedCorrectSessions = spacedDays.size;
+          }
+          const conceptDone = consolidated.has(questionId);
+          if (
+            (conceptDone && state.spacedCorrectSessions >= WRONG_RETIRE_SPACED_SESSIONS) ||
+            state.spacedCorrectSessions >= WRONG_RETIRE_FALLBACK_SESSIONS
+          ) {
+            retire();
+          } else if (spacedDays.has(day)) {
+            state.stage = Math.min(WRONG_RETURN_INTERVALS_DAYS.length - 1, state.stage + 1);
+            scheduleReturn(attempt, WRONG_RETURN_INTERVALS_DAYS[state.stage] ?? 3);
+          }
         }
       } else if (
         isLikelyGuess({
@@ -254,7 +326,7 @@ export function wrongReturnStates(
         state.reason = "confirm";
         state.highConfidenceError = false;
         confirmDay = sessionDayOf(attempt.answeredAt);
-        state.dueAt = addDaysIso(attempt.answeredAt, CONFIRM_RETURN_DAYS);
+        scheduleReturn(attempt, CONFIRM_RETURN_DAYS);
       }
     }
     states.set(questionId, state);

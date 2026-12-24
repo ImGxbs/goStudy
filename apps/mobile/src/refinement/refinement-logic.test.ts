@@ -150,6 +150,122 @@ describe("R1.3 wrong questions return spaced", () => {
     });
   });
 
+  it("returns spaced until correct WITHOUT hint; hinted correct never retires", () => {
+    // Repair-retry record: first wrong + hinted correct same instant
+    // (history arrives most-recent-first) still enters spaced return.
+    let states = wrongReturnStates([
+      { ...attempt("q1", true, "2026-12-22T10:00:00.000Z"), hintLevel: 1 },
+      attempt("q1", false, "2026-12-22T10:00:00.000Z"),
+    ]);
+    expect(states.get("q1")).toMatchObject({
+      active: true,
+      reason: "error",
+      spacedCorrectSessions: 0,
+      dueAt: "2026-12-23T10:00:00.000Z",
+    });
+    // Hinted correct on the due return: no session credit, re-spaced
+    // to the next interval instead of retiring or bouncing back.
+    states = wrongReturnStates([
+      attempt("q1", false, "2026-12-22T10:00:00.000Z"),
+      { ...attempt("q1", true, "2026-12-23T10:00:00.000Z"), hintLevel: 2 },
+    ]);
+    expect(states.get("q1")).toMatchObject({
+      active: true,
+      spacedCorrectSessions: 0,
+      correctStreak: 0,
+      dueAt: "2026-12-26T10:00:00.000Z",
+    });
+    // Even three hinted corrects on spaced days do not retire it;
+    // hint-free spaced corrects then do (fallback criterion).
+    const hintedOnly = [
+      attempt("q1", false, "2026-12-22T10:00:00.000Z"),
+      { ...attempt("q1", true, "2026-12-23T10:00:00.000Z"), hintLevel: 1 },
+      { ...attempt("q1", true, "2026-12-26T10:00:00.000Z"), hintLevel: 1 },
+      { ...attempt("q1", true, "2027-01-02T10:00:00.000Z"), hintLevel: 3 },
+    ];
+    expect(wrongReturnStates(hintedOnly).get("q1")?.active).toBe(true);
+    states = wrongReturnStates([
+      ...hintedOnly,
+      attempt("q1", true, "2027-01-09T10:00:00.000Z"),
+      attempt("q1", true, "2027-01-16T10:00:00.000Z"),
+      attempt("q1", true, "2027-01-23T10:00:00.000Z"),
+    ]);
+    expect(states.get("q1")).toMatchObject({ active: false, dueAt: null });
+  });
+
+  it("calibration scales dueAt: confident-wrong sooner, strong later", () => {
+    const sure = { confidence: "sure" as const };
+    const guess = { confidence: "guess" as const };
+    // First error always returns next day (1-day floor), whatever
+    // the multiplier; from the 3-day stage it bites.
+    const hyper = wrongReturnStates([
+      { ...attempt("q1", false, "2026-12-01T10:00:00.000Z"), ...sure },
+      { ...attempt("q1", false, "2026-12-02T10:00:00.000Z"), ...sure },
+    ]).get("q1");
+    // Stage base 3 x hypercorrection 0.75 = 2 days (plain = 3).
+    expect(hyper).toMatchObject({
+      dueAt: "2026-12-04T10:00:00.000Z",
+      returnIntervalMultiplier: 0.75,
+      returnIntervalDays: 2,
+    });
+    const plain = wrongReturnStates([
+      attempt("q1", false, "2026-12-01T10:00:00.000Z"),
+      attempt("q1", false, "2026-12-02T10:00:00.000Z"),
+    ]).get("q1");
+    expect(plain?.dueAt).toBe("2026-12-05T10:00:00.000Z");
+    expect((hyper?.dueAt ?? "") < (plain?.dueAt ?? "")).toBe(true);
+    // Known-gap (guess + wrong) returns sooner still at stage 2:
+    // base 7 x 0.6 = 4 days.
+    const knownGap = wrongReturnStates([
+      { ...attempt("q1", false, "2026-12-01T10:00:00.000Z"), ...guess },
+      { ...attempt("q1", false, "2026-12-02T10:00:00.000Z"), ...guess },
+      { ...attempt("q1", false, "2026-12-04T10:00:00.000Z"), ...guess },
+    ]).get("q1");
+    expect(knownGap).toMatchObject({
+      dueAt: "2026-12-08T10:00:00.000Z",
+      returnIntervalMultiplier: 0.6,
+      returnIntervalDays: 4,
+    });
+    // Well-calibrated strong correct spaces the next return out:
+    // stage base 3 x calibratedSure 1.4 = 4 days (plain = 3).
+    const strong = wrongReturnStates([
+      attempt("q1", false, "2026-12-01T10:00:00.000Z"),
+      { ...attempt("q1", true, "2026-12-02T10:00:00.000Z"), ...sure },
+    ]).get("q1");
+    expect(strong).toMatchObject({
+      dueAt: "2026-12-06T10:00:00.000Z",
+      returnIntervalMultiplier: 1.4,
+      returnIntervalDays: 4,
+    });
+    // Per-area multiplier (service callback) applies to no-tap
+    // attempts: strong area 1.5 x base 3 = 5 days.
+    const areaStrong = wrongReturnStates(
+      [
+        attempt("q1", false, "2026-12-01T10:00:00.000Z"),
+        attempt("q1", true, "2026-12-02T10:00:00.000Z"),
+      ],
+      { returnIntervalMultiplierForAttempt: () => 1.5 },
+    ).get("q1");
+    expect(areaStrong).toMatchObject({
+      dueAt: "2026-12-07T10:00:00.000Z",
+      returnIntervalMultiplier: 1.5,
+      returnIntervalDays: 5,
+    });
+    // Retiring clears the scheduling evidence.
+    const retired = wrongReturnStates([
+      attempt("q1", false, "2026-12-01T10:00:00.000Z"),
+      attempt("q1", true, "2026-12-02T10:00:00.000Z"),
+      attempt("q1", true, "2026-12-05T10:00:00.000Z"),
+      attempt("q1", true, "2026-12-12T10:00:00.000Z"),
+    ]).get("q1");
+    expect(retired).toMatchObject({
+      active: false,
+      dueAt: null,
+      returnIntervalMultiplier: null,
+      returnIntervalDays: null,
+    });
+  });
+
   it("caps due returns per session, most overdue first, ignores ungraded/deleted", () => {
     const attempts = Array.from({ length: 10 }, (_, i) =>
       attempt(`q${i}`, false, `2026-12-${String(10 + i).padStart(2, "0")}T10:00:00.000Z`),
