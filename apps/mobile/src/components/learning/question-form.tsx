@@ -30,6 +30,7 @@ import { Card } from "../card";
 import type { IconName } from "../icon";
 import { SectionHeader } from "../section-header";
 import { ChipRow, Notice, TextField, useLearningStyles } from "./shared";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 export const QUESTION_TYPES: QuestionType[] = [
   "multiple_choice",
@@ -268,7 +269,7 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
         options={subjects.map((subject) => ({
           value: subject.id,
           label: subject.name,
-          icon: "book-open" as const,
+          icon: profileSubjectIcon(subject),
         }))}
         selected={subjectId}
         onSelect={(value) => {
@@ -284,7 +285,10 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
             ...subjectTopics.map((topic) => ({
               value: topic.id,
               label: topic.name,
-              icon: "tag-outline" as const,
+              icon: profileModuleIcon(
+                subjects.find((s) => s.id === subjectId)?.name ?? "",
+                topic.name,
+              ),
             })),
           ]}
           selected={topicId ?? ""}

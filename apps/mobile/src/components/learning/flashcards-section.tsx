@@ -84,6 +84,7 @@ import { SectionHeader } from "../section-header";
 import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const FLASHCARD_ENTITY = "flashcard" as const;
 const PHOTO_CREATION_ID = "photo";
@@ -631,7 +632,10 @@ export function FlashcardsSection({
                   icon="cards-outline"
                   tone="primary"
                 />
-                <Chip label={subjectName(currentCard.subjectId)} icon="book-open" />
+                <Chip
+                  label={subjectName(currentCard.subjectId)}
+                  icon={profileSubjectIcon({ name: subjectName(currentCard.subjectId) })}
+                />
               </View>
               <ProgressBar
                 value={session.index / session.queue.length}
@@ -795,7 +799,11 @@ export function FlashcardsSection({
         <>
           <HeroCard
             area={area}
-            icon="cards-outline"
+            icon={
+              studyContext.topicName
+                ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
+                : profileSubjectIcon({ name: studyContext.subjectName })
+            }
             eyebrow={t(
               studyContext.lessonTitle ? "cardCreate.studyingEyebrow" : "cardCreate.goalEyebrow",
             )}
@@ -832,7 +840,9 @@ export function FlashcardsSection({
                           ? "alert-circle-outline"
                           : preset.id === "lesson"
                             ? "play-circle-outline"
-                            : "book-open-variant"
+                            : studyContext.topicName
+                              ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
+                              : profileSubjectIcon({ name: studyContext.subjectName })
                       }
                       title={t(
                         preset.id === "module"
@@ -1006,7 +1016,7 @@ export function FlashcardsSection({
                   options={data.subjects.map((subject) => ({
                     value: subject.id,
                     label: subject.name,
-                    icon: "book-open" as const,
+                    icon: profileSubjectIcon(subject),
                   }))}
                   selected={effectiveSubjectId}
                   onSelect={(value) => {
@@ -1023,7 +1033,7 @@ export function FlashcardsSection({
                       ...subjectTopics.map((topic) => ({
                         value: topic.id,
                         label: topic.name,
-                        icon: "tag-outline" as const,
+                        icon: profileModuleIcon(subjectName(effectiveSubjectId ?? ""), topic.name),
                       })),
                     ]}
                     selected={effectiveTopicId ?? ""}
@@ -1117,7 +1127,10 @@ export function FlashcardsSection({
                 />
               </View>
               <View style={styles.rowActions}>
-                <Chip label={subjectName(card.subjectId)} icon="book-open" />
+                <Chip
+                  label={subjectName(card.subjectId)}
+                  icon={profileSubjectIcon({ name: subjectName(card.subjectId) })}
+                />
                 <Chip
                   label={t("practice.cardMeta", {
                     state: t(STATE_KEYS[card.state]),

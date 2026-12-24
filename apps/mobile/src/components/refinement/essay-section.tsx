@@ -6,11 +6,7 @@
  * an official INEP grade; the text stays local except the request.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 

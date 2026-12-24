@@ -11,7 +11,14 @@
 import { StyleSheet, View, type ColorValue } from "react-native";
 import { Text } from "./app-text";
 
+import {
+  profileModuleIcon,
+  profileSubjectCatalogId,
+  profileSubjectIcon,
+} from "../knowledge-web/knowledge-icons";
+import { subjectColor } from "../knowledge-web/knowledge-logic";
 import { useTheme, useTypography } from "../theme-context";
+import { Icon } from "./icon";
 import {
   TABULAR_NUMBERS,
   difficultyDotColor,
@@ -113,6 +120,13 @@ export function QuestionMetaLine({
   });
   return (
     <View style={styles.row} accessible accessibilityLabel={accessibilityLabel}>
+      {subject ? (
+        <Icon
+          name={topic ? profileModuleIcon(subject, topic) : profileSubjectIcon({ name: subject })}
+          size={15}
+          color={subjectColor(profileSubjectCatalogId({ name: subject }))}
+        />
+      ) : null}
       <View style={styles.dot} />
       <Text style={styles.text}>{text}</Text>
       {unofficialLabel ? <UnofficialBadge label={unofficialLabel} /> : null}

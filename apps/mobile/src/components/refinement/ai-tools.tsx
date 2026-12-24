@@ -41,6 +41,7 @@ import { Notice, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 import { ReadAloudButton } from "./read-aloud";
+import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
 
 /** Localized, honest AI error (rate limit, offline, missing key...). */
 export function aiErrorText(error: unknown, t: (key: string) => string): string {
@@ -214,7 +215,14 @@ export function SummaryPanel(props: SummaryPanelProps) {
       {draft && outcome ? (
         <Card>
           <View style={styles.actions}>
-            <SectionHeader title={draft.title} icon="text-box-outline" />
+            <SectionHeader
+              title={draft.title}
+              icon={
+                props.scope === "module"
+                  ? profileModuleIcon(props.subjectName, props.topicName ?? props.title)
+                  : "text-box-outline"
+              }
+            />
             <AiLabels fromCache={outcome.fromCache} />
             <Text style={styles.caption}>{t("aiTools.summaryBasedOn")}</Text>
             <RichText text={draft.overview} style={styles.body} />

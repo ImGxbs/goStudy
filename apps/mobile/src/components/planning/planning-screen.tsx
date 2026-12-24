@@ -18,13 +18,7 @@
  */
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  AppState,
-  StyleSheet,
-  Vibration,
-  View,
-} from "react-native";
+import { Alert, AppState, StyleSheet, Vibration, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -117,6 +111,7 @@ import { Screen } from "../screen";
 import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
 import { TextField } from "../text-field";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const NONE = "__none__";
 
@@ -389,13 +384,17 @@ export function PlanningScreen() {
     data.subjects.find((s) => s.id === id)?.name ?? t("planning.noSubject");
   const subjectOptions = [
     { value: NONE, label: t("planning.noSubject") },
-    ...data.subjects.map((s) => ({ value: s.id, label: s.name })),
+    ...data.subjects.map((s) => ({ value: s.id, label: s.name, icon: profileSubjectIcon(s) })),
   ];
   const topicOptionsFor = (subjectId: string | null) => [
     { value: NONE, label: t("planning.noTopic") },
     ...data.topics
       .filter((topic) => topic.subjectId === subjectId)
-      .map((topic) => ({ value: topic.id, label: topic.name })),
+      .map((topic) => ({
+        value: topic.id,
+        label: topic.name,
+        icon: profileModuleIcon(subjectName(subjectId), topic.name),
+      })),
   ];
   const pick = (setter: (id: string | null) => void) => (value: string) =>
     setter(value === NONE ? null : value);
@@ -836,6 +835,12 @@ export function PlanningScreen() {
           subtitle={task.subjectId ? subjectName(task.subjectId) : undefined}
         />
         <View style={ui.chips}>
+          {task.subjectId ? (
+            <Chip
+              icon={profileSubjectIcon({ name: subjectName(task.subjectId) })}
+              label={subjectName(task.subjectId)}
+            />
+          ) : null}
           {timeLabel ? <Chip icon="clock-outline" label={timeLabel} /> : null}
           <Chip
             icon="flag-outline"
@@ -1240,7 +1245,14 @@ export function PlanningScreen() {
               : goalKindLabel(goal.kind);
             return (
               <View key={goal.id} style={ui.subCard}>
-                <ListRow icon="target" label={goalLabel} />
+                <ListRow
+                  icon={
+                    goal.subjectId
+                      ? profileSubjectIcon({ name: subjectName(goal.subjectId) })
+                      : "target"
+                  }
+                  label={goalLabel}
+                />
                 <View style={ui.chips}>
                   <Chip
                     icon={progress?.met ? "check" : "timer-sand"}
@@ -1378,7 +1390,7 @@ export function PlanningScreen() {
             return (
               <View key={row.subjectId ?? NONE} style={styles.actions}>
                 <ListRow
-                  icon="book-open-outline"
+                  icon={profileSubjectIcon({ name: subjectName(row.subjectId) })}
                   label={subjectName(row.subjectId)}
                   subtitle={planValue}
                 />
@@ -1446,7 +1458,7 @@ export function PlanningScreen() {
             return (
               <View key={session.id} style={ui.subCard}>
                 <ListRow
-                  icon="clock-check-outline"
+                  icon={profileSubjectIcon({ name: subjectName(session.subjectId) })}
                   label={subjectName(session.subjectId)}
                   subtitle={sessionWhen}
                   value={sessionValue}

@@ -39,6 +39,7 @@ import { Segmented } from "../segmented";
 import { FirstWinWeekCard } from "../first-win/first-win-week-card";
 import { DailyGoalCard } from "../refinement/slice-c-cards";
 import { RetentionProgressSection } from "../retention/retention-cards";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const ACHIEVEMENT_ICONS: Record<AchievementId, IconName> = {
   "first-question": "help-circle-outline",
@@ -93,11 +94,13 @@ function GroupList({
   icon,
   groups,
   nameOf,
+  iconOf,
 }: {
   title: string;
   icon: IconName;
   groups: NamedGroup[];
   nameOf?: (group: NamedGroup) => string;
+  iconOf?: (group: NamedGroup) => IconName;
 }) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
@@ -124,7 +127,7 @@ function GroupList({
               {/* Detail as subtitle, not right-side value: a long
                   subject/module name + "85% · 17/20" value squeezed
                   both into mid-word wraps at font scale 1.3. */}
-              <ListRow label={groupName} subtitle={detail} />
+              <ListRow label={groupName} subtitle={detail} icon={iconOf?.(group)} />
               {group.accuracy !== null ? (
                 <ProgressBar
                   value={group.accuracy}
@@ -399,7 +402,7 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
             {data.weakSubjects.map((point) => (
               <ListRow
                 key={["subject", point.key].join("-")}
-                icon="bookshelf"
+                icon={profileSubjectIcon({ name: point.name })}
                 label={point.name}
                 subtitle={[
                   t("performance.weakDetail", {
@@ -425,7 +428,7 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
             {data.weakModules.map((point) => (
               <ListRow
                 key={["module", point.key].join("-")}
-                icon="layers-outline"
+                icon={profileModuleIcon(point.subjectName, point.name)}
                 label={point.name}
                 subtitle={[
                   point.subjectName,
@@ -452,11 +455,22 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
         )}
       </Card>
 
-      <GroupList title={t("performance.bySubjectTitle")} icon="bookshelf" groups={data.bySubject} />
+      <GroupList
+        title={t("performance.bySubjectTitle")}
+        icon="bookshelf"
+        groups={data.bySubject}
+        iconOf={(group) => profileSubjectIcon({ name: group.name })}
+      />
       <GroupList
         title={t("performance.byModuleTitle")}
         icon="layers-outline"
         groups={data.byModule}
+        iconOf={(group) =>
+          profileModuleIcon(
+            data.moduleProgress.find((entry) => entry.moduleId === group.key)?.subjectName ?? "",
+            group.name,
+          )
+        }
       />
       <GroupList
         title={t("performance.byOriginTitle")}
@@ -563,6 +577,7 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
           data.plannedVsStudiedWeek.map((row, index) => (
             <ListRow
               key={[row.subjectName, index].join("-")}
+              icon={row.subjectName ? profileSubjectIcon({ name: row.subjectName }) : undefined}
               label={row.subjectName || t("performance.noSubject")}
               subtitle={t("performance.plannedDetail", {
                 planned: row.plannedMinutes,
@@ -592,6 +607,7 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
             return (
               <View key={module.moduleId} style={styles.actions}>
                 <ListRow
+                  icon={profileModuleIcon(module.subjectName, module.moduleName)}
                   label={module.moduleName}
                   subtitle={[module.subjectName, detail].join(" · ")}
                   value={percent(moduleFraction)}

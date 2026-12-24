@@ -115,6 +115,7 @@ import {
 import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
 import { QuestionMeta } from "./shared";
 import { SolvePanel } from "./solve-panel";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 interface QuestionBankProps {
   data: PracticeData;
@@ -857,8 +858,8 @@ export function QuestionBank({
             draftCounts.subjects.map((entry) => ({
               value: entry.value,
               label: subjectName(entry.value),
+              icon: profileSubjectIcon({ name: subjectName(entry.value) }),
               count: entry.count,
-              icon: "book-open" as const,
             })),
             draftFilters.subjectId,
             (subjectId) => patchDraft({ subjectId, topicId: null }),
@@ -874,10 +875,8 @@ export function QuestionBank({
                     // From the one-pass faceted counts; this used
                     // to run a full 18k filter scan per topic on
                     // every render.
-                    count:
-                      draftCounts.topics.find((entry) => entry.value === topic.id)
-                        ?.count ?? 0,
-                    icon: "tag-outline" as const,
+                    count: draftCounts.topics.find((entry) => entry.value === topic.id)?.count ?? 0,
+                    icon: profileModuleIcon(subjectName(draftFilters.subjectId ?? ""), topic.name),
                   })),
                 draftFilters.topicId,
                 (topicId) => patchDraft({ topicId }),
@@ -1216,7 +1215,13 @@ export function QuestionBank({
         <>
           <HeroCard
             area={theme.areas.practice}
-            icon="book-open-variant"
+            icon={
+              context
+                ? context.topicName
+                  ? profileModuleIcon(context.subjectName, context.topicName)
+                  : profileSubjectIcon({ name: context.subjectName })
+                : "book-open-variant"
+            }
             eyebrow={context ? t("bankHome.studyingEyebrow") : t("bankHome.goalEyebrow")}
             title={
               context
@@ -1325,7 +1330,7 @@ export function QuestionBank({
                 return (
                   <Card key={row.subjectId}>
                     <ListRow
-                      icon="book-open"
+                      icon={profileSubjectIcon({ name: row.subjectName })}
                       label={row.subjectName}
                       subtitle={
                         row.currentTopicName ??
@@ -1389,7 +1394,11 @@ export function QuestionBank({
                   label={
                     filters.subjectId ? subjectName(filters.subjectId) : t("practice.filterSubject")
                   }
-                  icon="book-open"
+                  icon={
+                    filters.subjectId
+                      ? profileSubjectIcon({ name: subjectName(filters.subjectId) })
+                      : "book-open"
+                  }
                   selected={filters.subjectId !== null}
                   onPress={openSheet}
                 />

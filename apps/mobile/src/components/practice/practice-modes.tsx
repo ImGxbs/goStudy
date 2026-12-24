@@ -135,6 +135,7 @@ import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
 import { OfflinePackCard } from "./offline-pack-card";
 import { navigatorEntries, pendingCount } from "./session-navigator-logic";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const MODE_ICONS: Record<PracticeMode, IconName> = {
   daily: "target",
@@ -734,6 +735,7 @@ function ModeSetup({
           {modesData.practice.subjects.map((subject) => (
             <ListRow
               key={subject.id}
+              icon={profileSubjectIcon(subject)}
               label={subject.name}
               subtitle={t("practice.modes.fixationMeta", {
                 count: modesData.subjectQuestionCounts[subject.id] ?? 0,
@@ -755,7 +757,11 @@ function ModeSetup({
                 .filter((subject) =>
                   modesData.modules.some((module) => module.subjectId === subject.id),
                 )
-                .map((subject) => ({ value: subject.id, label: subject.name }))}
+                .map((subject) => ({
+                  value: subject.id,
+                  label: subject.name,
+                  icon: profileSubjectIcon(subject),
+                }))}
               selected={moduleSubjectId}
               onSelect={(value) => {
                 setModuleSubjectId(value);
@@ -767,6 +773,7 @@ function ModeSetup({
               .map((module) => (
                 <ListRow
                   key={module.topicId}
+                  icon={profileModuleIcon(module.subjectName, module.topicName)}
                   label={module.topicName}
                   subtitle={moduleSubtitle(
                     module.subjectName,
@@ -2336,7 +2343,7 @@ function ResultView({
           {deltas.map((delta) => (
             <ListRow
               key={delta.subjectId}
-              icon={delta.leveledUp ? "arrow-up-bold-circle-outline" : "circle-outline"}
+              icon={profileSubjectIcon({ name: subjectName(delta.subjectId) })}
               label={
                 delta.leveledUp
                   ? t("sessionViva.resultDeltaUp", {
@@ -2359,7 +2366,7 @@ function ResultView({
           {nextStepId ? (
             <Notice
               tone="primary"
-              icon="compass-outline"
+              icon={profileSubjectIcon({ name: subjectName(nextStepId) })}
               text={t("sessionViva.nextStep", { subject: subjectName(nextStepId) })}
             />
           ) : null}
@@ -2387,6 +2394,11 @@ function ResultView({
           {weak.map((entry) => (
             <ListRow
               key={weakKey(entry)}
+              icon={
+                topicName(entry.topicId)
+                  ? profileModuleIcon(subjectName(entry.subjectId), topicName(entry.topicId)!)
+                  : profileSubjectIcon({ name: subjectName(entry.subjectId) })
+              }
               label={
                 topicName(entry.topicId)
                   ? `${subjectName(entry.subjectId)} · ${topicName(entry.topicId)}`
@@ -2439,7 +2451,8 @@ function ResultView({
               <View key={[question.id, index].join(":")} style={styles.subCard}>
                 <QuestionMeta
                   question={question}
-                  subject={[index + 1, subjectName(question.subjectId)].join(". ")}
+                  subject={subjectName(question.subjectId)}
+                  extra={String(index + 1)}
                   topic={topicName(question.topicId)}
                 />
                 <RichText text={question.prompt} style={styles.prompt} />

@@ -44,6 +44,7 @@ import { richTextPlain } from "../../services/rich-text-logic";
 import { Icon, type IconName } from "../icon";
 import { RichText } from "../rich-text";
 import { TextField as DesignTextField } from "../text-field";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 /** The text/layout styles every learning section shares. */
 export function useLearningStyles() {
@@ -148,7 +149,7 @@ interface TextFieldProps {
   label?: string;
   helper?: string;
   error?: string;
-  icon?: IconName;
+  icon?: IconName | undefined;
   multiline?: boolean;
   numeric?: boolean;
   editable?: boolean;
@@ -191,7 +192,7 @@ export function TextField({
 export interface ChipOption {
   value: string;
   label: string;
-  icon?: IconName;
+  icon?: IconName | undefined;
 }
 
 interface ChipRowProps {
@@ -370,7 +371,7 @@ interface OptionRowProps {
   onPress: () => void;
   disabled?: boolean;
   /** Leading icon (true/false); a letter badge is used otherwise. */
-  icon?: IconName;
+  icon?: IconName | undefined;
   /** Short badge text, e.g. the option letter. */
   badge?: string;
   /** Grow to share a row (true/false side by side). */
@@ -664,9 +665,15 @@ export function QuestionChips({
   const theme = useTheme();
   const origin = useOriginLabel(question);
   const unofficialLabel = useUnofficialLabel(question);
-  const chips: { label: string; selected: boolean }[] = [];
-  if (subject) chips.push({ label: subject, selected: true });
-  if (topic) chips.push({ label: topic, selected: false });
+  const chips: { label: string; selected: boolean; icon?: IconName | undefined }[] = [];
+  if (subject)
+    chips.push({ label: subject, selected: true, icon: profileSubjectIcon({ name: subject }) });
+  if (topic)
+    chips.push({
+      label: topic,
+      selected: false,
+      icon: subject ? profileModuleIcon(subject, topic) : undefined,
+    });
   if (!unofficialLabel && origin) chips.push({ label: origin, selected: false });
   if (extra) chips.push({ label: extra, selected: false });
   if (chips.length === 0 && !unofficialLabel) return null;
@@ -685,6 +692,13 @@ export function QuestionChips({
                 },
           ]}
         >
+          {chip.icon ? (
+            <Icon
+              name={chip.icon}
+              size={13}
+              color={chip.selected ? theme.colors.onIslandSelected : theme.colors.onSurface}
+            />
+          ) : null}
           <Text
             style={[
               chipStyles.label,
@@ -704,6 +718,9 @@ const chipStyles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     minHeight: 27,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     justifyContent: "center",
     paddingHorizontal: 12,
     borderRadius: 999,

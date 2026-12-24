@@ -26,6 +26,7 @@ import { GradientSurface } from "../gradient-surface";
 import { Icon } from "../icon";
 import { RichText } from "../rich-text";
 import { ExpandedFlashcard } from "./expanded-flashcard";
+import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 export const HOME_CAROUSEL_LIMIT = 12;
 const CARD_HEIGHT = 148;
@@ -170,7 +171,11 @@ export function HomeFlashcardCarousel({
             <GradientSurface area={theme.areas.ai} emphasis="supporting" style={{ flex: 1 }}>
               <View style={styles.surface}>
                 <View style={styles.headerRow}>
-                  <Icon name="cards" size={20} color={theme.areas.ai.onContainer} />
+                  <Icon
+                    name={profileSubjectIcon({ name: subjectName(card) })}
+                    size={20}
+                    color={theme.areas.ai.onContainer}
+                  />
                   <Text style={styles.subject} numberOfLines={1}>
                     {subjectName(card)}
                   </Text>

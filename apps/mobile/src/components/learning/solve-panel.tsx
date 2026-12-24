@@ -9,10 +9,7 @@
  * with icon + text, and scannable history rows. Logic unchanged.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  View,
-} from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 

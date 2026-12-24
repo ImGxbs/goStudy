@@ -83,6 +83,7 @@ import { isMilestoneSession } from "../../session/session-viva-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { QuestionReadAloud } from "./read-aloud";
 import { SisuSimulator } from "./sisu-simulator";
+import { enemAreaIcon } from "../../knowledge-web/knowledge-icons";
 
 type Part = "day1" | "day2" | "single";
 
@@ -839,7 +840,7 @@ function EnemSession({
           icon="check-circle-outline"
         />
         {currentArea ? (
-          <Chip label={t(ENEM_AREA_LABEL_KEYS[currentArea])} icon="layers-outline" />
+          <Chip label={t(ENEM_AREA_LABEL_KEYS[currentArea])} icon={enemAreaIcon(currentArea)} />
         ) : null}
       </View>
       <ProgressBar
@@ -1120,7 +1121,8 @@ function EnemResult({
             <View key={question.id} style={styles.subCard}>
               <QuestionMeta
                 question={question}
-                subject={[entryIndex + 1, subjectName(question.subjectId)].join(". ")}
+                subject={subjectName(question.subjectId)}
+                extra={String(entryIndex + 1)}
                 topic={
                   record.areaByQuestionId[question.id]
                     ? t(ENEM_AREA_LABEL_KEYS[record.areaByQuestionId[question.id]!])

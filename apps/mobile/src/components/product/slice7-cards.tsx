@@ -60,6 +60,7 @@ import { EmptyState } from "../empty-state";
 import { ChipRow, Notice, TextField, useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
 import { SectionHeader } from "../section-header";
+import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 function useSlice7Data() {
   const [data, setData] = useState<Slice7Data | null>(null);
@@ -673,7 +674,7 @@ export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
               options={data.subjects.map((subject) => ({
                 value: subject.id,
                 label: subject.name,
-                icon: "book-open" as const,
+                icon: profileSubjectIcon(subject),
               }))}
               selected={effectiveSubjectId ?? ""}
               onSelect={setSubjectId}

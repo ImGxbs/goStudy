@@ -6,10 +6,7 @@
  * their own (R1.3: right twice in a row).
  */
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  View,
-} from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -38,6 +35,7 @@ import { TutorPanel } from "./ai-tools";
 import { QuestionRunner } from "./runners";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 export function ErrorNotebookSection() {
   const { t } = useTranslation();
@@ -238,7 +236,14 @@ export function ErrorNotebookSection() {
                     title={[subjectName(group.subjectId), topicName(group.moduleTopicId)]
                       .filter(Boolean)
                       .join(" · ")}
-                    icon="layers-outline"
+                    icon={
+                      topicName(group.moduleTopicId)
+                        ? profileModuleIcon(
+                            subjectName(group.subjectId),
+                            topicName(group.moduleTopicId)!,
+                          )
+                        : profileSubjectIcon({ name: subjectName(group.subjectId) })
+                    }
                     subtitle={
                       group.topicId && group.topicId !== group.moduleTopicId
                         ? (topicName(group.topicId) ?? undefined)
