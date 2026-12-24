@@ -10,7 +10,14 @@
  * under reduced motion / low-end. Hooks are unconditional.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../components/app-text";
 import { useTranslation } from "react-i18next";
 
 import { FeedbackPulse, usePressMotion, useReducedMotion } from "../motion";

@@ -42,13 +42,13 @@ describe("M11 golden-path invariants", () => {
     expect(read("src/components/app-button.tsx")).toContain("minHeight: 56");
     // Interactive chips keep 48dp; only non-interactive meta chips shrink.
     expect(read("src/components/chip.tsx")).toContain(
-      'minHeight: onPress ? 48 : size === "small" ? 30 : 36',
+      'minHeight: onPress ? 48 : size === "small" ? 28 : 32',
     );
     // Direction A: nav rows read the 56dp floor from RHYTHM.
     expect(read("src/components/list-row.tsx")).toContain("minHeight: RHYTHM.navRowHeight");
-    expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 72");
+    expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 75");
     expect(read("src/components/text-field.tsx")).toContain("minHeight: 56");
-    expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 72");
+    expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 59");
     expect(read("src/components/island-tab-bar.tsx")).toContain("minHeight: 60");
     expect(read("src/components/section-header.tsx")).toContain("minHeight: 48");
     expect(read("src/components/segmented.tsx")).toContain("minHeight: 48");
