@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+.turbo/
+dist/
+build/
+coverage/
+*.db
+*.studyprofile
+*.apk
+*.aab
+*.keystore
+.env
+.env.*
+!.env.example
+.DS_Store

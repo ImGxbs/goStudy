@@ -1,0 +1,260 @@
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { usePressMotion } from "../motion";
+
+import type { AreaTokens } from "@study-platform/theme";
+
+import { useTheme, useTypography } from "../theme-context";
+import { GlassSurface, shadowStyle } from "./glass-surface";
+import { GlassIconTile, GradientSurface, useEmphasisClaim } from "./gradient-surface";
+import { Icon, type IconName } from "./icon";
+import { registryIcon } from "./icon-registry";
+import { ProgressBar } from "./progress-bar";
+import { TABULAR_NUMBERS, accentBadge, compactCardLine, typeRoles } from "./ui-rhythm";
+
+interface FeatureCardProps {
+  area: AreaTokens;
+  icon: IconName;
+  title: string;
+  subtitle?: string | undefined;
+  /** Optional status line, e.g. a real count or due indicator. */
+  meta?: string | undefined;
+  onPress?: (() => void | Promise<void>) | undefined;
+  /**
+   * Emphasis budget (theory item 1): "vivid" claims the screen's
+   * ONE gradient slot (gradient = do this now) and demotes to
+   * compact neutral + area tint when a hero/another vivid card
+   * already owns it. Default is "compact" — vivid is opt-in, so a
+   * new card can never silently spend the budget.
+   */
+  variant?: "vivid" | "compact" | undefined;
+  /** Optional x/y progress bar (Netflix-style continue signal). */
+  progress?: { value: number; label: string } | undefined;
+}
+
+/**
+ * Base-style area card from Gabriel's approved mockup: vivid
+ * gradient, glass icon tile top-left, bold white title and soft
+ * muted subtitle anchored low, oversized translucent icon bleeding
+ * off the edge. Used in 2-column grids on home/hubs. Color is
+ * never the only signal — icon + title text carry the meaning.
+ *
+ * The compact variant keeps the same content contract on a neutral
+ * surface at ~112dp so secondary functions stop competing with the
+ * hero (equal-weight cards were the audit's core complaint).
+ *
+ * Direction A "Cor e ritmo": compact cards tint badge, icon, meta
+ * and progress with `area.accent` (wash + hairline, no gradient —
+ * the vivid budget is untouched), so ~19 tools no longer read as
+ * identical charcoal. Text contract: subtitle XOR meta, live meta
+ * wins (see compactCardLine).
+ */
+export function FeatureCard({
+  area,
+  icon,
+  title,
+  subtitle,
+  meta,
+  onPress,
+  variant = "compact",
+  progress,
+}: FeatureCardProps) {
+  const theme = useTheme();
+  const typography = useTypography();
+  const press = usePressMotion({ haptic: "light" });
+  const vividClaim = useEmphasisClaim(variant === "vivid" ? "feature" : null);
+  const compact = variant === "compact" || !vividClaim;
+  const roles = typeRoles(typography);
+  const badge = accentBadge(theme, area.accent);
+  const compactLine = compactCardLine(subtitle, meta);
+  const styles = StyleSheet.create({
+    // Vivid floor 152 (was 176) + tighter vertical padding/gap:
+    // tile + one-line title/subtitle intrinsically need ~150dp, so
+    // 176 left a band of empty gradient on short-subtitle cards.
+    // Row equalization is preserved by flex: 1 on pressable/card —
+    // a taller sibling still stretches this card to match.
+    pressable: { flex: 1, minWidth: 0, minHeight: compact ? 112 : 152 },
+    card: { flex: 1, minWidth: 0, minHeight: compact ? 112 : 152 },
+    content: {
+      flex: 1,
+      paddingHorizontal: compact ? theme.spacing.md : theme.spacing.lg,
+      paddingVertical: compact ? theme.spacing.md : theme.spacing.md,
+      justifyContent: "space-between",
+      gap: compact ? theme.spacing.sm : theme.spacing.md,
+    },
+    compactSurface: {
+      flex: 1,
+      minHeight: 112,
+      borderRadius: theme.shape.card,
+      borderCurve: theme.effects.cornerCurve,
+      borderWidth: theme.effects.cardBorderWidth,
+      borderColor: theme.effects.translucent
+        ? theme.colors.glassBorder
+        : theme.colors.outlineVariant,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      overflow: "hidden",
+      ...shadowStyle(theme, theme.elevation.level1),
+    },
+    compactTop: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+    compactMeta: { flex: 1, minWidth: 0, textAlign: "right" },
+    compactBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: theme.shape.tile,
+      borderCurve: theme.effects.cornerCurve,
+      borderWidth: 1,
+      borderColor: badge.borderColor,
+      backgroundColor: badge.backgroundColor,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    // Full content width: the old 92% cap starved half-grid
+    // titles at font 1.3 (single words broke mid-word).
+    texts: { gap: theme.spacing.xs, maxWidth: "100%", minWidth: 0, flexShrink: 1 },
+    title: compact
+      ? { color: theme.colors.onSurface, ...roles.cardTitle }
+      : { color: area.onContainer, ...roles.section },
+    subtitle: compact
+      ? { color: theme.colors.onSurfaceMuted, ...roles.meta, ...TABULAR_NUMBERS }
+      : { color: area.onContainerMuted, ...roles.meta, fontWeight: "500" as const },
+    meta: {
+      color: compact ? area.accent : area.onContainer,
+      ...roles.meta,
+      fontWeight: "800" as const,
+      ...TABULAR_NUMBERS,
+    },
+  });
+  const texts = (
+    <View style={styles.texts}>
+      <Text style={styles.title}>{title}</Text>
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+      {progress ? (
+        <ProgressBar
+          value={progress.value}
+          accessibilityLabel={progress.label}
+          color={compact ? theme.colors.success : theme.colors.ctaSurface}
+        />
+      ) : null}
+    </View>
+  );
+  const content = compact ? (
+    <GlassSurface style={styles.compactSurface}>
+      <View style={styles.content}>
+        <View style={styles.compactTop}>
+          <View style={styles.compactBadge}>
+            <Icon name={icon} size={22} color={area.accent} />
+          </View>
+          {meta ? <Text style={[styles.meta, styles.compactMeta]}>{meta}</Text> : null}
+        </View>
+        <View style={styles.texts}>
+          <Text style={styles.title}>{title}</Text>
+          {/* Subtitle XOR meta: meta already sits top-right. */}
+          {!meta && compactLine ? <Text style={styles.subtitle}>{compactLine}</Text> : null}
+          {progress ? (
+            <ProgressBar
+              value={progress.value}
+              accessibilityLabel={progress.label}
+              color={area.accent}
+            />
+          ) : null}
+        </View>
+      </View>
+    </GlassSurface>
+  ) : (
+    <GradientSurface area={area} decorativeIcon={icon} style={styles.card} vivid={vividClaim}>
+      <View style={styles.content}>
+        <GlassIconTile area={area} icon={icon} />
+        {texts}
+      </View>
+    </GradientSurface>
+  );
+  if (!onPress) return <View style={styles.pressable}>{content}</View>;
+  return (
+    <Pressable
+      {...press.handlers}
+      style={styles.pressable}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={meta ? `${title}. ${meta}` : title}
+      accessibilityHint={subtitle}
+    >
+      <Animated.View style={[{ flex: 1 }, press.style]}>{content}</Animated.View>
+    </Pressable>
+  );
+}
+
+interface DoneRowProps {
+  icon: IconName;
+  title: string;
+  /** x/y or status detail, e.g. "5/5" or "Feitas hoje". */
+  meta?: string | undefined;
+  onPress?: (() => void | Promise<void>) | undefined;
+}
+
+/**
+ * Done-state compression (UX refinement): a finished surface is a
+ * one-line neutral row (check + label + detail + chevron), never a
+ * full vivid card competing with what's still pending.
+ */
+export function DoneRow({ icon, title, meta, onPress }: DoneRowProps) {
+  const theme = useTheme();
+  const typography = useTypography();
+  const roles = typeRoles(typography);
+  const press = usePressMotion({ haptic: "selection" });
+  const styles = StyleSheet.create({
+    surface: {
+      minHeight: 56,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.sm,
+      borderRadius: theme.shape.card,
+      borderCurve: theme.effects.cornerCurve,
+      borderWidth: theme.effects.cardBorderWidth,
+      borderColor: theme.effects.translucent
+        ? theme.colors.glassBorder
+        : theme.colors.outlineVariant,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      overflow: "hidden" as const,
+      ...shadowStyle(theme, theme.elevation.level1),
+    },
+    badge: {
+      width: 36,
+      height: 36,
+      borderRadius: theme.shape.full,
+      backgroundColor: theme.colors.successContainer,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    texts: { flex: 1, minWidth: 0, gap: 2 },
+    title: { color: theme.colors.onSurface, ...roles.cardTitle },
+    meta: { color: theme.colors.onSurfaceMuted, ...roles.meta, ...TABULAR_NUMBERS },
+  });
+  const content = (
+    <GlassSurface style={styles.surface}>
+      <View style={styles.badge}>
+        <Icon name={icon} size={20} color={theme.colors.onSuccessContainer} />
+      </View>
+      <View style={styles.texts}>
+        <Text style={styles.title}>{title}</Text>
+        {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+      </View>
+      {onPress ? (
+        <Icon name={registryIcon("chevron")} size={22} color={theme.colors.onSurfaceMuted} />
+      ) : null}
+    </GlassSurface>
+  );
+  if (!onPress) return content;
+  return (
+    <Pressable
+      {...press.handlers}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={meta ? `${title}. ${meta}` : title}
+    >
+      <Animated.View style={press.style}>{content}</Animated.View>
+    </Pressable>
+  );
+}

@@ -1,0 +1,293 @@
+import {
+  DarkTheme,
+  Stack,
+  ThemeProvider as NavigationThemeProvider,
+  usePathname,
+} from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, AppState, Easing, View } from "react-native";
+import { I18nextProvider } from "react-i18next";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { changeLocale, initI18n } from "@study-platform/i18n";
+import { getTheme } from "@study-platform/theme";
+
+import { DatabaseRecoveryScreen } from "../src/components/db-recovery-screen";
+import { AppErrorBoundary } from "../src/components/error-boundary";
+import { trackPathname } from "../src/components/hub";
+import { effectiveDurationMs } from "../src/motion-logic";
+import { ReducedMotionProvider, useReducedMotion } from "../src/motion";
+import {
+  installGlobalDiagnosticsHandler,
+  logBestEffortFailure,
+} from "../src/services/diagnostics-service";
+import type { DatabaseRecoveryState } from "../src/services/db-recovery-logic";
+import { applyDeviceProfile } from "../src/services/device-profile-service";
+import { ensureDatabaseReady, subscribeDatabaseRecovery } from "../src/services/profile-service";
+import { applyStoredSettings } from "../src/services/settings-service";
+import {
+  refreshStaleYouTubeMetadata,
+  runAutoBackupIfDue,
+} from "../src/refinement/refinement2d-service";
+import { runVideoHealthRepair } from "../src/services/video-health-service";
+import { repairExistingLessonLines } from "../src/catalog/module-prep-service";
+import { maybeAutoTopUpOfflinePack } from "../src/practice/offline-pack-service";
+import { useUiStore } from "../src/store/ui-store";
+import { ThemeProvider, useLowEndMode, useTheme } from "../src/theme-context";
+
+const i18n = initI18n();
+
+/**
+ * Anchor the root stack on the tabs: a cold start / deep link into
+ * /settings, /ai or /profiles gets (tabs) underneath, so back from
+ * there lands in the app instead of exiting.
+ */
+export const unstable_settings = {
+  anchor: "(tabs)",
+};
+
+// Painted before the stored theme resolves, so the very first frame
+// (and anything a transition reveals underneath) is already the app
+// background instead of the platform default white.
+const bootBackground = getTheme("initial-dark").colors.background;
+
+function RootNavigator() {
+  const theme = useTheme();
+  // M3: database recovery gate — integrity/migration failure shows
+  // the recovery screen instead of a crash loop.
+  const [recovery, setRecovery] = useState<DatabaseRecoveryState | null>(null);
+  useEffect(() => {
+    // Slice 3 M9: weak-device detection (RAM/API) for automatic
+    // low-end mode; manual override in Settings > Dados wins.
+    applyDeviceProfile();
+    installGlobalDiagnosticsHandler();
+    const unsubscribe = subscribeDatabaseRecovery(setRecovery);
+    void ensureDatabaseReady().then(setRecovery);
+    return unsubscribe;
+  }, []);
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const pathname = usePathname();
+  const locale = useUiStore((state) => state.locale);
+  // Cold start: fade/settle in from the black splash instead of
+  // popping. Runs once on mount; later navigation has its own
+  // transitions and never replays this.
+  const coldStart = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let animation: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    // Resolve the system reduce-motion setting first (it loads
+    // asynchronously) so a reduced-motion cold start is a short
+    // fade, not the full settle.
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((systemReduced) => {
+        if (cancelled) return;
+        animation = Animated.timing(coldStart, {
+          toValue: 1,
+          duration: effectiveDurationMs(
+            theme.motion.transition.coldStartMs,
+            reduced || systemReduced,
+          ),
+          easing: Easing.bezier(...theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        });
+        animation.start();
+      });
+    return () => {
+      cancelled = true;
+      animation?.stop();
+    };
+    // Mount only: token/reduced changes must not replay the fade.
+  }, []);
+  // A route change during a hub <-> section exit phase cancels the
+  // pending section swap (see useSectionParam).
+  useEffect(() => {
+    trackPathname(pathname);
+  }, [pathname]);
+
+  // Restore stored settings on launch (Stage 3): active profile
+  // preferences win, device-level meta is the fallback.
+  useEffect(() => {
+    applyStoredSettings().catch((error) =>
+      logBestEffortFailure("stored_settings_apply_failed", error),
+    );
+  }, []);
+
+  // Slice D foreground work (R2.5/R2.19): Expo Go has no reliable
+  // background scheduler, so a due automatic backup and the 30-day
+  // YouTube metadata refresh run on app open / return to foreground.
+  // All session-guarded and budget-capped; failures log to
+  // diagnostics (M12) instead of vanishing silently.
+  useEffect(() => {
+    // Perf: background jobs must not compete with first frame /
+    // Home loaders for SQLite+network. Defer past interactions and
+    // stagger them; each is session-guarded and budget-capped.
+    let deferred: ReturnType<typeof setTimeout>[] = [];
+    const runForegroundWork = () => {
+      deferred.forEach(clearTimeout);
+      deferred = [
+        setTimeout(() => {
+          void runAutoBackupIfDue().catch((error) =>
+            logBestEffortFailure("auto_backup_failed", error),
+          );
+        }, 1500),
+        setTimeout(() => {
+          void refreshStaleYouTubeMetadata().catch((error) =>
+            logBestEffortFailure("metadata_refresh_failed", error),
+          );
+        }, 4000),
+        setTimeout(() => {
+          // APK 0.1: existing profiles receive the repaired
+          // catalog-v3 lesson lines once, preserving progress
+          // (idempotent, version-gated, offline).
+          void repairExistingLessonLines(useUiStore.getState().locale).catch((error) =>
+            logBestEffortFailure("lesson_line_repair_failed", error),
+          );
+        }, 2500),
+        setTimeout(() => {
+          // Offline question pack: foreground-chunked top-up toward
+          // the usable target. Wi-Fi/Ethernet only, paused/target/
+          // backoff gated inside; resumes after kills/backgrounding
+          // from persisted state. No background claim (Expo Go).
+          void maybeAutoTopUpOfflinePack().catch((error) =>
+            logBestEffortFailure("offline_pack_topup_failed", error),
+          );
+        }, 9000),
+        setTimeout(() => {
+          // Pre-APK: dead-video probe + silent replacement for the
+          // prebuilt lessons (session budget, offline-safe).
+          void runVideoHealthRepair(useUiStore.getState().locale).catch((error) =>
+            logBestEffortFailure("video_health_failed", error),
+          );
+        }, 7000),
+      ];
+    };
+    // First run also deferred: timers above already stagger past
+    // the first frame + Home loaders.
+    const interaction = setTimeout(runForegroundWork, 0);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") runForegroundWork();
+    });
+    return () => {
+      clearTimeout(interaction);
+      deferred.forEach(clearTimeout);
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    void changeLocale(locale);
+  }, [locale]);
+
+  // React Navigation paints its own scene/container backgrounds from
+  // this theme (native-stack container, tab scenes, headers). Without
+  // a provider it falls back to the light DefaultTheme
+  // (background rgb(242,242,242), card white), which flashed white
+  // between screens during tab shifts and stack transitions even
+  // though every screen itself is black. Map it onto the app theme.
+  const navigationTheme = useMemo(
+    () => ({
+      ...DarkTheme,
+      dark: theme.dark,
+      colors: {
+        ...DarkTheme.colors,
+        primary: theme.colors.primary,
+        background: theme.colors.background,
+        card: theme.colors.surface,
+        text: theme.colors.onSurface,
+        border: theme.colors.divider,
+        notification: theme.colors.error,
+      },
+    }),
+    [theme],
+  );
+
+  if (recovery) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        <StatusBar style={theme.dark ? "light" : "dark"} />
+        <DatabaseRecoveryScreen recovery={recovery} onRecovered={() => setRecovery(null)} />
+      </View>
+    );
+  }
+
+  return (
+    <NavigationThemeProvider value={navigationTheme}>
+      <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        {/* expo-status-bar (SDK 58, edge-to-edge) has no
+            backgroundColor prop; the bar sits over the black root
+            view, and app.json + Stack options pin its colors. */}
+        <StatusBar style={theme.dark ? "light" : "dark"} />
+        <Animated.View
+          style={{
+            flex: 1,
+            opacity: coldStart,
+            transform: [
+              {
+                scale: coldStart.interpolate({ inputRange: [0, 1], outputRange: [0.995, 1] }),
+              },
+            ],
+          }}
+        >
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              // Smooth-transition pass: ios_from_right gives One UI
+              // depth on Android — the incoming screen slides over
+              // while the previous one parallaxes back (-30%) instead
+              // of both screens sliding full-width like a carousel
+              // (slide_from_right, the dry feel). Duration/gesture
+              // options are iOS-facing in react-native-screens
+              // (Android uses its native fragment animations and the
+              // system back gesture); they are set for parity.
+              // Reduced motion: plain fade.
+              animation: reduced || lowEnd ? "fade" : "ios_from_right",
+              animationDuration: effectiveDurationMs(
+                theme.motion.transition.sectionEnterMs + 40,
+                reduced,
+              ),
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
+              contentStyle: { backgroundColor: theme.colors.background },
+              headerStyle: { backgroundColor: theme.colors.surface },
+              headerTintColor: theme.colors.onSurface,
+              statusBarStyle: theme.dark ? "light" : "dark",
+              statusBarBackgroundColor: theme.colors.background,
+              navigationBarColor: theme.colors.background,
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="profiles" />
+            <Stack.Screen name="ai" />
+            {/* Settings left the tab bar in the declutter pass; it is
+                pushed over the tabs (gear / Progresso > Mais) and
+                router.back() returns to wherever it was opened. */}
+            <Stack.Screen name="settings" />
+          </Stack>
+        </Animated.View>
+      </View>
+    </NavigationThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: bootBackground }}>
+      <I18nextProvider i18n={i18n}>
+        <AppErrorBoundary>
+          <ThemeProvider>
+            <ReducedMotionProvider>
+              {/* No app-wide blur target: wrapping navigation in a
+                BlurTargetView put every BlurView inside its own
+                target and crashed Liquid Glass. Each Screen mounts
+                a sibling ambient target instead (glass-surface). */}
+              <RootNavigator />
+            </ReducedMotionProvider>
+          </ThemeProvider>
+        </AppErrorBoundary>
+      </I18nextProvider>
+    </SafeAreaProvider>
+  );
+}
