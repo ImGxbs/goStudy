@@ -59,6 +59,7 @@ import {
   activeEnemMock,
   datasetAreaValue,
   drawEnemMock,
+  enemMockPool,
   enemPoolCounts,
   enemTargetPerArea,
   normalizeEnemArea,
@@ -299,7 +300,10 @@ async function prepareEnemMockWithinBudget(
 
   let subjects = practice.subjects;
   let questions = practice.questions;
-  let counts = enemPoolCounts(questions, subjectAreaMap(subjects));
+  // Counts/draw see only official drawable deduped material;
+  // `questions` stays the full bank for fill dedup exclusion.
+  let eligible = enemMockPool(questions);
+  let counts = enemPoolCounts(eligible, subjectAreaMap(subjects));
   const haveTotal = () =>
     ENEM_AREAS.reduce((sum, area) => sum + Math.min(counts[area], targets[area]), 0);
   input.onProgress?.({ phase: "pool", area: null, have: haveTotal(), target: totalTarget });
@@ -419,10 +423,11 @@ async function prepareEnemMockWithinBudget(
     if (reloaded) {
       subjects = reloaded.subjects;
       questions = reloaded.questions;
+      eligible = enemMockPool(questions);
     }
   }
 
-  const draw = drawEnemMock(questions, subjectAreaMap(subjects), input.kind, seed);
+  const draw = drawEnemMock(eligible, subjectAreaMap(subjects), input.kind, seed);
   input.onProgress?.({
     phase: "ready",
     area: null,

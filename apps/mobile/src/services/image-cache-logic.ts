@@ -19,7 +19,7 @@
  * - per-image ceiling 2 MB: anything larger is a scan, not a
  *   figure, and stays remote-only.
  */
-import { parseRichText } from "./rich-text-logic";
+import { isRenderableImageUrl, parseRichText } from "./rich-text-logic";
 
 export const IMAGE_CACHE_MAX_BYTES = 150 * 1024 * 1024;
 /**
@@ -83,6 +83,56 @@ export function imageCacheFileName(rawUrl: string, variant: ImageVariant): strin
  * resizing proxy (privacy + a new dependency for the student).
  * Full variant is always the original — the banca's own file.
  */
+/**
+ * Mirror for goStudy-hosted figures (repo ROOT, Gabriel 2026-12-24):
+ * raw.githubusercontent rate-limits bursts (429 observed live), so a
+ * failed primary download retries once through jsDelivr, which
+ * serves the same public repo. Other hosts have no mirror.
+ */
+export function hostedFigureMirrorUrl(rawUrl: string): string | null {
+  const match =
+    /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/([0-9a-f]{64}\.webp)$/i.exec(
+      rawUrl.trim(),
+    );
+  return match ? `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/${match[1]}` : null;
+}
+
+/**
+ * Base64-text fallback for hosted figures (Gabriel, 2026-12-24:
+ * host them somewhere, no manual upload). The GitHub connector
+ * only writes UTF-8 text and corrupts binary, and no
+ * Cloudflare/Dropbox/Vercel account is connected, so the 134
+ * figures that were not already live as root .webp files are
+ * hosted as `figures/<sha>.webp.b64.txt` in the same public repo;
+ * the cache service fetches the text, decodes it and stores the
+ * real WebP bytes. Seed URLs stay the canonical root .webp form.
+ */
+export function hostedFigureB64Urls(rawUrl: string): string[] {
+  const match =
+    /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/([0-9a-f]{64}\.webp)$/i.exec(
+      rawUrl.trim(),
+    );
+  if (!match) return [];
+  return [
+    `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${match[1]}.b64.txt`,
+    `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${match[1]}.b64.txt`,
+  ];
+}
+
+/** True when bytes look like a raster image, not an HTML error page. */
+export function hasImageMagicBytes(bytes: readonly number[]): boolean {
+  const [a, b, c, d] = bytes;
+  if (a === 0x89 && b === 0x50 && c === 0x4e && d === 0x47) return true; // PNG
+  if (a === 0xff && b === 0xd8 && c === 0xff) return true; // JPEG
+  if (a === 0x47 && b === 0x49 && c === 0x46 && d === 0x38) return true; // GIF
+  if (a === 0x42 && b === 0x4d) return true; // BMP
+  // WebP: RIFF....WEBP
+  return (
+    a === 0x52 && b === 0x49 && c === 0x46 && d === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  );
+}
+
 export function imageVariantUrl(rawUrl: string, variant: ImageVariant): string {
   const url = canonicalImageUrl(rawUrl);
   if (variant === "full") return url;
@@ -212,4 +262,69 @@ export function estimateLightBankBytes(input: {
   );
   const cacheBytes = Math.min(IMAGE_CACHE_MAX_BYTES, input.cachedFigures * IMAGE_EST_BYTES);
   return { textBytes, packFigureBytes, cacheBytes, totalBytes: textBytes + packFigureBytes + cacheBytes };
+}
+
+/* ------------------------------------------------------------------ */
+/* On-demand load + session prefetch decisions (pure)                  */
+/*                                                                     */
+/* Gabriel (2026-12-24): figures are hosted externally and download   */
+/* on demand — NO preinstalled images. A figure on screen downloads   */
+/* once into the cache and renders from that download; proactive      */
+/* session prefetch is stricter (unmetered only by default) so it     */
+/* never burns a mobile-data franchise for questions not yet seen.    */
+/* ------------------------------------------------------------------ */
+
+/** Hard cap on proactive session-prefetch downloads per session. */
+export const SESSION_PREFETCH_MAX_IMAGES = 40;
+
+export type ImageLoadDecision = "cached" | "download" | "tap-to-load";
+
+/**
+ * What a figure on screen should do:
+ * - already cached -> render the local file, no network;
+ * - data saver blocks automatic fills (Wi-Fi-only on, not on Wi-Fi)
+ *   and the student has not asked -> tap-to-load placeholder;
+ * - otherwise (or after an explicit tap/retry) -> download once
+ *   into the cache and render from that result.
+ */
+export function decideImageLoad(input: {
+  cached: boolean;
+  dataSaverBlocked: boolean;
+  userRequested?: boolean | undefined;
+}): ImageLoadDecision {
+  if (input.cached) return "cached";
+  if (input.dataSaverBlocked && !input.userRequested) return "tap-to-load";
+  return "download";
+}
+
+/**
+ * Proactive session prefetch gate: never when data saver blocks
+ * fills, and by default only on unmetered networks (Wi-Fi/Ethernet).
+ * `allowMetered` is an explicit caller opt-in (e.g. a manual action);
+ * the automatic session hook never sets it.
+ */
+export function shouldPrefetchSessionImages(input: {
+  dataSaverBlocked: boolean;
+  unmetered: boolean;
+  allowMetered?: boolean | undefined;
+}): boolean {
+  if (input.dataSaverBlocked) return false;
+  return input.unmetered || input.allowMetered === true;
+}
+
+/**
+ * Ordered, deduped figure URLs to prefetch for a session: figures
+ * embedded in the session texts (prompt + alternatives + explanation
+ * texts as passed in), skipping anything already cached, capped so a
+ * 60-question simulado cannot queue an unbounded download storm.
+ */
+export function planSessionPrefetchUrls(
+  texts: readonly (string | null | undefined)[],
+  isCached: (url: string) => boolean,
+  limit: number = SESSION_PREFETCH_MAX_IMAGES,
+): string[] {
+  const cap = Math.max(0, Math.min(Math.trunc(limit) || 0, SESSION_PREFETCH_MAX_IMAGES));
+  return extractImageUrls(texts)
+    .filter((url) => isRenderableImageUrl(url) && !isCached(url))
+    .slice(0, cap);
 }

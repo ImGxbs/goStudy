@@ -26,7 +26,7 @@ import {
 } from "@study-platform/core";
 
 import { leiSecaCommentaryFor } from "../content/slice6-logic";
-import { shuffleSeeded } from "../practice/practice-logic";
+import { dedupPool, isDrawablePoolQuestion, shuffleSeeded } from "../practice/practice-logic";
 import type { AiCache } from "./ai-tools-logic";
 import { commentaryText } from "./refinement2a-logic";
 
@@ -146,6 +146,22 @@ export interface EnemDraw<T> {
  * area stays short — coverage reports it honestly instead of
  * padding the mock with off-area questions.
  */
+/**
+ * ENEM-mock eligible pool (audit 2026-12-24): official tier only
+ * (AI/unofficial/own/manual never count as ENEM material, so fill
+ * triggers honestly), structurally drawable, deduped by id/stem.
+ */
+export function enemMockPool(questions: readonly Question[]): Question[] {
+  return dedupPool(
+    questions.filter(
+      (question) =>
+        question.type === "multiple_choice" &&
+        isOfficialQuestion(question) &&
+        isDrawablePoolQuestion(question),
+    ),
+  ).pool;
+}
+
 export function drawEnemMock<T extends Pick<Question, "id" | "type" | "area" | "subjectId">>(
   pool: readonly T[],
   subjectAreaById: ReadonlyMap<string, EnemArea | null>,

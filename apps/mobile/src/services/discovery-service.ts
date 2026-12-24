@@ -355,10 +355,10 @@ export async function saveQuestionCandidatesWithReport(
 ): Promise<SaveQuestionCandidatesReport> {
   const token = captureProfileToken();
   const { subjectId, topicId } = await resolveSaveTarget(target);
-  const existing = await listQuestions({ includeQualityFlagged: true }).catch((error) => {
-    logBestEffortFailure("question_dedup_bank_read_failed", error);
-    return [] as Question[];
-  });
+  // Fail closed (audit 2026-12-24): without the bank snapshot
+  // dedup cannot run, and saving anyway would duplicate the bank.
+  // Callers treat this as a fill failure / save error.
+  const existing = await listQuestions({ includeQualityFlagged: true });
   const externalIds = existingExternalIds(existing);
   const wrappers = candidates.map((candidate) => ({
     ...candidateDedupView(candidate),
@@ -367,6 +367,9 @@ export async function saveQuestionCandidatesWithReport(
   const plan = planIncomingDedup(wrappers, existing);
   const questions: Question[] = [];
   let duplicatesRemoved = plan.duplicatesRemoved;
+  let replaced = 0;
+  let saved = 0;
+  let blocked = plan.blocked;
   for (const action of plan.actions) {
     assertProfileTokenCurrent(token);
     const candidate = action.item.candidate;
@@ -375,8 +378,10 @@ export async function saveQuestionCandidatesWithReport(
     // after import): never save a second copy of the same ref.
     if (externalIds.has(candidate.externalId)) {
       duplicatesRemoved += 1;
+      blocked += 1;
       continue;
     }
+    externalIds.add(candidate.externalId);
     const { provenanceTier, sourceName } = candidateProvenance(candidate);
     const provenance = candidateProvenanceLines(candidate);
     const input = {
@@ -401,19 +406,15 @@ export async function saveQuestionCandidatesWithReport(
       provenanceTier,
       sourceName,
     };
+    if (action.kind === "replace") replaced += 1;
+    else saved += 1;
     questions.push(
       action.kind === "replace"
         ? await replaceQuestionContent(action.existing.id, input)
         : await createQuestion(input),
     );
   }
-  return {
-    questions,
-    duplicatesRemoved,
-    replaced: plan.replaced,
-    blocked: plan.blocked,
-    saved: plan.saved,
-  };
+  return { questions, duplicatesRemoved, replaced, blocked, saved };
 }
 
 export async function saveQuestionCandidatesReturning(

@@ -2,8 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   IMAGE_CACHE_MAX_BYTES,
+  SESSION_PREFETCH_MAX_IMAGES,
   canonicalImageUrl,
+  decideImageLoad,
+  planSessionPrefetchUrls,
+  shouldPrefetchSessionImages,
   estimateLightBankBytes,
+  hasImageMagicBytes,
+  hostedFigureB64Urls,
+  hostedFigureMirrorUrl,
   extractImageUrls,
   imageCacheFileName,
   imageCacheKey,
@@ -78,5 +85,89 @@ describe("image cache logic", () => {
     expect(selected[0]).toBe("https://x.example/50.png");
     expect(seedBudgetCheck({ textSeedBytes: 13_500_000, preinstalledImageCount: 100, preinstalledImageBytes: 1_200_000 }).ok).toBe(true);
     expect(seedBudgetCheck({ textSeedBytes: 1, preinstalledImageCount: 101, preinstalledImageBytes: 1 }).ok).toBe(false);
+  });
+});
+
+describe("hosted figure mirror + magic bytes", () => {
+  it("mirrors only goStudy root figures to jsDelivr", () => {
+    const sha = "a".repeat(64);
+    expect(
+      hostedFigureMirrorUrl(`https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp`),
+    ).toBe(`https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/${sha}.webp`);
+    expect(
+      hostedFigureMirrorUrl(
+        `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp`,
+      ),
+    ).toBeNull();
+    expect(hostedFigureMirrorUrl("https://banca.example/fig.png")).toBeNull();
+  });
+
+  it("falls back to base64-text hosting for goStudy figures", () => {
+    const sha = "b".repeat(64);
+    expect(
+      hostedFigureB64Urls(`https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp`),
+    ).toEqual([
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp.b64.txt`,
+      `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${sha}.webp.b64.txt`,
+    ]);
+    expect(hostedFigureB64Urls("https://banca.example/fig.png")).toEqual([]);
+  });
+
+  it("accepts raster magic, rejects HTML error pages", () => {
+    expect(hasImageMagicBytes([0x89, 0x50, 0x4e, 0x47, 0x0d])).toBe(true);
+    expect(hasImageMagicBytes([0xff, 0xd8, 0xff, 0xe0])).toBe(true);
+    expect(
+      hasImageMagicBytes([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]),
+    ).toBe(true);
+    expect(hasImageMagicBytes([0x3c, 0x21, 0x44, 0x4f])).toBe(false); // <!DO
+    expect(hasImageMagicBytes([])).toBe(false);
+  });
+});
+
+describe("on-demand load + session prefetch decisions", () => {
+  it("cached renders locally; data saver defers to tap-to-load", () => {
+    expect(decideImageLoad({ cached: true, dataSaverBlocked: true })).toBe("cached");
+    expect(decideImageLoad({ cached: false, dataSaverBlocked: true })).toBe("tap-to-load");
+    expect(
+      decideImageLoad({ cached: false, dataSaverBlocked: true, userRequested: true }),
+    ).toBe("download");
+    expect(decideImageLoad({ cached: false, dataSaverBlocked: false })).toBe("download");
+  });
+
+  it("session prefetch needs unmetered network and no data-saver block", () => {
+    expect(shouldPrefetchSessionImages({ dataSaverBlocked: false, unmetered: true })).toBe(true);
+    expect(shouldPrefetchSessionImages({ dataSaverBlocked: false, unmetered: false })).toBe(false);
+    expect(shouldPrefetchSessionImages({ dataSaverBlocked: true, unmetered: true })).toBe(false);
+    expect(
+      shouldPrefetchSessionImages({
+        dataSaverBlocked: false,
+        unmetered: false,
+        allowMetered: true,
+      }),
+    ).toBe(true);
+    // Explicit metered opt-in never overrides the data-saver block.
+    expect(
+      shouldPrefetchSessionImages({ dataSaverBlocked: true, unmetered: false, allowMetered: true }),
+    ).toBe(false);
+  });
+
+  it("plans deduped, uncached, renderable session figures with a cap", () => {
+    const texts = [
+      "Veja ![a](https://x.example/1.png) e https://x.example/1.png?utm_a=1",
+      "alt ![b](https://x.example/2.jpg) http://x.example/3.png https://x.example/4.svg",
+      null,
+      undefined,
+    ];
+    expect(planSessionPrefetchUrls(texts, () => false)).toEqual([
+      "https://x.example/1.png",
+      "https://x.example/2.jpg",
+    ]);
+    expect(planSessionPrefetchUrls(texts, (url) => url.endsWith("1.png"))).toEqual([
+      "https://x.example/2.jpg",
+    ]);
+    const many = Array.from({ length: 80 }, (_, i) => `https://x.example/${i}.png`);
+    expect(planSessionPrefetchUrls(many, () => false)).toHaveLength(SESSION_PREFETCH_MAX_IMAGES);
+    expect(planSessionPrefetchUrls(many, () => false, 5)).toHaveLength(5);
+    expect(planSessionPrefetchUrls(many, () => false, 0)).toEqual([]);
   });
 });

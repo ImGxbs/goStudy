@@ -15,6 +15,7 @@ import * as Crypto from "expo-crypto";
 
 import {
   localDateKey,
+  questionProvenanceTier,
   normalizeSearchText,
   nowIso,
   PREFERENCE_KEYS,
@@ -55,6 +56,8 @@ import { loadAutoTrackState } from "../catalog/auto-track-service";
 import { trackById } from "../catalog/catalog-logic";
 import { dedupQuestions } from "../catalog/module-prep-logic";
 import { planExpandedQueries, type FillNeed } from "../practice/fill-logic";
+import { dedupPool, isDrawablePoolQuestion } from "../practice/practice-logic";
+import { isMergedQuestion } from "@study-platform/discovery";
 import { existingExternalIds } from "../services/discovery-logic";
 import { logBestEffortFailure } from "../services/diagnostics-service";
 import { saveQuestionCandidates, searchQuestionsOnline } from "../services/discovery-service";
@@ -641,12 +644,24 @@ export interface PreparedPlacement {
 
 function placementPool(data: RefinementData, subjectId: string) {
   const topicsById = new Map(data.topics.map((topic) => [topic.id, topic]));
-  return data.questions
-    .filter((question) => question.subjectId === subjectId)
-    .map((question) => ({
-      ...question,
-      moduleTopicId: rootTopicId(question.topicId, topicsById),
-    }));
+  // "Bank questions only, never AI/OpenTDB" enforced on the local
+  // pool too (audit 2026-12-24): official/own tier, drawable,
+  // not merged, deduped by id/stem.
+  return dedupPool(
+    data.questions.filter(
+      (question) =>
+        question.subjectId === subjectId &&
+        ["official", "own"].includes(questionProvenanceTier(question)) &&
+        isDrawablePoolQuestion(question) &&
+        !isMergedQuestion(
+          question.prompt,
+          question.type === "multiple_choice" ? question.payload.options : undefined,
+        ),
+    ),
+  ).pool.map((question) => ({
+    ...question,
+    moduleTopicId: rootTopicId(question.topicId, topicsById),
+  }));
 }
 
 /** Best module guess for a fetched candidate, by name tokens. */

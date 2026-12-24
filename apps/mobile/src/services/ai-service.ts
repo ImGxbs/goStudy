@@ -360,10 +360,8 @@ export async function saveQuestionDrafts(
   provenance: { providerId: string; model: string },
 ): Promise<number> {
   const { subjectId, topicId } = await resolveSaveTarget(target);
-  const existing = await listQuestions({ includeQualityFlagged: true }).catch((error) => {
-    logBestEffortFailure("ai_dedup_bank_read_failed", error);
-    return [] as Question[];
-  });
+  // Fail closed: no bank snapshot, no dedup, no save.
+  const existing = await listQuestions({ includeQualityFlagged: true });
   const plan = planIncomingDedup(
     drafts.map((draft) => ({
       prompt: draft.prompt,
