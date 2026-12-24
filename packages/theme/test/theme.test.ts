@@ -522,42 +522,75 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
     }
   });
 
-  it("goStudy brand follows the exact icon palette (Gabriel 2026-12-23)", () => {
+  it("goStudy default theme is the identity prints, token for token (Gabriel 2026-12-23)", () => {
     // Exact icon stops, exported as brand tokens.
     expect(goStudyBrand.background).toBe("#0B0714");
     expect(goStudyBrand.gGradient).toEqual(["#FF2D96", "#913CFF"]);
     expect(goStudyBrand.sGradient).toEqual(["#FF8C00", "#FF2D6E"]);
     expect(goStudyBrand.spark).toBe("#FFFFFF");
-    // The default theme is built from them: background + CTA ink
-    // are the icon background, island selected / filled / selected
-    // chip are the raw icon violet (white label AA verbatim), and
-    // the white pill CTA is the spark.
+    // Print neutrals verbatim (tools/visual-identity-preview.py):
+    // background/surface/elevated/muted/island/border/chip outline.
     const c = initialDarkTheme.colors;
-    expect(c.background).toBe(goStudyBrand.background);
+    expect(c.background).toBe("#0B0714");
+    expect(c.surface).toBe("#150F1F");
+    expect(c.surfaceElevated).toBe("#21242D");
+    expect(c.surfaceVariant).toBe("#21242D");
+    expect(c.onSurfaceMuted).toBe("#B8BDC9");
+    expect(c.islandSurface).toBe("#24262D");
+    expect(c.islandBorder).toBe("#3A3E49");
+    expect(c.outline).toBe("#707888");
+    expect(c.chipSurface).toBe("#21242D");
+    expect(c.chipBorder).toBe("#707888");
+    expect(c.badgeSurface).toBe("#21242D");
+    expect(c.glassSurface).toBe("rgba(255,255,255,0.18)");
+    expect(c.glassBorder).toBe("rgba(255,255,255,0.30)");
     expect(c.islandSelected).toBe("#913CFF");
     expect(c.filledButton).toBe("#913CFF");
     expect(c.chipSelectedSurface).toBe("#913CFF");
     expect(c.ctaSurface).toBe("#FFFFFF");
-    expect(c.onCtaSurface).toBe("#0B0714");
+    expect(c.onCtaSurface).toBe("#111318");
     expect(contrastRatio(c.onIslandSelected, c.islandSelected)).toBeGreaterThanOrEqual(4.5);
-    // Raw icon stops cannot carry card text (white on pink/orange
-    // fails AA), so hero gradients are the AA-shaded derivatives —
-    // and only the two hero areas carry a brand gradient
-    // (emphasis budget: one vivid brand hero per screen).
+    // Area gradients + accents are the print stops verbatim;
+    // white text is AA on both stops of every area. The raw
+    // brand gradients stay reserved for the one "do now" hero /
+    // progress / primary action (white on raw pink/orange fails
+    // AA, so they never carry card text directly).
     expect(contrastRatio("#FFFFFF", goStudyBrand.gGradient[0])).toBeLessThan(4.5);
     expect(contrastRatio("#FFFFFF", goStudyBrand.sGradient[0])).toBeLessThan(4.5);
-    expect(initialDarkTheme.areas.ai.gradient).toEqual([...goStudyBrand.gGradientAa]);
-    expect(initialDarkTheme.areas.practice.gradient).toEqual([...goStudyBrand.sGradientAa]);
-    for (const [name, area] of Object.entries(initialDarkTheme.areas)) {
-      if (name === "ai" || name === "practice") continue;
-      expect(area.gradient, name).not.toEqual([...goStudyBrand.gGradientAa]);
-      expect(area.gradient, name).not.toEqual([...goStudyBrand.sGradientAa]);
+    const printAreas = {
+      home: [["#075985", "#1E3A8A"], "#7DD3FC"],
+      study: [["#047857", "#065F46"], "#6EE7B7"],
+      practice: [["#BE185D", "#831843"], "#F9A8D4"],
+      planning: [["#C2410C", "#7C2D12"], "#FDBA74"],
+      settings: [["#0F766E", "#134E4A"], "#5EEAD4"],
+      ai: [["#6D28D9", "#4C1D95"], "#C4B5FD"],
+    } as const;
+    for (const [name, [gradient, accent]] of Object.entries(printAreas)) {
+      const area = initialDarkTheme.areas[name as keyof typeof printAreas];
+      expect(area.gradient, name).toEqual([...gradient]);
+      expect(area.accent, name).toBe(accent);
+      expect(area.container, name).toBe(gradient[1]);
     }
     // Primary is the icon violet tinted for AA text on the icon
     // background (raw violet is 4.07:1 there).
     expect(contrastRatio("#913CFF", c.background)).toBeLessThan(4.5);
     expect(contrastRatio(c.primary, c.background)).toBeGreaterThanOrEqual(4.5);
-    expect(initialDarkTheme.shape.card).toBe(34);
+    // Print geometry + type (920px print / 2.23 = dp) and the
+    // flat, shadow-free rendering the prints show (perf).
+    expect(initialDarkTheme.shape).toMatchObject({ card: 20, hero: 22, tile: 13 });
+    expect(initialDarkTheme.typography).toMatchObject({
+      display: 29,
+      title: 24,
+      heading: 17,
+      body: 15,
+      label: 14,
+      caption: 12,
+    });
+    expect(Object.values(initialDarkTheme.elevation).every((level) => level === 0)).toBe(true);
+    expect(initialDarkTheme.effects.shadowOpacity).toBe(0);
+    expect(initialDarkTheme.effects.cardBorderWidth).toBe(0);
+    expect(initialDarkTheme.effects.decorativeIconOpacity).toBe(0);
+    expect(initialDarkTheme.effects.decorativeShapeOpacity).toBe(0.1);
     expect(initialDarkTheme.effects.gradientEnabled).toBe(true);
     expect(initialDarkTheme.effects.blurIntensity).toBe(0);
   });
