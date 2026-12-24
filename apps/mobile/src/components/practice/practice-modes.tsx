@@ -14,7 +14,7 @@
  */
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Animated, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -134,6 +134,7 @@ import { SectionHeader } from "../section-header";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
 import { OfflinePackCard } from "./offline-pack-card";
+import { navigatorEntries, pendingCount } from "./session-navigator-logic";
 
 const MODE_ICONS: Record<PracticeMode, IconName> = {
   daily: "target",
@@ -353,9 +354,7 @@ export function PracticeModes({
         }
         let examId: string | null = null;
         if (mode === "simulado") {
-          const track = modesData?.tracks.find(
-            (entry) => entry.track.id === selection.trackId,
-          );
+          const track = modesData?.tracks.find((entry) => entry.track.id === selection.trackId);
           const created = await createExamWithQuestions({
             name: t("practice.modes.examName", {
               track: track ? catalogName(track.track.name, locale) : "",
@@ -1021,6 +1020,8 @@ function SessionHeader({
   timerUrgent,
   backLabel,
   onBack,
+  navigatorLabel,
+  onNavigator,
 }: {
   title: string;
   counter: string;
@@ -1030,6 +1031,9 @@ function SessionHeader({
   timerUrgent: boolean;
   backLabel: string;
   onBack: () => void;
+  /** Package 2C: simulado map button beside the counter. */
+  navigatorLabel?: string | null;
+  onNavigator?: (() => void) | undefined;
 }) {
   const theme = useTheme();
   const clamped = Math.max(0, Math.min(1, fraction));
@@ -1077,6 +1081,26 @@ function SessionHeader({
         <Text style={[headerStyles.counter, { color: theme.colors.onSurfaceMuted }]}>
           {counter}
         </Text>
+        {navigatorLabel && onNavigator ? (
+          <Pressable
+            onPress={onNavigator}
+            accessibilityRole="button"
+            accessibilityLabel={navigatorLabel}
+            hitSlop={4}
+            style={[
+              headerStyles.navigator,
+              {
+                backgroundColor: theme.colors.surfaceContainerHigh,
+                borderColor: theme.colors.outlineVariant,
+              },
+            ]}
+          >
+            <Icon name="format-list-numbered" size={18} color={theme.colors.onSurface} />
+            <Text style={[headerStyles.navigatorLabel, { color: theme.colors.onSurface }]}>
+              {navigatorLabel}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <View
         style={[headerStyles.track, { backgroundColor: theme.colors.surfaceContainerHigh }]}
@@ -1117,6 +1141,16 @@ const headerStyles = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "700" },
   timer: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   counter: { fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  navigator: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  navigatorLabel: { fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
   track: { height: 11, borderRadius: 999, overflow: "hidden" },
   fill: {
     position: "absolute",
@@ -1131,7 +1165,28 @@ const headerStyles = StyleSheet.create({
 });
 
 const navigatorStyles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+  sheet: {
+    maxHeight: "82%",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 20,
+    gap: 14,
+  },
+  sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  sheetTitle: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "800" },
+  close: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  gridScroll: { flexGrow: 0 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 4 },
+  cell: {
+    width: 52,
+    minHeight: 52,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cellLabel: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
 });
 
 const extrasRowStyles = StyleSheet.create({
@@ -1194,6 +1249,8 @@ function SessionView({
     return plan.steps.some((step) => step.kind !== "independent") ? plan : null;
   }, [modesData, resume, selection.subjectId, session.mode, session.questions]);
   const [hintLevels, setHintLevels] = useState<Record<string, number>>({});
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [navigatorPendingOnly, setNavigatorPendingOnly] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(session.timeLimitSeconds);
   // Sessão viva Now Bar pause: freezing shifts the deadline on
   // resume, so paused time never counts against the student.
@@ -1666,12 +1723,23 @@ function SessionView({
           total: session.questions.length,
         })}
         fraction={(index + 1) / session.questions.length}
-        timerLabel={
-          remaining !== null ? t("practice.modes.timeLeft", { time: formatClock(remaining) }) : null
-        }
-        timerUrgent={remaining !== null && remaining <= 60}
+        timerLabel={null}
+        timerUrgent={false}
         backLabel={t("practice.modes.quitSession")}
         onBack={quit}
+        navigatorLabel={
+          immediate
+            ? null
+            : t("practice.modes.navigatorButton", {
+                current: index + 1,
+                total: session.questions.length,
+                pending: pendingCount(
+                  session.questions.length,
+                  new Set(session.questions.flatMap((q, i) => (attempts[q.id] ? [i] : []))),
+                ),
+              })
+        }
+        onNavigator={immediate ? undefined : () => setNavigatorOpen(true)}
       />
 
       {/* Sessão viva: stem + alternatives swap with exit rotation
@@ -1865,44 +1933,160 @@ function SessionView({
       ) : null}
 
       {!immediate ? (
-        <View style={styles.actions}>
-          {/* Compact navigator: one horizontal row (Responder above
-              the island already advances; Anterior/Próxima buttons
-              duplicated it and the 50-chip grid buried the end). */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={navigatorStyles.row}
-          >
-            {session.questions.map((entry, entryIndex) => (
-              <Chip
-                key={[entry.id, entryIndex].join(":")}
-                label={String(entryIndex + 1)}
-                accessibilityLabel={[
-                  t("practice.modes.progress", {
-                    current: entryIndex + 1,
-                    total: session.questions.length,
-                  }),
-                  t(attempts[entry.id] ? "practice.answeredBadge" : "practice.pendingBadge"),
-                ].join(". ")}
-                icon={attempts[entry.id] ? "check" : undefined}
-                selected={entryIndex === index}
-                tone={attempts[entry.id] ? "success" : "neutral"}
-                onPress={() => goTo(entryIndex)}
-              />
-            ))}
-          </ScrollView>
-          <AppButton
-            label={t("practice.modes.finishSimulado")}
-            icon="flag-checkered"
-            variant="primary"
-            busy={busy}
-            disabled={paused}
-            onPress={() => void finish()}
-          />
-        </View>
+        <NavigatorSheet
+          visible={navigatorOpen}
+          total={session.questions.length}
+          currentIndex={index}
+          answeredIndexes={
+            new Set(session.questions.flatMap((q, i) => (attempts[q.id] ? [i] : [])))
+          }
+          pendingOnly={navigatorPendingOnly}
+          onTogglePendingOnly={() => setNavigatorPendingOnly((value) => !value)}
+          onSelect={(next) => {
+            setNavigatorOpen(false);
+            goTo(next);
+          }}
+          onFinish={() => {
+            setNavigatorOpen(false);
+            void finish();
+          }}
+          finishBusy={busy}
+          finishDisabled={paused}
+          onClose={() => setNavigatorOpen(false)}
+        />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Package 2C: simulado question map as a sheet from the header —
+ * grid + pending filter + finish live here, so Responder, NowBar
+ * and island never stack over a buried navigator row.
+ */
+function NavigatorSheet({
+  visible,
+  total,
+  currentIndex,
+  answeredIndexes,
+  pendingOnly,
+  onTogglePendingOnly,
+  onSelect,
+  onFinish,
+  finishBusy,
+  finishDisabled,
+  onClose,
+}: {
+  visible: boolean;
+  total: number;
+  currentIndex: number;
+  answeredIndexes: ReadonlySet<number>;
+  pendingOnly: boolean;
+  onTogglePendingOnly: () => void;
+  onSelect: (index: number) => void;
+  onFinish: () => void;
+  finishBusy: boolean;
+  finishDisabled: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const entries = navigatorEntries(total, currentIndex, answeredIndexes, pendingOnly);
+  const pending = pendingCount(total, answeredIndexes);
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+      accessibilityViewIsModal
+    >
+      <Pressable
+        style={navigatorStyles.backdrop}
+        onPress={onClose}
+        accessibilityLabel={t("practice.close")}
+      />
+      <View style={[navigatorStyles.sheet, { backgroundColor: theme.colors.surfaceContainerLow }]}>
+        <View style={navigatorStyles.sheetHeader}>
+          <Text
+            style={[navigatorStyles.sheetTitle, { color: theme.colors.onSurface }]}
+            accessibilityRole="header"
+          >
+            {t("practice.modes.navigatorTitle", { pending })}
+          </Text>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t("practice.close")}
+            hitSlop={8}
+            style={navigatorStyles.close}
+          >
+            <Icon name="close" size={24} color={theme.colors.onSurface} />
+          </Pressable>
+        </View>
+        <Chip
+          label={t("practice.modes.navigatorPendingOnly")}
+          icon="filter-variant"
+          selected={pendingOnly}
+          onPress={onTogglePendingOnly}
+        />
+        <ScrollView style={navigatorStyles.gridScroll}>
+          <View style={navigatorStyles.grid}>
+            {entries.map((entry) => (
+              <Pressable
+                key={entry.index}
+                onPress={() => onSelect(entry.index)}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  t("practice.modes.progress", { current: entry.index + 1, total }),
+                  t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
+                ].join(". ")}
+                accessibilityState={{ selected: entry.current }}
+                style={[
+                  navigatorStyles.cell,
+                  {
+                    backgroundColor: entry.current
+                      ? theme.colors.primaryContainer
+                      : entry.answered
+                        ? theme.colors.successContainer
+                        : theme.colors.surfaceContainerHigh,
+                    borderColor: entry.current
+                      ? theme.colors.islandSelected
+                      : theme.colors.outlineVariant,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    navigatorStyles.cellLabel,
+                    {
+                      color: entry.current
+                        ? theme.colors.onPrimaryContainer
+                        : entry.answered
+                          ? theme.colors.onSuccessContainer
+                          : theme.colors.onSurface,
+                    },
+                  ]}
+                >
+                  {entry.index + 1}
+                </Text>
+                {entry.answered ? (
+                  <Icon name="check" size={14} color={theme.colors.success} />
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+        <AppButton
+          label={t("practice.modes.finishSimulado")}
+          icon="flag-checkered"
+          variant="primary"
+          busy={finishBusy}
+          disabled={finishDisabled}
+          onPress={onFinish}
+        />
+      </View>
+    </Modal>
   );
 }
 

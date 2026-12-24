@@ -40,3 +40,29 @@ export function splitStemParagraphs(prompt: string): StemParagraph[] {
     return { text, kind };
   });
 }
+
+/** Package 2B: long support text folds to a 4-line preview. */
+export const BASE_TEXT_FOLD_THRESHOLD = 600;
+export const BASE_TEXT_PREVIEW_LINES = 4;
+
+export function baseTextTotalLength(paragraphs: readonly StemParagraph[]): number {
+  return paragraphs
+    .filter((paragraph) => paragraph.kind === "baseText")
+    .reduce((total, paragraph) => total + paragraph.text.length, 0);
+}
+
+export function shouldFoldBaseText(paragraphs: readonly StemParagraph[]): boolean {
+  return baseTextTotalLength(paragraphs) > BASE_TEXT_FOLD_THRESHOLD;
+}
+
+/** Stable key so sibling questions sharing one base keep its state. */
+export function baseTextGroupKey(paragraphs: readonly StemParagraph[]): string {
+  const base = paragraphs
+    .filter((paragraph) => paragraph.kind === "baseText")
+    .map((paragraph) => paragraph.text)
+    .join("\n\n")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 240);
+  return base;
+}

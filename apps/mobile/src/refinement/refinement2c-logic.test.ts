@@ -10,6 +10,7 @@ import {
   freezeAvailableThisWeek,
   isDeliberateExit,
   nextOnboardingState,
+  nextReadAloudRate,
   onboardingSurface,
   parseDailyGoal,
   parseEmbedMessage,
@@ -172,7 +173,11 @@ describe("R2.3 read-aloud text", () => {
   it("snaps the rate to offered speeds", () => {
     expect(parseReadAloudRate(1.2)).toBe(1.25);
     expect(parseReadAloudRate("junk")).toBe(1);
-    expect(parseReadAloudRate(99)).toBe(1.5);
+    expect(parseReadAloudRate(2)).toBe(2);
+    expect(parseReadAloudRate(99)).toBe(2);
+    expect(nextReadAloudRate(1.5)).toBe(1.75);
+    expect(nextReadAloudRate(1.75)).toBe(2);
+    expect(nextReadAloudRate(2)).toBe(0.75);
   });
 });
 

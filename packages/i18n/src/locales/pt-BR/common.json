@@ -353,7 +353,8 @@
     "imageZoomHint": "Toque duas vezes para ampliar ou reduzir.",
     "offlineFirst": "Offline-first",
     "stage": "Etapa {{number}}",
-    "start": "Começar"
+    "start": "Começar",
+    "imageExpandBadge": "Ampliar"
   },
   "dashboard": {
     "activeProfile": "Perfil ativo",
@@ -1158,7 +1159,10 @@
       "subtitle": "O app sorteia, você só resolve",
       "timeLeft": "Tempo restante {{time}}",
       "toolsSubtitle": "Banco, flashcards, busca, IA e estatísticas",
-      "toolsTitle": "Ferramentas"
+      "toolsTitle": "Ferramentas",
+      "navigatorButton": "Questões {{current}}/{{total}} · {{pending}} pendentes",
+      "navigatorTitle": "Questões · {{pending}} pendentes",
+      "navigatorPendingOnly": "Só pendentes"
     },
     "mostMissedEmpty": "Nenhum erro registrado ainda. Resolva questões para ver aqui onde reforçar.",
     "mostMissedMeta": "{{incorrect}} erros em {{attempts}} tentativas ({{rate}} de erro)",
@@ -1236,7 +1240,11 @@
     "questionReported": "Questão reportada: ela não aparece mais e uma substituta já foi enfileirada.",
     "undoReport": "Desfazer",
     "preparingCancel": "Cancelar",
-    "preparingCancelled": "Preparo cancelado."
+    "preparingCancelled": "Preparo cancelado.",
+    "supportTextLabel": "Texto de apoio",
+    "supportTextExpand": "Ler texto completo",
+    "supportTextCollapse": "Mostrar menos",
+    "questionLabel": "Pergunta"
   },
   "profiles": {
     "active": "Ativo",

@@ -9,11 +9,7 @@
  */
 import * as Speech from "expo-speech";
 import { useEffect, useRef, useState } from "react";
-import {
-  Platform,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -21,7 +17,7 @@ import type { Question } from "@study-platform/core";
 
 import {
   chunkSpokenText,
-  READ_ALOUD_RATES,
+  nextReadAloudRate,
   spokenQuestionText,
   spokenText,
 } from "../../refinement/refinement2c-logic";
@@ -196,8 +192,7 @@ export function ReadAloudButton({
   };
 
   const cycleRate = () => {
-    const at = READ_ALOUD_RATES.indexOf(rate as (typeof READ_ALOUD_RATES)[number]);
-    const next = READ_ALOUD_RATES[(at + 1) % READ_ALOUD_RATES.length] ?? 1;
+    const next = nextReadAloudRate(rate);
     setRate(next);
     void saveReadAloudRate(next).catch(() => undefined);
     if (state === "speaking") {
@@ -235,11 +230,17 @@ export function ReadAloudButton({
           <Chip label={t("refinement2c.readAloudStop")} icon="stop" onPress={stop} />
         </>
       ) : null}
-      <Chip
-        label={t("refinement2c.readAloudSpeed", { rate })}
-        icon="speedometer"
-        onPress={cycleRate}
-      />
+      {/* Package 2D: speed is a rare adjustment — it only joins
+          pause/stop while reading, never a permanent second pill. */}
+      {state === "speaking" || state === "paused" ? (
+        <Chip
+          label={t("refinement2c.readAloudSpeed", {
+            rate: rate.toLocaleString(locale, { maximumFractionDigits: 2 }),
+          })}
+          icon="speedometer"
+          onPress={cycleRate}
+        />
+      ) : null}
       {state === "unavailable" ? (
         <Text style={styles.note} accessibilityLiveRegion="polite">
           {t("refinement2c.readAloudUnavailable")}

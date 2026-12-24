@@ -142,7 +142,7 @@ export const AnswerInput = memo(function AnswerInput({
               ? t("sessionViva.wrongSeal")
               : undefined;
       return (
-        <View style={altStyles.list} accessibilityRole="radiogroup">
+        <View style={altStyles.tfRow} accessibilityRole="radiogroup">
           <TfOptionRow
             value
             position={{ index: 0, total: 2 }}
@@ -325,6 +325,7 @@ const TfOptionRow = memo(function TfOptionRow({
   const onPress = useCallback(() => onSelect(value), [value, onSelect]);
   return (
     <OptionRow
+      flex
       label={label}
       position={position}
       icon={icon}
@@ -339,9 +340,10 @@ const TfOptionRow = memo(function TfOptionRow({
   );
 });
 
-/** Print alternative stack: 13dp between 59dp rows. */
+/** Alternative cards: tighter 8dp stack (package 2A). */
 const altStyles = StyleSheet.create({
-  list: { gap: 13 },
+  list: { gap: 8 },
+  tfRow: { flexDirection: "row", gap: 8 },
 });
 
 /** The gabarito for a question, shown after answering. */

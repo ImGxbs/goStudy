@@ -36,3 +36,27 @@ describe("splitStemParagraphs", () => {
     expect(splitStemParagraphs("")).toHaveLength(1);
   });
 });
+
+import {
+  baseTextGroupKey,
+  baseTextTotalLength,
+  shouldFoldBaseText,
+} from "./question-typography-logic";
+
+describe("base text fold (package 2B)", () => {
+  it("folds only above 600 chars of base text", () => {
+    const short = splitStemParagraphs(`Leia.\n\n“${"a".repeat(500)}”\n\nPergunta?`);
+    const long = splitStemParagraphs(`Leia.\n\n“${"a".repeat(700)}”\n\nPergunta?`);
+    expect(shouldFoldBaseText(short)).toBe(false);
+    expect(shouldFoldBaseText(long)).toBe(true);
+    expect(baseTextTotalLength(long)).toBeGreaterThan(600);
+  });
+
+  it("sibling questions sharing a base share the fold key", () => {
+    const base = `“${"texto ".repeat(120)}”`;
+    const a = splitStemParagraphs(`Leia.\n\n${base}\n\nPergunta um?`);
+    const b = splitStemParagraphs(`Leia.\n\n${base}\n\nPergunta dois?`);
+    expect(baseTextGroupKey(a)).toBe(baseTextGroupKey(b));
+    expect(baseTextGroupKey(a).length).toBeGreaterThan(0);
+  });
+});

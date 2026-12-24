@@ -76,6 +76,12 @@ interface RichTextProps {
    * 120dp when numberOfLines marks a preview.
    */
   maxImageHeight?: number | undefined;
+  /**
+   * Package 2F: tapping the figure itself opens zoom. Only for
+   * stem/support contexts — alternatives and flashcards keep the
+   * tap for select/flip (expand pill still works there).
+   */
+  imageTapToExpand?: boolean | undefined;
 }
 
 const FULLSCREEN_CLOSE_COLOR = "#ffffff";
@@ -88,12 +94,14 @@ function RichImage({
   maxHeight,
   declaredWidth,
   declaredHeight,
+  tapToExpand = false,
 }: {
   url: string;
   alt: string | null;
   maxHeight: number;
   declaredWidth?: number | undefined;
   declaredHeight?: number | undefined;
+  tapToExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -269,15 +277,17 @@ function RichImage({
     fullscreenImage: zoomedImageSize(window.width, window.height, zoomScale),
     expandButton: {
       position: "absolute",
-      top: theme.spacing.sm,
+      bottom: theme.spacing.sm,
       right: theme.spacing.sm,
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+      minHeight: 48,
+      flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(0,0,0,0.55)",
+      gap: 4,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: "rgba(0,0,0,0.62)",
     },
+    expandLabel: { color: FULLSCREEN_CLOSE_COLOR, fontSize: 13, fontWeight: "800" },
     closeButton: {
       position: "absolute",
       top: theme.spacing.lg,
@@ -331,9 +341,9 @@ function RichImage({
   }
 
   const waiting = phase !== "ready" || !imageLoaded;
-  // Tap-to-zoom is the expand button, not the whole figure: figures
-  // also render inside answer alternatives and flashcards, where a
-  // tap on the figure must select/flip, never be stolen by zoom.
+  // Package 2F: visible "Ampliar" pill on every loaded figure;
+  // whole-figure tap only where the caller opts in (stem), never
+  // in alternatives/flashcards where tap means select/flip.
   return (
     <Entrance>
       <View
@@ -378,6 +388,18 @@ function RichImage({
             }}
           />
         ) : null}
+        {imageLoaded && sourceUri && tapToExpand ? (
+          <Pressable
+            onPress={() => {
+              setZoomScale(1);
+              setFullscreen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={expandLabel}
+            accessibilityHint={t("common.imageZoomHint")}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         {imageLoaded && sourceUri ? (
           <Pressable
             onPress={() => {
@@ -390,7 +412,8 @@ function RichImage({
             style={styles.expandButton}
             hitSlop={4}
           >
-            <Icon name="magnify" size={24} color={FULLSCREEN_CLOSE_COLOR} />
+            <Icon name="magnify" size={20} color={FULLSCREEN_CLOSE_COLOR} />
+            <Text style={styles.expandLabel}>{t("common.imageExpandBadge")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -410,31 +433,31 @@ function RichImage({
             bouncesZoom
           >
             <ScrollView horizontal centerContent>
-            <Pressable
-              onPress={() => {
-                // Android has no ScrollView pinch zoom: double-tap
-                // toggles scale (iOS pinch works via maximumZoomScale).
-                const now = Date.now();
-                if (now - lastTapRef.current < 300) {
-                  setZoomScale((scale) => toggledZoomScale(scale));
-                  lastTapRef.current = 0;
-                } else {
-                  lastTapRef.current = now;
-                }
-              }}
-              accessibilityRole="image"
-              accessibilityLabel={label}
-              accessibilityHint={t("common.imageZoomHint")}
-            >
-              {sourceUri ? (
-                <Image
-                  source={{ uri: sourceUri }}
-                  style={styles.fullscreenImage}
-                  resizeMode="contain"
-                  accessibilityLabel={label}
-                />
-              ) : null}
-            </Pressable>
+              <Pressable
+                onPress={() => {
+                  // Android has no ScrollView pinch zoom: double-tap
+                  // toggles scale (iOS pinch works via maximumZoomScale).
+                  const now = Date.now();
+                  if (now - lastTapRef.current < 300) {
+                    setZoomScale((scale) => toggledZoomScale(scale));
+                    lastTapRef.current = 0;
+                  } else {
+                    lastTapRef.current = now;
+                  }
+                }}
+                accessibilityRole="image"
+                accessibilityLabel={label}
+                accessibilityHint={t("common.imageZoomHint")}
+              >
+                {sourceUri ? (
+                  <Image
+                    source={{ uri: sourceUri }}
+                    style={styles.fullscreenImage}
+                    resizeMode="contain"
+                    accessibilityLabel={label}
+                  />
+                ) : null}
+              </Pressable>
             </ScrollView>
           </ScrollView>
           <Pressable
@@ -678,6 +701,7 @@ export function RichText({
   accessibilityRole,
   numberOfLines,
   maxImageHeight,
+  imageTapToExpand = false,
 }: RichTextProps) {
   const theme = useTheme();
   const preview = numberOfLines !== undefined;
@@ -707,6 +731,7 @@ export function RichText({
             maxHeight={imageMaxHeight}
             declaredWidth={segment.width}
             declaredHeight={segment.height}
+            tapToExpand={imageTapToExpand && !preview}
           />
         ) : segment.text.trim().length > 0 ? (
           <MathText

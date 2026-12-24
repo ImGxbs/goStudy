@@ -275,7 +275,7 @@ export function parseWatchProgressMap(value: unknown): Record<string, WatchProgr
 /* R2.3 Read-aloud (device TTS)                                        */
 /* ------------------------------------------------------------------ */
 
-export const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5] as const;
+export const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export const DEFAULT_READ_ALOUD_RATE = 1;
 
 export function parseReadAloudRate(value: unknown): number {
@@ -284,6 +284,12 @@ export function parseReadAloudRate(value: unknown): number {
   return READ_ALOUD_RATES.reduce((best, rate) =>
     Math.abs(rate - parsed) < Math.abs(best - parsed) ? rate : best,
   );
+}
+
+export function nextReadAloudRate(rate: number): number {
+  const current = parseReadAloudRate(rate);
+  const at = READ_ALOUD_RATES.indexOf(current as (typeof READ_ALOUD_RATES)[number]);
+  return READ_ALOUD_RATES[(at + 1) % READ_ALOUD_RATES.length] ?? DEFAULT_READ_ALOUD_RATE;
 }
 
 /**

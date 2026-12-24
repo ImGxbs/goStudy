@@ -525,9 +525,16 @@ export const OptionRow = memo(function OptionRow({
         : {
             // Print: surface row, ELEV selected row + violet
             // outline, ELEV letter circle, violet selected circle.
-            bg: selected ? theme.colors.surfaceContainerHigh : theme.colors.surfaceContainerLow,
-            fg: disabled && !selected ? theme.colors.onSurfaceMuted : theme.colors.onSurface,
-            border: selected ? theme.colors.islandSelected : "transparent",
+            // Package 2A: every alternative is a visible card in
+            // every theme (the old surface tone vanished into the
+            // background on Material/One UI screenshots).
+            bg: selected ? theme.colors.primaryContainer : theme.colors.surfaceContainer,
+            fg: selected
+              ? theme.colors.onPrimaryContainer
+              : disabled
+                ? theme.colors.onSurfaceMuted
+                : theme.colors.onSurface,
+            border: selected ? theme.colors.islandSelected : theme.colors.outlineVariant,
             badgeBg: selected ? theme.colors.islandSelected : theme.colors.surfaceContainerHigh,
             badgeFg: selected ? theme.colors.onIslandSelected : theme.colors.onSurface,
           };
@@ -597,9 +604,12 @@ export const OptionRow = memo(function OptionRow({
         ) : feedback === "wrong" ? (
           <Icon name="alert-circle-outline" size={24} color={theme.colors.warning} />
         ) : selected ? (
-          <Text style={[optionStyles.selectedLabel, { color: theme.areas.ai.accent }]}>
-            {t("practice.selectedLabel")}
-          </Text>
+          <View style={optionStyles.selectedMark}>
+            <Icon name="check-circle" size={20} color={theme.colors.islandSelected} />
+            <Text style={[optionStyles.selectedLabel, { color: theme.colors.onPrimaryContainer }]}>
+              {t("practice.selectedLabel")}
+            </Text>
+          </View>
         ) : null}
       </Animated.View>
     </Pressable>
@@ -612,11 +622,11 @@ const optionStyles = StyleSheet.create({
     minHeight: 59,
     flexDirection: "row",
     alignItems: "center",
-    gap: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
+    borderWidth: 1.5,
     overflow: "hidden",
   },
   badge: {
@@ -630,6 +640,7 @@ const optionStyles = StyleSheet.create({
   badgeText: { fontSize: 15, fontWeight: "700" },
   labelWrap: { flex: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   seal: { fontSize: 12, fontWeight: "800" },
+  selectedMark: { alignItems: "center", gap: 2 },
   selectedLabel: { fontSize: 12, fontWeight: "700" },
 });
 

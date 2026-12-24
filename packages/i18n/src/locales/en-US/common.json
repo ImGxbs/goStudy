@@ -353,7 +353,8 @@
     "imageZoomHint": "Double-tap to zoom in or out.",
     "offlineFirst": "Offline-first",
     "stage": "Stage {{number}}",
-    "start": "Start"
+    "start": "Start",
+    "imageExpandBadge": "Enlarge"
   },
   "dashboard": {
     "activeProfile": "Active profile",
@@ -1158,7 +1159,10 @@
       "subtitle": "The app draws, you just solve",
       "timeLeft": "Time left {{time}}",
       "toolsSubtitle": "Bank, flashcards, search, AI and stats",
-      "toolsTitle": "Tools"
+      "toolsTitle": "Tools",
+      "navigatorButton": "Questions {{current}}/{{total}} · {{pending}} pending",
+      "navigatorTitle": "Questions · {{pending}} pending",
+      "navigatorPendingOnly": "Pending only"
     },
     "mostMissedEmpty": "No misses recorded yet. Solve questions to see what to reinforce here.",
     "mostMissedMeta": "{{incorrect}} misses in {{attempts}} attempts ({{rate}} miss rate)",
@@ -1236,7 +1240,11 @@
     "questionReported": "Question reported: it will not appear again and a replacement is already queued.",
     "undoReport": "Undo",
     "preparingCancel": "Cancel",
-    "preparingCancelled": "Preparation cancelled."
+    "preparingCancelled": "Preparation cancelled.",
+    "supportTextLabel": "Support text",
+    "supportTextExpand": "Read full text",
+    "supportTextCollapse": "Show less",
+    "questionLabel": "Question"
   },
   "profiles": {
     "active": "Active",
