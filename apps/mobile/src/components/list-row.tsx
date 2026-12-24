@@ -1,5 +1,5 @@
 import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
@@ -158,7 +158,11 @@ export const ListRow = memo(function ListRow({
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {value ? <Text style={styles.value}>{value}</Text> : null}
-      {onPress ? <Icon name={registryIcon("chevron")} size={21} color={mutedColor} /> : null}
+      {toggle && theme.components.switchStyle !== "none" ? (
+        <ThemeSwitch on={selected ?? false} />
+      ) : onPress ? (
+        <Icon name={registryIcon("chevron")} size={21} color={mutedColor} />
+      ) : null}
     </>
   );
   // No per-row Entrance: a hub mounts dozens of rows and each
@@ -185,6 +189,64 @@ export const ListRow = memo(function ListRow({
     </Pressable>
   );
 });
+
+/**
+ * Authentic switch visual for toggle rows, per theme system:
+ * One UI pill switch (blue track), MD3 switch (52x32, outline
+ * track off / primary track + check thumb on), iOS switch
+ * (51x31, system green), minimalist flat hairline. The print
+ * theme keeps its text-only row (switchStyle "none"). Meaning is
+ * never color alone: the Ativado/Desativado value text and the
+ * switch accessibility state stay.
+ */
+function ThemeSwitch({ on }: { on: boolean }) {
+  const theme = useTheme();
+  const style = theme.components.switchStyle;
+  const trackOn = style === "ios" ? "#34C759" : theme.colors.filledButton;
+  const trackOff =
+    style === "material" ? theme.colors.surfaceContainerHighest : theme.colors.surfaceVariant;
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: 52,
+        height: 32,
+        borderRadius: theme.shape.full,
+        borderCurve: theme.effects.cornerCurve,
+        backgroundColor: on ? trackOn : trackOff,
+        borderWidth: style === "material" || style === "flat" ? 2 : 1,
+        borderColor: on ? trackOn : style === "flat" ? theme.colors.outline : theme.colors.outline,
+        justifyContent: "center",
+        paddingHorizontal: 3,
+        alignItems: on ? "flex-end" : "flex-start",
+        flexShrink: 0,
+      }}
+    >
+      <View
+        style={{
+          width: on && style === "material" ? 24 : 24,
+          height: 24,
+          borderRadius: 12,
+          backgroundColor: on
+            ? style === "material"
+              ? theme.colors.onFilledButton
+              : "#FFFFFF"
+            : style === "material"
+              ? theme.colors.outline
+              : "#FFFFFF",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {on && style === "material" ? (
+          <Icon name="check" size={16} color={theme.colors.filledButton} />
+        ) : null}
+      </View>
+    </View>
+  );
+}
 
 /**
  * Grouped navigation (Direction A list density): rows share one

@@ -36,6 +36,7 @@ import { maybeAutoTopUpOfflinePack } from "../src/practice/offline-pack-service"
 import { useUiStore } from "../src/store/ui-store";
 import { ThemeProvider, useLowEndMode, useTheme } from "../src/theme-context";
 import { loadPrintFonts } from "../src/fonts";
+import { staticNativeColor } from "../src/native-color";
 
 const i18n = initI18n();
 loadPrintFonts();
@@ -207,12 +208,15 @@ function RootNavigator() {
       dark: theme.dark,
       colors: {
         ...DarkTheme.colors,
-        primary: theme.colors.primary,
-        background: theme.colors.background,
-        card: theme.colors.surface,
-        text: theme.colors.onSurface,
-        border: theme.colors.divider,
-        notification: theme.colors.error,
+        // Navigation theme colors are string-typed native
+        // options: dynamic system colors resolve to their
+        // static fallback here (RN surfaces stay dynamic).
+        primary: staticNativeColor(theme.colors.primary, "#913CFF", theme.dark),
+        background: staticNativeColor(theme.colors.background, "#0B0714", theme.dark),
+        card: staticNativeColor(theme.colors.surface, "#150F1F", theme.dark),
+        text: staticNativeColor(theme.colors.onSurface, "#FFFFFF", theme.dark),
+        border: staticNativeColor(theme.colors.divider, "#3A3E49", theme.dark),
+        notification: staticNativeColor(theme.colors.error, "#FF5A5A", theme.dark),
       },
     }),
     [theme],
@@ -264,12 +268,20 @@ function RootNavigator() {
               ),
               gestureEnabled: true,
               fullScreenGestureEnabled: true,
-              contentStyle: { backgroundColor: theme.colors.background },
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTintColor: theme.colors.onSurface,
+              contentStyle: {
+                backgroundColor: staticNativeColor(theme.colors.background, "#0B0714", theme.dark),
+              },
+              headerStyle: {
+                backgroundColor: staticNativeColor(theme.colors.surface, "#150F1F", theme.dark),
+              },
+              headerTintColor: staticNativeColor(theme.colors.onSurface, "#FFFFFF", theme.dark),
               statusBarStyle: theme.dark ? "light" : "dark",
-              statusBarBackgroundColor: theme.colors.background,
-              navigationBarColor: theme.colors.background,
+              statusBarBackgroundColor: staticNativeColor(
+                theme.colors.background,
+                "#0B0714",
+                theme.dark,
+              ),
+              navigationBarColor: staticNativeColor(theme.colors.background, "#0B0714", theme.dark),
             }}
           >
             <Stack.Screen name="(tabs)" />

@@ -18,6 +18,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type ColorValue,
   type StyleProp,
   type TextStyle,
 } from "react-native";
@@ -195,7 +196,7 @@ const MATH_FONT = "serif";
 
 interface MathStyle {
   fontSize: number;
-  color?: string | undefined;
+  color?: ColorValue | undefined;
   fontWeight?: TextStyle["fontWeight"] | undefined;
 }
 
@@ -371,7 +372,7 @@ function MathText({
   const flat = StyleSheet.flatten(style) ?? {};
   const base: MathStyle = {
     fontSize: typeof flat.fontSize === "number" ? flat.fontSize : typography.questionStem,
-    color: typeof flat.color === "string" ? flat.color : undefined,
+    color: flat.color,
     fontWeight: flat.fontWeight,
   };
   return (

@@ -16,6 +16,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type ColorValue,
 } from "react-native";
 import { Text } from "../components/app-text";
 import { useTranslation } from "react-i18next";
@@ -42,7 +43,7 @@ export function DrawnCheck({
   signalKey,
 }: {
   size?: number;
-  color: string;
+  color: ColorValue;
   signalKey?: string | number | undefined;
 }) {
   const theme = useTheme();
@@ -134,7 +135,7 @@ export function GlowSweep({
   color,
   signalKey,
 }: {
-  color: string;
+  color: ColorValue;
   signalKey?: string | number | undefined;
 }) {
   const theme = useTheme();

@@ -14,12 +14,7 @@
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Linking,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Image, Linking, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -444,78 +439,83 @@ export function LessonDiscoverySection({
             icon="youtube"
             subtitle={t("discovery.previewBody")}
           />
-          {candidates.map((candidate, index) => {
-            const duration = formatDuration(candidate.durationSeconds);
-            const published = candidate.publishedAt
-              ? formatDate(new Date(candidate.publishedAt), locale)
-              : null;
-            return (
-              <Card key={candidate.externalId}>
-                {candidate.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: candidate.thumbnailUrl }}
-                    style={ui.thumbnail}
-                    accessibilityLabel={candidate.title}
-                  />
-                ) : null}
-                <Text style={ui.title}>{candidate.title}</Text>
-                <View style={styles.rowActions}>
-                  {candidate.channelTitle ? (
-                    <Chip
-                      icon="account-outline"
-                      label={t("discovery.channelLabel", { channel: candidate.channelTitle })}
+          {[...new Map(candidates.map((entry) => [entry.externalId, entry])).values()].map(
+            (candidate, index) => {
+              const duration = formatDuration(candidate.durationSeconds);
+              const published = candidate.publishedAt
+                ? formatDate(new Date(candidate.publishedAt), locale)
+                : null;
+              return (
+                <Card key={candidate.externalId}>
+                  {candidate.thumbnailUrl ? (
+                    <Image
+                      source={{ uri: candidate.thumbnailUrl }}
+                      style={ui.thumbnail}
+                      accessibilityLabel={candidate.title}
                     />
                   ) : null}
-                  {duration ? (
-                    <Chip icon="clock-outline" label={t("discovery.durationLabel", { duration })} />
-                  ) : null}
-                  {published ? (
+                  <Text style={ui.title}>{candidate.title}</Text>
+                  <View style={styles.rowActions}>
+                    {candidate.channelTitle ? (
+                      <Chip
+                        icon="account-outline"
+                        label={t("discovery.channelLabel", { channel: candidate.channelTitle })}
+                      />
+                    ) : null}
+                    {duration ? (
+                      <Chip
+                        icon="clock-outline"
+                        label={t("discovery.durationLabel", { duration })}
+                      />
+                    ) : null}
+                    {published ? (
+                      <Chip
+                        icon="calendar-outline"
+                        label={t("discovery.publishedLabel", { date: published })}
+                      />
+                    ) : null}
                     <Chip
-                      icon="calendar-outline"
-                      label={t("discovery.publishedLabel", { date: published })}
+                      icon="youtube"
+                      label={t("discovery.attributionLabel", {
+                        attribution: candidate.attribution,
+                      })}
+                    />
+                  </View>
+                  {duplicates.has(index) ? (
+                    <Notice
+                      tone="warning"
+                      icon="alert-outline"
+                      text={t("discovery.duplicateLesson")}
                     />
                   ) : null}
-                  <Chip
-                    icon="youtube"
-                    label={t("discovery.attributionLabel", {
-                      attribution: candidate.attribution,
-                    })}
+                  <TextField
+                    label={t("discovery.editTitle")}
+                    icon="pencil-outline"
+                    value={candidate.title}
+                    onChangeText={(title) =>
+                      setCandidates((current) =>
+                        (current ?? []).map((entry, entryIndex) =>
+                          entryIndex === index ? { ...entry, title } : entry,
+                        ),
+                      )
+                    }
+                    placeholder={t("discovery.editTitle")}
                   />
-                </View>
-                {duplicates.has(index) ? (
-                  <Notice
-                    tone="warning"
-                    icon="alert-outline"
-                    text={t("discovery.duplicateLesson")}
-                  />
-                ) : null}
-                <TextField
-                  label={t("discovery.editTitle")}
-                  icon="pencil-outline"
-                  value={candidate.title}
-                  onChangeText={(title) =>
-                    setCandidates((current) =>
-                      (current ?? []).map((entry, entryIndex) =>
-                        entryIndex === index ? { ...entry, title } : entry,
-                      ),
-                    )
-                  }
-                  placeholder={t("discovery.editTitle")}
-                />
-                <View style={styles.rowActions}>
-                  <SelectToggle
-                    selected={selected.has(index)}
-                    onToggle={() => setSelected((current) => toggleSelected(current, index))}
-                  />
-                  <Chip
-                    icon="open-in-new"
-                    label={t("discovery.openOnYoutube")}
-                    onPress={() => void Linking.openURL(candidate.url)}
-                  />
-                </View>
-              </Card>
-            );
-          })}
+                  <View style={styles.rowActions}>
+                    <SelectToggle
+                      selected={selected.has(index)}
+                      onToggle={() => setSelected((current) => toggleSelected(current, index))}
+                    />
+                    <Chip
+                      icon="open-in-new"
+                      label={t("discovery.openOnYoutube")}
+                      onPress={() => void Linking.openURL(candidate.url)}
+                    />
+                  </View>
+                </Card>
+              );
+            },
+          )}
           <View style={styles.actions}>
             <AppButton
               label={t("discovery.saveSelected", { count: selected.size })}
@@ -1118,131 +1118,134 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
             icon="help-circle-outline"
             subtitle={t("discovery.previewBody")}
           />
-          {candidates.map((candidate, index) => {
-            const mcPayload =
-              candidate.type === "multiple_choice" && "options" in candidate.payload
-                ? candidate.payload
-                : null;
-            const tfCorrect =
-              candidate.type === "true_false" && "correct" in candidate.payload
-                ? candidate.payload.correct
-                : null;
-            const tfLabel =
-              tfCorrect === null
-                ? null
-                : `${t("discovery.correctOption")}: ${t(
-                    tfCorrect ? "practice.trueLabel" : "practice.falseLabel",
-                  )}`;
-            return (
-              <Card key={candidate.externalId}>
-                <View style={styles.rowActions}>
-                  {candidateProvenance(candidate).provenanceTier === "unofficial" ? (
-                    <Chip
-                      icon="alert-outline"
-                      tone="warning"
-                      label={t("provenance.unofficialSource", {
-                        source: candidateProvenance(candidate).sourceName ?? candidate.attribution,
-                      })}
-                    />
-                  ) : null}
-                  <Chip icon="school-outline" label={candidate.attribution} />
-                  <Chip
-                    icon="information-outline"
-                    label={t("discovery.licenseLabel", { license: candidate.license })}
-                  />
-                  {candidate.category ? (
-                    <Chip icon="tag-outline" label={candidate.category} />
-                  ) : null}
-                </View>
-                {candidate.hasImages ? (
-                  <Notice tone="warning" icon="alert-outline" text={t("discovery.hasImages")} />
-                ) : null}
-                {duplicates.has(index) ? (
-                  <Notice
-                    tone="warning"
-                    icon="alert-outline"
-                    text={t("discovery.duplicateQuestion")}
-                  />
-                ) : null}
-                {hasRichImages(candidate.prompt) ? (
-                  <RichText text={candidate.prompt} style={ui.body} />
-                ) : null}
-                <TextField
-                  label={t("discovery.editPrompt")}
-                  icon="pencil-outline"
-                  value={candidate.prompt}
-                  multiline
-                  onChangeText={(prompt) =>
-                    setCandidates((current) =>
-                      (current ?? []).map((entry, entryIndex) =>
-                        entryIndex === index ? { ...entry, prompt } : entry,
-                      ),
-                    )
-                  }
-                  placeholder={t("discovery.editPrompt")}
-                />
-                {mcPayload ? (
-                  <View style={styles.actions}>
-                    {mcPayload.options.map((option, optionIndex) => (
-                      <RichText key={optionIndex} text={option} style={ui.option} />
-                    ))}
-                  </View>
-                ) : null}
-                <Text style={ui.caption}>{t("discovery.answerHidden")}</Text>
-                <View style={styles.rowActions}>
-                  <Chip
-                    icon={revealed.has(index) ? "eye-off-outline" : "eye-outline"}
-                    label={
-                      revealed.has(index)
-                        ? t("discovery.hideAnswerSpoiler")
-                        : t("discovery.showAnswerSpoiler")
-                    }
-                    selected={revealed.has(index)}
-                    onPress={() =>
-                      setRevealed((current) => {
-                        const next = new Set(current);
-                        if (next.has(index)) next.delete(index);
-                        else next.add(index);
-                        return next;
-                      })
-                    }
-                  />
-                </View>
-                {revealed.has(index) ? (
-                  <>
-                    {mcPayload ? (
-                      <Text style={ui.correct}>
-                        {t("discovery.correctOptionLabel", {
-                          option: mcPayload.options[mcPayload.correctIndex] ?? "",
+          {[...new Map(candidates.map((entry) => [entry.externalId, entry])).values()].map(
+            (candidate, index) => {
+              const mcPayload =
+                candidate.type === "multiple_choice" && "options" in candidate.payload
+                  ? candidate.payload
+                  : null;
+              const tfCorrect =
+                candidate.type === "true_false" && "correct" in candidate.payload
+                  ? candidate.payload.correct
+                  : null;
+              const tfLabel =
+                tfCorrect === null
+                  ? null
+                  : `${t("discovery.correctOption")}: ${t(
+                      tfCorrect ? "practice.trueLabel" : "practice.falseLabel",
+                    )}`;
+              return (
+                <Card key={candidate.externalId}>
+                  <View style={styles.rowActions}>
+                    {candidateProvenance(candidate).provenanceTier === "unofficial" ? (
+                      <Chip
+                        icon="alert-outline"
+                        tone="warning"
+                        label={t("provenance.unofficialSource", {
+                          source:
+                            candidateProvenance(candidate).sourceName ?? candidate.attribution,
                         })}
-                      </Text>
+                      />
                     ) : null}
-                    {tfLabel ? <Text style={ui.correct}>{tfLabel}</Text> : null}
-                    <TextField
-                      label={t("discovery.editExplanation")}
-                      icon="lightbulb-outline"
-                      value={candidate.explanation ?? ""}
-                      multiline
-                      onChangeText={(explanation) =>
-                        setCandidates((current) =>
-                          (current ?? []).map((entry, entryIndex) =>
-                            entryIndex === index
-                              ? { ...entry, explanation: explanation.trim() ? explanation : null }
-                              : entry,
-                          ),
-                        )
-                      }
-                      placeholder={t("practice.explanationPlaceholder")}
+                    <Chip icon="school-outline" label={candidate.attribution} />
+                    <Chip
+                      icon="information-outline"
+                      label={t("discovery.licenseLabel", { license: candidate.license })}
                     />
-                  </>
-                ) : null}
-                <SelectToggle
-                  selected={selected.has(index)}
-                  onToggle={() => setSelected((current) => toggleSelected(current, index))}
-                />
-              </Card>
-            );
-          })}
+                    {candidate.category ? (
+                      <Chip icon="tag-outline" label={candidate.category} />
+                    ) : null}
+                  </View>
+                  {candidate.hasImages ? (
+                    <Notice tone="warning" icon="alert-outline" text={t("discovery.hasImages")} />
+                  ) : null}
+                  {duplicates.has(index) ? (
+                    <Notice
+                      tone="warning"
+                      icon="alert-outline"
+                      text={t("discovery.duplicateQuestion")}
+                    />
+                  ) : null}
+                  {hasRichImages(candidate.prompt) ? (
+                    <RichText text={candidate.prompt} style={ui.body} />
+                  ) : null}
+                  <TextField
+                    label={t("discovery.editPrompt")}
+                    icon="pencil-outline"
+                    value={candidate.prompt}
+                    multiline
+                    onChangeText={(prompt) =>
+                      setCandidates((current) =>
+                        (current ?? []).map((entry, entryIndex) =>
+                          entryIndex === index ? { ...entry, prompt } : entry,
+                        ),
+                      )
+                    }
+                    placeholder={t("discovery.editPrompt")}
+                  />
+                  {mcPayload ? (
+                    <View style={styles.actions}>
+                      {mcPayload.options.map((option, optionIndex) => (
+                        <RichText key={optionIndex} text={option} style={ui.option} />
+                      ))}
+                    </View>
+                  ) : null}
+                  <Text style={ui.caption}>{t("discovery.answerHidden")}</Text>
+                  <View style={styles.rowActions}>
+                    <Chip
+                      icon={revealed.has(index) ? "eye-off-outline" : "eye-outline"}
+                      label={
+                        revealed.has(index)
+                          ? t("discovery.hideAnswerSpoiler")
+                          : t("discovery.showAnswerSpoiler")
+                      }
+                      selected={revealed.has(index)}
+                      onPress={() =>
+                        setRevealed((current) => {
+                          const next = new Set(current);
+                          if (next.has(index)) next.delete(index);
+                          else next.add(index);
+                          return next;
+                        })
+                      }
+                    />
+                  </View>
+                  {revealed.has(index) ? (
+                    <>
+                      {mcPayload ? (
+                        <Text style={ui.correct}>
+                          {t("discovery.correctOptionLabel", {
+                            option: mcPayload.options[mcPayload.correctIndex] ?? "",
+                          })}
+                        </Text>
+                      ) : null}
+                      {tfLabel ? <Text style={ui.correct}>{tfLabel}</Text> : null}
+                      <TextField
+                        label={t("discovery.editExplanation")}
+                        icon="lightbulb-outline"
+                        value={candidate.explanation ?? ""}
+                        multiline
+                        onChangeText={(explanation) =>
+                          setCandidates((current) =>
+                            (current ?? []).map((entry, entryIndex) =>
+                              entryIndex === index
+                                ? { ...entry, explanation: explanation.trim() ? explanation : null }
+                                : entry,
+                            ),
+                          )
+                        }
+                        placeholder={t("practice.explanationPlaceholder")}
+                      />
+                    </>
+                  ) : null}
+                  <SelectToggle
+                    selected={selected.has(index)}
+                    onToggle={() => setSelected((current) => toggleSelected(current, index))}
+                  />
+                </Card>
+              );
+            },
+          )}
           <View style={styles.actions}>
             <AppButton
               label={t("discovery.saveSelected", { count: selected.size })}

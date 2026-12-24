@@ -16,7 +16,7 @@ import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Question } from "@study-platform/core";
@@ -1860,7 +1860,7 @@ function SessionView({
           >
             {session.questions.map((entry, entryIndex) => (
               <Chip
-                key={entry.id}
+                key={[entry.id, entryIndex].join(":")}
                 label={String(entryIndex + 1)}
                 accessibilityLabel={[
                   t("practice.modes.progress", {
@@ -2236,7 +2236,7 @@ function ResultView({
           {reviewQuestions.map((question, index) => {
             const attempt = result.attempts[question.id] ?? null;
             return (
-              <View key={question.id} style={styles.subCard}>
+              <View key={[question.id, index].join(":")} style={styles.subCard}>
                 <QuestionMeta
                   question={question}
                   subject={[index + 1, subjectName(question.subjectId)].join(". ")}

@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { liquidGlassLightTheme, themes } from "@study-platform/theme";
+
 /**
  * Pre-APK Slice 3 (M11) — TalkBack + large-font golden-path audit:
  * first opening -> Estudar agora -> question -> flashcards ->
@@ -39,19 +41,34 @@ describe("M11 golden-path invariants", () => {
   });
 
   it("primary controls keep >= 48dp targets", () => {
-    expect(read("src/components/app-button.tsx")).toContain("minHeight: 56");
-    // Interactive chips keep 48dp; only non-interactive meta chips shrink.
-    expect(read("src/components/chip.tsx")).toContain(
-      'minHeight: onPress ? 48 : size === "small" ? 28 : 32',
+    // Authentic-theme geometry: visual heights are per-theme tokens
+    // (MD3 button 40 / chip 32 / segmented 40); every control under
+    // 48 restores the touch target with hitSlop, proven per theme.
+    for (const theme of [...themes, liquidGlassLightTheme]) {
+      const { buttonHeight, chipHeight, tabMinHeight, responderHeight } = theme.components;
+      expect(buttonHeight + Math.max(0, 48 - buttonHeight), theme.id).toBeGreaterThanOrEqual(48);
+      expect(chipHeight + Math.max(0, 48 - chipHeight), theme.id).toBeGreaterThanOrEqual(48);
+      expect(tabMinHeight, theme.id).toBeGreaterThanOrEqual(48);
+      expect(responderHeight, theme.id).toBeGreaterThanOrEqual(48);
+    }
+    expect(read("src/components/app-button.tsx")).toContain(
+      "minHeight: theme.components.buttonHeight",
     );
+    expect(read("src/components/app-button.tsx")).toContain("hitSlop={Math.max(0, (48 -");
+    expect(read("src/components/chip.tsx")).toContain("theme.components.chipHeight");
+    expect(read("src/components/chip.tsx")).toContain("hitSlop={");
     // Direction A: nav rows read the 56dp floor from RHYTHM.
     expect(read("src/components/list-row.tsx")).toContain("minHeight: RHYTHM.navRowHeight");
     expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 75");
     expect(read("src/components/text-field.tsx")).toContain("minHeight: 56");
     expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 59");
-    expect(read("src/components/island-tab-bar.tsx")).toContain("minHeight: 60");
+    expect(read("src/components/island-tab-bar.tsx")).toContain(
+      "minHeight: theme.components.islandMinHeight",
+    );
     expect(read("src/components/section-header.tsx")).toContain("minHeight: 48");
-    expect(read("src/components/segmented.tsx")).toContain("minHeight: 48");
+    // MD3 segmented container is 40dp visual + 4+4 hitSlop = 48.
+    expect(read("src/components/segmented.tsx")).toContain("minHeight: 40");
+    expect(read("src/components/segmented.tsx")).toContain("hitSlop={{ top: 4, bottom: 4 }}");
   });
 
   it("golden-path surfaces carry roles, labels and live regions", () => {

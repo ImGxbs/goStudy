@@ -102,21 +102,22 @@ const IslandTab = memo(function IslandTab({
     }
     wasFocused.current = focused;
   }, [fadeThrough, focused, pop, reduced, theme]);
-  // MD3 navigation bar: indicator pill sits behind the icon only;
-  // the label stays onSurface. Segment themes color both.
-  const pill = theme.components.navigationIndicator === "pill";
+  // Active indicator is the full segment covering icon + label
+  // in every theme (Gabriel, 2026-12-24): Material keeps its
+  // wide tonal island concept and larger glyph, but the label
+  // sits INSIDE the indicator, never below an icon-only pill.
   const color = focused ? theme.colors.onIslandSelected : theme.colors.onSurfaceMuted;
-  const labelColor = pill && focused ? theme.colors.onSurface : color;
-  // Print island tab: icon glyph 42px = 19dp, label 25px =
-  // 11dp (bold only when selected, muted otherwise). MD3 pill
-  // themes keep their 32dp icon slot + caption label.
-  const labelSize = pill ? Math.max(11, typography.caption) : Math.max(11, typography.caption - 1);
+  const labelColor = color;
+  const labelSize =
+    theme.components.navigationIconSize > 19
+      ? Math.max(11, typography.caption)
+      : Math.max(11, typography.caption - 1);
   const styles = useMemo(
     () =>
       StyleSheet.create({
         tab: {
           flex: 1,
-          minHeight: 50,
+          minHeight: theme.components.tabMinHeight,
           paddingVertical: 4,
           borderRadius: theme.shape.full,
           alignItems: "center",
@@ -126,7 +127,7 @@ const IslandTab = memo(function IslandTab({
           overflow: "hidden",
         },
         iconSlot: {
-          height: pill ? 32 : 24,
+          height: theme.components.navigationIconSlotHeight,
           alignItems: "center",
           justifyContent: "center",
         },
@@ -138,7 +139,7 @@ const IslandTab = memo(function IslandTab({
           maxWidth: "100%",
         },
       }),
-    [theme, pill, labelSize, focused],
+    [theme, labelSize, focused],
   );
   return (
     <Pressable
@@ -170,7 +171,7 @@ const IslandTab = memo(function IslandTab({
           <Animated.View style={[styles.iconSlot, { transform: [{ scale: pop }] }]}>
             <Icon
               name={focused ? icons.activeIcon : icons.icon}
-              size={pill ? 23 : 19}
+              size={theme.components.navigationIconSize}
               color={color}
             />
           </Animated.View>
@@ -237,12 +238,12 @@ function NowBar() {
     <GlassSurface
       style={{
         position: "absolute",
-        left: 25,
-        right: 25,
-        bottom: Math.max(insets.bottom + 12, 25),
+        left: theme.components.islandMargin,
+        right: theme.components.islandMargin,
+        bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
         backgroundColor: theme.colors.islandSurface,
         borderRadius: theme.shape.island,
-        borderCurve: theme.effects.cornerCurve,
+        borderCurve: "circular",
         borderWidth: theme.components.navigationBorderWidth,
         borderColor: theme.colors.islandBorder,
         flexDirection: "row",
@@ -379,12 +380,11 @@ function NowBar() {
  * a whisper of the current area's accent tints the glass (never
  * opaque — transparency is intended), and during a timed session
  * the island morphs into the Now Bar, back to 4 tabs after.
- * Reduced motion: instant segment. Authentic per theme: Liquid
- * Glass = blurred translucent glass with specular edge (content
- * scrolls visibly underneath); Material 3 = surfaceContainer bar,
- * no border, secondaryContainer indicator pill behind the icon;
- * One UI/goStudy = vivid full segment; minimalist = flat hairline
- * bar with inverted segment.
+ * Reduced motion: instant segment. Per-theme island concept
+ * with symmetric capsule corners and a full-segment indicator
+ * covering icon + label: Liquid Glass translucent specular,
+ * Material wide dynamic-tonal bar (68dp, corrected proportions),
+ * One UI palette accent, minimalist flat mono, print exact.
  */
 export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: IslandTabBarProps) {
   const theme = useTheme();
@@ -410,12 +410,9 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
     animation.start();
     return () => animation.stop();
   }, [indicator, reduced, state.index, theme]);
-  // Print selected-segment inset: 10px = 5dp on every side.
-  const padding = 5;
+  // Island inset per theme token (print 5, Material 6...).
+  const padding = theme.components.islandPadding;
   const tabWidth = barWidth > 0 ? (barWidth - padding * 2) / state.routes.length : 0;
-  const pill = theme.components.navigationIndicator === "pill";
-  // MD3 active indicator: 64x32 pill centered behind the icon.
-  const pillWidth = Math.min(64, Math.max(0, tabWidth - theme.spacing.sm));
   const activeRoute = state.routes[state.index]?.name ?? "index";
   const tintOpacity = islandTintOpacity({
     glassTheme: theme.effects.translucent,
@@ -439,15 +436,16 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
       StyleSheet.create({
         wrapper: {
           position: "absolute",
-          // Print island: 56px = 25dp side/bottom margin,
-          // 134px = 60dp tall (50dp tab + 5dp inset x2).
-          left: 25,
-          right: 25,
-          minHeight: 60,
-          bottom: Math.max(insets.bottom + 12, 25),
+          // Floating island per theme concept; corners are a
+          // symmetric capsule (shape.island 999 + circular curve)
+          // so top/bottom radii always match.
+          left: theme.components.islandMargin,
+          right: theme.components.islandMargin,
+          minHeight: theme.components.islandMinHeight,
+          bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
           backgroundColor: theme.colors.islandSurface,
           borderRadius: theme.shape.island,
-          borderCurve: theme.effects.cornerCurve,
+          borderCurve: "circular",
           borderWidth: theme.components.navigationBorderWidth,
           borderColor: theme.colors.islandBorder,
           flexDirection: "row",
@@ -455,27 +453,17 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
           overflow: "hidden",
           ...shadowStyle(theme, theme.elevation.level3),
         },
-        indicator: pill
-          ? {
-              position: "absolute",
-              top: padding + 4,
-              height: 32,
-              left: padding + (tabWidth - pillWidth) / 2,
-              width: pillWidth,
-              borderRadius: theme.shape.full,
-              backgroundColor: theme.colors.islandSelected,
-            }
-          : {
-              position: "absolute",
-              top: padding,
-              bottom: padding,
-              left: padding,
-              width: tabWidth,
-              borderRadius: theme.shape.full,
-              backgroundColor: theme.colors.islandSelected,
-            },
+        indicator: {
+          position: "absolute",
+          top: padding,
+          bottom: padding,
+          left: padding,
+          width: tabWidth,
+          borderRadius: theme.shape.full,
+          backgroundColor: theme.colors.islandSelected,
+        },
       }),
-    [theme, insets.bottom, padding, pill, tabWidth, pillWidth],
+    [theme, insets.bottom, padding, tabWidth],
   );
   if (nowBar) return <NowBar />;
   return (

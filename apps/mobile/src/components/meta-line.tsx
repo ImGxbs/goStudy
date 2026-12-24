@@ -8,10 +8,7 @@
  * the difficulty word is in the line and in the accessibility
  * label). Attribution/origin stays visible, as before.
  */
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View, type ColorValue } from "react-native";
 import { Text } from "./app-text";
 
 import { useTheme, useTypography } from "../theme-context";
@@ -27,7 +24,7 @@ interface MetaLineProps {
   /** Parts joined with " · " (blanks/duplicates dropped). */
   parts: readonly (string | null | undefined)[];
   /** Accent for the whole line (e.g. area.accent); muted default. */
-  color?: string | undefined;
+  color?: ColorValue | undefined;
   accessibilityLabel?: string | undefined;
 }
 

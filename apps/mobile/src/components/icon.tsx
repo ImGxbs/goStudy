@@ -1,5 +1,6 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import type { ComponentProps } from "react";
+import type { ColorValue } from "react-native";
 
 import { useTheme } from "../theme-context";
 
@@ -8,7 +9,7 @@ export type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 interface IconProps {
   name: IconName;
   size?: number;
-  color?: string;
+  color?: Exclude<ColorValue, number>;
 }
 
 /** Decorative icon; meaning is always carried by adjacent text/labels. */

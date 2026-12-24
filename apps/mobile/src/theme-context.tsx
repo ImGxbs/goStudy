@@ -1,9 +1,10 @@
 import * as SystemUI from "expo-system-ui";
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Platform, useColorScheme } from "react-native";
 
 import { getTheme, resolveTheme, type Theme, type TypographyTokens } from "@study-platform/theme";
 
+import { applyDynamicColors, applyReduceTransparency } from "./dynamic-colors";
 import { applyHighContrast } from "./product/slice7-theme";
 import { resolveLowEnd } from "./services/device-profile-logic";
 import { useUiStore } from "./store/ui-store";
@@ -24,11 +25,42 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Slice 7 alto contraste preset: maximal-contrast token override
   // over whichever theme is active (identity hues kept for accents).
   const highContrast = useUiStore((state) => state.highContrast);
-  const theme = useMemo(() => {
-    const resolved = resolveTheme(themeId, systemDark);
-    return highContrast ? applyHighContrast(resolved) : resolved;
-  }, [themeId, systemDark, highContrast]);
+  // HIG Reduce Transparency: Liquid Glass solidifies (opaque
+  // surfaces, no blur/ambient) instead of bypassing the setting
+  // with custom opacity. iOS-only signal; false elsewhere.
+  const [reduceTransparency, setReduceTransparency] = useState(false);
   useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceTransparency(enabled);
+      })
+      .catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceTransparencyChanged",
+      setReduceTransparency,
+    );
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+  const theme = useMemo(() => {
+    // System pseudo-theme follows OS appearance + platform design
+    // language; dynamic system colors (Material You wallpaper
+    // palette, One UI palette accent, iOS system colors) layer
+    // over the static tokens with graceful fallback (Expo Go safe:
+    // RN core PlatformColor, no native module).
+    const resolved = resolveTheme(themeId, systemDark, Platform.OS);
+    const dynamic = applyDynamicColors(resolved, Platform.OS, Platform.Version);
+    const material = applyReduceTransparency(dynamic, reduceTransparency);
+    return highContrast ? applyHighContrast(material) : material;
+  }, [themeId, systemDark, highContrast, reduceTransparency]);
+  useEffect(() => {
+    // Dynamic background is a native color value, not a hex string;
+    // expo-system-ui only accepts strings, so skip it then (the
+    // screen shell already paints the dynamic background).
+    if (typeof theme.colors.background !== "string") return;
     SystemUI.setBackgroundColorAsync(theme.colors.background).catch(() => undefined);
   }, [theme.colors.background]);
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;

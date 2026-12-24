@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, memo } from "react";
-import { Animated, Pressable, StyleSheet } from "react-native";
+import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -75,6 +75,7 @@ export const Chip = memo(function Chip({
   const lowEnd = useLowEndMode();
   const reduced = reducedMotion || lowEnd;
   const press = usePressMotion({ haptic: "selection" });
+  const [pressed, setPressed] = useState(false);
   // Selection pop: becoming selected springs in (filter/mode swaps
   // read as one motion with the content fade-through). First mount
   // and reduced motion render settled.
@@ -109,9 +110,11 @@ export const Chip = memo(function Chip({
     () =>
       StyleSheet.create({
         chip: {
-          // Print chip: ~64px = 29dp tall, 26px = 12dp side
-          // padding; interactive chips keep the 48dp target.
-          minHeight: onPress ? 48 : size === "small" ? 28 : 32,
+          // Per-theme chip geometry: print interactive 48 (target
+          // = visual, unchanged), MD3 outlined 32, One UI 40,
+          // Liquid Glass 40 capsule, minimalist 36. Interactive
+          // chips under 48 keep the target via hitSlop below.
+          minHeight: size === "small" ? 28 : theme.components.chipHeight,
           // Short labels ("Sim"/"OK") still get a 48dp-wide target.
           minWidth: onPress ? 48 : undefined,
           justifyContent: "center",
@@ -120,19 +123,29 @@ export const Chip = memo(function Chip({
           alignItems: "center",
           alignSelf: "flex-start",
           gap: theme.spacing.xs,
-          paddingHorizontal: size === "small" ? 12 : 14,
+          paddingHorizontal: size === "small" ? 12 : theme.components.chipPaddingHorizontal,
           paddingVertical: theme.spacing.xs,
           borderRadius: theme.shape.chip,
           borderCurve: theme.effects.cornerCurve,
           backgroundColor: palette.bg,
           borderWidth: 1,
-          borderColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipBorder,
+          // chipStyle consumption: outlined chips keep a visible
+          // outline boundary (selected = container fill, MD3);
+          // glass chips edge with the glass hairline; filled chips
+          // border in their own fill when selected.
+          borderColor: selected
+            ? theme.components.chipStyle === "glass"
+              ? theme.colors.glassBorder
+              : theme.colors.chipSelectedSurface
+            : theme.components.chipStyle === "glass"
+              ? theme.colors.glassBorder
+              : theme.colors.chipBorder,
           overflow: "hidden" as const,
         },
         label: {
           color: palette.fg,
           fontSize: size === "small" ? typography.questionMeta : typography.label,
-          fontWeight: size === "small" ? "600" : "700",
+          fontWeight: size === "small" ? "600" : theme.components.chipLabelWeight,
           letterSpacing: typography.letterSpacingLabel,
           lineHeight:
             (size === "small" ? typography.questionMeta : typography.label) *
@@ -170,7 +183,18 @@ export const Chip = memo(function Chip({
       style={{ alignSelf: "flex-start", maxWidth: "100%", transform: [{ scale: pop }] }}
     >
       <Pressable
-        {...press.handlers}
+        onPressIn={(event) => {
+          setPressed(true);
+          press.handlers.onPressIn(event);
+        }}
+        onPressOut={() => {
+          setPressed(false);
+          press.handlers.onPressOut();
+        }}
+        android_ripple={
+          theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+        }
+        hitSlop={size === "small" ? undefined : Math.max(0, (48 - theme.components.chipHeight) / 2)}
         onPress={onPress}
         onLongPress={onLongPress}
         accessibilityRole={accessibilityRole}
@@ -188,6 +212,19 @@ export const Chip = memo(function Chip({
       >
         <Animated.View style={press.style}>
           <GlassSurface style={styles.chip} intensityScale={0.8}>
+            {pressed && theme.components.stateLayer ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  backgroundColor: theme.colors.statePressed,
+                }}
+              />
+            ) : null}
             {content}
           </GlassSurface>
         </Animated.View>

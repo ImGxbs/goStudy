@@ -20,7 +20,7 @@
  * - Numbers that tick or compare (stats, timers, counts, percents)
  *   use tabular figures so digits never jitter or misalign.
  */
-import type { TextStyle } from "react-native";
+import type { ColorValue, TextStyle } from "react-native";
 
 import type { Theme, TypographyTokens } from "@study-platform/theme";
 
@@ -117,8 +117,15 @@ function computeTypeRoles(typography: TypographyTokens): TypeRoles {
  * hairline borders. Returns the input untouched when it cannot be
  * parsed (e.g. "transparent"), so a token change can never crash a
  * render — worst case the badge is the solid accent.
+ *
+ * Dynamic system colors (RN PlatformColor/DynamicColorIOS) are
+ * opaque native objects, not strings: they cannot be alpha-blended
+ * in JS and must pass through untouched to RN color props.
+ * Calling .match on one crashed SectionHeader on Gabriel's device
+ * (2026-12-24, authentic-themes pass: primary became dynamic).
  */
-export function tintColor(color: string, alpha: number): string {
+export function tintColor(color: ColorValue, alpha: number): ColorValue {
+  if (typeof color !== "string") return color;
   const clamped = Math.max(0, Math.min(1, alpha));
   const hex = color.match(/^#([0-9a-fA-F]{6})$/);
   if (hex?.[1]) {
@@ -147,8 +154,16 @@ export function tintColor(color: string, alpha: number): string {
  */
 export function accentBadge(
   theme: Theme,
-  accent: string,
-): { backgroundColor: string; borderColor: string } {
+  accent: ColorValue,
+): { backgroundColor: ColorValue; borderColor: ColorValue } {
+  if (typeof accent !== "string") {
+    // Dynamic accent: no JS alpha wash exists, so the tonal badge
+    // surface carries the wash and the accent itself the hairline.
+    return {
+      backgroundColor: theme.colors.badgeSurface,
+      borderColor: accent,
+    };
+  }
   return {
     backgroundColor: tintColor(accent, theme.dark ? 0.18 : 0.14),
     borderColor: tintColor(accent, theme.dark ? 0.38 : 0.32),
@@ -168,7 +183,7 @@ export function compactCardLine(subtitle?: string, meta?: string): string | unde
 /** Difficulty dot tone for the question meta caption line. */
 export type Difficulty = "easy" | "medium" | "hard";
 
-export function difficultyDotColor(theme: Theme, difficulty: Difficulty): string {
+export function difficultyDotColor(theme: Theme, difficulty: Difficulty): ColorValue {
   switch (difficulty) {
     case "easy":
       return theme.colors.success;

@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { usePressMotion } from "../motion";
 

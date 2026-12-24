@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { PressGlow, usePressMotion } from "../motion";
 
@@ -66,6 +66,7 @@ export const AppButton = memo(function AppButton({
   // to the compact geometry; full-width buttons keep the vivid
   // pill exactly as approved.
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [pressed, setPressed] = useState(false);
   const narrow = compact || (measuredWidth > 0 && measuredWidth < 168);
   // Sessão viva universal press token: pills compress to 0.94 with
   // a finger-following glow on the glass surface.
@@ -125,12 +126,13 @@ export const AppButton = memo(function AppButton({
     () =>
       StyleSheet.create({
         button: {
-          // Print primary pill: 116px = 52dp; 56 keeps the
-          // >=48dp target with breathing room at large fonts.
-          minHeight: 56,
+          // Per-theme geometry token: print 56, MD3 40 (labelLarge),
+          // One UI 52, Liquid Glass 50, minimalist 48. Heights
+          // under 48 keep the touch target via hitSlop below.
+          minHeight: theme.components.buttonHeight,
           justifyContent: "center",
           alignItems: "center",
-          paddingHorizontal: narrow ? theme.spacing.xs : 20,
+          paddingHorizontal: narrow ? theme.spacing.xs : theme.components.buttonPaddingHorizontal,
           paddingVertical: theme.spacing.sm,
           borderRadius: theme.shape.button,
           borderCurve: theme.effects.cornerCurve,
@@ -149,11 +151,18 @@ export const AppButton = memo(function AppButton({
         },
         label: {
           color: effectivePalette.fg,
-          // Print button label 38px = 17dp bold.
-          fontSize: narrow ? typography.label : typography.body + 2,
+          // Per-theme label token scaled with the label tier:
+          // print 17/800, MD3 labelLarge 14/500, One UI 16/700,
+          // Liquid Glass 17/600, minimalist 15/600.
+          fontSize: narrow
+            ? typography.label
+            : typography.label * (theme.components.buttonLabelSize / 14),
           lineHeight:
-            (narrow ? typography.label : typography.body + 2) * typography.lineHeightMultiplier,
-          fontWeight: "800",
+            (narrow
+              ? typography.label
+              : typography.label * (theme.components.buttonLabelSize / 14)) *
+            typography.lineHeightMultiplier,
+          fontWeight: theme.components.buttonLabelWeight,
           letterSpacing: typography.letterSpacingLabel,
           textAlign: "center",
           flexShrink: 1,
@@ -165,7 +174,20 @@ export const AppButton = memo(function AppButton({
   return (
     <Pressable
       testID={testID}
-      {...press.handlers}
+      onPressIn={(event) => {
+        setPressed(true);
+        press.handlers.onPressIn(event);
+      }}
+      onPressOut={() => {
+        setPressed(false);
+        press.handlers.onPressOut();
+      }}
+      // MD3: ripple + pressed state layer; other themes keep the
+      // press motion/glow only (print byte-identical).
+      android_ripple={
+        theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+      }
+      hitSlop={Math.max(0, (48 - theme.components.buttonHeight) / 2)}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
@@ -209,6 +231,12 @@ export const AppButton = memo(function AppButton({
                 right: 16,
                 height: theme.effects.specularWidth,
               }}
+            />
+          ) : null}
+          {pressed && theme.components.stateLayer && !disabled ? (
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.statePressed }]}
+              pointerEvents="none"
             />
           ) : null}
           <PressGlow press={press} color={effectivePalette.fg} />

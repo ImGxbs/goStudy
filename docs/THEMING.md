@@ -217,9 +217,9 @@ Fixed at the token + component level; hierarchy unchanged.
   in buttons/chips/segments), MD3 type scale anchors, filled =
   primary / tonal = secondaryContainer / outlined = transparent +
   outline buttons, outlined chips selected in secondaryContainer,
-  single-choice segmented button, navigation bar =
-  surfaceContainer with a 64x32 secondaryContainer indicator pill
-  behind the icon only. Flat tonal area cards, no gradients or
+  single-choice segmented button, floating island =
+  surfaceContainer capsule with a full-segment
+  secondaryContainer indicator covering icon + label. Flat tonal area cards, no gradients or
   decoration.
 - **One UI:** squircle continuous corners (card 30, hero 38), soft
   wide shadows, pastel area cards, blue filled pill, white
@@ -241,3 +241,54 @@ Fixed at the token + component level; hierarchy unchanged.
   blur > 0 only in Liquid Glass, exact MD3 palette/shape/elevation,
   minimalist flatness, goStudy preservation). Device retest pending after the crash fix: Liquid Glass
   stability + legibility on Gabriel's S24+.
+
+## Authentic themes + dynamic system colors (2026-12-24)
+
+Gabriel authorized authentic per-system themes. The default
+goStudy print theme is untouched (geometry/colors byte-identical,
+tested); the floating island + fixed Responder concept stays in
+every theme, with per-system geometry from component tokens
+(button/chip/island/screen-margin/card-padding/Responder heights,
+label sizes/weights, switch style, state-layer flag).
+
+- **Dynamic color** (`components.dynamicColor`, applied in
+  `apps/mobile/src/dynamic-colors.ts` via RN core
+  `PlatformColor`/`DynamicColorIOS` — both inside Expo Go, no
+  native module; `@pchmn/expo-material3-theme` rejected because
+  its native module is absent from Expo Go): Material themes
+  follow the Android 12+ wallpaper palette (Material You, AOSP
+  `system_accent1/2/3` + `system_neutral1/2` role map in the
+  theme package); One UI follows the Samsung Color Palette accent
+  (same dynamic palettes) with One UI neutrals kept (dark
+  `#000000` canvas / `#171717` focus blocks, light `#F6F6F6` /
+  white cards); Liquid Glass follows iOS system colors
+  (`systemBlue` tint family). Every dynamic value carries the
+  static token as fallback; Android < 31 / wrong platform / any
+  error resolves to the static palette — never a crash.
+- **System pseudo-theme** follows OS appearance + platform design
+  language: iOS -> Liquid Glass light/dark pair (light variant is
+  system-only, picker keeps the eight named themes), Android ->
+  One UI pair.
+- **Liquid Glass**: iOS 26 renders the real system material via
+  `expo-glass-effect` `GlassView` (direct dependency `~58.0.6`,
+  included in Expo Go), gated by `isLiquidGlassAvailable()` +
+  `isGlassEffectAPIAvailable()` + error boundary. Android
+  approximation: translucent tiers over the ambient background,
+  specular top rim + dark refraction edge on every glass surface
+  (island/cards/buttons/chips, zero extra views), native
+  `expo-blur` only on opted-in static surfaces (~2-3 per screen —
+  the blur budget from the 2026-12-22 crash/lag history; list
+  cards never mount BlurViews). Reduce Transparency solidifies
+  the material (opaque surfaces, no blur/ambient).
+- **Material 3**: button 40dp + labelLarge 14/500, outlined chip
+  32dp/8dp radius, segmented button 40dp, island 68dp symmetric
+  capsule with full-segment indicator (icon + label), tonal
+  cards, pressed state layer
+  (10%) + Android ripple, MD3 elevation. Visual heights under
+  48dp keep >=48dp touch targets via hitSlop (audited per theme).
+- **Minimalist**: truly flat mono — semantic hues are gray steps
+  (meaning carried by icon/label/seal), hairline borders, no
+  gradient/shadow/dynamic color.
+- **Switches**: toggle rows render the authentic switch per
+  system (One UI pill, MD3 52x32 with check thumb, iOS green,
+  minimalist flat); the print theme keeps its text-only row.

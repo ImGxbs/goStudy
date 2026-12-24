@@ -19,6 +19,15 @@ jest.mock("expo-blur", () => {
   const { View } = require("react-native");
   return { BlurView: View };
 });
+jest.mock("expo-glass-effect", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require("react-native");
+  return {
+    GlassView: View,
+    isLiquidGlassAvailable: () => false,
+    isGlassEffectAPIAvailable: () => false,
+  };
+});
 jest.mock("expo-linear-gradient", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require("react-native");

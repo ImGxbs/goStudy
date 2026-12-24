@@ -12,7 +12,7 @@
  */
 import { memo } from "react";
 import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
 
@@ -49,6 +49,12 @@ export const AnswerPill = memo(function AnswerPill({
         style={[
           pillStyles.pill,
           {
+            // Per-theme Responder geometry: print 52 pill, MD3
+            // extended-FAB 56, One UI/Liquid 52, minimalist 48;
+            // radius follows the theme button shape. Position
+            // above the island is unchanged (Gabriel).
+            minHeight: theme.components.responderHeight,
+            borderRadius: theme.shape.button,
             backgroundColor: disabled
               ? theme.colors.surfaceContainerHighest
               : theme.colors.filledButton,
@@ -97,7 +103,18 @@ export const AnswerPill = memo(function AnswerPill({
           />
         ) : null}
         {busy ? <ActivityIndicator color={fg} size="small" /> : null}
-        <Text style={[pillStyles.label, { color: fg }]}>{label}</Text>
+        <Text
+          style={[
+            pillStyles.label,
+            {
+              color: fg,
+              fontSize: theme.components.buttonLabelSize,
+              fontWeight: theme.components.buttonLabelWeight,
+            },
+          ]}
+        >
+          {label}
+        </Text>
       </Animated.View>
     </Pressable>
   );

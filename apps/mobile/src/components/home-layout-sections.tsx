@@ -1,7 +1,7 @@
 import { memo } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, View, type ColorValue } from "react-native";
 import { Text } from "./app-text";
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
@@ -238,7 +238,7 @@ function ProgressRing({
   label,
 }: {
   fraction: number;
-  color: string;
+  color: ColorValue;
   label: string;
 }) {
   const theme = useTheme();

@@ -375,15 +375,54 @@ export interface EffectTokens {
  * island/segmented so authenticity lives in tokens, not theme-id
  * branches scattered through screens.
  */
+export type DynamicColorMode = "none" | "material-you" | "one-ui" | "ios-system";
+
 export interface ComponentTokens {
   cardStyle: "gradient" | "pastel" | "glass" | "tonal" | "flat";
-  /** MD3 navigation-bar indicator is a pill behind the icon only;
-      other themes highlight the whole segment. */
+  /** Active indicator covers the whole segment (icon + label)
+      in every theme; "pill" is legacy and unused. */
   navigationIndicator: "segment" | "pill";
   navigationBorderWidth: number;
   /** MD3 single-choice segmented button vs. free chips. */
   segmentedStyle: "chips" | "segmented";
   chipStyle: "filled" | "outlined" | "glass";
+  /**
+   * Dynamic system color source (applied in the mobile layer via
+   * RN PlatformColor/DynamicColorIOS — core RN, present in Expo
+   * Go; no native module). "none" = the theme's static palette is
+   * the identity (goStudy print, minimalist mono).
+   */
+  dynamicColor: DynamicColorMode;
+  /* Geometry: print literals used to leak into components
+     (button 56, island margin 25, chip 48). Defaults below ARE
+     the approved print values; each authentic theme overrides
+     with its own system geometry (MD3 button 40 / chip 32 /
+     island 68 capsule, One UI island, iOS floating tab bar).
+     Island corners stay symmetric capsules and the indicator
+     always covers icon + label (Gabriel, 2026-12-24).
+     Visual heights under 48 keep a >=48 touch target via hitSlop. */
+  buttonHeight: number;
+  buttonPaddingHorizontal: number;
+  /** Base label size at fontScale 1 (MD3 labelLarge = 14). */
+  buttonLabelSize: number;
+  buttonLabelWeight: "500" | "600" | "700" | "800";
+  chipHeight: number;
+  chipPaddingHorizontal: number;
+  chipLabelWeight: "500" | "600" | "700" | "800";
+  islandMargin: number;
+  islandMinHeight: number;
+  islandPadding: number;
+  tabMinHeight: number;
+  navigationIconSize: number;
+  navigationIconSlotHeight: number;
+  screenMargin: number;
+  cardPadding: number;
+  /** Fixed Responder pill height above the island. */
+  responderHeight: number;
+  /** MD3 pressed state layer + Android ripple on controls. */
+  stateLayer: boolean;
+  /** Toggle-row switch visual; "none" keeps the print row. */
+  switchStyle: "none" | "one-ui" | "material" | "ios" | "flat";
 }
 
 export interface AreaTokens {
@@ -616,12 +655,34 @@ function completeEffects(seed: EffectSeed, dark: boolean): EffectTokens {
 }
 
 function completeComponents(seed?: Partial<ComponentTokens>): ComponentTokens {
+  // Defaults = the approved goStudy print geometry, byte-identical
+  // for the default theme (button 56, island 25/60/5, chip target
+  // 48, screen margin 25, card padding 16, Responder 52).
   return {
     cardStyle: "gradient",
     navigationIndicator: "segment",
     navigationBorderWidth: 1,
     segmentedStyle: "chips",
     chipStyle: "filled",
+    dynamicColor: "none",
+    buttonHeight: 56,
+    buttonPaddingHorizontal: 20,
+    buttonLabelSize: 17,
+    buttonLabelWeight: "800",
+    chipHeight: 48,
+    chipPaddingHorizontal: 14,
+    chipLabelWeight: "700",
+    islandMargin: 25,
+    islandMinHeight: 60,
+    islandPadding: 5,
+    tabMinHeight: 50,
+    navigationIconSize: 19,
+    navigationIconSlotHeight: 24,
+    screenMargin: 25,
+    cardPadding: 16,
+    responderHeight: 52,
+    stateLayer: false,
+    switchStyle: "none",
     ...seed,
   };
 }
@@ -1278,13 +1339,33 @@ export const oneUiDarkTheme = makeTheme({
     shadowRadius: 18,
     shadowOffsetY: 6,
   },
-  components: { cardStyle: "pastel" },
+  components: {
+    cardStyle: "pastel",
+    dynamicColor: "one-ui",
+    buttonHeight: 52,
+    buttonPaddingHorizontal: 24,
+    buttonLabelSize: 16,
+    buttonLabelWeight: "700",
+    chipHeight: 40,
+    chipPaddingHorizontal: 16,
+    islandMargin: 20,
+    islandMinHeight: 64,
+    islandPadding: 6,
+    tabMinHeight: 52,
+    screenMargin: 24,
+    cardPadding: 20,
+    switchStyle: "one-ui",
+  },
   colors: {
-    background: "#0F0F10",
-    surface: "#1E1E20",
-    surfaceElevated: "#2A2A2D",
-    onSurface: "#FFFFFF",
-    onSurfaceMuted: "#C7C7CC",
+    // One UI dark: true-black viewing area (OLED), #171717 focus
+    // blocks, Samsung blue accent family. Filled pill stays the
+    // deeper #0B57D0 so its white label keeps AA (the brighter
+    // switch blue #3E91FF measures ~3.2:1 under white text).
+    background: "#000000",
+    surface: "#171717",
+    surfaceElevated: "#212121",
+    onSurface: "#FAFAFA",
+    onSurfaceMuted: "#B5B5B5",
     primary: "#7FB8FF",
     onPrimary: "#001E3C",
     primaryContainer: "#173A5E",
@@ -1294,29 +1375,29 @@ export const oneUiDarkTheme = makeTheme({
     secondaryContainer: "#243A56",
     onSecondaryContainer: "#D6EAF8",
     ...darkSemantic,
-    surfaceVariant: "#2E2E31",
+    surfaceVariant: "#262626",
     onSurfaceVariant: "#E3E3E6",
     outline: "#7A7A80",
-    divider: "#333336",
+    divider: "#2B2B2B",
     glassSurface,
     glassBorder,
     onGlass: "#FFFFFF",
     ctaSurface: "#FFFFFF",
     onCtaSurface: "#111318",
-    islandSurface: "#262628",
-    islandBorder: "#3D3D40",
+    islandSurface: "#1C1C1C",
+    islandBorder: "#2B2B2B",
     islandSelected: "#0B57D0",
     onIslandSelected: "#FFFFFF",
     badgeSurface: "rgba(0,0,0,0.25)",
     onBadgeSurface: "#FFFFFF",
-    surfaceDim: "#0F0F10",
-    surfaceBright: "#3A3A3E",
-    surfaceContainerLowest: "#0A0A0B",
-    surfaceContainerLow: "#242426",
-    surfaceContainer: "#2A2A2D",
-    surfaceContainerHigh: "#323235",
-    surfaceContainerHighest: "#3A3A3E",
-    outlineVariant: "#3D3D40",
+    surfaceDim: "#000000",
+    surfaceBright: "#333333",
+    surfaceContainerLowest: "#000000",
+    surfaceContainerLow: "#171717",
+    surfaceContainer: "#1C1C1C",
+    surfaceContainerHigh: "#262626",
+    surfaceContainerHighest: "#2E2E2E",
+    outlineVariant: "#2B2B2B",
     filledButton: "#0B57D0",
     onFilledButton: "#FFFFFF",
     chipSelectedSurface: "#0B57D0",
@@ -1377,9 +1458,25 @@ export const oneUiLightTheme = makeTheme({
     shadowRadius: 18,
     shadowOffsetY: 6,
   },
-  components: { cardStyle: "pastel" },
+  components: {
+    cardStyle: "pastel",
+    dynamicColor: "one-ui",
+    buttonHeight: 52,
+    buttonPaddingHorizontal: 24,
+    buttonLabelSize: 16,
+    buttonLabelWeight: "700",
+    chipHeight: 40,
+    chipPaddingHorizontal: 16,
+    islandMargin: 20,
+    islandMinHeight: 64,
+    islandPadding: 6,
+    tabMinHeight: 52,
+    screenMargin: 24,
+    cardPadding: 20,
+    switchStyle: "one-ui",
+  },
   colors: {
-    background: "#F2F2F7",
+    background: "#F6F6F6",
     surface: "#FFFFFF",
     surfaceElevated: "#FFFFFF",
     onSurface: "#111114",
@@ -1396,14 +1493,14 @@ export const oneUiLightTheme = makeTheme({
     surfaceVariant: "#E9E9EF",
     onSurfaceVariant: "#333338",
     outline: "#6E6E76",
-    divider: "#DDDDE3",
+    divider: "#E3E3E3",
     glassSurface: "rgba(255,255,255,0.55)",
     glassBorder: "rgba(17,36,62,0.18)",
     onGlass: "#10243E",
     ctaSurface: "#111318",
     onCtaSurface: "#FFFFFF",
     islandSurface: "#FFFFFF",
-    islandBorder: "#DDDDE3",
+    islandBorder: "#E3E3E3",
     islandSelected: "#0B57D0",
     onIslandSelected: "#FFFFFF",
     badgeSurface: "rgba(255,255,255,0.65)",
@@ -1416,7 +1513,7 @@ export const oneUiLightTheme = makeTheme({
     surfaceContainer: "#F7F7FA",
     surfaceContainerHigh: "#EFEFF4",
     surfaceContainerHighest: "#E9E9EF",
-    outlineVariant: "#DDDDE3",
+    outlineVariant: "#E3E3E3",
     filledButton: "#0B57D0",
     onFilledButton: "#FFFFFF",
     outlinedButtonSurface: "#FFFFFF",
@@ -1502,7 +1599,27 @@ export const liquidGlassTheme = makeTheme({
     shadowOffsetY: 10,
     cornerCurve: "continuous",
   },
-  components: { cardStyle: "glass", chipStyle: "glass" },
+  components: {
+    cardStyle: "glass",
+    chipStyle: "glass",
+    dynamicColor: "ios-system",
+    // iOS controls: 50pt capsule buttons, 40pt glass chips,
+    // floating tab bar inset 16 with ~64pt height (HIG iOS 26).
+    buttonHeight: 50,
+    buttonPaddingHorizontal: 22,
+    buttonLabelSize: 17,
+    buttonLabelWeight: "600",
+    chipHeight: 40,
+    chipPaddingHorizontal: 16,
+    chipLabelWeight: "600",
+    islandMargin: 16,
+    islandMinHeight: 64,
+    islandPadding: 6,
+    tabMinHeight: 52,
+    screenMargin: 20,
+    cardPadding: 20,
+    switchStyle: "ios",
+  },
   colors: {
     background: "#050A18",
     // Low-alpha glass tiers: alpha < 0.25 so content/ambient reads
@@ -1607,12 +1724,168 @@ export const liquidGlassTheme = makeTheme({
 });
 
 /**
+ * Liquid Glass, light appearance — the iOS system light/dark pair
+ * for the "system" pseudo-theme on iOS (not a ninth picker entry:
+ * the picker keeps the eight named themes; system follows the OS).
+ * Same material rules as the dark glass: translucent tiers over a
+ * pastel ambient, specular rim, continuous corners; dark ink text
+ * on frosted white glass.
+ */
+export const liquidGlassLightTheme = makeTheme({
+  id: "liquid-glass-light",
+  nameKey: "settings.themeLiquidGlass",
+  descriptionKey: "settings.themeLiquidGlassDesc",
+  dark: false,
+  typography: {
+    display: 34,
+    title: 28,
+    heading: 20,
+    headline: 24,
+    body: 17,
+    label: 15,
+    letterSpacingDisplay: -0.5,
+    letterSpacingTitle: -0.4,
+    lineHeightMultiplier: 1.4,
+  },
+  shape: {
+    extraSmall: 12,
+    small: 16,
+    medium: 24,
+    large: 34,
+    extraLarge: 42,
+    full: 999,
+    card: 34,
+    hero: 42,
+    chip: 999,
+    button: 999,
+    island: 999,
+    tile: 20,
+  },
+  elevation: { level0: 0, level1: 0, level2: 0, level3: 2, level4: 4, level5: 6 },
+  effects: {
+    decorativeIconOpacity: 0.14,
+    decorativeShapeOpacity: 0.12,
+    glassBorderWidth: 1,
+    blurIntensity: 45,
+    blurTint: "systemUltraThinMaterialLight",
+    translucent: true,
+    gradientEnabled: true,
+    ambientColors: ["#BFDBFE", "#DDD6FE", "#FBCFE8", "#99F6E4"],
+    ambientOpacity: 0.55,
+    specularWidth: 1.5,
+    cardBorderWidth: 1,
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    shadowOffsetY: 10,
+    cornerCurve: "continuous",
+  },
+  components: {
+    cardStyle: "glass",
+    chipStyle: "glass",
+    dynamicColor: "ios-system",
+    buttonHeight: 50,
+    buttonPaddingHorizontal: 22,
+    buttonLabelSize: 17,
+    buttonLabelWeight: "600",
+    chipHeight: 40,
+    chipPaddingHorizontal: 16,
+    chipLabelWeight: "600",
+    islandMargin: 16,
+    islandMinHeight: 64,
+    islandPadding: 6,
+    tabMinHeight: 52,
+    screenMargin: 20,
+    cardPadding: 20,
+    switchStyle: "ios",
+  },
+  colors: {
+    background: "#EDF1F7",
+    surface: "rgba(255,255,255,0.48)",
+    surfaceElevated: "rgba(255,255,255,0.62)",
+    surfaceDim: "rgba(226,234,246,0.55)",
+    surfaceBright: "rgba(255,255,255,0.72)",
+    surfaceContainerLowest: "rgba(255,255,255,0.40)",
+    surfaceContainerLow: "rgba(255,255,255,0.46)",
+    surfaceContainer: "rgba(255,255,255,0.54)",
+    surfaceContainerHigh: "rgba(255,255,255,0.62)",
+    surfaceContainerHighest: "rgba(255,255,255,0.70)",
+    onSurface: "#10243E",
+    onSurfaceMuted: "#33475E",
+    primary: "#0057B8",
+    onPrimary: "#FFFFFF",
+    primaryContainer: "rgba(0,110,240,0.20)",
+    onPrimaryContainer: "#0A2A52",
+    secondary: "#A21CAF",
+    onSecondary: "#FFFFFF",
+    secondaryContainer: "rgba(217,70,239,0.16)",
+    onSecondaryContainer: "#4A044E",
+    tertiary: "#0369A1",
+    onTertiary: "#FFFFFF",
+    tertiaryContainer: "rgba(14,165,233,0.18)",
+    onTertiaryContainer: "#082F49",
+    ...lightSemantic,
+    surfaceVariant: "rgba(255,255,255,0.55)",
+    onSurfaceVariant: "#1E344E",
+    outline: "rgba(16,36,62,0.45)",
+    outlineVariant: "rgba(16,36,62,0.20)",
+    divider: "rgba(16,36,62,0.14)",
+    glassSurface: "rgba(255,255,255,0.50)",
+    glassBorder: "rgba(255,255,255,0.75)",
+    onGlass: "#10243E",
+    specular: "rgba(255,255,255,0.95)",
+    ctaSurface: "rgba(16,36,62,0.92)",
+    onCtaSurface: "#FFFFFF",
+    // Floating island over scrolled content: frosted white at
+    // 0.72 keeps dark labels AA over dark cards underneath.
+    islandSurface: "rgba(248,250,253,0.72)",
+    islandBorder: "rgba(16,36,62,0.16)",
+    islandSelected: "rgba(0,90,210,0.88)",
+    onIslandSelected: "#FFFFFF",
+    badgeSurface: "rgba(255,255,255,0.65)",
+    onBadgeSurface: "#10243E",
+    inverseSurface: "rgba(10,25,47,0.92)",
+    inverseOnSurface: "#FFFFFF",
+    inversePrimary: "#7FB8FF",
+    stateHover: "rgba(16,36,62,0.06)",
+    stateFocus: "rgba(16,36,62,0.08)",
+    statePressed: "rgba(16,36,62,0.10)",
+    filledButton: "rgba(0,90,210,0.88)",
+    onFilledButton: "#FFFFFF",
+    tonalButton: "rgba(255,255,255,0.55)",
+    onTonalButton: "#10243E",
+    outlinedButtonSurface: "rgba(255,255,255,0.35)",
+    onOutlinedButton: "#10243E",
+    outlinedButtonBorder: "rgba(16,36,62,0.45)",
+    chipSurface: "rgba(255,255,255,0.50)",
+    onChipSurface: "#10243E",
+    chipBorder: "rgba(16,36,62,0.40)",
+    chipSelectedSurface: "rgba(0,90,210,0.88)",
+    onChipSelectedSurface: "#FFFFFF",
+  },
+  areas: makeAreas(
+    {
+      home: [["rgba(147,197,253,0.55)", "rgba(96,165,250,0.38)"], "#1D4ED8"],
+      study: [["rgba(110,231,183,0.55)", "rgba(52,211,153,0.38)"], "#047857"],
+      practice: [["rgba(249,168,212,0.55)", "rgba(244,114,182,0.38)"], "#BE185D"],
+      planning: [["rgba(253,186,116,0.55)", "rgba(251,146,60,0.38)"], "#C2410C"],
+      settings: [["rgba(94,234,212,0.55)", "rgba(45,212,191,0.38)"], "#0F766E"],
+      ai: [["rgba(196,181,253,0.55)", "rgba(167,139,250,0.38)"], "#6D28D9"],
+    },
+    "#10243E",
+    "#33475E",
+    "rgba(255,255,255,0.55)",
+    "rgba(255,255,255,0.80)",
+    "#10243E",
+  ),
+});
+
+/**
  * Material Design 3, dark baseline (seed #6750A4): exact MD3 tonal
  * roles — primary #D0BCFF, surface-container ladder
  * #0F0D13/#1D1B20/#211F26/#2B2930/#36343B, outline #938F99 /
  * outlineVariant #49454F — flat tonal cards (no gradients, no
  * decoration), MD3 shape scale, tonal elevation, state layers,
- * navigation-bar indicator pill in secondaryContainer.
+ * island full-segment indicator in secondaryContainer.
  */
 export const materialDarkTheme = makeTheme({
   id: "material-dark",
@@ -1646,7 +1919,7 @@ export const materialDarkTheme = makeTheme({
     hero: 28,
     chip: 8,
     button: 999,
-    island: 28,
+    island: 999,
     tile: 12,
   },
   elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
@@ -1662,10 +1935,34 @@ export const materialDarkTheme = makeTheme({
   },
   components: {
     cardStyle: "tonal",
-    navigationIndicator: "pill",
-    navigationBorderWidth: 0,
     segmentedStyle: "segmented",
     chipStyle: "outlined",
+    dynamicColor: "material-you",
+    // MD3 specs: button 40dp + labelLarge 14/500 + 24dp padding,
+    // chip 32dp outlined, screen margin 16, card padding 16.
+    // Island keeps the Material tonal concept at corrected
+    // proportions: 68dp capsule, symmetric corners, full-segment
+    // indicator covering icon + label (Gabriel, 2026-12-24).
+    // Visual heights keep >=48dp targets via hitSlop.
+    buttonHeight: 40,
+    buttonPaddingHorizontal: 24,
+    buttonLabelSize: 14,
+    buttonLabelWeight: "500",
+    chipHeight: 32,
+    chipPaddingHorizontal: 16,
+    chipLabelWeight: "500",
+    navigationBorderWidth: 0,
+    islandMargin: 16,
+    islandMinHeight: 68,
+    islandPadding: 6,
+    tabMinHeight: 56,
+    navigationIconSize: 23,
+    navigationIconSlotHeight: 32,
+    screenMargin: 16,
+    cardPadding: 16,
+    responderHeight: 56,
+    stateLayer: true,
+    switchStyle: "material",
   },
   colors: {
     background: "#141218",
@@ -1758,7 +2055,7 @@ export const materialDarkTheme = makeTheme({
  * outlineVariant #CAC4D0. Filled button = primary, tonal =
  * secondaryContainer, outlined = transparent + outline; chips are
  * outlined (small 8 radius), selected = secondaryContainer;
- * navigation bar = surfaceContainer with indicator pill.
+ * island = surfaceContainer capsule, full-segment indicator.
  */
 export const materialLightTheme = makeTheme({
   id: "material-light",
@@ -1790,7 +2087,7 @@ export const materialLightTheme = makeTheme({
     hero: 28,
     chip: 8,
     button: 999,
-    island: 28,
+    island: 999,
     tile: 12,
   },
   elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
@@ -1806,10 +2103,34 @@ export const materialLightTheme = makeTheme({
   },
   components: {
     cardStyle: "tonal",
-    navigationIndicator: "pill",
-    navigationBorderWidth: 0,
     segmentedStyle: "segmented",
     chipStyle: "outlined",
+    dynamicColor: "material-you",
+    // MD3 specs: button 40dp + labelLarge 14/500 + 24dp padding,
+    // chip 32dp outlined, screen margin 16, card padding 16.
+    // Island keeps the Material tonal concept at corrected
+    // proportions: 68dp capsule, symmetric corners, full-segment
+    // indicator covering icon + label (Gabriel, 2026-12-24).
+    // Visual heights keep >=48dp targets via hitSlop.
+    buttonHeight: 40,
+    buttonPaddingHorizontal: 24,
+    buttonLabelSize: 14,
+    buttonLabelWeight: "500",
+    chipHeight: 32,
+    chipPaddingHorizontal: 16,
+    chipLabelWeight: "500",
+    navigationBorderWidth: 0,
+    islandMargin: 16,
+    islandMinHeight: 68,
+    islandPadding: 6,
+    tabMinHeight: 56,
+    navigationIconSize: 23,
+    navigationIconSlotHeight: 32,
+    screenMargin: 16,
+    cardPadding: 16,
+    responderHeight: 56,
+    stateLayer: true,
+    switchStyle: "material",
   },
   colors: {
     background: "#FEF7FF",
@@ -1922,7 +2243,7 @@ export const minimalistDarkTheme = makeTheme({
     hero: 16,
     chip: 8,
     button: 8,
-    island: 16,
+    island: 999,
     tile: 8,
   },
   elevation: { level0: 0, level1: 0, level2: 0, level3: 0, level4: 0, level5: 0 },
@@ -1937,7 +2258,25 @@ export const minimalistDarkTheme = makeTheme({
     shadowRadius: 0,
     shadowOffsetY: 0,
   },
-  components: { cardStyle: "flat", chipStyle: "outlined" },
+  components: {
+    cardStyle: "flat",
+    chipStyle: "outlined",
+    buttonHeight: 48,
+    buttonPaddingHorizontal: 20,
+    buttonLabelSize: 15,
+    buttonLabelWeight: "600",
+    chipHeight: 36,
+    chipPaddingHorizontal: 14,
+    chipLabelWeight: "600",
+    islandMargin: 16,
+    islandMinHeight: 56,
+    islandPadding: 4,
+    tabMinHeight: 48,
+    screenMargin: 20,
+    cardPadding: 16,
+    responderHeight: 48,
+    switchStyle: "flat",
+  },
   subjectPalette: monoPaletteDark,
   colors: {
     background: "#000000",
@@ -1953,7 +2292,17 @@ export const minimalistDarkTheme = makeTheme({
     onSecondary: "#111111",
     secondaryContainer: "#262626",
     onSecondaryContainer: "#FFFFFF",
-    ...darkSemantic,
+    // Truly mono: success/warning/error are gray steps; the
+    // check/cross/seal + label carry the meaning.
+    success: "#E5E5E5",
+    successContainer: "#262626",
+    onSuccessContainer: "#FFFFFF",
+    warning: "#C9C9C9",
+    warningContainer: "#222222",
+    onWarningContainer: "#F5F5F5",
+    error: "#FFFFFF",
+    errorContainer: "#333333",
+    onErrorContainer: "#FFFFFF",
     surfaceVariant: "#222222",
     onSurfaceVariant: "#E5E5E5",
     outline: "#7A7A7A",
@@ -2036,7 +2385,7 @@ export const minimalistLightTheme = makeTheme({
     hero: 16,
     chip: 8,
     button: 8,
-    island: 16,
+    island: 999,
     tile: 8,
   },
   elevation: { level0: 0, level1: 0, level2: 0, level3: 0, level4: 0, level5: 0 },
@@ -2050,7 +2399,25 @@ export const minimalistLightTheme = makeTheme({
     shadowRadius: 0,
     shadowOffsetY: 0,
   },
-  components: { cardStyle: "flat", chipStyle: "outlined" },
+  components: {
+    cardStyle: "flat",
+    chipStyle: "outlined",
+    buttonHeight: 48,
+    buttonPaddingHorizontal: 20,
+    buttonLabelSize: 15,
+    buttonLabelWeight: "600",
+    chipHeight: 36,
+    chipPaddingHorizontal: 14,
+    chipLabelWeight: "600",
+    islandMargin: 16,
+    islandMinHeight: 56,
+    islandPadding: 4,
+    tabMinHeight: 48,
+    screenMargin: 20,
+    cardPadding: 16,
+    responderHeight: 48,
+    switchStyle: "flat",
+  },
   subjectPalette: monoPaletteLight,
   colors: {
     background: "#FFFFFF",
@@ -2066,7 +2433,15 @@ export const minimalistLightTheme = makeTheme({
     onSecondary: "#FFFFFF",
     secondaryContainer: "#E8E8E8",
     onSecondaryContainer: "#111111",
-    ...lightSemantic,
+    success: "#262626",
+    successContainer: "#E8E8E8",
+    onSuccessContainer: "#111111",
+    warning: "#404040",
+    warningContainer: "#EBEBEB",
+    onWarningContainer: "#171717",
+    error: "#000000",
+    errorContainer: "#DEDEDE",
+    onErrorContainer: "#000000",
     surfaceVariant: "#EBEBEB",
     onSurfaceVariant: "#262626",
     outline: "#8A8A8A",
@@ -2131,13 +2506,181 @@ export const themes: readonly Theme[] = [
   minimalistLightTheme,
 ];
 
-/** Pseudo theme id: follow the OS light/dark setting (One UI pair). */
+/** Pseudo theme id: follow the OS light/dark setting + platform. */
 export const SYSTEM_THEME_ID = "system";
 
-export function resolveTheme(id: string, systemDark: boolean): Theme {
-  if (id === SYSTEM_THEME_ID) return systemDark ? oneUiDarkTheme : oneUiLightTheme;
+/**
+ * System theme follows the platform's own design language:
+ * iOS -> Liquid Glass light/dark pair (iOS system colors applied
+ * in the mobile layer), Android/other -> One UI pair (Samsung
+ * palette / wallpaper dynamic accent applied in the mobile
+ * layer). Material You dynamic color lives in the Material
+ * themes themselves, so choosing Material on any Android 12+
+ * device follows the wallpaper palette.
+ */
+export function resolveTheme(id: string, systemDark: boolean, platform = "android"): Theme {
+  if (id === SYSTEM_THEME_ID) {
+    if (platform === "ios") return systemDark ? liquidGlassTheme : liquidGlassLightTheme;
+    return systemDark ? oneUiDarkTheme : oneUiLightTheme;
+  }
   return getTheme(id);
 }
+
+/* ------------------------------------------------------------------ */
+/* Dynamic color role maps (pure data; the mobile layer turns these */
+/* into RN PlatformColor values with the static token as fallback,  */
+/* so Expo Go / old OS versions degrade to the static palette and   */
+/* never crash). Android resource names are the AOSP dynamic-color  */
+/* tonal palettes (Android 12+, system_accent1/2/3 + neutral1/2,   */
+/* tone = 100 - step/10). MD3 role tones: dark primary 80 /         */
+/* onPrimary 20 / container 30 / onContainer 90; light 40/100/90/10 */
+/* ------------------------------------------------------------------ */
+
+export type DynamicRoleMap = Partial<Record<keyof ColorTokens, string>>;
+
+export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMap } = {
+  dark: {
+    primary: "@android:color/system_accent1_200",
+    onPrimary: "@android:color/system_accent1_800",
+    primaryContainer: "@android:color/system_accent1_700",
+    onPrimaryContainer: "@android:color/system_accent1_100",
+    secondary: "@android:color/system_accent2_200",
+    onSecondary: "@android:color/system_accent2_800",
+    secondaryContainer: "@android:color/system_accent2_700",
+    onSecondaryContainer: "@android:color/system_accent2_100",
+    tertiary: "@android:color/system_accent3_200",
+    onTertiary: "@android:color/system_accent3_800",
+    tertiaryContainer: "@android:color/system_accent3_700",
+    onTertiaryContainer: "@android:color/system_accent3_100",
+    background: "@android:color/system_neutral1_900",
+    surface: "@android:color/system_neutral1_900",
+    surfaceDim: "@android:color/system_neutral1_900",
+    surfaceBright: "@android:color/system_neutral1_700",
+    surfaceContainerLowest: "@android:color/system_neutral1_1000",
+    surfaceContainerLow: "@android:color/system_neutral1_900",
+    surfaceContainer: "@android:color/system_neutral1_800",
+    surfaceContainerHigh: "@android:color/system_neutral1_800",
+    surfaceContainerHighest: "@android:color/system_neutral1_700",
+    surfaceElevated: "@android:color/system_neutral1_800",
+    surfaceVariant: "@android:color/system_neutral2_700",
+    onSurface: "@android:color/system_neutral1_100",
+    onSurfaceMuted: "@android:color/system_neutral2_200",
+    onSurfaceVariant: "@android:color/system_neutral2_200",
+    outline: "@android:color/system_neutral2_400",
+    outlineVariant: "@android:color/system_neutral2_700",
+    divider: "@android:color/system_neutral2_700",
+    islandSurface: "@android:color/system_neutral1_800",
+    islandSelected: "@android:color/system_accent2_700",
+    onIslandSelected: "@android:color/system_accent2_100",
+    filledButton: "@android:color/system_accent1_200",
+    onFilledButton: "@android:color/system_accent1_800",
+    tonalButton: "@android:color/system_accent2_700",
+    onTonalButton: "@android:color/system_accent2_100",
+    onOutlinedButton: "@android:color/system_accent1_200",
+    outlinedButtonBorder: "@android:color/system_neutral2_400",
+    chipSurface: "transparent",
+    onChipSurface: "@android:color/system_neutral2_200",
+    chipBorder: "@android:color/system_neutral2_400",
+    chipSelectedSurface: "@android:color/system_accent2_700",
+    onChipSelectedSurface: "@android:color/system_accent2_100",
+    ctaSurface: "@android:color/system_accent1_200",
+    onCtaSurface: "@android:color/system_accent1_800",
+    badgeSurface: "@android:color/system_accent2_700",
+    onBadgeSurface: "@android:color/system_accent2_100",
+    inverseSurface: "@android:color/system_neutral1_100",
+    inverseOnSurface: "@android:color/system_neutral1_800",
+    inversePrimary: "@android:color/system_accent1_600",
+  },
+  light: {
+    primary: "@android:color/system_accent1_600",
+    onPrimary: "@android:color/system_accent1_0",
+    primaryContainer: "@android:color/system_accent1_100",
+    onPrimaryContainer: "@android:color/system_accent1_900",
+    secondary: "@android:color/system_accent2_600",
+    onSecondary: "@android:color/system_accent2_0",
+    secondaryContainer: "@android:color/system_accent2_100",
+    onSecondaryContainer: "@android:color/system_accent2_900",
+    tertiary: "@android:color/system_accent3_600",
+    onTertiary: "@android:color/system_accent3_0",
+    tertiaryContainer: "@android:color/system_accent3_100",
+    onTertiaryContainer: "@android:color/system_accent3_900",
+    background: "@android:color/system_neutral1_10",
+    surface: "@android:color/system_neutral1_10",
+    surfaceDim: "@android:color/system_neutral1_100",
+    surfaceBright: "@android:color/system_neutral1_10",
+    surfaceContainerLowest: "@android:color/system_neutral1_0",
+    surfaceContainerLow: "@android:color/system_neutral1_50",
+    surfaceContainer: "@android:color/system_neutral1_50",
+    surfaceContainerHigh: "@android:color/system_neutral1_100",
+    surfaceContainerHighest: "@android:color/system_neutral1_100",
+    surfaceElevated: "@android:color/system_neutral1_50",
+    surfaceVariant: "@android:color/system_neutral2_100",
+    onSurface: "@android:color/system_neutral1_900",
+    onSurfaceMuted: "@android:color/system_neutral2_700",
+    onSurfaceVariant: "@android:color/system_neutral2_700",
+    outline: "@android:color/system_neutral2_500",
+    outlineVariant: "@android:color/system_neutral2_100",
+    divider: "@android:color/system_neutral2_100",
+    islandSurface: "@android:color/system_neutral1_50",
+    islandSelected: "@android:color/system_accent2_100",
+    onIslandSelected: "@android:color/system_accent2_900",
+    filledButton: "@android:color/system_accent1_600",
+    onFilledButton: "@android:color/system_accent1_0",
+    tonalButton: "@android:color/system_accent2_100",
+    onTonalButton: "@android:color/system_accent2_900",
+    onOutlinedButton: "@android:color/system_accent1_600",
+    outlinedButtonBorder: "@android:color/system_neutral2_500",
+    chipSurface: "transparent",
+    onChipSurface: "@android:color/system_neutral2_700",
+    chipBorder: "@android:color/system_neutral2_500",
+    chipSelectedSurface: "@android:color/system_accent2_100",
+    onChipSelectedSurface: "@android:color/system_accent2_900",
+    ctaSurface: "@android:color/system_accent1_600",
+    onCtaSurface: "@android:color/system_accent1_0",
+    badgeSurface: "@android:color/system_accent2_100",
+    onBadgeSurface: "@android:color/system_accent2_900",
+    inverseSurface: "@android:color/system_neutral1_800",
+    inverseOnSurface: "@android:color/system_neutral1_50",
+    inversePrimary: "@android:color/system_accent1_200",
+  },
+};
+
+/**
+ * One UI dynamic accent: Samsung's Color Palette (One UI 4+)
+ * derives from the same Android dynamic palettes. Only the accent
+ * family follows the wallpaper; One UI neutrals (black/white
+ * focus blocks) stay Samsung-authentic. Filled surfaces use tone
+ * 40 in both appearances so the white label keeps AA.
+ */
+export const ONE_UI_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMap } = {
+  dark: {
+    primary: "@android:color/system_accent1_200",
+    primaryContainer: "@android:color/system_accent1_700",
+    onPrimaryContainer: "@android:color/system_accent1_100",
+    filledButton: "@android:color/system_accent1_600",
+    islandSelected: "@android:color/system_accent1_600",
+    chipSelectedSurface: "@android:color/system_accent1_600",
+  },
+  light: {
+    primary: "@android:color/system_accent1_600",
+    primaryContainer: "@android:color/system_accent1_100",
+    onPrimaryContainer: "@android:color/system_accent1_900",
+    filledButton: "@android:color/system_accent1_600",
+    islandSelected: "@android:color/system_accent1_600",
+    chipSelectedSurface: "@android:color/system_accent1_600",
+  },
+};
+
+/** iOS system colors (UIColor) for the Liquid Glass tint family. */
+export const IOS_SYSTEM_ROLES: DynamicRoleMap = {
+  primary: "systemBlue",
+  secondary: "systemPurple",
+  tertiary: "systemTeal",
+  success: "systemGreen",
+  warning: "systemOrange",
+  error: "systemRed",
+  inversePrimary: "systemBlue",
+};
 
 export const DEFAULT_THEME: Theme = initialDarkTheme;
 

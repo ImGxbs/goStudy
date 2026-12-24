@@ -1,15 +1,11 @@
 import { useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
 import { usePressMotion } from "../motion";
 import { useTheme, useTypography } from "../theme-context";
 import { Chip } from "./chip";
+import { dedupeOptionsByValue } from "./option-dedupe";
 import { useAreaSurface } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
 
@@ -40,6 +36,9 @@ export function Segmented<T extends string>({
   accessibilityLabel,
 }: SegmentedProps<T>) {
   const theme = useTheme();
+  // Duplicate values collided on key={option.value} (device console
+  // error 2026-12-24); first occurrence wins, as in ChipRow.
+  const uniqueOptions = dedupeOptionsByValue(options);
   const styles = StyleSheet.create({
     // Transparent over the ambient glass background; explicit theme
     // background elsewhere so no default-white layer shows under chips.
@@ -68,7 +67,7 @@ export function Segmented<T extends string>({
         accessibilityLabel={accessibilityLabel}
       >
         <View style={styles.segmented} accessibilityRole="radiogroup">
-          {options.map((option, index) => (
+          {uniqueOptions.map((option, index) => (
             <Segment
               key={option.value}
               option={option}
@@ -89,7 +88,7 @@ export function Segmented<T extends string>({
       accessibilityLabel={accessibilityLabel}
     >
       <View style={styles.row} accessibilityRole="radiogroup">
-        {options.map((option) => (
+        {uniqueOptions.map((option) => (
           <Chip
             key={option.value}
             label={option.label}
@@ -127,7 +126,9 @@ function Segment<T extends string>({
       : theme.colors.onSurface;
   const styles = StyleSheet.create({
     segment: {
-      minHeight: 48,
+      // MD3 segmented button container height 40dp; the 48dp
+      // touch target is restored with hitSlop on the Pressable.
+      minHeight: 40,
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing.xs,
@@ -148,12 +149,16 @@ function Segment<T extends string>({
     label: {
       color: fg,
       fontSize: typography.label,
-      fontWeight: "700",
+      fontWeight: "500",
       letterSpacing: typography.letterSpacingLabel,
     },
   });
   return (
     <Pressable
+      hitSlop={{ top: 4, bottom: 4 }}
+      android_ripple={
+        theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+      }
       onPressIn={() => {
         setPressed(true);
         press.handlers.onPressIn();

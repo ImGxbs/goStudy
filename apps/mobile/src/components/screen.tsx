@@ -191,13 +191,17 @@ export function Screen({
     questionChrome && questionChrome.pathname === pathname ? questionChrome : null;
   const hideHeader = activeChrome?.hideHeader ?? false;
   const footer = activeChrome?.footer ?? null;
-  // Island geometry (island-tab-bar): bottom margin + 60dp tall,
-  // 72dp when morphed into the timed-session Now Bar.
-  const islandBottom = Math.max(insets.bottom + 12, 25);
+  // Island geometry (island-tab-bar) per theme: print margin 25 /
+  // 60 tall, MD3 16/80, One UI 20/64, Liquid Glass 16/64,
+  // minimalist 16/56; 72dp floor when morphed into the Now Bar.
+  const islandBottom = Math.max(insets.bottom + 12, theme.components.islandMargin);
   // Island itself is unchanged; measured height only sizes the
   // scroll bottom padding (and Responder gap) so content such as
   // Questões offline can scroll fully clear of it at any font scale.
-  const islandHeight = Math.max(nowBarActive ? 72 : 60, measuredIslandHeight);
+  const islandHeight = Math.max(
+    nowBarActive ? 72 : theme.components.islandMinHeight,
+    measuredIslandHeight,
+  );
   const fabPress = usePressMotion({ haptic: "light" });
   const headerPress = usePressMotion({ haptic: "selection" });
   const backPress = usePressMotion({ haptic: "selection" });
@@ -481,14 +485,14 @@ export function Screen({
         scroll: { backgroundColor: shellBackground },
         content: {
           backgroundColor: shellBackground,
-          // Print margin 56px = 25dp; bottom clears the 60dp
-          // island at its 25dp margin plus breathing room.
-          paddingHorizontal: 25,
+          // Screen margin per theme: print 25dp (56px), One UI 24,
+          // Liquid Glass/minimalist 20, MD3 16.
+          paddingHorizontal: theme.components.screenMargin,
           paddingTop: theme.spacing.lg,
           // With the fixed Responder pill, content ends above it:
-          // island + gap + 52dp pill + breathing room.
+          // island + gap + Responder pill + breathing room.
           paddingBottom: footer
-            ? islandBottom + islandHeight + 12 + 52 + 32
+            ? islandBottom + islandHeight + 12 + theme.components.responderHeight + 32
             : islandBottom + islandHeight + 32,
         },
         surface: { gap: 12 },
@@ -567,20 +571,22 @@ export function Screen({
         },
         footerPosition: {
           position: "absolute",
-          left: 25,
-          right: 25,
+          left: theme.components.screenMargin,
+          right: theme.components.screenMargin,
           bottom: islandBottom + islandHeight + 12,
         },
         fabPosition: {
           position: "absolute",
-          right: 25,
+          right: theme.components.screenMargin,
           // Long en-US labels at font 1.3 wrap inside the pill
           // instead of running off the left edge.
           maxWidth: "88%",
           bottom: 100 + insets.bottom,
         },
         fab: {
-          minHeight: 56,
+          // Extended FAB: MD3 56dp; print 56; other themes follow
+          // their button height with a 52 floor.
+          minHeight: Math.max(52, theme.components.buttonHeight, theme.components.responderHeight),
           flexDirection: "row",
           alignItems: "center",
           gap: theme.spacing.sm,

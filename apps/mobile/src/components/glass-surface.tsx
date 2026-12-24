@@ -1,5 +1,6 @@
 import { BlurTargetView, BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import {
   Component,
   createContext,
@@ -22,6 +23,7 @@ import {
 
 import type { Theme } from "@study-platform/theme";
 
+import { sanitizeNativeViewStyle } from "../native-color";
 import { useLowEndMode, useTheme } from "../theme-context";
 import { shouldUseNativeBlur } from "./glass-logic";
 
@@ -51,9 +53,25 @@ import { shouldUseNativeBlur } from "./glass-logic";
  *    latches to the translucent fallback if rendering ever throws.
  * 4. Android < 31 / no target / non-glass themes: plain token views,
  *    zero blur cost.
+ * 5. iOS 26+: the real system material via expo-glass-effect
+ *    GlassView (UIGlassEffect — refraction/lensing + specular,
+ *    included in Expo Go), gated by BOTH availability checks
+ *    (isLiquidGlassAvailable + isGlassEffectAPIAvailable, the
+ *    latter guards iOS 26 betas that crash) and the same error
+ *    boundary. Reduce Transparency solidifies the theme upstream
+ *    (theme-context), so glass never renders against the setting.
+ *    Android approximation: translucent tier + specular top rim +
+ *    dark refraction edge on EVERY glass surface (island, cards,
+ *    buttons, chips), native blur only on the opted-in static
+ *    surfaces — dozens of BlurViews in lists caused the crash/lag
+ *    history, so the blur budget stays at ~2-3 per screen.
  */
 
 type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
+
+/** HIG regular glass variant (adaptive, legible) — never "clear"
+    mixed in the same context. */
+const GLASS_REGULAR = "regular" as const;
 
 const BlurTargetContext = createContext<BlurTargetRef | null>(null);
 
@@ -70,14 +88,22 @@ export function AmbientBlurTarget({
   backgroundColor,
   children,
 }: {
-  backgroundColor: string;
+  // Dynamic system colors arrive as native color values.
+  backgroundColor: ViewStyle["backgroundColor"];
   children: ReactNode;
 }) {
   const targetRef = useRef<ComponentRef<typeof View> | null>(null);
   return (
     <BlurTargetContext.Provider value={targetRef}>
       <View style={styles.fill}>
-        <BlurTargetView ref={targetRef} style={[styles.ambientTarget, { backgroundColor }]}>
+        {/* Dynamic system colors must NOT land on BlurTargetView's
+            own style: its native backgroundColor prop rejects
+            PlatformColor objects ("ReadableNativeMap cannot be
+            cast to double", S24+ Material theme). A plain RN View
+            inside the target paints the dynamic background into
+            the blur snapshot instead. */}
+        <BlurTargetView ref={targetRef} style={styles.ambientTarget}>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor }]} />
           <AmbientBackground />
         </BlurTargetView>
         {children}
@@ -214,9 +240,23 @@ export function GlassSurface({
         style={[styles.specular, { height: effects.specularWidth }]}
       />
     ) : null;
+  // Specular rim + refraction edge on every glass surface, at
+  // zero extra views: bright top border catches the light, dark
+  // bottom border reads as the lens edge. (The gradient line
+  // above stays only on native-blur surfaces — one LinearGradient
+  // per scrolling card was measurable scroll cost.)
+  const glassRim: ViewStyle | null =
+    effects.translucent && specular
+      ? {
+          borderTopWidth: Math.max(1, effects.specularWidth),
+          borderTopColor: theme.colors.specular,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.dark ? "rgba(0,0,0,0.35)" : "rgba(16,36,62,0.18)",
+        }
+      : null;
   const fallback = (
     <View
-      style={style}
+      style={glassRim ? [style, glassRim] : style}
       onLayout={onLayout}
       accessibilityRole={accessibilityRole}
       pointerEvents={pointerEvents}
@@ -225,6 +265,35 @@ export function GlassSurface({
       {children}
     </View>
   );
+  // iOS 26 real Liquid Glass: system material with refraction.
+  // Both availability checks + error boundary; any miss renders
+  // the translucent fallback above. Never set opacity < 1 on a
+  // GlassView ancestor (Apple guidance) — press motion scales.
+  const useSystemGlass =
+    effects.translucent &&
+    !lowEnd &&
+    Platform.OS === "ios" &&
+    isLiquidGlassAvailable() &&
+    isGlassEffectAPIAvailable();
+  if (useSystemGlass) {
+    return (
+      <GlassBlurBoundary fallback={fallback}>
+        <GlassView
+          glassEffectStyle={GLASS_REGULAR}
+          colorScheme={theme.dark ? "dark" : "light"}
+          onLayout={onLayout}
+          accessibilityRole={accessibilityRole}
+          pointerEvents={pointerEvents}
+          style={sanitizeNativeViewStyle(
+            StyleSheet.flatten(glassRim ? [style, glassRim] : style),
+            theme.dark,
+          )}
+        >
+          {children}
+        </GlassView>
+      </GlassBlurBoundary>
+    );
+  }
   if (!useBlur || blurTarget === null) {
     return fallback;
   }
@@ -239,7 +308,12 @@ export function GlassSurface({
         onLayout={onLayout}
         accessibilityRole={accessibilityRole}
         pointerEvents={pointerEvents}
-        style={[style, styles.blurClip]}
+        style={sanitizeNativeViewStyle(
+          StyleSheet.flatten(
+            glassRim ? [style, styles.blurClip, glassRim] : [style, styles.blurClip],
+          ),
+          theme.dark,
+        )}
       >
         {specularLine}
         {children}

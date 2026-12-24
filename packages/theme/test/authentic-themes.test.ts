@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ANDROID_DYNAMIC_ROLES,
+  IOS_SYSTEM_ROLES,
+  ONE_UI_DYNAMIC_ROLES,
+  SYSTEM_THEME_ID,
   goStudyBrand,
   initialDarkTheme,
+  liquidGlassLightTheme,
   liquidGlassTheme,
   materialDarkTheme,
   materialLightTheme,
@@ -10,6 +15,7 @@ import {
   minimalistLightTheme,
   oneUiDarkTheme,
   oneUiLightTheme,
+  resolveTheme,
   themes,
 } from "../src/index";
 
@@ -89,6 +95,161 @@ describe("authentic themes: no print leak (slice 4)", () => {
   it("same layout contract in every theme (spacing shared)", () => {
     for (const theme of themes) {
       expect(theme.spacing, theme.id).toEqual(initialDarkTheme.spacing);
+    }
+  });
+});
+
+describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
+  it("default print geometry is exact in component tokens", () => {
+    expect(initialDarkTheme.components).toMatchObject({
+      dynamicColor: "none",
+      buttonHeight: 56,
+      buttonLabelSize: 17,
+      buttonLabelWeight: "800",
+      chipHeight: 48,
+      islandMargin: 25,
+      islandMinHeight: 60,
+      islandPadding: 5,
+      tabMinHeight: 50,
+      screenMargin: 25,
+      cardPadding: 16,
+      responderHeight: 52,
+      stateLayer: false,
+      switchStyle: "none",
+    });
+  });
+
+  it("Material geometry is MD3: button 40/labelLarge, chip 32 outlined, island 68 capsule full-segment", () => {
+    for (const theme of [materialDarkTheme, materialLightTheme]) {
+      expect(theme.components).toMatchObject({
+        dynamicColor: "material-you",
+        buttonHeight: 40,
+        buttonPaddingHorizontal: 24,
+        buttonLabelSize: 14,
+        buttonLabelWeight: "500",
+        chipHeight: 32,
+        chipStyle: "outlined",
+        navigationIndicator: "segment",
+        navigationBorderWidth: 0,
+        islandMargin: 16,
+        islandMinHeight: 68,
+        islandPadding: 6,
+        tabMinHeight: 56,
+        navigationIconSize: 23,
+        navigationIconSlotHeight: 32,
+        screenMargin: 16,
+        stateLayer: true,
+        switchStyle: "material",
+      });
+      // Symmetric capsule corners, never the asymmetric 28dp bar.
+      expect(theme.shape.island).toBe(999);
+      expect(theme.shape.chip).toBe(8);
+      expect(theme.shape.card).toBe(16);
+      expect(theme.effects.stateLayerOpacity.pressed).toBe(0.1);
+    }
+  });
+
+  it("One UI surfaces are Samsung-authentic: black/#171717 dark, #F6F6F6/white light", () => {
+    expect(oneUiDarkTheme.colors.background).toBe("#000000");
+    expect(oneUiDarkTheme.colors.surface).toBe("#171717");
+    expect(oneUiLightTheme.colors.background).toBe("#F6F6F6");
+    expect(oneUiLightTheme.colors.surface).toBe("#FFFFFF");
+    for (const theme of [oneUiDarkTheme, oneUiLightTheme]) {
+      expect(theme.components.dynamicColor).toBe("one-ui");
+      expect(theme.components.switchStyle).toBe("one-ui");
+      expect(theme.shape.card).toBe(30);
+      expect(theme.effects.cornerCurve).toBe("continuous");
+      expect(theme.typography.fontFamily).toBe("System");
+    }
+  });
+
+  it("Liquid Glass geometry is iOS: 50 capsule, floating tab bar inset 16", () => {
+    for (const theme of [liquidGlassTheme, liquidGlassLightTheme]) {
+      expect(theme.components).toMatchObject({
+        dynamicColor: "ios-system",
+        buttonHeight: 50,
+        buttonLabelWeight: "600",
+        chipHeight: 40,
+        chipStyle: "glass",
+        islandMargin: 16,
+        islandMinHeight: 64,
+        switchStyle: "ios",
+      });
+      expect(theme.effects.translucent).toBe(true);
+      expect(theme.effects.cornerCurve).toBe("continuous");
+    }
+    expect(liquidGlassLightTheme.dark).toBe(false);
+    expect(liquidGlassLightTheme.effects.blurTint).toBe("systemUltraThinMaterialLight");
+  });
+
+  it("minimalist is truly flat mono: gray semantics, hairlines, no shadow/gradient", () => {
+    for (const theme of [minimalistDarkTheme, minimalistLightTheme]) {
+      const c = theme.colors;
+      for (const value of [c.success, c.warning, c.error, c.primary, c.secondary]) {
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+        expect(r, `${theme.id} ${value}`).toBe(g);
+        expect(g).toBe(b);
+      }
+      expect(theme.effects.gradientEnabled).toBe(false);
+      expect(theme.effects.shadowOpacity).toBe(0);
+      expect(theme.effects.cardBorderWidth).toBe(1);
+      expect(theme.components.dynamicColor).toBe("none");
+      expect(theme.elevation.level3).toBe(0);
+    }
+  });
+
+  it("system theme follows platform design language + appearance", () => {
+    expect(resolveTheme(SYSTEM_THEME_ID, true, "android")).toBe(oneUiDarkTheme);
+    expect(resolveTheme(SYSTEM_THEME_ID, false, "android")).toBe(oneUiLightTheme);
+    expect(resolveTheme(SYSTEM_THEME_ID, true, "ios")).toBe(liquidGlassTheme);
+    expect(resolveTheme(SYSTEM_THEME_ID, false, "ios")).toBe(liquidGlassLightTheme);
+    // Picker keeps the eight named themes; liquid light is system-only.
+    expect(themes).toHaveLength(8);
+    expect(themes.map((t) => t.id)).not.toContain("liquid-glass-light");
+  });
+
+  it("dynamic role maps cover the MD3 roles with AOSP resources", () => {
+    for (const roles of [ANDROID_DYNAMIC_ROLES.dark, ANDROID_DYNAMIC_ROLES.light]) {
+      for (const token of [
+        "primary",
+        "onPrimary",
+        "primaryContainer",
+        "surface",
+        "onSurface",
+        "outline",
+        "filledButton",
+        "chipSelectedSurface",
+      ] as const) {
+        expect(roles[token], token).toMatch(
+          /^@android:color\/system_(accent[123]|neutral[12])_\d+$/,
+        );
+      }
+    }
+    expect(ONE_UI_DYNAMIC_ROLES.dark.filledButton).toBe("@android:color/system_accent1_600");
+    expect(IOS_SYSTEM_ROLES.primary).toBe("systemBlue");
+  });
+
+  it("liquid glass light text pairs keep AA on frosted surfaces", () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+    };
+    const c = liquidGlassLightTheme.colors;
+    // Frosted white glass over the pastel ambient composites near
+    // white; ink text must clear AA against plain white (worst
+    // bright backdrop) and the filled blue pill under white text.
+    expect(ratio(c.onSurface, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(c.onSurfaceMuted, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("#FFFFFF", "#005AD2")).toBeGreaterThanOrEqual(4.5);
+    for (const area of Object.values(liquidGlassLightTheme.areas)) {
+      expect(ratio(area.onContainer, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

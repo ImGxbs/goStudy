@@ -72,6 +72,16 @@ describe("accent tint (no gradient, budget intact)", () => {
     expect(tintColor("#7DD3FC", 2)).toBe("rgba(125,211,252,1)");
   });
 
+  it("dynamic native colors pass through without string parsing (device crash 2026-12-24)", () => {
+    // PlatformColor/DynamicColorIOS are opaque objects at runtime.
+    const dynamic = { platformColor: ["@android:color/system_accent1_200"] } as never;
+    expect(tintColor(dynamic, 0.18)).toBe(dynamic);
+    const theme = getTheme("initial-dark");
+    const badge = accentBadge(theme, dynamic);
+    expect(badge.borderColor).toBe(dynamic);
+    expect(badge.backgroundColor).toBe(theme.colors.badgeSurface);
+  });
+
   it("badge wash + hairline derive from the area accent in all themes", () => {
     for (const theme of themes) {
       for (const area of Object.values(theme.areas)) {

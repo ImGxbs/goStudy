@@ -211,7 +211,7 @@ describe("demoted surface contrast", () => {
         1,
       ];
       for (const area of Object.values(theme.areas)) {
-        const tint = parseColor(accentBadge(theme, area.accent).backgroundColor);
+        const tint = parseColor(accentBadge(theme, area.accent).backgroundColor as string);
         const blended: [number, number, number, number] = [
           tint[0] * tint[3] + base[0] * (1 - tint[3]),
           tint[1] * tint[3] + base[1] * (1 - tint[3]),

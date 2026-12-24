@@ -62,8 +62,9 @@ export function Card({
           borderColor: theme.effects.translucent
             ? theme.colors.glassBorder
             : theme.colors.outlineVariant,
-          // Print card inset 36-40px = 16-18dp, flat surface.
-          padding: 16,
+          // Per-theme card padding: print/MD3/minimalist 16,
+          // One UI/Liquid Glass 20 (focus-block breathing room).
+          padding: theme.components.cardPadding,
           gap: theme.spacing.sm,
           overflow: "hidden" as const,
         },

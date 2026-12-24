@@ -15,7 +15,14 @@
  */
 import * as Haptics from "expo-haptics";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, type StyleProp, type ViewStyle } from "react-native";
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  type ColorValue,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 import type { CubicBezier, SpringTokens } from "@study-platform/theme";
 
@@ -232,7 +239,7 @@ export function usePressMotion(options?: {
  * none, hidden from assistive tech). Two stacked discs fake a
  * radial falloff without a gradient dependency per pressable.
  */
-export function PressGlow({ press, color }: { press: PressMotion; color: string }) {
+export function PressGlow({ press, color }: { press: PressMotion; color: ColorValue }) {
   if (!press.glow.enabled) return null;
   const radius = PRESS_GLOW.radius;
   const disc = (size: number, opacityScale: number) => (

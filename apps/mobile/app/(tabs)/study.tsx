@@ -608,11 +608,15 @@ export default function StudyScreen() {
     );
   }
 
-  const tagNamesFor = (entityType: string, entityId: string): string[] =>
-    data.tagAssignments
-      .filter((a) => a.entityType === entityType && a.entityId === entityId)
-      .map((a) => data.tags.find((tag) => tag.id === a.tagId)?.name)
-      .filter((name): name is string => Boolean(name));
+  const tagNamesFor = (entityType: string, entityId: string): string[] => [
+    // Chips key by tag name: duplicate assignments/names collided.
+    ...new Set(
+      data.tagAssignments
+        .filter((a) => a.entityType === entityType && a.entityId === entityId)
+        .map((a) => data.tags.find((tag) => tag.id === a.tagId)?.name)
+        .filter((name): name is string => Boolean(name)),
+    ),
+  ];
 
   const visibleSubjects = data.subjects.filter((s) => !favoritesOnly || s.isFavorite);
   const visibleNotes = data.notes.filter((n) => !favoritesOnly || n.isFavorite);

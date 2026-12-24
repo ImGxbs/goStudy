@@ -469,7 +469,7 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
       expect(theme.effects.gradientEnabled).toBe(false);
       expect(theme.effects.decorativeIconOpacity).toBe(0);
       expect(theme.components.cardStyle).toBe("tonal");
-      expect(theme.components.navigationIndicator).toBe("pill");
+      expect(theme.components.navigationIndicator).toBe("segment");
       expect(theme.components.navigationBorderWidth).toBe(0);
       expect(theme.components.segmentedStyle).toBe("segmented");
       expect(theme.components.chipStyle).toBe("outlined");

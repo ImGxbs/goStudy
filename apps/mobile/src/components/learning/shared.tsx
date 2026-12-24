@@ -13,6 +13,7 @@
 import { memo, useEffect, useRef } from "react";
 import { Alert, Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
+import { dedupeOptionsByValue } from "../option-dedupe";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -207,15 +208,18 @@ interface ChipRowProps {
  */
 export function ChipRow({ label, options, selected, onSelect }: ChipRowProps) {
   const styles = useLearningStyles();
+  // Duplicate option values (e.g. two subjects resolving to the same
+  // id) collided on key={option.value} — first occurrence wins.
+  const uniqueOptions = dedupeOptionsByValue(options);
   return (
     <View style={styles.actions}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={styles.rowActions} accessibilityRole="radiogroup">
-        {options.map((option, index) => (
+        {uniqueOptions.map((option, index) => (
           <Chip
             key={option.value}
             accessibilityRole="radio"
-            position={{ index, total: options.length }}
+            position={{ index, total: uniqueOptions.length }}
             label={option.label}
             icon={option.icon}
             selected={selected === option.value}
@@ -657,9 +661,9 @@ export function QuestionChips({
   if (chips.length === 0 && !unofficialLabel) return null;
   return (
     <View style={chipStyles.row}>
-      {chips.map((chip) => (
+      {chips.map((chip, chipIndex) => (
         <View
-          key={chip.label}
+          key={[chip.label, chipIndex].join(":")}
           style={[
             chipStyles.chip,
             chip.selected

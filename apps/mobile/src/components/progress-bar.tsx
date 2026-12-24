@@ -1,6 +1,6 @@
 import { useEffect, useRef, memo } from "react";
-import { Animated, StyleSheet, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Animated, StyleSheet, View, type ColorValue } from "react-native";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
 
@@ -12,7 +12,7 @@ interface ProgressBarProps {
   /** 0..1, clamped. */
   value: number;
   accessibilityLabel: string;
-  color?: string;
+  color?: ColorValue;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { LinearGradient } from "expo-linear-gradient";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { memo } from "react";
 import {
   Pressable,
