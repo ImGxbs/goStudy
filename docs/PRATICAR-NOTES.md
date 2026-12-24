@@ -76,7 +76,12 @@ Pure logic in `apps/mobile/src/practice/practice-logic.ts`
 view model, feedback timing); service in `practice-service.ts`.
 Difficulty is the question's stored field. Sources without a real
 difficulty (ENEM) are saved as "medium" by the discovery adapter,
-so they fill medium slots; AI and Open Trivia DB carry real
+but the pool re-tiers them empirically from the student's real
+attempts (`empirical-difficulty-logic`: stored tier as prior, two
+consistent attempts move the tier, hinted correct = half credit),
+so ENEM stops being all-medium in Fixação/Dia quotas once attempted
+— no manual marking; Simulado keeps stored difficulty. AI and
+Open Trivia DB carry real
 difficulties. Quota shortfalls substitute from the nearest easier
 difficulty and never add extra hard questions to Fixação/Dia.
 

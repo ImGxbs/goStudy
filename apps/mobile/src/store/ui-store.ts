@@ -42,6 +42,26 @@ interface UiState {
     paused: boolean;
     onTogglePause: () => void;
   } | null;
+  /**
+   * Slice 1 question chrome: while a practice session runs, the
+   * Screen shell hides its own title/subtitle (the session header
+   * is the single header) and pins the Responder pill fixed above
+   * the island. Scoped by pathname so a kept-alive tab never shows
+   * another tab's pill; cleared when the session unmounts.
+   * Ephemeral only; the press callback belongs to the live session.
+   */
+  questionChrome: {
+    pathname: string;
+    hideHeader: boolean;
+    footer: {
+      label: string;
+      busy: boolean;
+      disabled: boolean;
+      onPress: () => void;
+    } | null;
+  } | null;
+  /** Measured island height (tabs or Now Bar) for scroll padding only. */
+  islandHeight: number;
   /** Slice 3 M9: low-end override (auto/on/off), persisted setting. */
   lowEndMode: LowEndMode;
   /** Slice 3 M9: detected weak device; null until the device read lands. */
@@ -74,6 +94,8 @@ interface UiState {
   setHapticsEnabled: (hapticsEnabled: boolean) => void;
   setFeedbackSoundEnabled: (feedbackSoundEnabled: boolean) => void;
   setNowBar: (nowBar: UiState["nowBar"]) => void;
+  setQuestionChrome: (questionChrome: UiState["questionChrome"]) => void;
+  setIslandHeight: (islandHeight: number) => void;
   setLowEndMode: (lowEndMode: LowEndMode) => void;
   setDeviceWeak: (deviceWeak: boolean | null) => void;
   setWifiOnlyFills: (wifiOnlyFills: boolean) => void;
@@ -104,6 +126,8 @@ export const useUiStore = create<UiState>()((set) => ({
   hapticsEnabled: true,
   feedbackSoundEnabled: false,
   nowBar: null,
+  questionChrome: null,
+  islandHeight: 60,
   lowEndMode: "auto",
   deviceWeak: null,
   wifiOnlyFills: false,
@@ -121,6 +145,11 @@ export const useUiStore = create<UiState>()((set) => ({
   setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
   setFeedbackSoundEnabled: (feedbackSoundEnabled) => set({ feedbackSoundEnabled }),
   setNowBar: (nowBar) => set({ nowBar }),
+  setQuestionChrome: (questionChrome) => set({ questionChrome }),
+  setIslandHeight: (islandHeight) =>
+    set((state) =>
+      Math.abs(state.islandHeight - islandHeight) < 1 ? state : { islandHeight },
+    ),
   setLowEndMode: (lowEndMode) => set({ lowEndMode }),
   setDeviceWeak: (deviceWeak) => set({ deviceWeak }),
   setWifiOnlyFills: (wifiOnlyFills) => set({ wifiOnlyFills }),

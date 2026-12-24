@@ -61,8 +61,12 @@ Release signing reads `GOSTUDY_STORE_FILE`, `GOSTUDY_STORE_PASSWORD`,
 `GOSTUDY_KEY_ALIAS`, `GOSTUDY_KEY_PASSWORD` from
 `~/.gradle/gradle.properties` only (patch the generated
 `android/app/build.gradle` signingConfigs.release as in
-STAGE-9-NOTES.md after each prebuild; without the properties it falls
-back to the debug key). Install: copy the APK to the phone and open
+STAGE-9-NOTES.md after each prebuild). Signing is fail-closed:
+release tasks abort with a clear error when any `GOSTUDY_*`
+property is missing or the keystore file does not exist — a
+release build never falls back to the debug key. CI
+(`.github/workflows/ci.yml`) runs typecheck/lint/tests only: no
+APK, no signing, no secrets. Install: copy the APK to the phone and open
 it; updates install over the previous version, keeping data, as long
 as the same keystore signs them.
 

@@ -81,6 +81,10 @@ import {
   type RemediationSuggestion,
   type TopicIncidence,
 } from "../learning-science/slice4-logic";
+import {
+  areaCalibrations,
+  returnIntervalMultiplierForFact,
+} from "../learning-loops/calibration-logic";
 import { rescopeAssignments } from "../product/slice7-logic";
 import { loadSlice7Settings } from "../product/slice7-service";
 import { weeklyReviewRule } from "./refinement2d-logic";
@@ -402,8 +406,20 @@ export async function loadRefinementData(token?: ProfileToken): Promise<Refineme
     });
   }
 
+  const calibrationAreas = areaCalibrations(facts);
   const wrongStates = wrongReturnStates(facts, {
     consolidatedQuestionIds: consolidatedQuestionIds(facts, questions),
+    // Calibration scales dueAt: confident-wrong sooner, strong later.
+    returnIntervalMultiplierForAttempt: (attempt) =>
+      returnIntervalMultiplierForFact(
+        {
+          confidence: attempt.confidence ?? null,
+          isCorrect: attempt.isCorrect,
+          topicId: attempt.topicId ?? null,
+          subjectId: attempt.subjectId ?? null,
+        },
+        calibrationAreas,
+      ),
   });
   const notebookGroups = errorNotebookGroups({
     questions,
@@ -1242,11 +1258,20 @@ export async function loadReviewTopicIds(subjectId: string): Promise<ReadonlySet
     new AttemptRepository(driver).list(profileId),
   ]);
   const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
-  const wrong = wrongReturnStates(enrichAttempts(attempts, questions), {
-    consolidatedQuestionIds: consolidatedQuestionIds(
-      enrichAttempts(attempts, questions),
-      questions,
-    ),
+  const facts = enrichAttempts(attempts, questions);
+  const calibrationAreas = areaCalibrations(facts);
+  const wrong = wrongReturnStates(facts, {
+    consolidatedQuestionIds: consolidatedQuestionIds(facts, questions),
+    returnIntervalMultiplierForAttempt: (attempt) =>
+      returnIntervalMultiplierForFact(
+        {
+          confidence: attempt.confidence ?? null,
+          isCorrect: attempt.isCorrect,
+          topicId: attempt.topicId ?? null,
+          subjectId: attempt.subjectId ?? null,
+        },
+        calibrationAreas,
+      ),
   });
   const out = new Set<string>();
   for (const question of questions) {

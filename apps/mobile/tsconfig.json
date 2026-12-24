@@ -3,7 +3,7 @@
     "jsx": "react-native",
     "lib": ["ES2022", "DOM"],
     "noEmit": true,
-    "types": ["react", "react-native"]
+    "types": ["react", "react-native", "jest"]
   },
   "extends": "../../tsconfig.base.json",
   "include": ["app", "src", ".expo/types/**/*.ts", "expo-env.d.ts"]

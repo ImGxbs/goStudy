@@ -343,6 +343,17 @@ export interface EffectTokens {
   translucent: boolean;
   /** Area cards render a gradient (false = flat tonal / flat). */
   gradientEnabled: boolean;
+  /**
+   * The goStudy print brand gradient (g pink->violet) paints the
+   * primary action / Responder pill / progress fill. ONLY the
+   * default print theme enables it: One UI keeps its blue filled
+   * pill, Liquid Glass its translucent glass button, Material its
+   * MD3 filled button — the print identity never leaks into an
+   * authentic theme (slice 4). Distinct from gradientEnabled,
+   * which also gates each theme's own area-card gradients
+   * (One UI pastel, Liquid Glass tinted glass).
+   */
+  brandGradientEnabled: boolean;
   /** Colorful ambient background stops behind glass (Liquid Glass). */
   ambientColors: readonly string[];
   ambientOpacity: number;
@@ -571,6 +582,7 @@ type NewEffectKeys =
   | "blurTint"
   | "translucent"
   | "gradientEnabled"
+  | "brandGradientEnabled"
   | "ambientColors"
   | "ambientOpacity"
   | "specularWidth"
@@ -589,6 +601,7 @@ function completeEffects(seed: EffectSeed, dark: boolean): EffectTokens {
     blurTint: dark ? "dark" : "light",
     translucent: false,
     gradientEnabled: true,
+    brandGradientEnabled: false,
     ambientColors: [],
     ambientOpacity: 0,
     specularWidth: 1,
@@ -649,6 +662,19 @@ export const goStudyBrand = {
   gGradient: ["#FF2D96", "#913CFF"],
   /** Icon `S` gradient, exact stops. */
   sGradient: ["#FF8C00", "#FF2D6E"],
+  /**
+   * Calculated AA veil for pill text over the g gradient only.
+   * White label text on the raw pink stop #FF2D96 measures
+   * 3.46:1 (fails AA for the 14-17sp pill label; the violet stop
+   * passes at 4.89:1). Compositing the icon background #0B0714 at
+   * 18% over the gradient lifts the worst sampled point to
+   * 4.82:1 while leaving both print stops verbatim underneath —
+   * the gradient still reads pink->violet, just a shade deeper
+   * under the label. Applied only where text sits on the brand
+   * gradient (primary pill, Responder pill); progress bars and
+   * hero gradients keep the raw print stops with no veil.
+   */
+  pillTextVeil: "rgba(11,7,20,0.18)",
   /** Print neutrals, verbatim. */
   surface: "#150F1F",
   elevated: "#21242D",
@@ -955,6 +981,9 @@ export const initialDarkTheme: Theme = {
       decorativeIconOpacity: 0,
       decorativeShapeOpacity: 0.1,
       glassBorderWidth: 1,
+      // Prints: primary pill / Responder / progress carry the
+      // brand g gradient verbatim (only theme that may).
+      brandGradientEnabled: true,
       cardBorderWidth: 0,
       shadowOpacity: 0,
       shadowRadius: 0,

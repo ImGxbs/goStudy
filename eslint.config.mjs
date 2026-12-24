@@ -1,21 +1,35 @@
 import js from "@eslint/js";
 import react from "eslint-plugin-react";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/node_modules/**", "**/.expo/**", "**/dist/**", "**/coverage/**"],
+    ignores: [
+      "**/node_modules/**",
+      "**/.expo/**",
+      "**/dist/**",
+      "**/coverage/**",
+      // Generated question-seed data chunks (base64 gzip).
+      "apps/mobile/src/practice/question-seed/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
     files: ["apps/mobile/**/*.{ts,tsx}"],
-    plugins: { react },
+    plugins: { react, "react-hooks": reactHooks },
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     settings: { react: { version: "detect" } },
     rules: {
+      // Hooks order is a crash class on-device (conditional/early-
+      // return hooks crashed the expanded flashcard, 2026-12-22):
+      // rules-of-hooks is an error, exhaustive-deps a warning so
+      // stale-closure risk is visible without blocking delivery.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       // No hardcoded UI strings: user-visible text lives in packages/i18n.
       "react/jsx-no-literals": [
         "error",
@@ -314,9 +328,36 @@ export default tseslint.config(
             "chosen",
             "edit",
             "dismiss",
+            // Slice 5 Maestro/RNTL testID identifiers, not UI text.
+            "tab-",
+            "onboarding-goal-",
+            "question-option-",
+            "question-option-true",
+            "question-option-false",
+            "answer-hidden-note",
+            "answer-pill",
+            "practice-mode-daily",
+            "practice-mode-fixation",
+            "practice-mode-review",
+            "practice-mode-challenge",
+            "practice-mode-simulado",
+            "flashcard-preview",
+            "flashcard-expanded-card",
+            "flashcard-close",
+            "flashcard-previous",
+            "flashcard-flip",
+            "flashcard-next",
+            "profile-import-password",
+            "switch", // accessibility role identifier
           ],
         },
       ],
     },
+  },
+  {
+    // Slice 5 component tests: fixture strings are test data, and
+    // jest globals come from @types/jest.
+    files: ["apps/mobile/**/*.component.test.tsx", "apps/mobile/jest.setup.ts"],
+    rules: { "react/jsx-no-literals": "off" },
   },
 );

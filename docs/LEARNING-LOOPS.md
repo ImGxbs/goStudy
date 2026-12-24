@@ -40,9 +40,13 @@ right/wrong 0.05.
   porque…") classified deterministically (sign, unit, magnitude,
   absolute term, missed negation, partial truth, keyword echo,
   honest generic fallback) plus a hint, then exactly one retry
-  with the wrong option marked/disabled. Only the final answer is
-  recorded (hintLevel ≥ 1), so attempts/mastery are not inflated;
-  repaired answers show a repair notice (partial-credit signal).
+  with the wrong option marked/disabled. A repaired question
+  records BOTH attempts — the first wrong pick, then the hinted
+  correct (hintLevel ≥ 1) — so the error enters spaced return and
+  the question keeps returning (1d → 3d → 7d) until answered
+  correctly WITHOUT a hint in spaced sessions; the immediate
+  repair retry alone never retires it. Repaired answers show a
+  repair notice (partial-credit signal).
 - Leak guard: feedback payload structurally cannot carry the
   correct option/index/explanation; `buildRepairReveal` throws
   before the session ends. Giving up records the original wrong

@@ -10,6 +10,7 @@ import {
   expandedBankProvider,
   guessMateria,
   materiaForCatalogSubject,
+  mergedQuestionReason,
   materiasForCatalogSubject,
   parseEmbeddedAlternatives,
   selectExpandedCandidates,
@@ -952,5 +953,46 @@ describe("bank maximization (audit 2026-12-23)", () => {
     expect(result.candidates.every((c) => c.provenanceTier === "official")).toBe(true);
     // Dedup by external id in selection.
     expect(new Set(result.candidates.map((c) => c.externalId)).size).toBe(result.candidates.length);
+  });
+});
+
+describe("mergedQuestionReason single-neighbour calibration (seed audit 2026-12-24)", () => {
+  it("catches one swallowed header inside an alternative", () => {
+    expect(
+      mergedQuestionReason("Assinale a alternativa correta sobre o texto.", [
+        "seguia a mãe.",
+        "ficava em casa.",
+        "Questão 12 Um trem parte da estação central.",
+      ]),
+    ).toBe("merged-questions");
+  });
+
+  it("catches one prior alternatives block inside the statement, any marker style", () => {
+    expect(
+      mergedQuestionReason(
+        "Questão anterior sobre história.\na) um\nb) dois\nc) três\nd) quatro\nAgora responda sobre geografia.",
+        ["um", "dois", "três", "quatro"],
+      ),
+    ).toBe("merged-questions");
+  });
+
+  it("catches next texto-base tail in the last alternative and page footers", () => {
+    expect(
+      mergedQuestionReason("De acordo com o texto, é correto afirmar que", [
+        "a tese é verdadeira.",
+        "a tese é falsa.\nTEXTO IV\nApelo\nAmanhã faz um mês.",
+      ]),
+    ).toBe("merged-questions");
+    expect(mergedQuestionReason("Enunciado limpo.", ["3\n• 18 •", "4"])).toBe("exam-footer");
+  });
+
+  it("keeps clean questions and base-text range instructions", () => {
+    expect(
+      mergedQuestionReason(
+        "Leia o texto para responder às questões de 21 a 24.\nTexto-base completo aqui.\nDe acordo com o texto, o autor defende que",
+        ["a tese central.", "outra tese."],
+      ),
+    ).toBeNull();
+    expect(mergedQuestionReason("Considere f(x) = 2x + 3. O valor de f(4) é", ["8", "9", "11"])).toBeNull();
   });
 });

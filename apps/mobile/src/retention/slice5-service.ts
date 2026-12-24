@@ -674,7 +674,11 @@ export async function syncRetentionNotification(performance: PerformanceData): P
           title: t("content.calendarNotifTitle"),
           body: entry
             ? alert.exact
-              ? t("content.calendarNotifExact", { title: entry.title, days: alert.daysBefore })
+              ? t("content.calendarNotifExact", {
+                  title: entry.title,
+                  days: alert.daysBefore,
+                  count: alert.daysBefore,
+                })
               : t("content.calendarNotifWindow", { title: entry.title })
             : t("content.calendarNotifWindow", { title: "" }),
           fireAtMs: alert.fireAtMs,

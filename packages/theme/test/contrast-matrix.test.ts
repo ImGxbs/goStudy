@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { themes, type Theme } from "../src/index";
+import { goStudyBrand, themes, type Theme } from "../src/index";
 
 /**
  * Pre-APK Slice 3 (M6) — muted/placeholder/disabled AA matrix.
@@ -232,6 +232,37 @@ describe("M6 contrast matrix (all 8 themes)", () => {
           `${theme.id} ${fg} on ${bg}`,
         ).toBeGreaterThanOrEqual(AA_TEXT);
       }
+    }
+  });
+
+  it("pill label is AA over the brand g gradient via the calculated veil", () => {
+    // White pill text on the raw pink stop fails AA (3.46:1) at
+    // label sizes; the veil token is the calculated fix, applied
+    // only under pill text (primary/Responder pills). Print stops
+    // stay verbatim underneath.
+    const [pink, violet] = goStudyBrand.gGradient;
+    expect(ratioOf(parseColor("#FFFFFF"), parseColor(pink))).toBeLessThan(AA_TEXT);
+    expect(goStudyBrand.gGradient).toEqual(["#FF2D96", "#913CFF"]);
+    const veil = parseColor(goStudyBrand.pillTextVeil);
+    // Subtle: alpha stays a shade, not a repaint of the gradient.
+    expect(veil[3]).toBeGreaterThan(0);
+    expect(veil[3]).toBeLessThanOrEqual(0.2);
+    // Worst point along the interpolated gradient, veil composited.
+    const a = parseColor(pink);
+    const b = parseColor(violet);
+    for (let step = 0; step <= 20; step++) {
+      const t = step / 20;
+      const stop: Rgba = [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        1,
+      ];
+      const veiled = compositeOver(veil, stop);
+      expect(
+        ratioOf(parseColor("#FFFFFF"), veiled),
+        `veil over gradient step ${step}`,
+      ).toBeGreaterThanOrEqual(AA_TEXT);
     }
   });
 

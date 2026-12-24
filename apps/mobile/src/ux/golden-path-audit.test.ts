@@ -73,7 +73,7 @@ describe("M11 golden-path invariants", () => {
   it("disabled states are announced, not just dimmed", () => {
     expect(read("src/components/app-button.tsx")).toContain("disabled: disabled || busy");
     expect(read("src/components/learning/shared.tsx")).toContain(
-      "accessibilityState={{ selected, disabled }}",
+      "accessibilityState={radioAccessibilityState(selected, disabled)}",
     );
   });
 });

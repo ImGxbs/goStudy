@@ -27,8 +27,11 @@
  *   required (annulled excluded, never guessed), alternatives must
  *   parse completely for the edition's alternative count, missing
  *   figure/base-text context rejected, subject classified from the
- *   caderno's section headers / gabarito discipline column /
- *   keyword guess (unclassified stays unlabeled, never invented),
+ *   gabarito discipline column / caderno section headers, then a
+ *   banca-scoped EF classifier (ETEC interleaves areas with no
+ *   ranges; COTIL ranges act as a bonus content can override) so
+ *   official questions are grouped instead of discarded
+ *   unclassified — provenance stays exact, only grouping is inferred,
  *   banca + year + official link provenance on every candidate.
  * - Combined gabarito/comentada files (COTUCA quadro on page 1,
  *   COTIL com_respostas/comentada) are answer-leak risks: the
@@ -49,7 +52,13 @@ import {
   type DedupQuestionLike,
 } from "@study-platform/core";
 
-import { guessMateria, missingContextReason, parseEmbeddedAlternatives } from "./expanded-bank";
+import {
+  cleanExamExtractionArtifacts,
+  guessMateria,
+  mergedQuestionReason,
+  missingContextReason,
+  parseEmbeddedAlternatives,
+} from "./expanded-bank";
 import type { QuestionCandidate } from "./port";
 
 export const OFFICIAL_ARCHIVE_PROVIDER_ID = "official-archive";
@@ -80,7 +89,13 @@ export const OFFICIAL_ARCHIVES: readonly OfficialArchive[] = [
     banca: "etec",
     bancaNome: "ETEC",
     archiveUrl: "https://vestibulinho.etec.sp.gov.br/provas-gabaritos/",
-    pdfHosts: ["dados.cps.sp.gov.br", "vestibulinho.etec.sp.gov.br", "fatweb.s3.amazonaws.com"],
+    pdfHosts: [
+      "dados.cps.sp.gov.br",
+      "vestibulinho.etec.sp.gov.br",
+      "fatweb.s3.amazonaws.com",
+      // CPS WordPress uploads (2013-2016 cadernos/gabaritos oficiais)
+      "bkpsitecpsnew.blob.core.windows.net",
+    ],
     coverage:
       "Índice oficial de provas e gabaritos 2017-2027 (sem 2021); PDFs no S3 da FAT (fatweb) e dados abertos CPS 2009-2026. Índice pode responder desafio anti-bot; o manifesto curado evita o índice em runtime",
     terms:
@@ -359,6 +374,8 @@ export interface OfficialExamParseReport {
   detected: number;
   /** Blocks rejected by a quality gate, by reason. */
   rejected: Record<string, number>;
+  /** Candidates with no subject label (pack leg skips these). */
+  unclassified: number;
 }
 
 const SECTION_SUBJECTS: { pattern: RegExp; materia: string }[] = [
@@ -383,6 +400,458 @@ function sectionSubject(line: string): string | null {
   return null;
 }
 
+/* Subject classification (ETEC/COTIL weak spot) -------------------------
+ *
+ * ETEC cadernos are NOT separated by subject: the edital fixes four
+ * BNCC areas (Linguagens/Português, Matemática, Ciências da Natureza,
+ * Ciências Humanas) and questions interleave, often multidisciplinary
+ * — there are no honest subject ranges to declare. COTIL's current
+ * 48-question format declares 12 Português / 12 Matemática / 8
+ * Ciências / 8 História / 8 Geografia (ranges on the 2024-2026
+ * manifest entries), but older editions differ (2023: 40 questions,
+ * Português/Humanas/Matemática/Ciências), so ranges alone cannot
+ * classify the archive. The old path (section header -> range ->
+ * conservative keyword guess needing a clear margin) left most
+ * ETEC/COTIL candidates unclassified, and the offline-pack leg then
+ * skipped them: official questions were discarded for lack of a
+ * label.
+ *
+ * Fix: classify inside the banca's known candidate set. Every
+ * ETEC/COTIL question IS one of the declared subjects, so an argmax
+ * over weighted EF lexicons + structural signals (numeric options,
+ * digit/operator density, units, chemical formulas, long prose) with
+ * composition priors always yields the best grouping label instead of
+ * dropping the question. Provenance (banca/year/official) stays exact;
+ * only the practice-grouping subject is inferred, and a manifest range
+ * acts as a strong bonus that clear content can still override (an
+ * older edition whose order changed is not mislabeled by the range).
+ * Gabarito-declared disciplines and caderno section headers remain
+ * authoritative above this classifier.
+ */
+const OFFICIAL_MATERIA_CANDIDATES: Record<string, readonly string[]> = {
+  etec: ["portugues", "matematica", "ciencias", "historia", "geografia"],
+  cotil: ["portugues", "matematica", "ciencias", "historia", "geografia"],
+  cotuca: ["portugues", "matematica", "ciencias"],
+  ifsc: ["portugues", "matematica", "historia", "ciencias"],
+  faetec: ["portugues", "matematica"],
+  ifsp: ["portugues", "matematica"],
+};
+
+/** Composition priors: break ties/zero-signal toward the bigger areas. */
+const MATERIA_PRIOR: Record<string, number> = {
+  portugues: 0.6,
+  matematica: 0.5,
+  ciencias: 0.4,
+  historia: 0.3,
+  geografia: 0.3,
+};
+
+/** Ensino Fundamental lexicons, normalized (no accents), prefix-matched. */
+const EF_MATERIA_LEXICON: Record<string, readonly string[]> = {
+  portugues: [
+    "verbo",
+    "substantivo",
+    "adjetivo",
+    "adverbio",
+    "pronome",
+    "sujeito",
+    "predicado",
+    "oracao",
+    "sintaxe",
+    "concordancia",
+    "regencia",
+    "crase",
+    "pontuacao",
+    "vocabulo",
+    "palavra",
+    "frase",
+    "texto",
+    "tirinha",
+    "poema",
+    "poesia",
+    "verso",
+    "estrofe",
+    "eu lirico",
+    "figura de linguagem",
+    "metafora",
+    "ironia",
+    "genero textual",
+    "interpretacao",
+    "interlocutor",
+    "narrador",
+    "personagem",
+    "cancao",
+    "cronica",
+    "conto",
+    "romance",
+    "autor",
+    "leitura",
+    "ambiguidade",
+    "sinonimo",
+    "antonimo",
+    "homonimo",
+    "acentuacao",
+    "ortografia",
+    "gramatica",
+    "lingua portuguesa",
+    "presente do indicativo",
+    "tempo verbal",
+    "funcao da linguagem",
+    "propaganda",
+    "anuncio publicitario",
+    "meme",
+    "infografico",
+    "quadrinhos",
+    "linguagem verbal",
+    "linguagem nao verbal",
+    "literatura",
+    "excerto",
+    "reescrita",
+    "vocativo",
+    "aposto",
+    "morfologia",
+    "semantica",
+  ],
+  matematica: [
+    "equacao",
+    "funcao",
+    "triangulo",
+    "retangulo",
+    "circunferencia",
+    "perimetro",
+    "area",
+    "volume",
+    "angulo",
+    "fracao",
+    "porcentagem",
+    "probabilidade",
+    "media aritmetica",
+    "mediana",
+    "razao",
+    "proporcao",
+    "proporcional",
+    "juros",
+    "desconto",
+    "numero",
+    "inteiro",
+    "decimal",
+    "raiz quadrada",
+    "potencia",
+    "polinomio",
+    "geometria",
+    "teorema",
+    "pitagoras",
+    "sequencia numerica",
+    "progressao",
+    "logaritmo",
+    "seno",
+    "cosseno",
+    "tangente",
+    "diagonal",
+    "hipotenusa",
+    "cateto",
+    "paralelepipedo",
+    "cilindro",
+    "esfera",
+    "prisma",
+    "malha quadriculada",
+    "expressao numerica",
+    "incognita",
+    "coeficiente",
+    "divisivel",
+    "multiplo",
+    "divisor",
+    "quadrado",
+    "cubo",
+    "raizes",
+    "inequacao",
+    "sistema de equacoes",
+    "plano cartesiano",
+    "coordenadas do ponto",
+  ],
+  ciencias: [
+    "celula",
+    "dna",
+    "gene",
+    "genetica",
+    "fotossintese",
+    "respiracao celular",
+    "ecossistema",
+    "especie",
+    "organismo",
+    "vacina",
+    "anticorpos",
+    "virus",
+    "bacteria",
+    "doenca",
+    "digestao",
+    "intestino",
+    "estomago",
+    "orgao",
+    "sangue",
+    "coracao",
+    "pulmao",
+    "clorofila",
+    "plantas",
+    "animais",
+    "evolucao",
+    "selecao natural",
+    "cadeia alimentar",
+    "predador",
+    "habitat",
+    "biodiversidade",
+    "energia eletrica",
+    "circuito",
+    "corrente eletrica",
+    "velocidade",
+    "aceleracao",
+    "forca",
+    "atrito",
+    "gravidade",
+    "trajetoria",
+    "calor especifico",
+    "densidade",
+    "pressao",
+    "onda",
+    "espelho",
+    "lente",
+    "atomo",
+    "molecula",
+    "eletron",
+    "proton",
+    "reacao quimica",
+    "acido",
+    "solucao",
+    "substancia",
+    "mistura",
+    "fenomeno fisico",
+    "fenomeno quimico",
+    "combustao",
+    "oxidacao",
+    "tabela periodica",
+    "elemento quimico",
+    "gas carbonico",
+    "oxigenio",
+    "hidrogenio",
+    "efeito estufa",
+    "aquecimento global",
+    "controle biologico",
+    "praga",
+    "proteina",
+    "carboidrato",
+    "lipidio",
+    "vitamina",
+    "hormonio",
+    "sistema nervoso",
+    "sistema digestorio",
+    "fotossintese",
+    "respiracao",
+  ],
+  historia: [
+    "seculo",
+    "guerra mundial",
+    "ditadura",
+    "escravidao",
+    "colonizacao",
+    "colonia",
+    "imperio",
+    "republica",
+    "independencia do brasil",
+    "proclamacao",
+    "revolucao",
+    "idade media",
+    "feudalismo",
+    "renascimento",
+    "iluminismo",
+    "capitalismo",
+    "socialismo",
+    "nazismo",
+    "fascismo",
+    "holocausto",
+    "guerra fria",
+    "indigena",
+    "quilombo",
+    "abolicao",
+    "lei aurea",
+    "getulio vargas",
+    "era vargas",
+    "regime militar",
+    "golpe",
+    "democracia",
+    "constituicao",
+    "cidadania",
+    "direitos humanos",
+    "etnocentrismo",
+    "racismo",
+    "xenofobia",
+    "semana de arte moderna",
+    "modernismo",
+    "antropofagia",
+    "bicentenario",
+    "dom pedro",
+    "bandeirantes",
+    "escravizados",
+    "povos originarios",
+    "civilizacao",
+    "egito antigo",
+    "grecia antiga",
+    "roma antiga",
+    "imperio romano",
+    "cruzadas",
+    "reforma protestante",
+    "absolutismo",
+    "burguesia",
+    "proletariado",
+    "revolucao industrial",
+    "primeira guerra",
+    "segunda guerra",
+    "crise de 1929",
+    "muro de berlim",
+    "uniao sovietica",
+    "processo historico",
+    "memoria nacional",
+    "nacionalismo",
+  ],
+  geografia: [
+    "clima",
+    "relevo",
+    "mapa",
+    "cartografia",
+    "escala cartografica",
+    "latitude",
+    "longitude",
+    "coordenadas geograficas",
+    "populacao",
+    "urbanizacao",
+    "rural",
+    "urbano",
+    "migracao",
+    "migrantes",
+    "refugiados",
+    "deslocamento forcado",
+    "globalizacao",
+    "territorio",
+    "paisagem",
+    "bioma",
+    "cerrado",
+    "amazonia",
+    "caatinga",
+    "mata atlantica",
+    "pantanal",
+    "bacia hidrografica",
+    "planalto",
+    "planicie",
+    "litoral",
+    "oceano",
+    "continente",
+    "hemisferio",
+    "fuso horario",
+    "rotacao da terra",
+    "translacao",
+    "estacoes do ano",
+    "chuvas",
+    "seca",
+    "desertificacao",
+    "agropecuaria",
+    "agricultura",
+    "pecuaria",
+    "industria",
+    "comercio",
+    "transporte",
+    "recursos naturais",
+    "desmatamento",
+    "queimadas",
+    "fronteira",
+    "regiao",
+    "nordeste",
+    "sudeste",
+    "centro oeste",
+    "densidade demografica",
+    "natalidade",
+    "mortalidade",
+    "expectativa de vida",
+    "piramide etaria",
+    "meio tecnico",
+    "meio ambiente",
+    "poluicao",
+    "solo",
+    "rio",
+  ],
+};
+
+export interface OfficialMateriaClassification {
+  materia: string;
+  /** Winning score (lexicon + structural + prior + range bonus). */
+  score: number;
+  /** Runner-up score; small margin = multidisciplinary/uncertain. */
+  runnerUpScore: number;
+}
+
+/**
+ * Best grouping subject for an official vestibulinho question inside
+ * the banca's declared candidate set, or null for bancas without a
+ * known set (caller falls back to the conservative keyword guess).
+ * `rangeMateria` (manifest subject range for that question number)
+ * adds a strong bonus, never a hard override.
+ */
+export function classifyOfficialMateria(
+  input: { statement: string; options: readonly string[] },
+  banca: string,
+  rangeMateria?: string | null,
+): OfficialMateriaClassification | null {
+  const candidates = OFFICIAL_MATERIA_CANDIDATES[banca];
+  if (!candidates) return null;
+  const text = `${input.statement} ${input.options.join(" ")}`;
+  const normalized = ` ${normalizeSearchText(text)} `;
+  const scores = new Map<string, number>();
+  for (const materia of candidates) {
+    let score = MATERIA_PRIOR[materia] ?? 0;
+    for (const term of EF_MATERIA_LEXICON[materia] ?? []) {
+      if (normalized.includes(` ${term}`)) {
+        score += term.includes(" ") ? 3 : term.length >= 9 ? 2 : 1;
+      }
+    }
+    scores.set(materia, score);
+  }
+  const add = (materia: string, points: number) => {
+    if (scores.has(materia)) scores.set(materia, (scores.get(materia) ?? 0) + points);
+  };
+  // Structural signals the lexicon cannot see.
+  const digits = (text.match(/\d/g) ?? []).length;
+  const operators = (text.match(/[=<>+*/^%]/g) ?? []).length;
+  const numericOptions = input.options.filter((option) =>
+    /^[\sR$€£+-]*\d[\d\s.,/%a-z²³°-]*$/i.test(option.trim()),
+  ).length;
+  if (digits >= 6) add("matematica", 1);
+  if (operators >= 3) add("matematica", 2);
+  if (/R\$/.test(text)) add("matematica", 2);
+  if (input.options.length > 0 && numericOptions >= Math.ceil(input.options.length / 2)) {
+    // Numeric options alone do not make it Matemática: Ciências
+    // (velocidade, densidade, potência) also answers in numbers.
+    add("matematica", 2);
+  }
+  if (
+    /\b(calcule|quantos|quantas|qual o valor|determine o valor)\b/i.test(
+      normalizeSearchText(input.statement),
+    )
+  ) {
+    add("matematica", 2);
+  }
+  if (/\b(km\/h|m\/s|kwh|volts?|amperes?|newtons?|joules?|watts?)\b/i.test(text)) {
+    add("ciencias", 2);
+  }
+  if (/\b[A-Z][a-z]?\d/.test(input.statement)) add("ciencias", 2);
+  if (/\b(1[5-9]\d\d|20[0-2]\d)\b/.test(input.statement)) add("historia", 1);
+  // Long prose with almost no digits reads as Linguagens/Humanas;
+  // Português is the ETEC/COTIL default for texto-base questions.
+  if (input.statement.length >= 600 && digits <= 4) add("portugues", 2);
+  if (rangeMateria && scores.has(rangeMateria)) add(rangeMateria, 4);
+
+  const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+  const [materia, score] = ranked[0] ?? ["portugues", 0];
+  return { materia, score, runnerUpScore: ranked[1]?.[1] ?? 0 };
+}
+
 interface QuestionBlock {
   numero: number;
   text: string;
@@ -399,21 +868,46 @@ interface QuestionBlock {
  * enumerations from becoming fake questions.
  */
 export function splitOfficialExamBlocks(text: string, expectedQuestions?: number): QuestionBlock[] {
-  const lines = normalizeMathGlyphs(text)
-    .replace(/\r\n?/g, "\n")
+  const lines = cleanExamExtractionArtifacts(normalizeMathGlyphs(text))
     // IFSP cadernos render the header as "quest Ã o 01" (spaced
     // glyphs); fold it back so the header pattern can see it.
     .replace(/quest\s*[ãÃ]\s*o\s+(\d)/gi, "Questão $1")
+    // Header split across runs/lines ("Questão\n01", ETEC 2026/2).
+    .replace(/quest[aã]o\s*\n\s*0*(\d{1,3})\b/gi, "Questão $1")
+    // Two-column extraction glues headers to the previous line
+    // ("...em 5 anos.Questão 09De acordo..."): put every explicit
+    // header on its own line so it can split blocks. A header
+    // mention inside prose ("questões 5 e 6") never matches.
+    .replace(/([^\n])\s*(Quest[aã]o\s*0*\d{1,3}\b)/gi, "$1\n$2")
     .split("\n");
   const blocks: QuestionBlock[] = [];
   let current: { numero: number; lines: string[]; sectionMateria: string | null } | null = null;
   let currentSection: string | null = null;
   let nextExpected = 1;
+  const preamble: string[] = [];
+  let preambleBase = "";
 
+  const explicitHeaderOf = (line: string): number | null => {
+    const questao = line.trim().match(/^quest[aã]o\s*0*(\d{1,3})(?:\b|(?=[A-ZÀ-Þ]))/i);
+    return questao ? Number(questao[1]) : null;
+  };
+  // When the caderno uses explicit "Questão NN" headers (ETEC,
+  // IFSC), dotted/bare numbers are NEVER question headers: the
+  // instruction list ("1. Este caderno contém 50 questões...",
+  // up to item 17) otherwise claims blocks 1-17 and the real
+  // Questão 01-17 merge into it, losing a third of the exam
+  // (measured 2026-12-24: ~15 ETEC questions/edition).
+  const explicitCount = new Set(
+    lines.map((line) => explicitHeaderOf(line)).filter((n) => n !== null),
+  ).size;
+  // Threshold, not mere presence: mixed-format cadernos (dotted
+  // headers + one explicit mention) keep their dotted headers.
+  const hasExplicitHeaders = explicitCount >= 8;
   const headerOf = (line: string): number | null => {
     const trimmed = line.trim();
-    const questao = trimmed.match(/^quest[aã]o\s+0*(\d{1,3})\b/i);
-    if (questao) return Number(questao[1]);
+    const questao = explicitHeaderOf(line);
+    if (questao !== null) return questao;
+    if (hasExplicitHeaders) return null;
     const dotted = trimmed.match(/^0*(\d{1,3})\s*[.)]\s+\S/);
     if (dotted) return Number(dotted[1]);
     const bare = trimmed.match(/^0*(\d{1,3})\s+(?=[A-ZÀ-Þ"“'(])/);
@@ -444,17 +938,29 @@ export function splitOfficialExamBlocks(text: string, expectedQuestions?: number
       current = null;
       nextExpected = 1;
     }
+    const explicit = explicitHeaderOf(line) !== null;
     const isHeader =
       numero !== null &&
-      numero >= nextExpected &&
-      numero <= nextExpected + 2 &&
       (expectedQuestions === undefined || numero <= expectedQuestions) &&
-      // "1." instruction lists precede question 1 in every caderno;
-      // a real Q1 block must eventually carry alternatives, which
-      // the gates check — but a dotted header far into the text
-      // with no alternatives yet is still accepted as a block and
-      // rejected by gate, never silently merged into the previous.
-      !(current === null && numero !== 1);
+      (explicit
+        ? // An explicit "Questão NN" header is unambiguous: accept
+          // any jump to a number not seen yet. The old +2 guard
+          // merged ETEC Q05-Q14 into one mega-question when
+          // Q02-Q04 headers were glued or missed (Gabriel,
+          // 2026-12-24); two-column cadernos also surface headers
+          // out of order (Q01, Q03, Q02), so order is restored by
+          // sorting blocks at the end.
+          current === null ||
+          (numero !== current.numero && !blocks.some((block) => block.numero === numero))
+        : numero >= nextExpected &&
+          numero <= nextExpected + 2 &&
+          // "1." instruction lists precede question 1 in every
+          // caderno; a real Q1 block must eventually carry
+          // alternatives, which the gates check — but a dotted
+          // header far into the text with no alternatives yet is
+          // still accepted as a block and rejected by gate, never
+          // silently merged into the previous.
+          !(current === null && numero !== 1));
     if (isHeader && numero !== null) {
       if (current) {
         blocks.push({
@@ -462,12 +968,26 @@ export function splitOfficialExamBlocks(text: string, expectedQuestions?: number
           text: current.lines.join("\n"),
           sectionMateria: current.sectionMateria,
         });
+      } else if (preamble.length > 0) {
+        // Texto-base printed before Questão 01 ("Leia o texto para
+        // responder às questões de 01 a 03. ..."): keep from the
+        // last base-text instruction onward, drop cover/instructions.
+        const joined = preamble.join("\n");
+        const marker = [...joined.matchAll(/(?:leia|observe|analise)[^\n]*quest[õo]es?[^\n]*/gi)].at(-1);
+        if (marker?.index !== undefined) preambleBase = joined.slice(marker.index).trim();
+        preamble.length = 0;
       }
-      current = { numero, lines: [line], sectionMateria: currentSection };
+      current = {
+        numero,
+        lines: [...(preambleBase ? [preambleBase] : []), line],
+        sectionMateria: currentSection,
+      };
+      preambleBase = "";
       nextExpected = numero + 1;
       continue;
     }
     if (current) current.lines.push(line);
+    else preamble.push(line);
   }
   if (current) {
     blocks.push({
@@ -476,7 +996,7 @@ export function splitOfficialExamBlocks(text: string, expectedQuestions?: number
       sectionMateria: current.sectionMateria,
     });
   }
-  return blocks;
+  return blocks.sort((a, b) => a.numero - b.numero);
 }
 
 /**
@@ -487,6 +1007,54 @@ export function splitOfficialExamBlocks(text: string, expectedQuestions?: number
  */
 function attachTrailingBaseTexts(blocks: QuestionBlock[]): QuestionBlock[] {
   const out = blocks.map((block) => ({ ...block }));
+  // Range texto-base: "Leia o texto para responder às questões de
+  // 08 a 12." + passage printed after the previous question's
+  // alternatives (or in the preamble of the first in range). The
+  // passage belongs to EVERY question in the range — attaching it
+  // only to the next one starved the rest (base_text_missing was
+  // ~80 ETEC rejections across 16 editions, 2026-12-24).
+  const rangeInstruction =
+    /(?:leia|observe|analise|considere)[^\n]{0,90}?quest[õo]es?\s+(?:de\s+)?(?:n[úu]meros?\s+)?0*(\d{1,3})\s*(?:a|e|à|-)\s*0*(\d{1,3})\b/i;
+  const pending: { from: number; to: number; text: string }[] = [];
+  for (const block of out) {
+    const match = block.text.match(rangeInstruction);
+    if (!match || match.index === undefined) continue;
+    const from = Number(match[1]);
+    const to = Number(match[2]);
+    if (!(from >= 1 && to >= from && to - from <= 12)) continue;
+    const tail = block.text.slice(match.index).trim();
+    const before = block.text.slice(0, match.index);
+    if (block.numero < from) {
+      // Passage sits in the previous block's tail: cut it there.
+      if (tail.length < 200 || !/\([a-eA-E]\)|\b[a-e]\)\s/.test(before)) continue;
+      block.text = before.trimEnd();
+      pending.push({ from, to, text: tail });
+    } else if (block.numero === from && tail.length >= 200) {
+      // Passage already heads the first block (preamble attach):
+      // share it with the rest of the range.
+      const headerAt = tail.search(/\nquest[aã]o\s*0*\d{1,3}\b/i);
+      let passage = (headerAt > 0 ? tail.slice(0, headerAt) : tail).trim();
+      // The tail also carries the first question's stem + alternatives;
+      // only the instruction + texto-base is shared with the range.
+      const altAt = passage.search(/\n[ \t]*\(?[aA][).]\s/);
+      if (altAt > 0) {
+        passage = passage.slice(0, altAt).trim();
+        const lines = passage.split("\n").filter((line) => line.trim());
+        const lastLine = lines.at(-1) ?? "";
+        if (lines.length > 2 && lastLine.length < 300) {
+          passage = lines.slice(0, -1).join("\n").trim();
+        }
+      }
+      if (passage.length >= 200) pending.push({ from: from + 1, to, text: passage });
+    }
+  }
+  for (const base of pending) {
+    for (const block of out) {
+      if (block.numero < base.from || block.numero > base.to) continue;
+      if (block.text.includes(base.text.slice(0, 80))) continue;
+      block.text = `${base.text}\n${block.text}`;
+    }
+  }
   for (let i = 0; i + 1 < out.length; i++) {
     const block = out[i] as QuestionBlock;
     const baseMatch = block.text.match(/\n[ \t]*(Texto\s+(?:\d+|[IVX]+)\b[\s\S]*)$/);
@@ -498,6 +1066,27 @@ function attachTrailingBaseTexts(blocks: QuestionBlock[]): QuestionBlock[] {
     block.text = before.trimEnd();
     const next = out[i + 1] as QuestionBlock;
     next.text = `${(baseMatch[1] ?? "").trim()}\n${next.text}`;
+  }
+  // Unlabelled texto-base: ETEC prints the passage for the next
+  // questions right after the previous alternatives, with no
+  // "Texto N" heading. When the next block points at "o texto"
+  // and this block carries long prose after its last alternative,
+  // that prose is the base text — move it instead of letting it
+  // poison the last option or starve the next question.
+  for (let i = 0; i + 1 < out.length; i++) {
+    const block = out[i] as QuestionBlock;
+    const next = out[i + 1] as QuestionBlock;
+    if (!/\b(texto|trecho|fragmento|poema)\b/i.test(next.text)) continue;
+    const markers = [...block.text.matchAll(/(?:^|\n)[ \t]*\(?([a-eA-E])(?:\)|\.)[ \t]+/g)];
+    const last = markers.at(-1);
+    if (!last || last.index === undefined) continue;
+    const tail = block.text.slice(last.index);
+    const paragraphs = tail.split(/\n{2,}/);
+    if (paragraphs.length < 2) continue;
+    const baseText = paragraphs.slice(1).join("\n\n").trim();
+    if (baseText.length < 300 || /\([a-eA-E]\)/.test(baseText)) continue;
+    block.text = block.text.slice(0, block.text.length - baseText.length).trimEnd();
+    next.text = `${baseText}\n${next.text}`;
   }
   return out;
 }
@@ -523,6 +1112,7 @@ export function parseOfficialExamTextWithReport(
   const blocks = attachTrailingBaseTexts(splitOfficialExamBlocks(text, meta.expectedQuestions));
   const candidates: QuestionCandidate[] = [];
   const rejected: Record<string, number> = {};
+  let unclassified = 0;
   const reject = (reason: string) => {
     rejected[reason] = (rejected[reason] ?? 0) + 1;
   };
@@ -548,6 +1138,11 @@ export function parseOfficialExamTextWithReport(
       reject("statement-too-short");
       continue;
     }
+    const merged = mergedQuestionReason(statement, options);
+    if (merged) {
+      reject(merged);
+      continue;
+    }
     if (new Set(options.map((option) => normalizeSearchText(option))).size !== options.length) {
       reject("duplicate-alternatives");
       continue;
@@ -566,11 +1161,18 @@ export function parseOfficialExamTextWithReport(
     const rangeMateria =
       meta.subjectRanges?.find((range) => block.numero >= range.from && block.numero <= range.to)
         ?.materia ?? null;
+    // Gabarito discipline / section header are authoritative; then
+    // the banca-scoped classifier (range as bonus, content can
+    // override) so ETEC/COTIL questions are grouped instead of
+    // discarded unclassified; the conservative guess is only the
+    // fallback for bancas without a known candidate set.
     const materia =
       meta.gabaritoSubjects?.[block.numero - 1] ??
       block.sectionMateria ??
+      classifyOfficialMateria({ statement, options }, meta.banca, rangeMateria)?.materia ??
       rangeMateria ??
       guessMateria(`${statement} ${options.join(" ")}`);
+    if (!materia) unclassified += 1;
     candidates.push({
       providerId: OFFICIAL_ARCHIVE_PROVIDER_ID,
       externalId: `official:${meta.banca}-${meta.year}${meta.edition ? `-${meta.edition}` : ""}-q${block.numero}-${hash}`,
@@ -596,7 +1198,7 @@ export function parseOfficialExamTextWithReport(
       sourceName: meta.bancaNome,
     });
   }
-  return { candidates, detected: blocks.length, rejected };
+  return { candidates, detected: blocks.length, rejected, unclassified };
 }
 
 export function parseOfficialExamText(
@@ -644,13 +1246,32 @@ const etecEntry = (
   edition: string,
   id: string,
   fileSuffix: "" | "_1modulo",
+  files?: { prova: string; gabarito: string },
 ): VestibulinhoManifestEntry => ({
   banca: "etec",
   bancaNome: "ETEC",
   year,
   edition,
-  provaUrl: `https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/${id}/Prova${fileSuffix}.pdf`,
-  gabaritoUrl: `https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/${id}/Gabarito${fileSuffix}.pdf`,
+  provaUrl: `https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/${id}/${files?.prova ?? `Prova${fileSuffix}.pdf`}`,
+  gabaritoUrl: `https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/${id}/${files?.gabarito ?? `Gabarito${fileSuffix}.pdf`}`,
+  gabaritoKind: "separate",
+  alternatives: ABCDE,
+  expectedQuestions: 50,
+});
+
+/**
+ * 2013-2016 cadernos live in the CPS WordPress uploads archive
+ * (bkpsitecpsnew), outside the current index. Each pair was
+ * downloaded and self-identifies on page 1 as the official
+ * caderno/gabarito of its edition (verified 2026-12-24).
+ */
+const etecCpsEntry = (year: number, sem: 1 | 2): VestibulinhoManifestEntry => ({
+  banca: "etec",
+  bancaNome: "ETEC",
+  year,
+  edition: `${year}/${sem}`,
+  provaUrl: `https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-${sem}s-${year}.pdf`,
+  gabaritoUrl: `https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/gabarito-vestibulinho-${sem}s-${year}.pdf`,
   gabaritoKind: "separate",
   alternatives: ABCDE,
   expectedQuestions: 50,
@@ -700,23 +1321,70 @@ const ifscEntry = (
 });
 
 /**
- * Exact official URLs verified live 2026-12-23/24. ETEC editions
- * are the fatweb S3 cadernos whose ids are known (2017/1-2025/1;
- * the index lists 2017-2027 excl. 2021 but challenges automated
- * fetch from the dev VM, so unlisted semesters enter only through
- * verified ids — never guessed URLs). COTUCA 2026 is absent from
+ * COTIL current 48-question format (official seleção page, verified
+ * 2026-12-24): 12 Língua Portuguesa, 12 Matemática, 8 Ciências da
+ * Natureza, 8 História, 8 Geografia, in caderno order. Older
+ * editions differ (2023 caderno: 40 questions — Português, Ciências
+ * Humanas, Matemática, Ciências), so ranges attach only to the
+ * 2024-2026 entries and act as a classifier bonus, not an override.
+ */
+const COTIL_48_RANGES = [
+  { from: 1, to: 12, materia: "portugues" },
+  { from: 13, to: 24, materia: "matematica" },
+  { from: 25, to: 32, materia: "ciencias" },
+  { from: 33, to: 40, materia: "historia" },
+  { from: 41, to: 48, materia: "geografia" },
+] as const;
+
+/**
+ * Exact official URLs verified live 2026-12-23/24. ETEC: every
+ * edition the official index (vestibulinho.etec.sp.gov.br/
+ * provas-gabaritos, years 2017-2027 excl. 2021) lists — 16
+ * cadernos, ids/filenames captured from the index detail pages
+ * 2026-12-24, never guessed. No 2025/2, 2022/1 or 2020/2 caderno
+ * is listed (no exam / not published). COTUCA 2026 is absent from
  * the archive list; COTIL 2021/2022 had no exam.
  */
 export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
+  etecEntry(2027, "2027/1", "20271466028", "", {
+    prova: "A-CADERNO-VESTIBULINHO-1SEM2027.pdf",
+    gabarito: "A-GABARITO-VESTIBULINHO-1SEM2027.pdf",
+  }),
+  etecEntry(2026, "2026/2", "20262210689", "", {
+    prova: "A-CADERNO-VESTIBULINHO-2SEM2026.pdf",
+    gabarito: "A-GABARITO-VESTIBULINHO-2SEM2026.pdf",
+  }),
+  etecEntry(2026, "2026/1", "20261176943", "", {
+    prova: "A-CADERNO-VESTIBULINHO-1SEM2026.pdf",
+    gabarito: "A-GABARITO-VESTIBULINHO-1SEM2026.pdf",
+  }),
   etecEntry(2025, "2025/1", "20251468190", ""),
   etecEntry(2024, "2024/2", "20242918930", ""),
   etecEntry(2024, "2024/1", "202423718", ""),
+  etecEntry(2023, "2023/2", "202323718", ""),
   etecEntry(2023, "2023/1", "202311698", ""),
+  etecEntry(2022, "2022/2", "2022027483", ""),
+  etecEntry(2020, "2020/1", "202017430", "_1modulo", {
+    prova: "Prova_1modulo.pdf",
+    gabarito: "Gabarito_1modulo-retificado.pdf",
+  }),
   etecEntry(2019, "2019/2", "201927134", "_1modulo"),
   etecEntry(2019, "2019/1", "201917532", "_1modulo"),
   etecEntry(2018, "2018/2", "201826901", "_1modulo"),
   etecEntry(2018, "2018/1", "201816012", "_1modulo"),
+  etecEntry(2017, "2017/2", "201727490", "_1modulo", {
+    prova: "Prova_1modulo.pdf",
+    gabarito: "Gabarito_1modulo_retificado.pdf",
+  }),
   etecEntry(2017, "2017/1", "201718301", "_1modulo"),
+  etecCpsEntry(2016, 2),
+  etecCpsEntry(2016, 1),
+  etecCpsEntry(2015, 2),
+  etecCpsEntry(2015, 1),
+  etecCpsEntry(2014, 2),
+  etecCpsEntry(2014, 1),
+  etecCpsEntry(2013, 2),
+  etecCpsEntry(2013, 1),
   cotucaEntry(2027),
   cotucaEntry(2025),
   cotucaEntry(2024),
@@ -739,6 +1407,7 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
     gabaritoKind: "comentada",
     alternatives: ABCD,
     expectedQuestions: 48,
+    subjectRanges: COTIL_48_RANGES,
   },
   {
     banca: "cotil",
@@ -750,6 +1419,7 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
     gabaritoKind: "image-only-blocker",
     alternatives: ABCD,
     expectedQuestions: 48,
+    subjectRanges: COTIL_48_RANGES,
     blocker:
       "Gabarito COTIL 2025 é PDF só-imagem (sem camada de texto); sem OCR no Expo Go, a edição é pulada em vez de chutar letras",
   },
@@ -765,6 +1435,7 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
       "Gabarito COTIL 2024 é PDF só-imagem (sem camada de texto, verificado 2026-12-24); sem OCR no Expo Go, a edição é pulada em vez de chutar letras",
     alternatives: ABCD,
     expectedQuestions: 48,
+    subjectRanges: COTIL_48_RANGES,
   },
   {
     banca: "cotil",
@@ -775,7 +1446,11 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
     gabaritoUrl: `${cotilUploads}/gabarito_COTIL2023.pdf`,
     gabaritoKind: "separate",
     alternatives: ABCD,
-    expectedQuestions: 48,
+    // 2023 caderno instructions: "questões enumeradas de 01 a 40"
+    // (verified 2026-12-24) — the 48-question format came later.
+    // No subject ranges: old order (Português/Humanas/Matemática/
+    // Ciências) is classified by content instead.
+    expectedQuestions: 40,
   },
   ...[2019, 2018, 2017, 2016].map((year): VestibulinhoManifestEntry => ({
     banca: "cotil",
@@ -866,6 +1541,8 @@ export interface OfficialExtractionReport {
   newlyExtractable: number;
   /** Blocks rejected by quality gates, by reason. */
   rejected: Record<string, number>;
+  /** Candidates still without a subject label (pack leg skips). */
+  unclassified: number;
   annulled: number[];
   /** Typed blocker/failure reason; null on success. */
   blocker: string | null;
@@ -926,6 +1603,7 @@ export async function extractOfficialEdition(
     replacesUnofficial: 0,
     newlyExtractable: 0,
     rejected: {},
+    unclassified: 0,
     annulled: [],
     blocker: null,
   };
@@ -1006,6 +1684,7 @@ export async function extractOfficialEdition(
   });
   report.checked = parsed.detected;
   report.rejected = parsed.rejected;
+  report.unclassified = parsed.unclassified;
 
   // Dedup BEFORE save: fingerprint every candidate against the
   // whole existing bank (official + unofficial + own + AI).

@@ -667,6 +667,9 @@ export function stripStatementPrefix(statement: string): string {
   return (
     statement
       .replace(/^quest[aã]o\s*\d{1,3}\s*\n/i, "")
+      // Base text attached before the header leaves the own header
+      // mid-statement ("<texto-base>\nQuestão 09\nDe acordo...").
+      .replace(/\nquest[aã]o\s*\d{1,3}\s*\n/gi, "\n")
       .replace(/^\d{1,3}[ºªo°]?\s*quest[aã]o[^\n]*\n/i, "")
       .replace(/^\d{1,3}\s*\n/, "")
       .replace(/^\d{1,3}\s*[-–]\s+(?=[A-ZÀ-Þ])/, "")
@@ -716,6 +719,91 @@ function endsTruncated(text: string): boolean {
 }
 
 /**
+ * Clean PDF extraction artifacts that are never question content:
+ * repeated caderno footers ("4 VESTIBULINHO 1o semestre | 2024"),
+ * justified-spacing "=" glyphs before words ("=é =correto
+ * =afirmar", ETEC 2024), and a header glued to its stem
+ * ("Questão 09De acordo..."). Real equations keep their "=":
+ * the spacing-glyph cleanup only fires when the pattern repeats.
+ */
+export function cleanExamExtractionArtifacts(text: string): string {
+  let cleaned = text
+    .replace(/\r\n?/g, "\n")
+    .replace(
+      /^[ \t]*\d{0,3}[ \t]*VESTIBULINHO[^\n]*(?:semestre|20\d\d)[^\n]*$/gim,
+      "",
+    )
+    .replace(/^[ \t]*o[ \t]+semestre[ \t]*\|[ \t]*20\d\d[^\n]*$/gim, "")
+    .replace(/^[ \t]*o[ \t]*$/gim, "")
+    .replace(/\b(Quest[aã]o\s*0*\d{1,3})(?=[A-ZÀ-Þ])/gi, "$1\n");
+  const spacingGlyphs = cleaned.match(/(?:^|[\s(])=(?=[A-Za-zÀ-ÿ(])/g) ?? [];
+  if (spacingGlyphs.length >= 3) {
+    cleaned = cleaned.replace(/(^|[\s(])=(?=[A-Za-zÀ-ÿ(])/g, "$1");
+  }
+  return cleaned.replace(/\n{3,}/g, "\n\n");
+}
+
+const EXAM_FOOTER = /\bVESTIBULINHO\b[\s\S]{0,60}?\b(?:semestre|20\d\d)\b/i;
+const PAGE_FOOTER = /•\s*\d{1,3}\s*•|\bP[ÁA]G\.?\s*\d{1,3}\s*\/\s*\d{1,3}\b/i;
+const OPTION_TAIL =
+  /\n[ \t]*(?:TEXTO\s+(?:[IVX]+|\d+)|Texto para (?:as|a) quest|Folha de Respostas|COMANDO\b|DIRETORIA\b|F[ÍI]SICA\s*\n|QU[ÍI]MICA\s*\n|MATEM[ÁA]TICA\s*\n)/i;
+
+/**
+ * Why a prompt is really several exam questions merged into one
+ * (Gabriel's 2026-12-24 simulado: ETEC Q05-Q14 in a single stem,
+ * alternatives of Q14 at the end), or null when it reads as one
+ * question. A long texto-base alone is NOT merged — the signals
+ * are other questions' headers, an earlier complete alternatives
+ * block inside the statement, caderno footers, or repeated
+ * spacing-glyph corruption in an already-saved prompt.
+ */
+export function mergedQuestionReason(
+  prompt: string,
+  options?: readonly string[],
+): "merged-questions" | "exam-footer" | "extraction-corruption" | null {
+  const opts = options ?? [];
+  // Callers feed cleaned text: the own header/alternative markers are
+  // already stripped, so ONE neighbour signal is enough (seed audit
+  // 2026-12-24: a single swallowed header/block used to pass).
+  const statement = prompt
+    .replace(/^\s*quest[aã]o\s*0*\d{1,3}\s*[-–—:.]?\s*/i, "")
+    // Base-text instructions legitimately name the question range.
+    .replace(/para responder [àa]s quest[õo]es[^.\n]*/gi, "")
+    .replace(/quest[õo]es de n[úu]meros?\s*\d+\s*(?:a|e)\s*\d+/gi, "");
+  if (/\bquest[aã]o\s*0*\d{1,3}\b/i.test(statement)) return "merged-questions";
+  if (opts.some((option) => /\bquest[aã]o\s*0*\d{1,3}\b/i.test(option)))
+    return "merged-questions";
+  // One sequential alternatives run inside the statement, any marker
+  // style: the own alternatives are never inside the statement.
+  const markers = [...statement.matchAll(/(?:^|\n)[ \t]*\(?([a-eA-E])(?:\)|\.)[ \t]+/g)].map(
+    (match) => match[1]!.toLowerCase(),
+  );
+  let run = 0;
+  let expected = "a";
+  for (const letter of markers) {
+    if (letter === expected) {
+      run++;
+      expected = String.fromCharCode(expected.charCodeAt(0) + 1);
+      if (run >= 4) return "merged-questions";
+    } else if (letter === "a") {
+      run = 1;
+      expected = "b";
+    }
+  }
+  const text = [prompt, ...opts].join("\n");
+  if (EXAM_FOOTER.test(text) || PAGE_FOOTER.test(text)) return "exam-footer";
+  if (opts.some((option) => OPTION_TAIL.test(option))) return "merged-questions";
+  const spacingGlyphs = text.match(/(?:^|[\s(])=(?=[A-Za-zÀ-ÿ(])/g) ?? [];
+  if (spacingGlyphs.length >= 3) return "extraction-corruption";
+  if (prompt.length > 6_000 && markers.length >= 1) return "merged-questions";
+  return null;
+}
+
+export function isMergedQuestion(prompt: string, options?: readonly string[]): boolean {
+  return mergedQuestionReason(prompt, options) !== null;
+}
+
+/**
  * Try to segment `text` with the given markers into statement +
  * options for exactly `expectedLetters` (in order). The LAST viable
  * "a" start wins: real alternatives sit at the end of the extracted
@@ -748,6 +836,10 @@ function segmentWithMarkers(
     if (statement.length < MIN_STATEMENT_CHARS || statement.length > MAX_STATEMENT_CHARS) {
       continue;
     }
+    // The last-"a" strategy must not legitimize a merged exam:
+    // earlier questions (headers / their own alternatives) inside
+    // the statement mean this segmentation swallowed neighbours.
+    if (mergedQuestionReason(statement)) continue;
     const options: string[] = [];
     let valid = true;
     for (let i = 0; i < chosen.length; i++) {
@@ -770,6 +862,7 @@ function segmentWithMarkers(
     // means the segmentation swallowed a later alternatives block.
     const innerMarker = /(?:^|\n)[ \t]*\(?[a-eA-E](?:\)|\.)[ \t]+/;
     if (options.some((option) => innerMarker.test(option))) continue;
+    if (mergedQuestionReason(statement, options)) continue;
     return { statement, options, letters: [...expectedLetters] };
   }
   return null;
@@ -785,7 +878,7 @@ export function parseEmbeddedAlternatives(
   texto: string,
   expectedLetters: readonly string[],
 ): ParsedAlternatives | null {
-  const text = texto.replace(/\r\n?/g, "\n").trim();
+  const text = cleanExamExtractionArtifacts(texto).trim();
   if (!text || expectedLetters.length < 2) return null;
   const strategies: RegExp[] = [
     // Line-start markers: "a) ", "(a) ", "A. ", "A - " (ENCCEJA)
@@ -1100,6 +1193,15 @@ export function evaluateExpandedRow(
     };
   }
 
+  if (type === "multiple_choice" && "options" in payload) {
+    const seenOptions = new Set<string>();
+    for (const option of payload.options) {
+      const key = option.trim().toLowerCase().replace(/\s+/g, " ");
+      if (!key || seenOptions.has(key)) return { reason: "alternatives" };
+      seenOptions.add(key);
+    }
+    if (mergedQuestionReason(statement, payload.options)) return { reason: "parse" };
+  } else if (mergedQuestionReason(statement)) return { reason: "parse" };
   if (endsTruncated(statement) || statement.includes("[...]")) return { reason: "truncated" };
   const missing = missingContextReason(statement);
   if (missing) return { reason: missing };

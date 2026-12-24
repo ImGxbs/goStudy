@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   OFFICIAL_ARCHIVES,
   VESTIBULINHO_MANIFEST,
+  classifyOfficialMateria,
   extractOfficialEdition,
   isAllowlistedPdfUrl,
   officialArchiveFor,
@@ -186,6 +187,130 @@ describe("exam block splitting", () => {
     const blocks = splitOfficialExamBlocks(text, 3);
     expect(blocks.map((block) => block.numero)).toEqual([1, 2, 3]);
     expect(blocks[0]?.text).toContain("Primeira questão objetiva");
+  });
+
+  it("never merges ETEC Q05-Q14 into one mega-question (2026-12-24)", () => {
+    const question = (numero: number, stem: string) => [
+      `Questão ${String(numero).padStart(2, "0")}`,
+      stem,
+      "(A) primeira alternativa completa",
+      "(B) segunda alternativa completa",
+      "(C) terceira alternativa completa",
+      "(D) quarta alternativa completa",
+      "(E) quinta alternativa completa",
+    ];
+    const text = [
+      "1. Você recebeu um caderno com 50 questões objetivas.",
+      ...question(5, "Sobre o desmatamento da Amazônia, é correto afirmar que"),
+      "o",
+      "o semestre | 2024 •",
+      "4 VESTIBULINHO 1 semestre | 2024 •",
+      "VESTIBULINHO 1",
+      ...question(
+        6,
+        `Poema apresentado no caderno com versos sobre a floresta e seus habitantes. ${"O eu lírico descreve a mata, os rios e os animais em imagens sucessivas. ".repeat(8)}Sobre os recursos gramaticais utilizados na construção do texto, é correto afirmar que`,
+      ),
+      "",
+      `Texto sobre créditos de carbono. ${"Uma tonelada de dióxido de carbono que deixa de ser emitido equivale a um crédito, e esse mercado cresceu em cinco anos. ".repeat(6)}`,
+      "",
+      "em 5 anos.Questão 09De acordo com o texto, é correto afirmar que",
+      "(A) alternativa um da questão nove",
+      "(B) alternativa dois da questão nove",
+      "(C) alternativa três da questão nove",
+      "(D) alternativa quatro da questão nove",
+      "(E) alternativa cinco da questão nove",
+      ...question(
+        14,
+        "Logo, =é =correto =afirmar =que =a =distância =entre =os =acampamentos é igual a",
+      ),
+    ].join("\n");
+    const blocks = splitOfficialExamBlocks(text, 50);
+    expect(blocks.map((block) => block.numero)).toEqual([1, 5, 6, 9, 14]);
+    const gabarito = Array.from({ length: 50 }, () => "a");
+    const report = parseOfficialExamTextWithReport(text, gabarito, {
+      banca: "etec",
+      bancaNome: "ETEC",
+      year: 2024,
+      sourceUrl: "https://fatweb.s3.amazonaws.com/vestibulinhoetec/prova.pdf",
+      alternatives: ["a", "b", "c", "d", "e"],
+      expectedQuestions: 50,
+    });
+    expect(report.candidates.map((candidate) => candidate.externalId)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("-q5-"),
+        expect.stringContaining("-q6-"),
+        expect.stringContaining("-q9-"),
+        expect.stringContaining("-q14-"),
+      ]),
+    );
+    for (const candidate of report.candidates) {
+      expect(candidate.prompt).not.toMatch(/Questão\s*0*(5|6|9|14)\b/);
+      expect(candidate.prompt).not.toContain("VESTIBULINHO");
+      expect(candidate.prompt).not.toContain("=é");
+      expect(candidate.prompt.length).toBeLessThan(1_000);
+    }
+  });
+});
+
+describe("ETEC expansion parser regressions (2026-12-24)", () => {
+  const meta = {
+    banca: "etec",
+    bancaNome: "ETEC",
+    year: 2027,
+    edition: "2027/1",
+    sourceUrl: "https://fatweb.s3.amazonaws.com/vestibulinhoetec/prova.pdf",
+    alternatives: ["a", "b", "c", "d", "e"],
+    expectedQuestions: 50,
+  };
+  const alts = ["(A) um", "(B) dois", "(C) três", "(D) quatro", "(E) cinco"];
+
+  it("instruction dotted list never claims Questão NN blocks", () => {
+    const text = [
+      "INSTRUÇÕES",
+      "1. Você recebeu um caderno com 50 questões objetivas.",
+      "2. Confira se o caderno está completo.",
+      "3. Assine a folha de respostas.",
+      "Questão 01",
+      "Enunciado completo da primeira questão sobre história do Brasil colonial.",
+      ...alts,
+      "Questão 02",
+      "Enunciado completo da segunda questão sobre geografia do Brasil atual.",
+      ...alts,
+      "Questão 03",
+      "Enunciado completo da terceira questão sobre matemática básica aplicada.",
+      ...alts,
+    ].join("\n");
+    const report = parseOfficialExamTextWithReport(text, ["a", "b", "c"], meta);
+    expect(report.detected).toBe(3);
+    expect(report.candidates).toHaveLength(3);
+  });
+
+  it("range texto-base attaches to every question in the range", () => {
+    const text = [
+      "Questão 01",
+      "Leia o texto para responder às questões 01 e 02.",
+      "Texto-base sobre o ciclo da água na natureza e sua importância para a agricultura brasileira contemporânea. ".repeat(8),
+      "De acordo com o texto, o ciclo da água é importante porque",
+      ...alts,
+      "Questão 02",
+      "Ainda de acordo com o texto, a agricultura depende do ciclo da água para",
+      ...alts,
+    ].join("\n");
+    const report = parseOfficialExamTextWithReport(text, ["a", "b"], meta);
+    expect(report.candidates).toHaveLength(2);
+    expect(report.candidates[1]?.prompt).toContain("ciclo da água na natureza");
+  });
+
+  it("manifest carries 24 official ETEC editions (2013-2027)", () => {
+    const etec = VESTIBULINHO_MANIFEST.filter((e) => e.banca === "etec");
+    expect(etec).toHaveLength(24);
+    expect(etec.map((e) => e.edition)).toContain("2013/1");
+    expect(etec.map((e) => e.edition)).toContain("2027/1");
+    const old = etec.find((e) => e.edition === "2016/2")!;
+    expect(old.provaUrl).toBe(
+      "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2016.pdf",
+    );
+    expect(old.gabaritoUrl).toContain("gabarito-vestibulinho-2s-2016.pdf");
   });
 });
 
@@ -370,5 +495,113 @@ describe("extractOfficialEdition dedup-before-save accounting", () => {
     });
     expect(result.report.blocker).toContain("só-imagem");
     expect(result.report.checked).toBe(0);
+  });
+});
+
+describe("ETEC/COTIL subject classification (not discarded unclassified)", () => {
+  const classify = (statement: string, options: string[], banca = "etec", range?: string) =>
+    classifyOfficialMateria({ statement, options }, banca, range ?? null)?.materia;
+  const prose = [
+    "primeira afirmação completa sobre o tema",
+    "segunda afirmação completa sobre o tema",
+    "terceira afirmação completa sobre o tema",
+    "quarta afirmação completa sobre o tema",
+    "quinta afirmação completa sobre o tema",
+  ];
+
+  it("classifies each ETEC area from content (caderno interleaves, no ranges)", () => {
+    expect(
+      classify(
+        "Na tirinha, o pronome possessivo e os verbos no plural indicam o interlocutor do diálogo.",
+        prose,
+      ),
+    ).toBe("portugues");
+    expect(
+      classify("Uma caixa tem 24 garrafas e outra tem o dobro. Quantos itens há no total?", [
+        "36",
+        "48",
+        "60",
+        "72",
+        "96",
+      ]),
+    ).toBe("matematica");
+    expect(
+      classify(
+        "A vacina induz a produção de anticorpos e protege o organismo contra o vírus da doença.",
+        prose,
+      ),
+    ).toBe("ciencias");
+    expect(
+      classify(
+        "Durante a ditadura militar e após a proclamação da república, o processo histórico brasileiro mudou.",
+        prose,
+      ),
+    ).toBe("historia");
+    expect(
+      classify(
+        "O mapa mostra a urbanização e a densidade demográfica das regiões do território brasileiro.",
+        prose,
+      ),
+    ).toBe("geografia");
+  });
+
+  it("COTIL range is a strong bonus, but clear content overrides a stale range", () => {
+    // Weak-signal stem inside the História range stays História.
+    expect(
+      classify(
+        "Assinale a alternativa correta sobre o tema apresentado.",
+        prose,
+        "cotil",
+        "historia",
+      ),
+    ).toBe("historia");
+    // A math question misplaced by an old-edition range still groups as math.
+    expect(
+      classify(
+        "Calcule o valor da equação: se x + 12 = 30 e y = 2x, quantos vale y?",
+        ["18", "24", "36", "42"],
+        "cotil",
+        "historia",
+      ),
+    ).toBe("matematica");
+  });
+
+  it("manifest: COTIL 48-format ranges only on 2024-2026; 2023 is 40 questions", () => {
+    const cotil = VESTIBULINHO_MANIFEST.filter((entry) => entry.banca === "cotil");
+    for (const edition of ["2026", "2025", "2024"]) {
+      const entry = cotil.find((e) => e.edition === edition)!;
+      expect(entry.expectedQuestions).toBe(48);
+      expect(entry.subjectRanges?.map((r) => r.materia)).toEqual([
+        "portugues",
+        "matematica",
+        "ciencias",
+        "historia",
+        "geografia",
+      ]);
+    }
+    const cotil2023 = cotil.find((e) => e.edition === "2023")!;
+    expect(cotil2023.expectedQuestions).toBe(40);
+    expect(cotil2023.subjectRanges).toBeUndefined();
+    // ETEC declares no ranges: areas interleave in one caderno.
+    expect(
+      VESTIBULINHO_MANIFEST.filter((e) => e.banca === "etec").every(
+        (e) => e.subjectRanges === undefined,
+      ),
+    ).toBe(true);
+  });
+
+  it("parsed ETEC candidates always carry a subject; unclassified count is reported", () => {
+    const meta = {
+      banca: "etec",
+      bancaNome: "ETEC",
+      year: 2024,
+      sourceUrl: "https://fatweb.s3.amazonaws.com/vestibulinhoetec/prova.pdf",
+      alternatives: ["a", "b", "c", "d", "e"],
+    };
+    const report = parseOfficialExamTextWithReport(EXAM, ["c", "a", "c"], meta);
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]?.subjects).toEqual(["ciencias"]);
+    expect(report.candidates[0]?.category).toBe("ciencias");
+    expect(report.unclassified).toBe(0);
   });
 });

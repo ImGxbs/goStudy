@@ -11,8 +11,10 @@ from the Node runtime-code harness against the live official PDFs.
 
 ## How it works
 
-- **Manifest** (`VESTIBULINHO_MANIFEST`, 35 editions): ETEC 9
-  (2017/1–2025/1 fatweb S3), COTUCA 11 (2015–2027 excl. 2021/2026),
+- **Manifest** (`VESTIBULINHO_MANIFEST`, 50 editions): ETEC 24
+  (2013/1–2027/1; index editions on fatweb S3, 2013–2016 in the
+  CPS uploads archive, each pair downloaded and self-identifying
+  as official), COTUCA 11 (2015–2027 excl. 2021/2026),
   COTIL 8 (2016–2019 com_respostas, 2023–2026), IFSC 5
   (2025/1–2027/1 extensionless), FAETEC 1 (2025.1 Edital 4), IFSP 1
   (2027/1). Exact URLs only; nothing guessed.
@@ -35,8 +37,19 @@ from the Node runtime-code harness against the live official PDFs.
   standalone stem (missing figure/base-text rejected), answer-leak
   rejection, duplicate stem/alternatives rejection, math-glyph
   normalization (incl. symbol-font PUA a–d markers), subject from
-  gabarito discipline → section header → manifest range → keyword
-  guess (unclassified stays unlabeled).
+  gabarito discipline → section header → banca-scoped EF classifier
+  (`classifyOfficialMateria`: weighted lexicons + structural signals
+  + composition priors inside the banca's declared subject set;
+  manifest range is a strong bonus clear content can override).
+  ETEC cadernos interleave the 4 BNCC areas with no ranges, so
+  content classification is the only honest path; COTIL's current
+  48-question format (12 Português / 12 Matemática / 8 Ciências /
+  8 História / 8 Geografia, official seleção page) carries ranges
+  on the 2024–2026 entries, while 2023 (40 questions, verified in
+  the caderno instructions) and 2016–2019 classify by content.
+  Official questions are therefore grouped instead of discarded
+  unclassified; provenance stays exact, only grouping is inferred,
+  and the report counts any residual `unclassified`.
 - **Dedup before save** (Gabriel's rule): every candidate is
   fingerprinted (`planIncomingDedup`) against official + unofficial
   + own + AI bank before anything is saved. Already-official
@@ -53,8 +66,9 @@ from the Node runtime-code harness against the live official PDFs.
   Tried editions are recorded (`extractedEditionKeys`); transient
   blockers (fetch failure, gabarito not published yet) retry on a
   later run, never loop inside one run. Candidates are saved
-  grouped under their classified subject; unclassified ones are
-  skipped rather than dumped under a wrong subject.
+  grouped under their classified subject; any residual unlabeled
+  candidate is skipped (counted as `unclassified` in the report)
+  rather than dumped under a wrong subject.
 - **Formats corrected**: COTUCA 4 alternatives (was 5). IFSP
   2027/1 has **5** alternatives (a–e) in the official caderno —
   2025/1 had 4; the registry now says 5 with the variant noted.
@@ -79,10 +93,13 @@ bank, present will be higher (upstream official duplicates).
 | IFSC 2027/1 (28 q) | 25 | 2 | figure 8, alternatives-incomplete 7, annulled Q7 |
 | IFSP 2027/1 (30 q) | 29 | 10 | alternatives-incomplete 14, figure 3 |
 
-Subject classification is the weak spot for ETEC/COTIL (most
-extracted candidates unclassified → skipped by the pack leg until
-classification improves); COTUCA/FAETEC/IFSP classify well via
-ranges/gabarito disciplines.
+Subject classification was the weak spot for ETEC/COTIL (most
+extracted candidates unclassified → skipped by the pack leg). The
+banca-scoped classifier above now labels every ETEC/COTIL candidate
+inside the declared subject set; live re-measurement of the yield
+table with classification counts is still pending (device/VM
+harness), and multidisciplinary ETEC questions get their best
+single grouping label, which can differ from a teacher's area call.
 
 ## Honest blockers / gaps
 
@@ -115,3 +132,60 @@ study, banca/institution/year attribution + official link on every
 question, definitive gabarito only, answers hidden until attempt,
 no redistribution/bundling, removal on rights-holder request.
 Third-party mirrors are never providers.
+
+
+## ETEC seed expansion (Gabriel, 2026-12-24 — 800–900 target)
+
+ETEC-own seed questions went from **32 to 966**. The official index
+(2017–2027) alone caps at 790 raw questions, so the expansion also
+captured the 8 older official cadernos (2013/1–2016/2) from the CPS
+uploads archive. Build-time extraction ran the same parser/gates
+over three text modes (runtime extractor, pdftotext layout, plain)
+and unioned per question number, preferring runtime/plain text
+(layout interleaves two columns); 947 unique gated questions, 13
+already in the seed (dedup checked first, existing official copy
+wins), **934 new** embedded as seed chunk-8 (provider
+`official-archive`). Subjects classified by content: Matemática
+250, Ciências 237 (+ Química 35, Biologia 9), Português 171,
+Geografia 125, História 107. Parser fixes behind the yield:
+explicit-header cadernos ignore dotted instruction lists (was
+losing ~15 questions/edition), range texto-base attaches to every
+question in the range, preamble texto-base before Questão 01 is
+kept, out-of-order two-column headers sort by number.
+
+New questions embedded per edition:
+
+| Edition | New |
+|---|---|
+| 2027/1 | 45 |
+| 2026/2 | 43 |
+| 2026/1 | 45 |
+| 2025/1 | 40 |
+| 2024/2 | 41 |
+| 2024/1 | 35 |
+| 2023/2 | 35 |
+| 2023/1 | 35 |
+| 2022/2 | 42 |
+| 2020/1 | 41 |
+| 2019/2 | 44 |
+| 2019/1 | 41 |
+| 2018/2 | 44 |
+| 2018/1 | 32 |
+| 2017/2 | 33 |
+| 2017/1 | 35 |
+| 2016/2 | 38 |
+| 2016/1 | 40 |
+| 2015/2 | 40 |
+| 2015/1 | 31 |
+| 2014/2 | 38 |
+| 2014/1 | 38 |
+| 2013/2 | 36 |
+| 2013/1 | 42 |
+
+Remaining rejections are mostly figure-reference (~5/edition),
+alternatives-incomplete in two-column math, and annulled/no-gabarito.
+Figure rescue design (researched 2026-12-24): build-time page crops
+(WebP, ~70 unique, ~2–3 MB, inside the ≤100 preinstalled budget)
+referenced as `gostudy-figure://` markdown — not yet implemented;
+figure questions stay gated out rather than admitted broken, and
+the official PDF link on each question is the on-demand path.

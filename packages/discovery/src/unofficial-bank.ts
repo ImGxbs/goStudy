@@ -47,6 +47,7 @@ import {
   getJson,
   operationDeadline,
 } from "./http";
+import { mergedQuestionReason } from "./expanded-bank";
 import { shuffleOptions } from "./opentdb";
 import {
   clampResultCount,
@@ -161,6 +162,7 @@ function validOptions(
     cleaned.push(option);
   }
   if (unofficialGateReason(prompt, cleaned)) return null;
+  if (mergedQuestionReason(prompt, cleaned)) return null;
   return cleaned;
 }
 
