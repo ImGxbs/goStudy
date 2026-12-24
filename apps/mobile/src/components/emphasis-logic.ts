@@ -73,11 +73,11 @@ export interface HubTypeTiers {
 }
 
 export function hubTypeTiers(typography: {
-  title: number;
+  heading: number;
   body: number;
   caption: number;
 }): HubTypeTiers {
-  return { hero: typography.title, content: typography.body, meta: typography.caption + 2 };
+  return { hero: typography.heading + 4, content: typography.body, meta: typography.caption + 1 };
 }
 
 /** Distinct sizes a set of hub styles uses (guard helper). */

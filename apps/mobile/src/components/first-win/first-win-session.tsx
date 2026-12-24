@@ -16,7 +16,12 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Question } from "@study-platform/core";

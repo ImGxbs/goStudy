@@ -60,6 +60,10 @@ export default function TabsLayout() {
         backBehavior="history"
         screenOptions={{
           headerShown: false,
+          // Perf: freeze off-screen tab scenes so their timers,
+          // animations and re-renders stop competing with the
+          // visible tab at 120Hz (Gabriel reported lag).
+          freezeOnBlur: true,
           animation: "shift",
           sceneStyleInterpolator: tabSceneStyleInterpolator(
             transition.tabSlideDistance,

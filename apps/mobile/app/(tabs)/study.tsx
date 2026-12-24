@@ -1,6 +1,13 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Lesson, LessonKind, Subject, Topic } from "@study-platform/core";
@@ -102,6 +109,7 @@ import { ReadAloudButton } from "../../src/components/refinement/read-aloud";
 import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { GuidedSessionSection } from "../../src/components/refinement/guided-session";
 import { GlobalSearchSection } from "../../src/components/refinement/slice-d-cards";
+import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
 
 const KINDS: LessonKind[] = ["video", "article", "document", "link", "other"];
@@ -182,6 +190,7 @@ export default function StudyScreen() {
   const router = useRouter();
   const theme = useTheme();
   const typography = useTypography();
+  const reviewPress = usePressMotion({ haptic: "light" });
   const { section, open, close } = useSectionParam([
     "now",
     "subjects",
@@ -458,7 +467,8 @@ export default function StudyScreen() {
   ];
 
   const styles = StyleSheet.create({
-    sections: { gap: theme.spacing.lg },
+    sections: { gap: 22 },
+    printRows: { gap: 13 },
     heroTitle: {
       color: area.onContainer,
       fontSize: typography.heading,
@@ -812,29 +822,43 @@ export default function StudyScreen() {
 
   // Subject-tap hero: track subjects auto-populated as large cards.
   const chosenTrack = autoStatus ? trackById(autoStatus.state.trackId) : null;
-  const heroSubjects = orderedTrackSubjects(chosenTrack, data.subjects);
+  const heroSubjects = useMemo(
+    () => orderedTrackSubjects(chosenTrack, data.subjects),
+    [chosenTrack, data.subjects],
+  );
+  const tileRows = useMemo(
+    () => subjectTiles(data.subjects, data.topics, data.lessons),
+    [data.subjects, data.topics, data.lessons],
+  );
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
   // Matérias (UX refinement): in-progress first (recent first),
   // not-started next, completed demoted to neutral compact cards.
-  const subjectEntries = heroSubjects.map((subject, order) => {
-    const progress = subjectProgress(subject, data.topics, data.lessons, chosenTrack);
-    const lastOpenedAt =
-      data.lessons
-        .filter((lesson) => lesson.subjectId === subject.id && lesson.lastOpenedAt)
-        .map((lesson) => lesson.lastOpenedAt as string)
-        .sort()
-        .at(-1) ?? null;
-    return {
-      subject,
-      progress,
-      id: subject.id,
-      lessonsWatched: progress.lessonsWatched,
-      lessonsTotal: progress.lessonsTotal,
-      lastOpenedAt,
-      order,
-    };
-  });
-  const sortedSubjectEntries = sortSubjectsForStudy(subjectEntries);
+  const subjectEntries = useMemo(
+    () =>
+      heroSubjects.map((subject, order) => {
+        const progress = subjectProgress(subject, data.topics, data.lessons, chosenTrack);
+        const lastOpenedAt =
+          data.lessons
+            .filter((lesson) => lesson.subjectId === subject.id && lesson.lastOpenedAt)
+            .map((lesson) => lesson.lastOpenedAt as string)
+            .sort()
+            .at(-1) ?? null;
+        return {
+          subject,
+          progress,
+          id: subject.id,
+          lessonsWatched: progress.lessonsWatched,
+          lessonsTotal: progress.lessonsTotal,
+          lastOpenedAt,
+          order,
+        };
+      }),
+    [heroSubjects, data.topics, data.lessons, chosenTrack],
+  );
+  const sortedSubjectEntries = useMemo(
+    () => sortSubjectsForStudy(subjectEntries),
+    [subjectEntries],
+  );
   // Gradient budget: only the first not-completed subject (the
   // "do now" one, in-progress first) is vivid; the rest are compact
   // neutral cards, or Matérias is a wall of ~10 gradients/176dp.
@@ -878,14 +902,16 @@ export default function StudyScreen() {
       />
     );
   };
-  const subjectGroups: { bucket: SubjectBucket; entries: typeof subjectEntries }[] = (
-    ["inProgress", "notStarted", "completed"] as SubjectBucket[]
-  )
-    .map((bucket) => ({
-      bucket,
-      entries: sortedSubjectEntries.filter((entry) => subjectBucket(entry) === bucket),
-    }))
-    .filter((group) => group.entries.length > 0);
+  const subjectGroups: { bucket: SubjectBucket; entries: typeof subjectEntries }[] = useMemo(
+    () =>
+      (["inProgress", "notStarted", "completed"] as SubjectBucket[])
+        .map((bucket) => ({
+          bucket,
+          entries: sortedSubjectEntries.filter((entry) => subjectBucket(entry) === bucket),
+        }))
+        .filter((group) => group.entries.length > 0),
+    [sortedSubjectEntries],
+  );
 
   // Declutter hub: featured hero state (pure selection, tested in
   // study-hub-logic) + goal picker/change affordances shared by the
@@ -936,23 +962,36 @@ export default function StudyScreen() {
       ? t("autoTrack.durationHours", { hours: parts.hours, minutes: parts.minutes })
       : t("autoTrack.durationMinutes", { minutes: parts.minutes });
   };
+  const heroModuleLessons =
+    hero.kind === "first" || hero.kind === "continue"
+      ? data.lessons
+          .filter((lesson) => lesson.topicId !== null && lesson.topicId === hero.entry.topic?.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+      : [];
+  const heroLessonIndex =
+    hero.kind === "first" || hero.kind === "continue"
+      ? heroModuleLessons.findIndex((lesson) => lesson.id === hero.entry.lesson.id)
+      : -1;
   const heroCard =
     hero.kind === "first" || hero.kind === "continue" ? (
       <HeroCard
         area={theme.areas.study}
-        gradient={["#067A4A", "#055C38"]}
-        icon="play"
-        eyebrow={t(
-          hero.kind === "first" ? "declutter.firstLessonTitle" : "declutter.continueWatching",
-        )}
-        title={hero.entry.lesson.title}
-        subtitle={[hero.entry.subject.name, hero.entry.topic?.name, heroDuration(hero.entry.lesson)]
-          .filter(Boolean)
-          .join(" · ")}
-        badgeLabel={t(
-          hero.kind === "first" ? "declutter.firstLessonBadge" : "declutter.nextLessonBadge",
-        )}
-        ctaLabel={t("declutter.watch")}
+        icon="book-open"
+        title={
+          hero.kind === "first"
+            ? t("declutter.firstLessonTitle")
+            : t("declutter.continueSubject", { subject: hero.entry.subject.name })
+        }
+        subtitle={
+          hero.entry.topic && heroLessonIndex >= 0
+            ? t("declutter.moduleLessonOf", {
+                module: hero.entry.topic.name,
+                current: heroLessonIndex + 1,
+                total: heroModuleLessons.length,
+              })
+            : [hero.entry.topic?.name, heroDuration(hero.entry.lesson)].filter(Boolean).join(" · ")
+        }
+        ctaLabel={t("declutter.watchNow")}
         onPress={() => handleOpenLesson(hero.entry.lesson)}
         accessibilityLabel={[
           t("declutter.continueWatching"),
@@ -963,9 +1002,7 @@ export default function StudyScreen() {
     ) : hero.kind === "preparing" ? (
       <HeroCard
         area={theme.areas.study}
-        gradient={["#067A4A", "#055C38"]}
         icon="progress-clock"
-        eyebrow={t("declutter.continueWatching")}
         title={
           autoStatus && autoStatus.progress.totalModules > 0
             ? t("autoTrack.preparingModules", {
@@ -980,7 +1017,7 @@ export default function StudyScreen() {
       />
     ) : hero.kind === "allDone" ? (
       <HeroCard
-        area={theme.areas.ai}
+        area={theme.areas.study}
         icon="check-circle-outline"
         title={t("declutter.allDoneTitle")}
         subtitle={t("declutter.allDoneSubtitle")}
@@ -1076,21 +1113,73 @@ export default function StudyScreen() {
         ) : section === null ? (
           <>
             {hero.kind === "goal" ? goalPicker : null}
-            {goalMessage ? (
-              <Notice tone="success" icon="check-circle-outline" text={goalMessage} />
-            ) : null}
             {heroCard}
-            {assemblyStatus}
             {chosenTrack ? (
               <SubjectTilesSection
-                rows={subjectTiles(data.subjects, data.topics, data.lessons)}
+                rows={tileRows}
+                showSeeAll={false}
                 onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
                 onSeeAll={() => open("subjects")}
               />
             ) : null}
             {chosenTrack ? (
               <>
-                <>
+                {/* Print card: Revisão rápida, no tile/chevron. */}
+                <Pressable
+                  {...reviewPress.handlers}
+                  onPress={() => open("review")}
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    t("declutter.quickReview"),
+                    t(reviewTarget ? "declutter.quickReviewSubtitle" : "declutter.quickReviewNone"),
+                  ].join(". ")}
+                >
+                  <Animated.View
+                    style={[
+                      reviewPress.style,
+                      {
+                        minHeight: 67,
+                        justifyContent: "center",
+                        gap: 4,
+                        paddingHorizontal: 18,
+                        paddingVertical: 14,
+                        borderRadius: theme.shape.card,
+                        borderCurve: theme.effects.cornerCurve,
+                        backgroundColor: theme.colors.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: theme.colors.onSurface,
+                        fontSize: typography.label + 2,
+                        fontWeight: "800",
+                      }}
+                    >
+                      {t("declutter.quickReview")}
+                    </Text>
+                    <Text
+                      style={{
+                        color: theme.colors.onSurfaceMuted,
+                        fontSize: typography.label,
+                        fontWeight: "500",
+                      }}
+                    >
+                      {t(
+                        reviewTarget
+                          ? "declutter.quickReviewSubtitle"
+                          : "declutter.quickReviewNone",
+                      )}
+                    </Text>
+                  </Animated.View>
+                </Pressable>
+                {/* Below the print fold: assembly status, goal
+                    feedback and the remaining hub rows. */}
+                {goalMessage ? (
+                  <Notice tone="success" icon="check-circle-outline" text={goalMessage} />
+                ) : null}
+                {assemblyStatus}
+                <View style={styles.printRows}>
                   <FeatureCard
                     variant="row"
                     area={theme.areas.home}
@@ -1100,16 +1189,6 @@ export default function StudyScreen() {
                       count: heroSubjects.length,
                     })}
                     onPress={() => open("subjects")}
-                  />
-                  <FeatureCard
-                    variant="row"
-                    area={theme.areas.planning}
-                    icon="timer-outline"
-                    title={t("declutter.quickReview")}
-                    subtitle={t(
-                      reviewTarget ? "declutter.quickReviewSubtitle" : "declutter.quickReviewNone",
-                    )}
-                    onPress={() => open("review")}
                   />
                   <FeatureCard
                     variant="row"
@@ -1127,16 +1206,16 @@ export default function StudyScreen() {
                     subtitle={t("declutter.discoverButtonSubtitle")}
                     onPress={() => open("discover")}
                   />
-                </>
-                <NavGroup>
-                  <ListRow
-                    area={theme.areas.settings}
-                    label={t("declutter.more")}
-                    subtitle={t("declutter.moreSubtitle")}
-                    icon="dots-horizontal"
-                    onPress={() => open("more")}
-                  />
-                </NavGroup>
+                  <NavGroup>
+                    <ListRow
+                      area={theme.areas.settings}
+                      label={t("declutter.more")}
+                      subtitle={t("declutter.moreSubtitle")}
+                      icon="dots-horizontal"
+                      onPress={() => open("more")}
+                    />
+                  </NavGroup>
+                </View>
               </>
             ) : null}
           </>

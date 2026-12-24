@@ -8,7 +8,12 @@
  */
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import { AI_PROVIDERS, getProvider, isAIError } from "@study-platform/ai";

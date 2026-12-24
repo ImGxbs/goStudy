@@ -1,11 +1,19 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { Share, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { memo, useCallback, useState } from "react";
+import Constants from "expo-constants";
+import {
+  Image,
+  Pressable,
+  Share,
+  StyleSheet,
+  useColorScheme,
+  View,
+} from "react-native";
+import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import { FONT_SCALE_OPTIONS, nearestFontScale } from "@study-platform/core";
 import { SUPPORTED_LOCALES, type Locale } from "@study-platform/i18n";
-import { SYSTEM_THEME_ID, themes } from "@study-platform/theme";
 
 import { AiSettingsSection } from "../src/components/ai/ai-settings-section";
 import { YouTubeSettingsSection } from "../src/components/discovery/youtube-settings-section";
@@ -17,7 +25,7 @@ import { AccessibilityPresetsCard, WidgetCard } from "../src/components/product/
 import { useSectionParam } from "../src/components/hub";
 import { Icon } from "../src/components/icon";
 import { Notice } from "../src/components/learning/shared";
-import { ListRow, NavGroup } from "../src/components/list-row";
+import { ListRow } from "../src/components/list-row";
 import { Screen } from "../src/components/screen";
 import { ThemePicker } from "../src/components/theme-picker";
 import {
@@ -27,6 +35,9 @@ import {
   YouTubeRefreshCard,
 } from "../src/components/refinement/slice-d-cards";
 import { IfThenPlanSettingsCard } from "../src/components/retention/retention-cards";
+import { loadAutoTrackState } from "../src/catalog/auto-track-service";
+import { catalogName, trackById } from "../src/catalog/catalog-logic";
+import { institutionForTrack } from "../src/catalog/vestibulinho-logic";
 import { exportFirstWinFunnelText } from "../src/first-win/first-win-service";
 import { listProfiles } from "../src/services/profile-service";
 import { FONT_SCALE_LABEL_KEYS, type AppSettings } from "../src/services/settings-logic";
@@ -56,8 +67,6 @@ const SETTINGS_SECTIONS = [
   // Theory item 2: if–then plan + today's rest, one-tap editable.
   "plan",
 ] as const;
-
-const CREDITS_ICON = "bank-outline";
 
 /** Deep-section header titles (Direction A): title = section. */
 const SETTINGS_SECTION_TITLES: Record<(typeof SETTINGS_SECTIONS)[number], string> = {
@@ -159,6 +168,7 @@ export default function SettingsScreen() {
     else router.replace("/");
   };
   const [activeProfileName, setActiveProfileName] = useState<string | null>(null);
+  const [goalLabel, setGoalLabel] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -172,10 +182,28 @@ export default function SettingsScreen() {
           setActiveProfileName(active?.displayName ?? null);
         })
         .catch(() => undefined);
+      // Print profile card meta: the real chosen goal/track
+      // ("Meta: ETEC · vestibulinho" for a vestibulinho track).
+      loadAutoTrackState()
+        .then((state) => {
+          if (cancelled || !state) return;
+          const institution = institutionForTrack(state.trackId);
+          if (institution) {
+            setGoalLabel(
+              t("settings.profileGoalVestibulinho", { institution: institution.shortName }),
+            );
+            return;
+          }
+          const track = trackById(state.trackId);
+          if (track) {
+            setGoalLabel(t("settings.profileGoal", { goal: catalogName(track.name, locale) }));
+          }
+        })
+        .catch(() => undefined);
       return () => {
         cancelled = true;
       };
-    }, []),
+    }, [locale, t]),
   );
 
   const persist = (changes: Partial<AppSettings>) => {
@@ -222,13 +250,6 @@ export default function SettingsScreen() {
   });
 
   const systemDark = useColorScheme() !== "light";
-  const currentTheme = themes.find((option) => option.id === themeId);
-  const currentThemeLabel =
-    themeId === SYSTEM_THEME_ID
-      ? t("settings.themeSystem")
-      : currentTheme
-        ? t(currentTheme.nameKey)
-        : undefined;
   const currentFontLabelKey = FONT_SCALE_LABEL_KEYS[String(nearestFontScale(fontScale))];
 
   if (section !== null) {
@@ -262,7 +283,7 @@ export default function SettingsScreen() {
           ) : null}
 
           {section === "theme" ? (
-            <Card backgroundColor={theme.areas.practice.container}>
+            <View style={styles.options}>
               <ThemePicker
                 selectedId={themeId}
                 systemDark={systemDark}
@@ -273,11 +294,11 @@ export default function SettingsScreen() {
               />
               <View style={styles.notice}>
                 <Icon name="information-outline" size={22} color={theme.areas.practice.accent} />
-                <Text style={[styles.note, { color: theme.areas.practice.onContainerMuted }]}>
+                <Text style={[styles.note, { color: theme.colors.onSurfaceMuted }]}>
                   {t("settings.themeNote")}
                 </Text>
               </View>
-            </Card>
+            </View>
           ) : null}
 
           {section === "font" ? (
@@ -435,6 +456,18 @@ export default function SettingsScreen() {
     );
   }
 
+  const fontSubtitle =
+    nearestFontScale(fontScale) === 1
+      ? t("settings.fontScaleSystemDefault")
+      : currentFontLabelKey
+        ? t(currentFontLabelKey)
+        : t("settings.fontScaleSystemDefault");
+  const motionSubtitle = t("settings.motionSummary", {
+    animation: t(reduceMotion ? "settings.animationReduced" : "settings.animationFull"),
+    haptics: t(hapticsEnabled ? "settings.hapticsOn" : "settings.hapticsOff"),
+  });
+  const appVersion = Constants.expoConfig?.version ?? "1.1.0";
+
   return (
     <Screen
       transitionKey={section ?? "hub"}
@@ -442,92 +475,116 @@ export default function SettingsScreen() {
       subtitle={t("settings.subtitle")}
       backAction={{ label: t("ui.back"), onPress: goBack }}
     >
-      <View style={styles.sections}>
+      <View style={hubStyles.wrap}>
         {inlineError ? (
           <Notice tone="error" icon="alert-circle-outline" text={inlineError} />
         ) : null}
-        {/* Grouped navigation rows (Direction A): pure navigation
-            with a current value is a 56dp ListRow, not a compact
-            card; each row tints with its area accent. */}
-        <NavGroup>
-          <ListRow
-            area={theme.areas.home}
-            icon="translate"
-            label={t("settings.language")}
-            value={t(LOCALE_LABEL_KEYS[locale])}
-            onPress={() => open("language")}
+
+        {/* Print profile card: gS app icon + name + real goal. */}
+        <Pressable
+          onPress={() => open("profile")}
+          accessibilityRole="button"
+          accessibilityLabel={t("settings.profile")}
+        >
+          <View
+            style={[hubStyles.profileCard, { backgroundColor: theme.colors.surfaceContainerLow }]}
+          >
+            <Image
+              source={
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                require("../assets/icon.png")
+              }
+              style={hubStyles.profileIcon}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+            <View style={hubStyles.profileTexts}>
+              <Text
+                style={[hubStyles.profileName, { color: theme.colors.onSurface }]}
+                numberOfLines={1}
+              >
+                {activeProfileName ?? t("settings.activeProfileNone")}
+              </Text>
+              <Text
+                style={[hubStyles.profileGoal, { color: theme.colors.onSurfaceMuted }]}
+                numberOfLines={1}
+              >
+                {goalLabel ?? t("settings.profile")}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+
+        {/* Print Tema: heading + 4 swatches, applied in place. */}
+        <View style={hubStyles.themeBlock}>
+          <Text
+            style={[hubStyles.themeTitle, { color: theme.colors.onSurface }]}
+            accessibilityRole="header"
+          >
+            {t("settings.theme")}
+          </Text>
+          <ThemePicker
+            selectedId={themeId}
+            systemDark={systemDark}
+            onSelect={(nextThemeId) => {
+              setThemeId(nextThemeId);
+              persist({ themeId: nextThemeId });
+            }}
           />
-          <ListRow
-            area={theme.areas.practice}
-            icon="palette-outline"
-            label={t("settings.theme")}
-            value={currentThemeLabel}
-            onPress={() => open("theme")}
-          />
-          <ListRow
-            area={theme.areas.planning}
-            icon="format-size"
-            label={t("settings.fontScale")}
-            value={currentFontLabelKey ? t(currentFontLabelKey) : undefined}
+        </View>
+
+        {/* Print rows, exact titles/subtitles, real values. */}
+        <View style={hubStyles.rows}>
+          <SettingsRow
+            title={t("settings.fontScale")}
+            subtitle={fontSubtitle}
             onPress={() => open("font")}
           />
-          <ListRow
-            area={theme.areas.settings}
-            icon="account-outline"
-            label={t("settings.profile")}
-            subtitle={activeProfileName ?? t("settings.activeProfileNone")}
-            onPress={() => open("profile")}
-          />
-          <ListRow
-            area={theme.areas.settings}
-            icon="motion-play-outline"
-            label={t("settings.accessibility")}
-            subtitle={t(reduceMotion ? "settings.reduceMotion" : "settings.haptics")}
+          <SettingsRow
+            title={t("settings.motionVibration")}
+            subtitle={motionSubtitle}
             onPress={() => open("accessibility")}
           />
-          <ListRow
-            area={theme.areas.ai}
-            icon="creation"
-            label={t("ai.settingsTitle")}
+          <SettingsRow
+            title={t("settings.language")}
+            subtitle={t(LOCALE_LABEL_KEYS[locale])}
+            onPress={() => open("language")}
+          />
+          <SettingsRow
+            title={t("settings.myData")}
+            subtitle={t("settings.myDataSubtitle")}
+            onPress={() => open("data")}
+          />
+          <SettingsRow
+            title={t("settings.about")}
+            subtitle={t("settings.aboutSubtitle", { version: appVersion })}
+            onPress={() => open("credits")}
+          />
+        </View>
+
+        {/* Real settings below the print rows, same row style. */}
+        <View style={hubStyles.rows}>
+          <SettingsRow
+            title={t("ai.settingsTitle")}
             subtitle={t("ai.title")}
             onPress={() => open("ai")}
           />
-          <ListRow
-            area={theme.areas.study}
-            icon="youtube"
-            label={t("discovery.settingsTitle")}
+          <SettingsRow
+            title={t("discovery.settingsTitle")}
             subtitle={t("discovery.lessonsTitle")}
             onPress={() => open("discovery")}
           />
-          <ListRow
-            area={theme.areas.settings}
-            icon="backup-restore"
-            label={t("refinement2d.dataTitle")}
-            subtitle={t("refinement2d.dataSubtitle")}
-            onPress={() => open("data")}
-          />
-          <ListRow
-            area={theme.areas.planning}
-            icon="clock-outline"
-            label={t("retention.planSettingsTitle")}
+          <SettingsRow
+            title={t("retention.planSettingsTitle")}
             subtitle={t("retention.planSettingsSubtitle")}
             onPress={() => open("plan")}
           />
-          <ListRow
-            area={theme.areas.practice}
-            icon="trophy-outline"
-            label={t("firstWin.settingsTitle")}
+          <SettingsRow
+            title={t("firstWin.settingsTitle")}
             subtitle={t("firstWin.settingsSubtitle")}
             onPress={() => open("firstwin")}
           />
-          <ListRow
-            area={theme.areas.practice}
-            icon={CREDITS_ICON}
-            label={t("settings.credits")}
-            subtitle={t("settings.creditsSubtitle")}
-            onPress={() => open("credits")}
-          />
-        </NavGroup>
+        </View>
 
         <View style={styles.notice}>
           <Icon name="content-save-outline" size={22} color={theme.colors.primary} />
@@ -539,3 +596,71 @@ export default function SettingsScreen() {
     </Screen>
   );
 }
+
+/**
+ * Print settings row (generator screen_configuracoes, PW920 /
+ * 2.23): surface card radius 20, min-height 65, padding 18,
+ * 16sp bold title, 13sp muted subtitle, muted chevron.
+ * Memoized; geometry in a module StyleSheet (no per-render
+ * StyleSheet.create, no shadow/blur).
+ */
+const SettingsRow = memo(function SettingsRow({
+  title,
+  subtitle,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[title, subtitle].join(". ")}
+    >
+      <View style={[hubStyles.row, { backgroundColor: theme.colors.surfaceContainerLow }]}>
+        <View style={hubStyles.rowTexts}>
+          <Text style={[hubStyles.rowTitle, { color: theme.colors.onSurface }]}>{title}</Text>
+          <Text style={[hubStyles.rowSubtitle, { color: theme.colors.onSurfaceMuted }]}>
+            {subtitle}
+          </Text>
+        </View>
+        <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
+      </View>
+    </Pressable>
+  );
+});
+
+const hubStyles = StyleSheet.create({
+  wrap: { gap: 21 },
+  profileCard: {
+    minHeight: 79,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 20,
+  },
+  profileIcon: { width: 47, height: 47, borderRadius: 11 },
+  profileTexts: { flex: 1, minWidth: 0, gap: 3 },
+  profileName: { fontSize: 18, fontWeight: "700" },
+  profileGoal: { fontSize: 14 },
+  themeBlock: { gap: 13 },
+  themeTitle: { fontSize: 17, fontWeight: "700" },
+  rows: { gap: 12 },
+  row: {
+    minHeight: 65,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 20,
+  },
+  rowTexts: { flex: 1, minWidth: 0, gap: 3 },
+  rowTitle: { fontSize: 16, fontWeight: "700" },
+  rowSubtitle: { fontSize: 13 },
+});

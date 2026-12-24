@@ -1,17 +1,17 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
   type ScrollViewInstance,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -43,13 +43,11 @@ import { OnboardingCard } from "../../src/components/refinement/slice-c-cards";
 import { firstWinHomeMode, starterPackById } from "../../src/first-win/first-win-logic";
 import { recordFirstWinReturn, todayKey } from "../../src/first-win/first-win-service";
 import { HomeRetentionCard } from "../../src/components/retention/retention-cards";
-import {
-  NearMilestoneLine,
-  nearMilestoneHeadline,
-} from "../../src/components/retention/honest-milestones";
+import { NearMilestoneLine } from "../../src/components/retention/honest-milestones";
 import {
   ContinueLearningSection,
   HomeStatCards,
+  StreakWeekCard,
   SubjectTilesSection,
 } from "../../src/components/home-layout-sections";
 import {
@@ -59,7 +57,6 @@ import {
   subjectTiles,
 } from "../../src/home/home-layout-logic";
 import { loadDailyGoal } from "../../src/refinement/refinement2c-service";
-import { formatPercent } from "@study-platform/i18n";
 import { clozeFilledText, parseCloze } from "../../src/product/slice7-logic";
 import { resumeClaimsHomeHero } from "../../src/retention/slice5-logic";
 import { onboardingSurface, type OnboardingState } from "../../src/refinement/refinement2c-logic";
@@ -70,8 +67,6 @@ import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { openLesson } from "../../src/services/content-service";
 import { subjectProgress } from "../../src/catalog/auto-track-logic";
 import {
-  agendaSurfaceState,
-  dailyQuestionsState,
   flashcardsSurfaceState,
   nextLessonAfter,
   planHomeHero,
@@ -149,7 +144,7 @@ interface DueFlashcardCardProps {
   width: number;
   height: number;
   flipped: boolean;
-  onPress: () => void;
+  onPressCard: (card: Flashcard) => void;
 }
 
 /**
@@ -158,7 +153,7 @@ interface DueFlashcardCardProps {
  * (the white "open review" pill) opens the full review in Praticar.
  * Nothing is graded here.
  */
-function DueFlashcardCard({
+const DueFlashcardCard = memo(function DueFlashcardCard({
   card,
   subjectName,
   index,
@@ -166,7 +161,7 @@ function DueFlashcardCard({
   width,
   height,
   flipped,
-  onPress,
+  onPressCard,
 }: DueFlashcardCardProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -284,7 +279,7 @@ function DueFlashcardCard({
     <Pressable
       {...press.handlers}
       style={styles.pressable}
-      onPress={onPress}
+      onPress={() => onPressCard(card)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ expanded: flipped }}
@@ -367,7 +362,7 @@ function DueFlashcardCard({
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 export default function HomeScreen() {
   const { t } = useTranslation();
@@ -398,6 +393,17 @@ export default function HomeScreen() {
   const [playerLesson, setPlayerLesson] = useState<Lesson | null>(null);
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(25);
   const carouselRef = useRef<ScrollViewInstance>(null);
+  // Perf: the print fold (hero + Para hoje + Sequência) mounts
+  // first; everything below it (stat cards, tiles, flashcard
+  // carousel with RichText, retention) mounts after the first
+  // interactions settle, so tab arrival never pays for off-screen
+  // gradient/blur surfaces. Once mounted it stays mounted.
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+  useEffect(() => {
+    if (!loaded || belowFoldReady) return;
+    const timer = setTimeout(() => setBelowFoldReady(true), 300);
+    return () => clearTimeout(timer);
+  }, [loaded, belowFoldReady]);
 
   // Android back closes the lesson player overlay first (the
   // Modal's onRequestClose does the same; this is idempotent).
@@ -702,51 +708,91 @@ export default function HomeScreen() {
 
   // Carousel is the preview; tapping expands the card to the
   // center of the screen like a real card (Gabriel, 2026-12-22).
-  const onFlashcardPress = (card: Flashcard) => {
-    const index = dueCards.findIndex((entry) => entry.id === card.id);
-    setExpandedCardIndex(index >= 0 ? index : 0);
-  };
+  const onFlashcardPress = useCallback(
+    (card: Flashcard) => {
+      const index = dueCards.findIndex((entry) => entry.id === card.id);
+      setExpandedCardIndex(index >= 0 ? index : 0);
+    },
+    [dueCards],
+  );
 
   // Carousel geometry: card peeks the next one at the screen edge.
   const cardGap = theme.spacing.md;
   const cardWidth = Math.max(240, Math.round(windowWidth * 0.78));
   // Uniform carousel height = longest due card (front or back), so
   // flipping never resizes and no card clips its text.
-  const carouselCardHeight = dueCards.reduce(
-    (max, card) =>
-      Math.max(
-        max,
-        homeFlashcardContentHeight({
-          front: card.front,
-          back: card.back,
-          cardWidth,
-          stemSize: typography.questionStem,
-          alternativeSize: typography.questionAlternative,
-          lineHeightMultiplier: typography.readingLineHeightMultiplier,
-          osFontScale,
-        }),
+  const carouselCardHeight = useMemo(
+    () =>
+      dueCards.reduce(
+        (max, card) =>
+          Math.max(
+            max,
+            homeFlashcardContentHeight({
+              front: card.front,
+              back: card.back,
+              cardWidth,
+              stemSize: typography.questionStem,
+              alternativeSize: typography.questionAlternative,
+              lineHeightMultiplier: typography.readingLineHeightMultiplier,
+              osFontScale,
+            }),
+          ),
+        0,
       ),
-    0,
+    [dueCards, cardWidth, typography, osFontScale],
   );
+  // Render at most six preview cards; the expanded review still
+  // receives the full due queue.
+  const visibleDueCards = useMemo(() => dueCards.slice(0, 6), [dueCards]);
   const onCarouselScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(event.nativeEvent.contentOffset.x / (cardWidth + cardGap));
-    const clamped = Math.min(Math.max(next, 0), Math.max(dueCards.length - 1, 0));
+    const clamped = Math.min(Math.max(next, 0), Math.max(visibleDueCards.length - 1, 0));
     if (clamped !== carouselIndex) setCarouselIndex(clamped);
   };
 
-  const duration = continueEntry ? durationParts(continueEntry.lesson.durationSeconds) : null;
-  const durationLabel = duration
-    ? duration.hours > 0
-      ? t("autoTrack.durationHours", duration)
-      : t("autoTrack.durationMinutes", { minutes: duration.minutes })
-    : null;
-  // "Primeira aula" only when performance data proves nothing was
-  // completed yet; otherwise the neutral next-lesson badge.
-  const nothingWatchedYet =
-    performance !== null &&
-    performance.moduleProgress.length > 0 &&
-    performance.moduleProgress.every((module) => module.lessonsCompleted === 0);
+  const continueRows = useMemo(
+    () =>
+      refinement
+        ? continueLearningRows(refinement.subjects, refinement.topics, refinement.lessons)
+        : [],
+    [refinement],
+  );
+  const tileRows = useMemo(
+    () =>
+      refinement ? subjectTiles(refinement.subjects, refinement.topics, refinement.lessons) : [],
+    [refinement],
+  );
+  // Para hoje third row (print): the next subject after the hero's,
+  // with its real module position and next-lesson duration.
+  const nextSubjectRow = useMemo(() => {
+    if (!refinement) return null;
+    const rows = continueLearningRows(
+      refinement.subjects,
+      refinement.topics,
+      refinement.lessons,
+      4,
+    );
+    const row = rows.find((entry) => entry.subject.id !== continueEntry?.subject.id) ?? null;
+    if (!row) return null;
+    const progress = subjectProgress(row.subject, refinement.topics, refinement.lessons);
+    const moduleLessons =
+      progress.modules.find((entry) => entry.topic.id === progress.currentModule?.id)?.lessons ??
+      [];
+    const lessonIndex = progress.nextLesson
+      ? moduleLessons.findIndex((lesson) => lesson.id === progress.nextLesson?.id)
+      : -1;
+    const parts = progress.nextLesson ? durationParts(progress.nextLesson.durationSeconds) : null;
+    return {
+      subjectId: row.subject.id,
+      title: [row.subject.name, progress.currentModule?.name].filter(Boolean).join(" · "),
+      current:
+        lessonIndex >= 0 ? lessonIndex + 1 : Math.min(row.lessonsWatched + 1, row.lessonsTotal),
+      total: moduleLessons.length > 0 ? moduleLessons.length : row.lessonsTotal,
+      minutes: parts ? parts.hours * 60 + parts.minutes : null,
+    };
+  }, [refinement, continueEntry?.subject.id]);
 
+  const duration = continueEntry ? durationParts(continueEntry.lesson.durationSeconds) : null;
   const agendaFirstTime = agenda?.first
     ? new Intl.DateTimeFormat(locale, {
         hour: "2-digit",
@@ -756,14 +802,16 @@ export default function HomeScreen() {
     : null;
 
   const styles = StyleSheet.create({
-    // Direction A: 32dp between home sections, header glued (8).
-    sections: { gap: theme.spacing.xl },
-    skeletonSurface: { minHeight: 248 },
+    // Print fold rhythm: hero -> "Para hoje" 22dp, rows 13dp.
+    sections: { gap: 22 },
+    belowFold: { gap: theme.spacing.lg, marginTop: theme.spacing.sm },
+    printRows: { gap: 13 },
+    skeletonSurface: { minHeight: 193 },
     skeletonContent: {
       flex: 1,
-      padding: theme.spacing.lg,
+      padding: 18,
       justifyContent: "space-between",
-      gap: theme.spacing.lg,
+      gap: theme.spacing.md,
     },
     skeletonTexts: { gap: theme.spacing.sm },
     skeletonBar: {
@@ -774,8 +822,8 @@ export default function HomeScreen() {
     skeletonBarWide: { width: "72%" },
     skeletonBarNarrow: { width: "48%", height: 16 },
     skeletonCta: {
-      width: 140,
-      height: 56,
+      width: 150,
+      height: 34,
       borderRadius: theme.shape.full,
       backgroundColor: theme.colors.glassSurface,
     },
@@ -825,13 +873,13 @@ export default function HomeScreen() {
               accessibilityState={{ busy: true }}
             >
               <GradientSurface
-                area={theme.areas.study}
+                area={theme.areas.practice}
                 decorativeIcon="play"
                 decorativeSize={176}
                 style={styles.skeletonSurface}
               >
                 <View style={styles.skeletonContent}>
-                  <GlassIconTile area={theme.areas.study} icon="play" size={64} iconSize={34} />
+                  <GlassIconTile area={theme.areas.practice} icon="play" size={41} iconSize={22} />
                   <View style={styles.skeletonTexts}>
                     <View style={[styles.skeletonBar, styles.skeletonBarWide]} />
                     <View style={[styles.skeletonBar, styles.skeletonBarNarrow]} />
@@ -845,10 +893,8 @@ export default function HomeScreen() {
       case "firstUse":
         return (
           <HeroCard
-            area={theme.areas.ai}
-            gradient={["#C2185B", "#A4136B"]}
+            area={theme.areas.practice}
             icon="compass-outline"
-            eyebrow={t("declutter.todaySubtitle")}
             title={t("declutter.goalHeroTitle")}
             subtitle={t("declutter.goalHeroSubtitle")}
             ctaLabel={t("common.start")}
@@ -867,45 +913,34 @@ export default function HomeScreen() {
         const module = performance?.moduleProgress.find(
           (entry) => entry.moduleId === continueEntry.topic?.id,
         );
-        const milestone =
-          refinement?.nearMilestone && refinement.nearMilestone.topicId === continueEntry.topic?.id
-            ? refinement.nearMilestone
+        const minutes = duration ? duration.hours * 60 + duration.minutes : null;
+        const current =
+          module && module.lessonsTotal > 0
+            ? Math.min(module.lessonsCompleted + 1, module.lessonsTotal)
             : null;
         return (
           <HeroCard
-            area={theme.areas.ai}
-            gradient={["#C2185B", "#A4136B"]}
+            area={theme.areas.practice}
             icon="play"
-            eyebrow={[continueEntry.subject.name, continueEntry.topic?.name]
-              .filter(Boolean)
-              .join(" · ")}
             title={
-              continueEntry.topic
-                ? t("homeLayout.continueModule", { module: continueEntry.topic.name })
-                : continueEntry.lesson.title
+              [continueEntry.subject.name, continueEntry.topic?.name].filter(Boolean).join(" · ") ||
+              continueEntry.lesson.title
             }
-            subtitle={[
-              continueEntry.lesson.title,
-              milestone ? nearMilestoneHeadline(milestone, t) : durationLabel,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            badgeLabel={t(
-              nothingWatchedYet ? "declutter.firstLessonBadge" : "declutter.nextLessonBadge",
-            )}
-            ctaLabel={t("homeLayout.continueNow")}
-            progress={
-              module && module.lessonsTotal > 0
-                ? {
-                    value: module.lessonsCompleted / module.lessonsTotal,
-                    label: t("homeLayout.heroProgress", {
-                      percent: formatPercent(module.lessonsCompleted / module.lessonsTotal, locale),
-                      watched: module.lessonsCompleted,
+            subtitle={
+              current !== null && module
+                ? minutes !== null
+                  ? t("declutter.lessonOfMinutes", {
+                      current,
                       total: module.lessonsTotal,
-                    }),
-                  }
-                : undefined
+                      minutes,
+                    })
+                  : t("declutter.lessonOf", { current, total: module.lessonsTotal })
+                : minutes !== null
+                  ? t("declutter.lessonMinutes", { minutes })
+                  : continueEntry.lesson.title
             }
+            badgeLabel={t("declutter.nowBadge")}
+            ctaLabel={t("declutter.continueLessonCta")}
             onPress={openContinueLesson}
             accessibilityLabel={[
               t("declutter.continueWatching"),
@@ -919,9 +954,8 @@ export default function HomeScreen() {
       case "allDone":
         return (
           <HeroCard
-            area={theme.areas.ai}
+            area={theme.areas.practice}
             icon="medal-outline"
-            eyebrow={t("declutter.celebrate")}
             title={t("declutter.allDoneTitle")}
             subtitle={t("declutter.allDoneSubtitle")}
             ctaLabel={t("declutter.allDoneCta")}
@@ -944,28 +978,7 @@ export default function HomeScreen() {
             )
           : t("home.greetingNoProfile")
       }
-      subtitle={
-        performance
-          ? [
-              t(
-                continueEntry || distinctResume
-                  ? "homeLayout.continueHeadline"
-                  : "homeLayout.startHeadline",
-              ),
-              t("retention.flexibleHeadline", {
-                kept: performance.retentionSummary.weekly.last7PlanKeptDays,
-              }),
-              t("retention.totalStudyDays", {
-                count: performance.retentionSummary.weekly.totalActiveDays,
-              }),
-            ].join(" · ")
-          : t("declutter.todaySubtitle")
-      }
-      headerAction={{
-        icon: "cog-outline",
-        label: t("declutter.settingsOpen"),
-        onPress: () => router.push("/settings"),
-      }}
+      subtitle={t("declutter.homeSubtitle")}
     >
       <View style={styles.sections}>
         {loaded && !activeProfile ? (
@@ -1011,7 +1024,7 @@ export default function HomeScreen() {
                  the session; secondaries stay suppressed until
                  the win (seeded flashcards below remain). */
               <HeroCard
-                area={theme.areas.ai}
+                area={theme.areas.practice}
                 icon="trophy-outline"
                 eyebrow={t("firstWin.homeHeroEyebrow")}
                 title={t(
@@ -1029,284 +1042,342 @@ export default function HomeScreen() {
             ) : onboardingView === "goal" ? null : (
               hero
             )}
-            {firstWinMode === "week" ? <FirstWinWeekCard variant="home" /> : null}
+            {/* Print fold (Início): "Para hoje" rows + Sequência
+                card, exactly in print order. Suppressed only while
+                goal choice / Primeira vitória session 1 own the
+                screen with a single hero. */}
+            {onboardingView === "goal" || firstWinMode === "session1" ? null : (
+              <>
+                <View style={styles.printRows}>
+                  <SectionHeader title={t("declutter.forToday")} />
+                  <FeatureCard
+                    variant="row"
+                    area={theme.areas.practice}
+                    icon="target"
+                    title={t("declutter.dailyQuestions")}
+                    subtitle={
+                      performance?.dailyDoneToday
+                        ? t("declutter.dailyDone")
+                        : t("declutter.dailyRowSubtitle")
+                    }
+                    onPress={openDaily}
+                  />
+                  <FeatureCard
+                    variant="row"
+                    area={theme.areas.ai}
+                    icon="cards"
+                    title={t("declutter.flashcardsDueTitle")}
+                    subtitle={
+                      dueCount > 0
+                        ? t("declutter.flashcardsDueRow", { count: dueCount })
+                        : t("declutter.flashcardsNoneDue")
+                    }
+                    onPress={dueCount > 0 ? openFlashcards : openFlashcardsSection}
+                  />
+                  {nextSubjectRow ? (
+                    <FeatureCard
+                      variant="row"
+                      area={theme.areas.study}
+                      icon="book-open"
+                      title={nextSubjectRow.title}
+                      subtitle={
+                        nextSubjectRow.minutes !== null
+                          ? t("declutter.lessonOfMinutes", {
+                              current: nextSubjectRow.current,
+                              total: nextSubjectRow.total,
+                              minutes: nextSubjectRow.minutes,
+                            })
+                          : t("declutter.lessonOf", {
+                              current: nextSubjectRow.current,
+                              total: nextSubjectRow.total,
+                            })
+                      }
+                      onPress={() =>
+                        router.navigate({
+                          pathname: "/study",
+                          params: {
+                            section: undefined,
+                            subjectId: nextSubjectRow.subjectId,
+                            lessonId: undefined,
+                          },
+                        })
+                      }
+                    />
+                  ) : (
+                    <FeatureCard
+                      variant="row"
+                      area={theme.areas.planning}
+                      icon="calendar-today"
+                      title={t("declutter.agendaToday")}
+                      subtitle={
+                        agenda?.first && agendaFirstTime
+                          ? `${agendaFirstTime} · ${agenda.first.title}`
+                          : agenda && agenda.count > 0
+                            ? t("declutter.agendaTodayCount", { count: agenda.count })
+                            : t("declutter.agendaNone")
+                      }
+                      onPress={() =>
+                        router.navigate({ pathname: "/progress", params: { section: "agenda" } })
+                      }
+                    />
+                  )}
+                </View>
+                {performance ? (
+                  <StreakWeekCard
+                    streakDays={performance.dailyStreak}
+                    weekFraction={performance.retentionSummary.weekly.fraction}
+                    onPress={() =>
+                      router.navigate({
+                        pathname: "/progress",
+                        params: { section: "performance" },
+                      })
+                    }
+                  />
+                ) : null}
+              </>
+            )}
 
-            {/* One secondary row: Estudar agora, or the continue
+            {/* Below the print fold: real extra content, mounted
+                after first interactions settle (perf). */}
+            {belowFoldReady ? (
+              <View style={styles.belowFold}>
+                {firstWinMode === "week" ? <FirstWinWeekCard variant="home" /> : null}
+
+                {/* One secondary row: Estudar agora, or the continue
                 lesson when exact resume owns the hero. */}
-            {onboardingView === "goal" ||
-            firstWinMode === "session1" ? null : heroPlan.secondary === "studyNow" ? (
-              <StudyNowRow
-                data={refinement}
-                onPress={() => router.navigate({ pathname: "/study", params: { section: "now" } })}
-              />
-            ) : heroPlan.secondary === "continue" && continueEntry ? (
-              <HeroSecondaryRow
-                icon="play"
-                title={t("declutter.continueWatching")}
-                subtitle={[continueEntry.subject.name, continueEntry.lesson.title]
-                  .filter(Boolean)
-                  .join(" · ")}
-                onPress={openContinueLesson}
-              />
-            ) : null}
+                {onboardingView === "goal" ||
+                firstWinMode === "session1" ? null : heroPlan.secondary === "studyNow" ? (
+                  <StudyNowRow
+                    data={refinement}
+                    onPress={() =>
+                      router.navigate({ pathname: "/study", params: { section: "now" } })
+                    }
+                  />
+                ) : heroPlan.secondary === "continue" && continueEntry ? (
+                  <HeroSecondaryRow
+                    icon="play"
+                    title={t("declutter.continueWatching")}
+                    subtitle={[continueEntry.subject.name, continueEntry.lesson.title]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    onPress={openContinueLesson}
+                  />
+                ) : null}
 
-            {/* Theory slice 4: honest near milestone under the hero
+                {/* Theory slice 4: honest near milestone under the hero
                 (hidden when far/complete; never during first win). */}
-            {refinement?.nearMilestone &&
-            featuredState !== "continue" &&
-            onboardingView !== "goal" &&
-            firstWinMode !== "session1" ? (
-              <NearMilestoneLine milestone={refinement.nearMilestone} />
-            ) : null}
+                {refinement?.nearMilestone &&
+                featuredState !== "continue" &&
+                onboardingView !== "goal" &&
+                firstWinMode !== "session1" ? (
+                  <NearMilestoneLine milestone={refinement.nearMilestone} />
+                ) : null}
 
-            {/* Reference layout: stat cards, continue rows and
+                {/* Reference layout: stat cards, continue rows and
                 subject tiles from real records. Suppressed during
                 Primeira vitória session 1 (one hero only) and goal
                 choice; flashcards below stay featured. */}
-            {performance && onboardingView !== "goal" && firstWinMode !== "session1" ? (
-              <HomeStatCards
-                weekly={performance.retentionSummary.weekly}
-                weekMinutes={performance.weekMinutes}
-                weekGoalMinutes={dailyGoalMinutes * performance.retentionSummary.weekly.targetDays}
-                onOpenProgress={() =>
-                  router.navigate({ pathname: "/progress", params: { section: "performance" } })
-                }
-              />
-            ) : null}
-            {refinement && onboardingView !== "goal" && firstWinMode !== "session1" ? (
-              <>
-                <ContinueLearningSection
-                  rows={continueLearningRows(
-                    refinement.subjects,
-                    refinement.topics,
-                    refinement.lessons,
-                  )}
-                  onOpenSubject={(subjectId) =>
-                    router.navigate({
-                      pathname: "/study",
-                      params: { section: undefined, subjectId, lessonId: undefined },
-                    })
-                  }
-                  onSeeAll={() =>
-                    router.navigate({ pathname: "/study", params: { section: "subjects" } })
-                  }
-                />
-                <SubjectTilesSection
-                  rows={subjectTiles(refinement.subjects, refinement.topics, refinement.lessons)}
-                  onOpenSubject={(subjectId) =>
-                    router.navigate({
-                      pathname: "/study",
-                      params: { section: undefined, subjectId, lessonId: undefined },
-                    })
-                  }
-                  onSeeAll={() =>
-                    router.navigate({ pathname: "/study", params: { section: "subjects" } })
-                  }
-                />
-              </>
-            ) : null}
-
-            {autoStatus && !autoStatus.progress.complete ? (
-              <Notice
-                tone="primary"
-                icon="progress-clock"
-                text={[
-                  t("autoTrack.preparingModules", {
-                    done: autoStatus.progress.watchableModules,
-                    total: autoStatus.progress.totalModules,
-                  }),
-                  assembling ? t("catalog.statusPreparing") : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              />
-            ) : null}
-
-            {performance && performance.newlyUnlocked.length > 0 ? (
-              <FeedbackPulse signal="correct" signalKey={performance.newlyUnlocked.join(",")}>
-                <DoneRow
-                  icon="medal-outline"
-                  title={
-                    performance.newlyUnlocked.length === 1
-                      ? t("performance.achievementUnlocked")
-                      : t("performance.achievementsUnlockedMany", {
-                          count: performance.newlyUnlocked.length,
-                        })
-                  }
-                  meta={t("performance.achievementsBody")}
-                  onPress={() =>
-                    router.navigate({
-                      pathname: "/progress",
-                      params: { section: "performance" },
-                    })
-                  }
-                />
-              </FeedbackPulse>
-            ) : null}
-
-            <View style={styles.flashcardsSection}>
-              <SectionHeader
-                title={t("declutter.flashcardsToday")}
-                icon="cards-outline"
-                area={theme.areas.practice}
-                subtitle={
-                  flashcardsState === "due"
-                    ? t("declutter.flashcardsDueCount", { count: dueCount })
-                    : undefined
-                }
-                actionLabel={t("declutter.flashcardOpenReview")}
-                onAction={flashcardsState === "due" ? openFlashcards : openFlashcardsSection}
-              />
-              {showCarousel ? (
-                <>
-                  <ScrollView
-                    ref={carouselRef}
-                    horizontal
-                    style={styles.carousel}
-                    contentContainerStyle={styles.carouselContent}
-                    showsHorizontalScrollIndicator={false}
-                    snapToInterval={cardWidth + cardGap}
-                    decelerationRate={0.99}
-                    onMomentumScrollEnd={onCarouselScroll}
-                    accessibilityLabel={t("declutter.flashcardsDueCount", { count: dueCount })}
-                  >
-                    {dueCards.map((card, index) => (
-                      <Entrance
-                        key={card.id}
-                        style={{
-                          width: cardWidth,
-                          height: carouselCardHeight + 22,
-                        }}
-                      >
-                        <DueFlashcardCard
-                          card={card}
-                          subjectName={subjectNames[card.subjectId] ?? null}
-                          index={index}
-                          total={dueCards.length}
-                          width={cardWidth}
-                          height={carouselCardHeight}
-                          flipped={false}
-                          onPress={() => onFlashcardPress(card)}
-                        />
-                      </Entrance>
-                    ))}
-                  </ScrollView>
-                  {dueCards.length > 1 ? (
-                    <View
-                      style={styles.dots}
-                      accessibilityElementsHidden
-                      importantForAccessibility="no-hide-descendants"
-                    >
-                      {dueCards.map((card, index) => (
-                        <View
-                          key={card.id}
-                          style={[styles.dot, index === carouselIndex ? styles.dotActive : null]}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-                </>
-              ) : surfaceWeight(flashcardsSurfaceState(flashcardsState)) === "row" ? (
-                <DoneRow
-                  icon="check-circle"
-                  title={t("declutter.flashcardsAllDone")}
-                  meta={t("declutter.flashcardsAllDoneBody")}
-                  onPress={openFlashcardsSection}
-                />
-              ) : (
-                <Entrance>
-                  <FeatureCard
-                    variant="compact"
-                    area={theme.areas.practice}
-                    icon="cards-outline"
-                    title={t("declutter.flashcardsFirst")}
-                    subtitle={t("declutter.goalFirstFlashcards")}
-                    meta={t("declutter.flashcardOpenReview")}
-                    onPress={openFlashcardsSection}
+                {performance && onboardingView !== "goal" && firstWinMode !== "session1" ? (
+                  <HomeStatCards
+                    weekly={performance.retentionSummary.weekly}
+                    weekMinutes={performance.weekMinutes}
+                    weekGoalMinutes={
+                      dailyGoalMinutes * performance.retentionSummary.weekly.targetDays
+                    }
+                    onOpenProgress={() =>
+                      router.navigate({ pathname: "/progress", params: { section: "performance" } })
+                    }
                   />
-                </Entrance>
-              )}
-            </View>
+                ) : null}
+                {refinement && onboardingView !== "goal" && firstWinMode !== "session1" ? (
+                  <>
+                    <ContinueLearningSection
+                      rows={continueRows}
+                      onOpenSubject={(subjectId) =>
+                        router.navigate({
+                          pathname: "/study",
+                          params: { section: undefined, subjectId, lessonId: undefined },
+                        })
+                      }
+                      onSeeAll={() =>
+                        router.navigate({ pathname: "/study", params: { section: "subjects" } })
+                      }
+                    />
+                    <SubjectTilesSection
+                      rows={tileRows}
+                      onOpenSubject={(subjectId) =>
+                        router.navigate({
+                          pathname: "/study",
+                          params: { section: undefined, subjectId, lessonId: undefined },
+                        })
+                      }
+                      onSeeAll={() =>
+                        router.navigate({ pathname: "/study", params: { section: "subjects" } })
+                      }
+                    />
+                  </>
+                ) : null}
 
-            {firstWinMode === "session1" ? null : surfaceWeight(
-                dailyQuestionsState(Boolean(performance?.dailyDoneToday)),
-              ) === "row" && surfaceWeight(agendaSurfaceState(agenda?.count ?? 0)) === "row" ? (
-              <>
-                <DoneRow
-                  icon="check-circle"
-                  title={t("ux.dailyDoneRow")}
-                  meta={
-                    performance && performance.dailyStreak > 0
-                      ? t("performance.dailyStreak", { count: performance.dailyStreak })
-                      : undefined
-                  }
-                  onPress={openDaily}
-                />
-                <DoneRow
-                  icon="calendar-check"
-                  title={t("ux.agendaEmptyRow")}
-                  onPress={() =>
-                    router.navigate({ pathname: "/progress", params: { section: "agenda" } })
-                  }
-                />
-              </>
-            ) : (
-              <>
+                {autoStatus && !autoStatus.progress.complete ? (
+                  <Notice
+                    tone="primary"
+                    icon="progress-clock"
+                    text={[
+                      t("autoTrack.preparingModules", {
+                        done: autoStatus.progress.watchableModules,
+                        total: autoStatus.progress.totalModules,
+                      }),
+                      assembling ? t("catalog.statusPreparing") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                ) : null}
+
+                {performance && performance.newlyUnlocked.length > 0 ? (
+                  <FeedbackPulse signal="correct" signalKey={performance.newlyUnlocked.join(",")}>
+                    <DoneRow
+                      icon="medal-outline"
+                      title={
+                        performance.newlyUnlocked.length === 1
+                          ? t("performance.achievementUnlocked")
+                          : t("performance.achievementsUnlockedMany", {
+                              count: performance.newlyUnlocked.length,
+                            })
+                      }
+                      meta={t("performance.achievementsBody")}
+                      onPress={() =>
+                        router.navigate({
+                          pathname: "/progress",
+                          params: { section: "performance" },
+                        })
+                      }
+                    />
+                  </FeedbackPulse>
+                ) : null}
+
+                <View style={styles.flashcardsSection}>
+                  <SectionHeader
+                    title={t("declutter.flashcardsToday")}
+                    icon="cards-outline"
+                    area={theme.areas.practice}
+                    subtitle={
+                      flashcardsState === "due"
+                        ? t("declutter.flashcardsDueCount", { count: dueCount })
+                        : undefined
+                    }
+                    actionLabel={t("declutter.flashcardOpenReview")}
+                    onAction={flashcardsState === "due" ? openFlashcards : openFlashcardsSection}
+                  />
+                  {showCarousel ? (
+                    <>
+                      <ScrollView
+                        ref={carouselRef}
+                        horizontal
+                        style={styles.carousel}
+                        contentContainerStyle={styles.carouselContent}
+                        showsHorizontalScrollIndicator={false}
+                        snapToInterval={cardWidth + cardGap}
+                        decelerationRate={0.99}
+                        onMomentumScrollEnd={onCarouselScroll}
+                        accessibilityLabel={t("declutter.flashcardsDueCount", { count: dueCount })}
+                      >
+                        {visibleDueCards.map((card, index) => (
+                          <DueFlashcardCard
+                            key={card.id}
+                            card={card}
+                            subjectName={subjectNames[card.subjectId] ?? null}
+                            index={index}
+                            total={dueCount}
+                            width={cardWidth}
+                            height={carouselCardHeight}
+                            flipped={false}
+                            onPressCard={onFlashcardPress}
+                          />
+                        ))}
+                      </ScrollView>
+                      {visibleDueCards.length > 1 ? (
+                        <View
+                          style={styles.dots}
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                        >
+                          {visibleDueCards.map((card, index) => (
+                            <View
+                              key={card.id}
+                              style={[
+                                styles.dot,
+                                index === carouselIndex ? styles.dotActive : null,
+                              ]}
+                            />
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
+                  ) : surfaceWeight(flashcardsSurfaceState(flashcardsState)) === "row" ? (
+                    <DoneRow
+                      icon="check-circle"
+                      title={t("declutter.flashcardsAllDone")}
+                      meta={t("declutter.flashcardsAllDoneBody")}
+                      onPress={openFlashcardsSection}
+                    />
+                  ) : (
+                    <FeatureCard
+                      variant="compact"
+                      area={theme.areas.practice}
+                      icon="cards-outline"
+                      title={t("declutter.flashcardsFirst")}
+                      subtitle={t("declutter.goalFirstFlashcards")}
+                      meta={t("declutter.flashcardOpenReview")}
+                      onPress={openFlashcardsSection}
+                    />
+                  )}
+                </View>
+
+                {firstWinMode === "session1" || !nextSubjectRow ? null : (
+                  <FeatureCard
+                    variant="row"
+                    area={theme.areas.planning}
+                    icon="calendar-today"
+                    title={t("declutter.agendaToday")}
+                    subtitle={
+                      agenda?.first && agendaFirstTime
+                        ? `${agendaFirstTime} · ${agenda.first.title}`
+                        : agenda && agenda.count > 0
+                          ? t("declutter.agendaTodayCount", { count: agenda.count })
+                          : t("declutter.agendaNone")
+                    }
+                    onPress={() =>
+                      router.navigate({ pathname: "/progress", params: { section: "agenda" } })
+                    }
+                  />
+                )}
+                {/* Settings lives below the fold now: the print header
+                carries no gear, but the route stays one tap away. */}
                 <FeatureCard
                   variant="row"
-                  area={theme.areas.practice}
-                  icon="calendar-check"
-                  title={t("declutter.dailyQuestions")}
-                  subtitle={
-                    performance?.dailyDoneToday
-                      ? t("declutter.dailyDone")
-                      : t("declutter.dailyQuestionsSubtitle")
-                  }
-                  meta={
-                    performance && performance.dailyStreak > 0
-                      ? t("performance.dailyStreak", { count: performance.dailyStreak })
-                      : t("practice.modes.dailyStart")
-                  }
-                  onPress={openDaily}
+                  area={theme.areas.settings}
+                  icon="cog-outline"
+                  title={t("declutter.settingsRow")}
+                  subtitle={t("declutter.settingsRowSubtitle")}
+                  onPress={() => router.push("/settings")}
                 />
-                <FeatureCard
-                  variant="row"
-                  area={theme.areas.planning}
-                  icon="calendar-today"
-                  title={t("declutter.agendaToday")}
-                  subtitle={
-                    agenda?.first && agendaFirstTime
-                      ? `${agendaFirstTime} · ${agenda.first.title}`
-                      : agenda && agenda.count > 0
-                        ? t("declutter.agendaTodayCount", { count: agenda.count })
-                        : t("declutter.agendaNone")
-                  }
-                  meta={
-                    agenda?.first
-                      ? (agenda.first.subjectName ??
-                        t("declutter.agendaTodayCount", { count: agenda.count }))
-                      : undefined
-                  }
-                  onPress={() =>
-                    router.navigate({ pathname: "/progress", params: { section: "agenda" } })
-                  }
-                />
-              </>
-            )}
-            {/* Retention/micro-sessions after today's primary
+                {/* Retention/micro-sessions after today's primary
                 surfaces: weekly+presence already headline the
                 greeting/meta strip, and this card pushed due
                 flashcards ~500dp down (visual audit). */}
-            {performance && firstWinMode !== "session1" ? (
-              <HomeRetentionCard
-                performance={performance}
-                onOpenSession={(kind) =>
-                  router.navigate({
-                    pathname: "/practice",
-                    params: { section: "micro", kind },
-                  })
-                }
-              />
+                {performance && firstWinMode !== "session1" ? (
+                  <HomeRetentionCard
+                    performance={performance}
+                    onOpenSession={(kind) =>
+                      router.navigate({
+                        pathname: "/practice",
+                        params: { section: "micro", kind },
+                      })
+                    }
+                  />
+                ) : null}
+              </View>
             ) : null}
           </>
         )}

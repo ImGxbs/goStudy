@@ -10,7 +10,11 @@
  */
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  View,
+} from "react-native";
+import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import { isAIError } from "@study-platform/ai";

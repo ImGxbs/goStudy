@@ -6,7 +6,11 @@
  * relabeled). Shown in catalog track exploration and in the
  * Simulado setup, always with "confira no edital".
  */
-import { Linking, Text, View } from "react-native";
+import {
+  Linking,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 

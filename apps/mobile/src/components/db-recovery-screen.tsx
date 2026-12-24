@@ -7,10 +7,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
+import { Text } from "./app-text";
 import { useTranslation } from "react-i18next";
 
 import { recoveryActionsFor, type DatabaseRecoveryState } from "../services/db-recovery-logic";
@@ -138,6 +138,7 @@ export function DatabaseRecoveryScreen({
       borderColor: theme.colors.outline,
       color: theme.colors.onSurface,
       paddingHorizontal: 16,
+      fontFamily: typography.fontFamily,
       fontSize: typography.body,
     },
   });

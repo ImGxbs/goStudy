@@ -14,7 +14,13 @@
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Image, Linking, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Linking,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import {

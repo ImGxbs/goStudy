@@ -1,6 +1,9 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import {
+  View,
+} from "react-native";
+import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";

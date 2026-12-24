@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 
 import { Entrance, usePressMotion } from "../motion";
@@ -6,7 +6,7 @@ import { Entrance, usePressMotion } from "../motion";
 import type { AreaTokens } from "@study-platform/theme";
 
 import { useTheme } from "../theme-context";
-import { GlassSurface, shadowStyle } from "./glass-surface";
+import { GlassSurface } from "./glass-surface";
 import { AreaSurfaceContext, GradientSurface, useEmphasisClaim } from "./gradient-surface";
 import type { IconName } from "./icon";
 
@@ -50,26 +50,30 @@ export function Card({
   // Emphasis budget: an area Card claims the vivid slot like a
   // feature card; demoted it renders neutral + area tint.
   const vivid = useEmphasisClaim(resolvedArea ? "feature" : null);
-  const styles = StyleSheet.create({
-    neutral: {
-      backgroundColor:
-        backgroundColor && !resolvedArea ? backgroundColor : theme.colors.surfaceContainerLow,
-      borderRadius: theme.shape.card,
-      borderCurve: theme.effects.cornerCurve,
-      borderWidth: theme.effects.cardBorderWidth,
-      borderColor: theme.effects.translucent
-        ? theme.colors.glassBorder
-        : theme.colors.outlineVariant,
-      padding: theme.spacing.md,
-      gap: theme.spacing.sm,
-      overflow: "hidden" as const,
-      ...shadowStyle(theme, theme.elevation.level1),
-    },
-    gradientContent: {
-      padding: theme.spacing.lg,
-      gap: theme.spacing.sm,
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        neutral: {
+          backgroundColor:
+            backgroundColor && !resolvedArea ? backgroundColor : theme.colors.surfaceContainerLow,
+          borderRadius: theme.shape.card,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth: theme.effects.cardBorderWidth,
+          borderColor: theme.effects.translucent
+            ? theme.colors.glassBorder
+            : theme.colors.outlineVariant,
+          // Print card inset 36-40px = 16-18dp, flat surface.
+          padding: 16,
+          gap: theme.spacing.sm,
+          overflow: "hidden" as const,
+        },
+        gradientContent: {
+          padding: 18,
+          gap: theme.spacing.sm,
+        },
+      }),
+    [theme, backgroundColor, resolvedArea],
+  );
   const content = resolvedArea ? (
     <GradientSurface area={resolvedArea} decorativeIcon={decorativeIcon} vivid={vivid}>
       <View style={styles.gradientContent}>{children}</View>

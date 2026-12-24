@@ -35,8 +35,10 @@ import { repairExistingLessonLines } from "../src/catalog/module-prep-service";
 import { maybeAutoTopUpOfflinePack } from "../src/practice/offline-pack-service";
 import { useUiStore } from "../src/store/ui-store";
 import { ThemeProvider, useLowEndMode, useTheme } from "../src/theme-context";
+import { loadPrintFonts } from "../src/fonts";
 
 const i18n = initI18n();
+loadPrintFonts();
 
 /**
  * Anchor the root stack on the tabs: a cold start / deep link into

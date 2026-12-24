@@ -1,11 +1,19 @@
-import { useState } from "react";
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { PressGlow, usePressMotion } from "../motion";
 
 import { useTheme, useTypography } from "../theme-context";
-import { GlassSurface, shadowStyle } from "./glass-surface";
+import { GlassSurface } from "./glass-surface";
+import { goStudyBrand } from "@study-platform/theme";
 import { Icon, type IconName } from "./icon";
 
 export type ButtonVariant = "primary" | "cta" | "secondary" | "tonal" | "danger" | "ghost";
@@ -41,7 +49,7 @@ interface AppButtonProps {
  * MD3 pressed state layer (10%) overlays every variant.
  * Icon + text, never icon-only; >=52dp.
  */
-export function AppButton({
+export const AppButton = memo(function AppButton({
   label,
   onPress,
   variant = "secondary",
@@ -55,7 +63,6 @@ export function AppButton({
 }: AppButtonProps) {
   const theme = useTheme();
   const typography = useTypography();
-  const [pressed, setPressed] = useState(false);
   // Width-aware label fit: no caller passes `compact`, yet buttons
   // sit 2-3 per row where lg padding (24x2) + icon + gap starve
   // the label to ~30-40dp and it wraps syllable by syllable
@@ -99,7 +106,6 @@ export function AppButton({
     },
     ghost: { bg: "transparent", fg: theme.colors.primary, border: "transparent" },
   }[effective];
-  const flat = theme.components.cardStyle === "tonal" || theme.components.cardStyle === "flat";
   // Slice 3 M6: disabled used to be group opacity 0.5, which
   // measured 2.2-3.8:1 across themes. Disabled now resolves to an
   // explicit AA palette (muted on the highest container tier,
@@ -113,58 +119,50 @@ export function AppButton({
         border: theme.colors.outlineVariant,
       }
     : palette;
-  const styles = StyleSheet.create({
-    button: {
-      minHeight: 56,
-      justifyContent: "center",
-      alignItems: "center",
-      paddingHorizontal: narrow ? theme.spacing.xs : theme.spacing.lg,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: theme.shape.button,
-      borderCurve: theme.effects.cornerCurve,
-      backgroundColor: effectivePalette.bg,
-      borderWidth: 1,
-      borderColor: effectivePalette.border,
-      overflow: "hidden",
-      ...(flat || effective === "ghost" ? null : shadowStyle(theme, theme.elevation.level1)),
-    },
-    stateLayer: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: theme.colors.statePressed,
-    },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: narrow ? theme.spacing.xs : theme.spacing.sm,
-      flexShrink: 1,
-      minWidth: 0,
-    },
-    label: {
-      color: effectivePalette.fg,
-      fontSize: narrow ? typography.label : typography.body,
-      lineHeight: (narrow ? typography.label : typography.body) * typography.lineHeightMultiplier,
-      fontWeight: "800",
-      letterSpacing: typography.letterSpacingLabel,
-      textAlign: "center",
-      flexShrink: 1,
-      minWidth: 0,
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        button: {
+          // Print primary pill: 116px = 52dp; 56 keeps the
+          // >=48dp target with breathing room at large fonts.
+          minHeight: 56,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingHorizontal: narrow ? theme.spacing.xs : 20,
+          paddingVertical: theme.spacing.sm,
+          borderRadius: theme.shape.button,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: effectivePalette.bg,
+          borderWidth: 1,
+          borderColor: effectivePalette.border,
+          overflow: "hidden",
+        },
+        row: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: narrow ? theme.spacing.xs : theme.spacing.sm,
+          flexShrink: 1,
+          minWidth: 0,
+        },
+        label: {
+          color: effectivePalette.fg,
+          // Print button label 38px = 17dp bold.
+          fontSize: narrow ? typography.label : typography.body + 2,
+          lineHeight:
+            (narrow ? typography.label : typography.body + 2) * typography.lineHeightMultiplier,
+          fontWeight: "800",
+          letterSpacing: typography.letterSpacingLabel,
+          textAlign: "center",
+          flexShrink: 1,
+          minWidth: 0,
+        },
+      }),
+    [theme, typography, narrow, effectivePalette.bg, effectivePalette.fg, effectivePalette.border],
+  );
   return (
     <Pressable
-      onPressIn={() => {
-        setPressed(true);
-        press.handlers.onPressIn();
-      }}
-      onPressOut={() => {
-        setPressed(false);
-        press.handlers.onPressOut();
-      }}
+      {...press.handlers}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
@@ -177,15 +175,13 @@ export function AppButton({
         <GlassSurface style={styles.button} intensityScale={0.8}>
           {effective === "primary" && !disabled && theme.effects.gradientEnabled ? (
             <LinearGradient
-              colors={[theme.areas.ai.gradient[0], theme.areas.ai.gradient[1]]}
+              // Print primary action is the brand g gradient.
+              colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
-          ) : null}
-          {pressed && !disabled && !busy ? (
-            <View style={styles.stateLayer} pointerEvents="none" />
           ) : null}
           <PressGlow press={press} color={effectivePalette.fg} />
           <View style={styles.row}>
@@ -207,4 +203,4 @@ export function AppButton({
       </Animated.View>
     </Pressable>
   );
-}
+});

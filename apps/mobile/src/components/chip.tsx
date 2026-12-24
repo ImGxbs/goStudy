@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState, memo } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, memo } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+} from "react-native";
+import { Text } from "./app-text";
 
 import { usePressMotion, useReducedMotion } from "../motion";
 import { resolveMotion } from "../motion-logic";
@@ -80,7 +85,6 @@ export const Chip = memo(function Chip({
     wasSelected.current = selected;
     return undefined;
   }, [selected, reduced, pop, theme]);
-  const [pressed, setPressed] = useState(false);
   const tones = {
     neutral: { bg: theme.colors.chipSurface, fg: theme.colors.onChipSurface },
     primary: { bg: theme.colors.chipSelectedSurface, fg: theme.colors.onChipSelectedSurface },
@@ -89,50 +93,47 @@ export const Chip = memo(function Chip({
     error: { bg: theme.colors.errorContainer, fg: theme.colors.onErrorContainer },
   } as const;
   const palette = selected ? tones.primary : tones[tone];
-  const styles = StyleSheet.create({
-    chip: {
-      minHeight: onPress ? 48 : size === "small" ? 30 : 36,
-      // Short labels ("Sim"/"OK") still get a 48dp-wide target.
-      minWidth: onPress ? 48 : undefined,
-      justifyContent: "center",
-      maxWidth: "100%",
-      flexDirection: "row",
-      alignItems: "center",
-      alignSelf: "flex-start",
-      gap: theme.spacing.xs,
-      paddingHorizontal: size === "small" ? theme.spacing.sm : theme.spacing.md,
-      paddingVertical: theme.spacing.xs,
-      borderRadius: theme.shape.chip,
-      borderCurve: theme.effects.cornerCurve,
-      backgroundColor: palette.bg,
-      borderWidth: 1,
-      borderColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipBorder,
-      overflow: "hidden" as const,
-    },
-    stateLayer: {
-      position: "absolute" as const,
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: theme.colors.statePressed,
-    },
-    label: {
-      color: palette.fg,
-      fontSize: size === "small" ? typography.questionMeta : typography.label,
-      fontWeight: size === "small" ? "600" : "700",
-      letterSpacing: typography.letterSpacingLabel,
-      lineHeight:
-        (size === "small" ? typography.questionMeta : typography.label) *
-        typography.lineHeightMultiplier,
-      flexShrink: 1,
-      minWidth: 0,
-      ...TABULAR_NUMBERS,
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        chip: {
+          // Print chip: ~64px = 29dp tall, 26px = 12dp side
+          // padding; interactive chips keep the 48dp target.
+          minHeight: onPress ? 48 : size === "small" ? 28 : 32,
+          // Short labels ("Sim"/"OK") still get a 48dp-wide target.
+          minWidth: onPress ? 48 : undefined,
+          justifyContent: "center",
+          maxWidth: "100%",
+          flexDirection: "row",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          gap: theme.spacing.xs,
+          paddingHorizontal: size === "small" ? 12 : 14,
+          paddingVertical: theme.spacing.xs,
+          borderRadius: theme.shape.chip,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: palette.bg,
+          borderWidth: 1,
+          borderColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipBorder,
+          overflow: "hidden" as const,
+        },
+        label: {
+          color: palette.fg,
+          fontSize: size === "small" ? typography.questionMeta : typography.label,
+          fontWeight: size === "small" ? "600" : "700",
+          letterSpacing: typography.letterSpacingLabel,
+          lineHeight:
+            (size === "small" ? typography.questionMeta : typography.label) *
+            typography.lineHeightMultiplier,
+          flexShrink: 1,
+          minWidth: 0,
+          ...TABULAR_NUMBERS,
+        },
+      }),
+    [theme, typography, onPress, size, palette.bg, palette.fg, selected],
+  );
   const content = (
     <>
-      {pressed ? <View style={styles.stateLayer} pointerEvents="none" /> : null}
       {selected ? <Icon name="check" size={size === "small" ? 15 : 18} color={palette.fg} /> : null}
       {icon && !selected ? (
         <Icon name={icon} size={size === "small" ? 15 : 18} color={palette.fg} />
@@ -156,14 +157,7 @@ export const Chip = memo(function Chip({
       style={{ alignSelf: "flex-start", maxWidth: "100%", transform: [{ scale: pop }] }}
     >
       <Pressable
-        onPressIn={() => {
-          setPressed(true);
-          press.handlers.onPressIn();
-        }}
-        onPressOut={() => {
-          setPressed(false);
-          press.handlers.onPressOut();
-        }}
+        {...press.handlers}
         onPress={onPress}
         onLongPress={onLongPress}
         accessibilityRole={accessibilityRole}
