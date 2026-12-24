@@ -217,16 +217,126 @@ export function isUnofficialQuestion(question: PoolQuestion): boolean {
 export function dedupPool<T extends PoolQuestion>(
   pool: readonly T[],
 ): { pool: T[]; duplicatesRemoved: number; idRemap: ReadonlyMap<string, string> } {
-  const withPrompt = pool.filter((q) => q.prompt);
+  // Same id twice in one pool (seed + local merge, planned set,
+  // group expansion) must never draw twice (audit 2026-12-24):
+  // keep the best-provenance copy per id before fingerprint dedup.
+  const byId = new Map<string, T>();
+  let idDuplicatesRemoved = 0;
+  for (const question of pool) {
+    const existing = byId.get(question.id);
+    if (!existing) {
+      byId.set(question.id, question);
+    } else {
+      idDuplicatesRemoved += 1;
+      if (provenanceRank(question) < provenanceRank(existing)) byId.set(question.id, question);
+    }
+  }
+  const unique = [...byId.values()];
+  const withPrompt = unique.filter((q) => q.prompt);
   const result = dedupeQuestions(withPrompt as (T & { prompt: string })[]);
   const keptIds = new Set(result.kept.map((q) => q.id));
   return {
-    pool: pool.filter((q) => !q.prompt || keptIds.has(q.id)),
-    duplicatesRemoved: result.duplicatesRemoved,
+    pool: unique.filter((q) => !q.prompt || keptIds.has(q.id)),
+    duplicatesRemoved: result.duplicatesRemoved + idDuplicatesRemoved,
     // Removed copy id -> kept copy id, so wrong-before/recent
     // history recorded against a duplicate still applies.
     idRemap: new Map(result.removed.map((entry) => [entry.item.id, entry.kept.id])),
   };
+}
+
+/**
+ * Structural drawable gate for automatic draws (audit 2026-12-24):
+ * a banked/seed/imported row whose payload cannot be graded
+ * fairly never enters a session — empty prompt, MC options
+ * missing/empty/duplicated, correctIndex out of range, TF payload
+ * not boolean, or an explicit broken figure reference (cleartext
+ * http or .svg image, which the renderer cannot show) in the
+ * prompt/options. Entries without prompt/payload (minimal pool
+ * fixtures) pass: the gate only rejects what it can prove broken.
+ * Figure *words* without an image are NOT rejected here — many
+ * legitimate stems transcribe the table/graph data in text; the
+ * provider gates own that judgment at ingestion.
+ */
+const BROKEN_IMAGE_REF =
+  /!\[[^\]]*\]\(\s*<?(?:http:\/\/[^)\s>]+|https?:\/\/[^)\s>]+\.svg(?:[?#][^)\s>]*)?)>?\s*\)|\bhttp:\/\/[^\s<>"')\]]+\.(?:png|jpe?g|gif|webp|bmp|svg)(?:[?#][^\s<>"')\]]*)?|\bhttps?:\/\/[^\s<>"')\]]+\.svg(?:[?#][^\s<>"')\]]*)?/i;
+
+/**
+ * Support-text quarantine (Gabriel 2026-12-24): a banked row whose
+ * stem points at a texto-base it does not carry ("De acordo com a
+ * fábula," with no fable) never draws, whatever source saved it.
+ * Mirrors the discovery missingContextReason base patterns; a
+ * quoted passage in the stem is the base and exempts the row.
+ */
+const MISSING_BASE_REFERENCE =
+  /\b(de acordo com|segundo|conforme|com base n[ao]s?|a partir d[ao]s?)\s+(o|a|os|as)\s+(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|artigo|not[íi]cia|reportagem|entrevista|can[çc][aã]o|m[úu]sica|letra|narrativa|lenda|di[áa]logo|carta|passagem|excerto)\b|\b(desse|deste|nesse|neste|dessa|desta|nessa|nesta)\s+(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|passagem|excerto)\b|\b(aplica|aplique|refere|referem|relaciona|relacionam|interpreta|interpretem|analisa|analisem)\w*\s+(ao|a|o|do|da)\s+(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|passagem|excerto)\b|\binterpreta[çc][aã]o\s+(do|da|de)\s+(texto|trecho|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|passagem|excerto)\b|\bsobre\s+(o|a|os|as)\s+(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|passagem|excerto|poesia|resenha|obra)\b|\bainda sobre\b|\beu l[íi]rico\b|\b(primeiro|segundo|terceiro|[úu]ltimo)\s+(par[áa]grafo|verso|estrofe)\b|\b(verso|linha|estrofe)s?\s+\d+\b|\baccording to the (text|passage|author|poem|story|excerpt)\b|\b(in|from|of) the (text|passage)\b|\bmentioned in the text\b|\blines?\s+\d+\b|\bparagraphs?\s+\d+\b|\bsegún el texto\b|\bde acuerdo con el texto\b|\ben el texto\b|\bdans le texte\b|\bselon le texte\b|\ble texte\b|\bel autor\b|\btextos?\s+(acima|abaixo|desta prova|da prova)\b|\bqual dos textos\b|\b(palavras?|termos?|express[ãa]o|express[õo]es|trechos?|item|itens|voc[áa]bulos?)\s+(destacad\w+|sublinhad\w+|grifad\w+|em negrito)\b|\b(underlined|highlighted)\s+(words?|expressions?|terms?)\b|\b(o|a)\s+(autor|autora|narrador|narradora)\b|\bpersonagem (principal|central)\b|\b(t[íi]tulo|tema|assunto)\s+d[oa]\s+(texto|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|obra)\b|\b(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|passagem|excerto|poesia|resenha|obra)\s+(acima|abaixo)\b|\b(no|na|do|da|ao|esse|este|essa|esta|nesse|neste|nessa|nesta)\s+(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|passagem|excerto)\b/i;
+
+export function hasMissingBaseText(prompt: string): boolean {
+  if (/figura de linguagem/i.test(prompt)) return false;
+  let quoted = 0;
+  for (const match of prompt.matchAll(/[“"]([^“”"]{40,})[”"]/g)) {
+    quoted += (match[1] ?? "").length;
+    if (quoted >= 60) return false;
+  }
+  // "Texto 1/II" cited with no texto-base block in the stem.
+  if (
+    /\btextos?\s+(\d+|i{1,3}|iv|v|vi{1,3})\b/i.test(prompt) &&
+    !/^\s*texto\s+(\d+|i{1,3}|iv|v)\s*[:.-]?\s*$/im.test(prompt)
+  ) {
+    return true;
+  }
+  if (prompt.length >= 350) return false;
+  return MISSING_BASE_REFERENCE.test(prompt);
+}
+
+export function isDrawablePoolQuestion(question: PoolQuestion): boolean {
+  if (question.prompt !== undefined && question.prompt.trim().length === 0) return false;
+  if (question.prompt && hasMissingBaseText(question.prompt)) return false;
+  const texts: string[] = question.prompt ? [question.prompt] : [];
+  if (question.type === "multiple_choice" && question.payload) {
+    const payload = question.payload as { options?: unknown; correctIndex?: unknown };
+    if (!Array.isArray(payload.options)) return false;
+    const options = payload.options;
+    if (options.length < 2 || options.length > 10) return false;
+    if (options.some((option) => typeof option !== "string" || option.trim().length === 0)) {
+      return false;
+    }
+    if (
+      !Number.isInteger(payload.correctIndex) ||
+      (payload.correctIndex as number) < 0 ||
+      (payload.correctIndex as number) >= options.length
+    ) {
+      return false;
+    }
+    const normalized = (options as string[]).map((option) => normalizeQuestionStem(option));
+    const meaningful = normalized.filter((option) => option.length > 0);
+    if (new Set(meaningful).size !== meaningful.length) return false;
+    texts.push(...(options as string[]));
+  }
+  if (question.type === "true_false" && question.payload) {
+    const payload = question.payload as { correct?: unknown };
+    if (typeof payload.correct !== "boolean") return false;
+  }
+  return !texts.some((text) => BROKEN_IMAGE_REF.test(text));
+}
+
+/**
+ * Final AI-share invariant for automatic Praticar sessions: at
+ * most aiShareCap(target) AI questions, order preserved, excess
+ * AI dropped (session starts partial/honest) instead of padding
+ * beyond the cap when official fill could not replace them —
+ * including already-banked AI and group-expansion arrivals.
+ */
+export function trimAiShare<T extends PoolQuestion>(
+  questions: readonly T[],
+  targetCount: number,
+): T[] {
+  const cap = aiShareCap(targetCount);
+  let aiKept = 0;
+  return questions.filter((question) => {
+    if (!isAiQuestion(question)) return true;
+    aiKept += 1;
+    return aiKept <= cap;
+  });
 }
 
 /**

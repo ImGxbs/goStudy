@@ -9,15 +9,16 @@
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useState } from "react";
-import {
-  Alert,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
-import { FSRS_RETENTION_OPTIONS } from "@study-platform/core";
+import {
+  FSRS_RETENTION_OPTIONS,
+  isUnofficialQuestion,
+  questionSourceName,
+  type ProvenanceTier,
+} from "@study-platform/core";
 import type { GlobalSearchResults } from "@study-platform/db";
 
 import {
@@ -271,12 +272,30 @@ export function GlobalSearchSection() {
                 // payload/answer, so nothing here can leak it.
                 label={plainSnippet(question.prompt)}
                 subtitle={
-                  question.banca
-                    ? t("refinement2d.questionMeta", {
-                        banca: question.banca,
-                        year: question.examYear ?? "",
+                  // Unofficial marking everywhere (Gabriel
+                  // 2026-12-23): banca alone would imply official.
+                  isUnofficialQuestion({
+                    source: question.source,
+                    aiProvider: question.aiProvider,
+                    provenanceTier: question.provenanceTier as ProvenanceTier | null,
+                    sourceName: question.sourceName,
+                  })
+                    ? t("provenance.unofficialSource", {
+                        source:
+                          questionSourceName({
+                            aiProvider: question.aiProvider,
+                            sourceName: question.sourceName,
+                            banca: question.banca,
+                          }) ??
+                          question.banca ??
+                          "",
                       })
-                    : undefined
+                    : question.banca
+                      ? t("refinement2d.questionMeta", {
+                          banca: question.banca,
+                          year: question.examYear ?? "",
+                        })
+                      : undefined
                 }
                 icon="help-circle-outline"
                 onPress={() =>

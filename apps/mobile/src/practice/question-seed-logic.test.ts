@@ -11,6 +11,7 @@ import {
   mergeBankPool,
   QUESTION_SEED_COUNT,
   QUESTION_SEED_OFFICIAL_COUNT,
+  QUESTION_SEED_UNOFFICIAL_COUNT,
   seedBancaCode,
   seedCandidateToCandidate,
   type SeedCandidate,
@@ -90,6 +91,44 @@ describe("embedded seed", () => {
     expect(candidates.filter((c) => c.provenanceTier === "official")).toHaveLength(
       QUESTION_SEED_OFFICIAL_COUNT,
     );
+    expect(candidates.filter((c) => c.provenanceTier === "unofficial")).toHaveLength(
+      QUESTION_SEED_UNOFFICIAL_COUNT,
+    );
+    expect(QUESTION_SEED_OFFICIAL_COUNT + QUESTION_SEED_UNOFFICIAL_COUNT).toBe(QUESTION_SEED_COUNT);
+    // Final audit 2026-12-24: no stem-less "Valor: 0,x" IME rows,
+    // no literal texto-base markers, no "?" bullet alternatives.
+    expect(candidates.filter((c) => /^\s*Valor:\s*[\d.,]+\s*$/i.test(c.prompt))).toHaveLength(0);
+    expect(candidates.filter((c) => c.prompt.includes("\\t/"))).toHaveLength(0);
+    expect(
+      candidates.filter(
+        (c) =>
+          c.type === "multiple_choice" &&
+          (c.payload as { options: string[] }).options.some((o) => /^\?[A-Za-zÀ-ÿ0-9]/.test(o)),
+      ),
+    ).toHaveLength(0);
+    // Figure rescue: every image ref is a root-hosted https WebP
+    // with declared dimensions, deduped within its row (shared
+    // texto-base figures across rows are the only repeats).
+    const imageRefs = candidates.flatMap((c) => {
+      const urls = [...c.prompt.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)].map((m) => ({
+        alt: m[1] ?? "",
+        url: m[2] ?? "",
+      }));
+      expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
+      return urls;
+    });
+    expect(imageRefs).toHaveLength(166);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(163);
+    expect(
+      imageRefs.every(
+        (u) =>
+          /^figura\|\d+x\d+$/.test(u.alt) &&
+          /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/[0-9a-f]{64}\.webp$/.test(
+            u.url,
+          ),
+      ),
+    ).toBe(true);
+    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(150);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -141,10 +180,13 @@ describe("embedded seed", () => {
       const pool = candidates.filter(
         (c) => c.bancaNome !== null && vestibulinhoBancas.has(c.bancaNome),
       );
-      // 2,096 before the 2026-12-24 formatting audit quarantine.
-      expect(pool).toHaveLength(1968);
+      // 2,096 before the 2026-12-24 formatting audit quarantine;
+      // +4 figure-rescue reinstatements (COTUCA 3, COTIL 1) same day;
+      // -19 support-text quarantine (112 seed-wide), then -61 more
+      // from the full-seed classifier audit (900 seed-wide).
+      expect(pool).toHaveLength(1855);
       // ETEC-own after audit quarantine (966 before).
-      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(899);
+      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(871);
       expect(pool.every((c) => c.provenanceTier === "official")).toBe(true);
       const bySubject = new Map<string, number>();
       for (const entry of pool) {
@@ -172,8 +214,16 @@ describe("buildSeedBank", () => {
     const bank = buildSeedBank({
       candidates: [
         seedCandidate(),
-        seedCandidate({ externalId: "expanded:fis-1", subjects: ["fisica"] }),
-        seedCandidate({ externalId: "expanded:his-1", subjects: ["historia"] }),
+        seedCandidate({
+          externalId: "expanded:fis-1",
+          subjects: ["fisica"],
+          prompt: "Um corpo em movimento uniforme percorre quanto em 2 horas?",
+        }),
+        seedCandidate({
+          externalId: "expanded:his-1",
+          subjects: ["historia"],
+          prompt: "Em que ano ocorreu a Proclamação da República no Brasil?",
+        }),
       ],
       subjects: [subject("s-mat", "Matemática"), subject("s-cie", "Ciências")],
       localQuestions: [],

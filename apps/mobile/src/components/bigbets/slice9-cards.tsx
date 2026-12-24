@@ -13,11 +13,7 @@ import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -63,7 +59,7 @@ import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
-import { ChipRow, Notice, TextField, useLearningStyles } from "../learning/shared";
+import { ChipRow, Notice, OriginChip, TextField, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 
@@ -517,6 +513,7 @@ export function ExamplesSection() {
             <Chip label={t("slice9.examplesConcept", { concept: conceptName })} tone="primary" />
             <Chip label={t("slice9.examplesRung", { rung: rung + 1 })} />
           </View>
+          <OriginChip question={question} />
           <RichText text={question.prompt} style={styles.prompt} />
           {ladder?.visibleSteps.map((step, stepIndex) => (
             <View key={stepIndex} style={styles.subCard}>

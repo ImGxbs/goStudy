@@ -498,7 +498,13 @@ async function runExtractionChunk(
       topicName: null,
     });
     added += created.length;
-    void prefetchPackImages(created.flatMap((q) => [q.prompt, q.explanation]));
+    void prefetchPackImages(
+        created.flatMap((q) => [
+          q.prompt,
+          q.explanation,
+          ...(q.type === "multiple_choice" ? q.payload.options : []),
+        ]),
+      );
     createdIds.push(...created.map((question) => question.id));
   }
   pack.state = {
@@ -743,7 +749,13 @@ async function runPackDownload(
         topicName: null,
       });
       added += created.length;
-      void prefetchPackImages(created.flatMap((q) => [q.prompt, q.explanation]));
+      void prefetchPackImages(
+        created.flatMap((q) => [
+          q.prompt,
+          q.explanation,
+          ...(q.type === "multiple_choice" ? q.payload.options : []),
+        ]),
+      );
       pack.state = {
         ...pack.state,
         packQuestionIds: [...new Set([...pack.state.packQuestionIds, ...created.map((q) => q.id)])],

@@ -120,6 +120,7 @@ import {
   repairChoiceFromDraft,
 } from "../learning-loops/learning-loops";
 import { RichText } from "../rich-text";
+import { prefetchQuestionImages } from "../../services/image-cache-service";
 import { DelayedSkeleton, MilestoneBanner, QuestionSwap } from "../../session/session-viva";
 import {
   MASTERY_NAME_KEYS,
@@ -1205,6 +1206,21 @@ function SessionView({
   const finishingRef = useRef(false);
   const stateRef = useRef({ attempts, drafts, index });
   stateRef.current = { attempts, drafts, index };
+
+  // Figures download on demand (none preinstalled): prefetch this
+  // session's figures once on mount. The service gates itself —
+  // data saver blocks it, and by default it only runs on
+  // Wi-Fi/Ethernet; on mobile data each figure loads when its
+  // question opens (tap-to-load under data saver).
+  useEffect(() => {
+    void prefetchQuestionImages(
+      session.questions.flatMap((q) => [
+        q.prompt,
+        q.explanation,
+        ...(q.type === "multiple_choice" ? q.payload.options : []),
+      ]),
+    );
+  }, [session.questions]);
 
   // R1.2: persist the exact position on every change (device-local;
   // own drafts only, never gabaritos). Finishing clears it below;

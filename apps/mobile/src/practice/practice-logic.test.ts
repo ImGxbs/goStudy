@@ -14,6 +14,8 @@ import {
   drawFixation,
   drawReview,
   dedupPool,
+  isDrawablePoolQuestion,
+  trimAiShare,
   dedupSimuladoQuestions,
   dedupSimuladoQuestionsWithReport,
   drawSimulado,
@@ -719,6 +721,8 @@ describe("provenance draw order + AI share cap", () => {
         topicId: null,
         difficulty: "medium" as const,
         provenanceTier: "official" as const,
+        source: "imported",
+        aiProvider: "expanded-bank",
         banca: "FUVEST",
         type: "multiple_choice",
       },
@@ -728,6 +732,8 @@ describe("provenance draw order + AI share cap", () => {
         topicId: null,
         difficulty: "medium" as const,
         provenanceTier: "official" as const,
+        source: "imported",
+        aiProvider: "expanded-bank",
         banca: "PAS UnB",
         type: "true_false",
       },
@@ -737,6 +743,8 @@ describe("provenance draw order + AI share cap", () => {
         topicId: null,
         difficulty: "medium" as const,
         provenanceTier: "official" as const,
+        source: "imported",
+        aiProvider: "expanded-bank",
         banca: "EsPCEx",
         type: "multiple_choice",
         explanation: "Questão oficial incluída só como último recurso (prova de 2002).",
@@ -870,5 +878,96 @@ describe("Fixação fill guarantee top-up (Slice 2, 2026-12-23)", () => {
         10,
       );
     }
+  });
+});
+
+describe("audit 2026-12-24 pool invariants", () => {
+  it("dedupPool never repeats an id, best provenance copy wins", () => {
+    const aiCopy: PoolQuestion = {
+      id: "same",
+      subjectId: "s",
+      topicId: null,
+      difficulty: "easy",
+      source: "ai",
+      prompt: "Pergunta um sobre frações equivalentes?",
+      type: "multiple_choice",
+      payload: { options: ["1/2", "1/3"], correctIndex: 0 },
+    };
+    const officialCopy: PoolQuestion = {
+      ...aiCopy,
+      source: "imported",
+      aiProvider: "expanded-bank",
+      provenanceTier: "official",
+    };
+    const result = dedupPool([aiCopy, officialCopy, { ...officialCopy }]);
+    expect(result.pool).toHaveLength(1);
+    expect(result.pool[0]?.aiProvider).toBe("expanded-bank");
+  });
+
+  it("drawable gate rejects ungradeable payloads and broken figures", () => {
+    const base: PoolQuestion = {
+      id: "x",
+      subjectId: "s",
+      topicId: null,
+      difficulty: "easy",
+      prompt: "Quanto é 2 + 2?",
+      type: "multiple_choice",
+      payload: { options: ["3", "4"], correctIndex: 1 },
+    };
+    expect(isDrawablePoolQuestion(base)).toBe(true);
+    expect(
+      isDrawablePoolQuestion({ ...base, payload: { options: ["4", "4"], correctIndex: 0 } }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({ ...base, payload: { options: ["3", "4"], correctIndex: 5 } }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({ ...base, prompt: "Veja ![f](http://example.com/f.png) e responda" }),
+    ).toBe(false);
+    expect(isDrawablePoolQuestion({ ...base, prompt: "  " })).toBe(false);
+    // Support-text quarantine: saved stem pointing at a fable/poem
+    // it does not carry never draws (Gabriel 2026-12-24).
+    expect(isDrawablePoolQuestion({ ...base, prompt: "De acordo com a fábula," })).toBe(false);
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        prompt: "Escolha a alternativa que se aplica ao poema.",
+      }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        prompt: "Mark the INCORRECT option according to the text.",
+      }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({ ...base, prompt: "O uso dos termos destacados na canção" }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        prompt: `Leia a resenha para responder às questões 49 e 50. ${"Ping adorava flores e tudo que plantava floria lindamente no reino. ".repeat(6)}De acordo com a fábula,`,
+      }),
+    ).toBe(true);
+  });
+
+  it("trimAiShare enforces the 10% cap on banked AI, order preserved", () => {
+    const ai = (id: string): PoolQuestion => ({
+      id,
+      subjectId: "s",
+      topicId: null,
+      difficulty: "easy",
+      source: "ai",
+    });
+    const official = (id: string): PoolQuestion => ({
+      id,
+      subjectId: "s",
+      topicId: null,
+      difficulty: "easy",
+      source: "imported",
+      aiProvider: "enem",
+    });
+    const trimmed = trimAiShare([ai("a1"), ai("a2"), official("o1"), ai("a3"), official("o2")], 10);
+    expect(trimmed.map((question) => question.id)).toEqual(["a1", "o1", "o2"]);
   });
 });

@@ -3,20 +3,27 @@
  * inline images (markdown image syntax or bare image URLs, including
  * legacy ENEM imports that stored bare links in the prompt).
  *
- * Images are remote: loading shows a placeholder, failure/offline
- * shows a tappable fallback that opens the link — layout never
- * breaks and the raw URL is never dumped into the reading flow.
- * Aspect ratio is measured from the loaded image (sensible default
- * before that), width follows the container, height is capped.
+ * Images are hosted externally and download on demand (Gabriel,
+ * 2026-12-24: no preinstalled figures): the frame reserves its
+ * aspect space before load (declared `![alt|800x600](url)` size,
+ * else 4:3) so layout never jumps; the figure downloads ONCE into
+ * the permanent cache and renders from that download (remote only
+ * if the cache download fails); data saver (Wi-Fi-only fills while
+ * off Wi-Fi) shows tap-to-load instead of auto-downloading;
+ * failure shows an in-question retry, never a browser link; a
+ * loaded figure taps open to a fullscreen zoom viewer. The raw
+ * URL is never dumped into the reading flow.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
   Image,
-  Linking,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ColorValue,
   type StyleProp,
@@ -33,11 +40,22 @@ import {
   type MathNode,
 } from "../services/math-logic";
 import {
+  frameAspectAfterLoad,
+  isRenderableImageUrl,
   limitPreviewImages,
   parseRichText,
+  reservedImageAspectRatio,
+  reservedImageHeight,
   richTextImageMaxHeight,
+  toggledZoomScale,
+  zoomedImageSize,
 } from "../services/rich-text-logic";
-import { cachedImageUri, ensureImageCached } from "../services/image-cache-service";
+import {
+  cachedImageUri,
+  ensureImageCached,
+  forgetCachedImage,
+  isImageAutoDownloadBlocked,
+} from "../services/image-cache-service";
 import { Entrance, usePressMotion } from "../motion";
 import { useTheme, useTypography } from "../theme-context";
 import { Icon } from "./icon";
@@ -60,53 +78,157 @@ interface RichTextProps {
   maxImageHeight?: number | undefined;
 }
 
+const FULLSCREEN_CLOSE_COLOR = "#ffffff";
+
+type RichImagePhase = "checking" | "tap-to-load" | "downloading" | "ready" | "failed";
+
 function RichImage({
   url,
   alt,
   maxHeight,
+  declaredWidth,
+  declaredHeight,
 }: {
   url: string;
   alt: string | null;
   maxHeight: number;
+  declaredWidth?: number | undefined;
+  declaredHeight?: number | undefined;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
-  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
-  const [aspectRatio, setAspectRatio] = useState(4 / 3);
-  const [width, setWidth] = useState(0);
+  const window = useWindowDimensions();
   const press = usePressMotion({ haptic: "selection" });
-  // Light bank, images on demand: cached figure (full, else pack
-  // thumbnail) renders offline; a remote figure downloads once into
-  // the permanent cache in the background for every future view.
+  const label = alt ?? t("common.imageAlt");
+
+  // Reserve the frame before anything loads: declared size when the
+  // markdown carries it, else 4:3. Height locks once the container
+  // width is known; a loaded aspect close to the reservation keeps
+  // it exactly (zero jump), a far one adjusts once for legibility.
+  const [frameAspect, setFrameAspect] = useState(() =>
+    reservedImageAspectRatio(declaredWidth, declaredHeight),
+  );
+  const aspectLockedRef = useRef(false);
+  const [width, setWidth] = useState(0);
+  const height = reservedImageHeight(width, maxHeight, frameAspect);
+
+  // Cache once: render from the cache download result. The remote
+  // URL is only a fallback when the cache download itself fails —
+  // never a parallel second download beside ensureImageCached.
   const [localUri, setLocalUri] = useState<string | null>(
     () => cachedImageUri(url, "full") ?? cachedImageUri(url, "thumb"),
   );
+  const [phase, setPhase] = useState<RichImagePhase>(() =>
+    cachedImageUri(url, "full") || cachedImageUri(url, "thumb") ? "ready" : "checking",
+  );
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [remoteFallback, setRemoteFallback] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const lastTapRef = useRef(0);
+  // One automatic corrupt-cache re-download, then the retry state:
+  // a host serving non-image bytes must not loop download->error.
+  const autoRedownloadRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const download = useCallback(async () => {
+    if (!isRenderableImageUrl(url)) {
+      setPhase("failed");
+      return;
+    }
+    setPhase("downloading");
+    setImageLoaded(false);
+    const uri = await ensureImageCached(url, "full");
+    if (!mountedRef.current) return;
+    if (uri) {
+      setLocalUri(uri);
+      setRemoteFallback(false);
+    } else {
+      // Cache failed (offline, oversize, host error): one remote
+      // attempt as fallback; its onError lands in the retry state.
+      setRemoteFallback(true);
+    }
+    setAttempt((value) => value + 1);
+    setPhase("ready");
+  }, [url]);
+
   useEffect(() => {
     let cancelled = false;
-    if (!cachedImageUri(url, "full")) {
-      void ensureImageCached(url, "full").then((uri) => {
-        if (!cancelled && uri) setLocalUri(uri);
-      });
+    const full = cachedImageUri(url, "full");
+    const thumb = cachedImageUri(url, "thumb");
+    if (full || thumb) {
+      setLocalUri(full ?? thumb);
+      setPhase("ready");
+      if (!full && thumb && isRenderableImageUrl(url)) {
+        // Pack thumbnail on screen now; upgrade to the full figure
+        // in the background (same aspect, no jump) unless data
+        // saver blocks automatic downloads.
+        void isImageAutoDownloadBlocked().then(async (blocked) => {
+          if (blocked || cancelled) return;
+          const uri = await ensureImageCached(url, "full");
+          if (!cancelled && uri) setLocalUri(uri);
+        });
+      }
+      return () => {
+        cancelled = true;
+      };
     }
+    if (!isRenderableImageUrl(url)) {
+      setPhase("failed");
+      return;
+    }
+    setPhase("checking");
+    void isImageAutoDownloadBlocked().then((blocked) => {
+      if (cancelled) return;
+      // Data saver: Wi-Fi-only fills while off Wi-Fi -> the student
+      // decides with a tap; explicit tap/retry always downloads.
+      if (blocked) setPhase("tap-to-load");
+      else void download();
+    });
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, download]);
 
-  const height = width > 0 ? Math.min(width / aspectRatio, maxHeight) : Math.min(180, maxHeight);
-  const label = alt ?? t("common.imageAlt");
+  const retry = useCallback(() => {
+    autoRedownloadRef.current = 0;
+    const cached = cachedImageUri(url, "full") ?? cachedImageUri(url, "thumb");
+    if (cached) {
+      setLocalUri(cached);
+      setRemoteFallback(false);
+      setImageLoaded(false);
+      setAttempt((value) => value + 1);
+      setPhase("ready");
+      return;
+    }
+    void download();
+  }, [url, download]);
+
+  const sourceUri = localUri ?? (remoteFallback ? url : null);
+  const failedLabel = [t("common.imageLoadFailed"), t("common.imageRetry")].join(" ");
+  const expandLabel = [label, t("common.imageOpenFullscreen")].join(". ");
+  const imageKey = [sourceUri ?? "none", attempt].join(":");
 
   const styles = StyleSheet.create({
     frame: {
       borderRadius: theme.shape.large,
       backgroundColor: theme.colors.surfaceVariant,
       overflow: "hidden",
-      minHeight: 48,
+      width: "100%",
+      // aspectRatio reserves the space before first layout; once
+      // width is known the explicit height (same value) locks it.
+      ...(width > 0 ? { height } : { aspectRatio: frameAspect, maxHeight }),
     },
-    image: { width: "100%", height },
+    image: { width: "100%", height: "100%" },
     placeholder: {
-      height,
       alignItems: "center",
       justifyContent: "center",
       gap: theme.spacing.sm,
@@ -119,7 +241,6 @@ function RichImage({
       textAlign: "center",
     },
     fallback: {
-      minHeight: 64,
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing.sm,
@@ -132,25 +253,87 @@ function RichImage({
       lineHeight: typography.body * typography.lineHeightMultiplier,
       fontWeight: "600",
     },
+    retryText: {
+      color: theme.colors.primary,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+      fontWeight: "700",
+    },
+    fullscreenRoot: { flex: 1, backgroundColor: "#000000" },
+    fullscreenScroll: { flex: 1 },
+    fullscreenContent: {
+      flexGrow: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    fullscreenImage: zoomedImageSize(window.width, window.height, zoomScale),
+    expandButton: {
+      position: "absolute",
+      top: theme.spacing.sm,
+      right: theme.spacing.sm,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(0,0,0,0.55)",
+    },
+    closeButton: {
+      position: "absolute",
+      top: theme.spacing.lg,
+      right: theme.spacing.md,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(0,0,0,0.55)",
+    },
   });
 
-  if (status === "failed") {
+  if (phase === "failed") {
     return (
       <Pressable
         {...press.handlers}
-        onPress={() => void Linking.openURL(url).catch(() => undefined)}
-        accessibilityRole="link"
-        accessibilityLabel={t("common.imageLoadFailed")}
+        onPress={retry}
+        accessibilityRole="button"
+        accessibilityLabel={failedLabel}
+        style={{ minHeight: 48 }}
       >
         <Animated.View style={[styles.frame, styles.fallback, press.style]}>
           <Icon name="image-off-outline" size={26} color={theme.colors.onSurfaceMuted} />
           <Text style={styles.fallbackText}>{t("common.imageLoadFailed")}</Text>
-          <Icon name="open-in-new" size={22} color={theme.colors.onSurfaceMuted} />
+          <Icon name="refresh" size={22} color={theme.colors.primary} />
+          <Text style={styles.retryText}>{t("common.imageRetry")}</Text>
         </Animated.View>
       </Pressable>
     );
   }
 
+  if (phase === "tap-to-load") {
+    return (
+      <Pressable
+        {...press.handlers}
+        onPress={() => void download()}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.imageTapToLoad")}
+        style={{ minHeight: 48 }}
+      >
+        <Animated.View
+          style={[styles.frame, styles.placeholder, press.style]}
+          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        >
+          <Icon name="download-outline" size={26} color={theme.colors.onSurfaceMuted} />
+          <Text style={styles.placeholderText}>{t("common.imageTapToLoad")}</Text>
+        </Animated.View>
+      </Pressable>
+    );
+  }
+
+  const waiting = phase !== "ready" || !imageLoaded;
+  // Tap-to-zoom is the expand button, not the whole figure: figures
+  // also render inside answer alternatives and flashcards, where a
+  // tap on the figure must select/flip, never be stolen by zoom.
   return (
     <Entrance>
       <View
@@ -159,27 +342,112 @@ function RichImage({
         accessibilityRole="image"
         accessibilityLabel={label}
       >
-        {status === "loading" ? (
+        {waiting ? (
           <View style={[styles.placeholder, StyleSheet.absoluteFill]}>
             <ActivityIndicator color={theme.colors.primary} />
             <Text style={styles.placeholderText}>{t("common.imageLoading")}</Text>
           </View>
         ) : null}
-        <Image
-          source={{ uri: localUri ?? url }}
-          style={styles.image}
-          resizeMode="contain"
-          accessibilityLabel={label}
-          onLoad={(event) => {
-            const { width: w, height: h } = event.nativeEvent.source;
-            if (w > 0 && h > 0) {
-              setAspectRatio(Math.min(2.5, Math.max(0.4, w / h)));
-            }
-            setStatus("loaded");
-          }}
-          onError={() => setStatus("failed")}
-        />
+        {sourceUri ? (
+          <Image
+            key={imageKey}
+            source={{ uri: sourceUri }}
+            style={styles.image}
+            resizeMode="contain"
+            accessibilityLabel={label}
+            onLoad={(event) => {
+              const { width: w, height: h } = event.nativeEvent.source;
+              if (!aspectLockedRef.current && w > 0 && h > 0) {
+                aspectLockedRef.current = true;
+                setFrameAspect((reserved) => frameAspectAfterLoad(reserved, w, h));
+              }
+              setImageLoaded(true);
+            }}
+            onError={() => {
+              // A stale/corrupt cached file is forgotten and
+              // re-downloaded; a remote failure is the
+              // in-question retry state.
+              if (localUri && !remoteFallback && autoRedownloadRef.current < 1) {
+                autoRedownloadRef.current += 1;
+                forgetCachedImage(url);
+                setLocalUri(null);
+                void download();
+              } else {
+                setPhase("failed");
+              }
+            }}
+          />
+        ) : null}
+        {imageLoaded && sourceUri ? (
+          <Pressable
+            onPress={() => {
+              setZoomScale(1);
+              setFullscreen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={expandLabel}
+            accessibilityHint={t("common.imageZoomHint")}
+            style={styles.expandButton}
+            hitSlop={4}
+          >
+            <Icon name="magnify" size={24} color={FULLSCREEN_CLOSE_COLOR} />
+          </Pressable>
+        ) : null}
       </View>
+      <Modal
+        visible={fullscreen}
+        animationType="slide"
+        onRequestClose={() => setFullscreen(false)}
+        accessibilityViewIsModal
+      >
+        <View style={styles.fullscreenRoot}>
+          <ScrollView
+            style={styles.fullscreenScroll}
+            contentContainerStyle={styles.fullscreenContent}
+            maximumZoomScale={3}
+            minimumZoomScale={1}
+            centerContent
+            bouncesZoom
+          >
+            <ScrollView horizontal centerContent>
+            <Pressable
+              onPress={() => {
+                // Android has no ScrollView pinch zoom: double-tap
+                // toggles scale (iOS pinch works via maximumZoomScale).
+                const now = Date.now();
+                if (now - lastTapRef.current < 300) {
+                  setZoomScale((scale) => toggledZoomScale(scale));
+                  lastTapRef.current = 0;
+                } else {
+                  lastTapRef.current = now;
+                }
+              }}
+              accessibilityRole="image"
+              accessibilityLabel={label}
+              accessibilityHint={t("common.imageZoomHint")}
+            >
+              {sourceUri ? (
+                <Image
+                  source={{ uri: sourceUri }}
+                  style={styles.fullscreenImage}
+                  resizeMode="contain"
+                  accessibilityLabel={label}
+                />
+              ) : null}
+            </Pressable>
+            </ScrollView>
+          </ScrollView>
+          <Pressable
+            onPress={() => setFullscreen(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.imageCloseFullscreen")}
+            style={styles.closeButton}
+            hitSlop={8}
+          >
+            <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
+          </Pressable>
+        </View>
+      </Modal>
     </Entrance>
   );
 }
@@ -437,6 +705,8 @@ export function RichText({
             url={segment.url}
             alt={segment.alt}
             maxHeight={imageMaxHeight}
+            declaredWidth={segment.width}
+            declaredHeight={segment.height}
           />
         ) : segment.text.trim().length > 0 ? (
           <MathText

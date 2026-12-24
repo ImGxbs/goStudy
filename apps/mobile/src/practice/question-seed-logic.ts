@@ -33,11 +33,39 @@
  * fragment alternatives, missing base/figure, answer leak,
  * annulled) — seed is now 18,436 (ETEC-own 899).
  *
- * Figures: gated seed questions carry no figure dependency (the
- * missing-context gate rejects them), so zero images are
- * preinstalled — within Gabriel's "at most 100" budget. Questions
- * with figures still arrive via runtime fetch and their images
- * download on demand into the permanent cache (image-cache).
+ * Figure quarantine (Gabriel, 2026-12-24): images are hosted
+ * externally and download on demand, never preinstalled. 186
+ * figure-dependent rows were quarantined (docs/FIGURE-QUARANTINE.md)
+ * until hosted crops reinstate them — seed is now 18,250
+ * (official 11,181, unofficial 7,069, ETEC-own 883).
+ *
+ * Figure rescue + final audit (Gabriel, 2026-12-24): official-exam
+ * crops hosted at the public repo root (download on demand, 168
+ * figures in tools/figure-rescue-manifest.json) reinstated 35
+ * quarantined rows and enriched 86 more — 18,285. The all-question
+ * audit (docs/SEED-AUDIT-18250.md) then repaired 55 rows
+ * deterministically (key/options/images untouched, idempotent
+ * re-run) and quarantined 7 IME rows whose prompt was only
+ * "Valor: 0,x" (stem lost) — seed is now 18,278 (official 11,209,
+ * unofficial 7,069, ETEC-own 883, vestibulinho pool 1,935; 150
+ * rows carry 166 root-hosted figure refs, 163 unique).
+ *
+ * Support-text audit (Gabriel, 2026-12-24): a simulado stem reading
+ * only "De acordo com a fábula," shipped without its fable. The
+ * missing-base detector now knows genre nouns/feminine article/
+ * deictic forms; range texto-base is shared with every covered
+ * sibling (5 rows), 5 COTUCA rows were rescued with the base text
+ * transcribed from the official exam (tools/base-text-rescue.json),
+ * and 112 unresolvable rows were quarantined. A full-seed
+ * classifier audit then found 817 truly-missing-base rows in the
+ * original seed (foreign-language deictics, Texto N booklet
+ * references, highlighted terms, PAS/UnB assertions); the detector
+ * grew those patterns and 434 implicit rows are quarantined by
+ * list (tools/base-text-quarantine.json) — 900 more rows out,
+ * seed is now 17,266 (official 10,203, unofficial 7,063,
+ * ETEC-own 871, vestibulinho pool 1,855). Saved local rows are
+ * quarantined at draw time by hasMissingBaseText in
+ * practice-logic.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -50,9 +78,9 @@ import { decodeBase64 } from "../services/base64";
 import { primePromptHaystack } from "../refinement/refinement2a-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 18_436;
-export const QUESTION_SEED_OFFICIAL_COUNT = 11_367;
-export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_069;
+export const QUESTION_SEED_COUNT = 17_266;
+export const QUESTION_SEED_OFFICIAL_COUNT = 10_203;
+export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_063;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
 /** Compact seed row (candidate minus repeated explanation text). */
@@ -168,39 +196,84 @@ type SeedTuple = [
   provenanceNote: string | null,
 ];
 
-function tupleToCandidate(tuple: SeedTuple): SeedCandidate {
+/**
+ * Validate one seed tuple (audit 2026-12-24): invalid rows are
+ * skipped, never fabricated into official/medium/true-false
+ * defaults. Provider/tier must agree — an unofficial provider
+ * claiming official tier is demoted to unofficial (marking and
+ * dedup key off tier), and vice versa.
+ */
+function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
+  if (!Array.isArray(tuple) || tuple.length < 17) return null;
+  const providerId = SEED_PROVIDERS[tuple[0]];
+  const difficulty = SEED_DIFFICULTIES[tuple[4]];
+  const license = SEED_LICENSES[tuple[7]];
+  if (!providerId || !difficulty || !license) return null;
+  if (typeof tuple[1] !== "string" || tuple[1].trim().length === 0) return null;
+  if (typeof tuple[3] !== "string" || tuple[3].trim().length === 0 || tuple[3].length > 10_000) {
+    return null;
+  }
+  if (tuple[2] !== 0 && tuple[2] !== 1) return null;
   const type = tuple[2] === 0 ? "multiple_choice" : "true_false";
-  const payload =
-    type === "multiple_choice"
-      ? {
-          options: (tuple[5] as (string | number)[]).slice(0, -1) as string[],
-          correctIndex: (tuple[5] as (string | number)[]).at(-1) as number,
-        }
-      : { correct: tuple[5] as boolean };
+  let payload: Question["payload"];
+  if (type === "multiple_choice") {
+    if (!Array.isArray(tuple[5]) || tuple[5].length < 3) return null;
+    const options = tuple[5].slice(0, -1);
+    const correctIndex = tuple[5].at(-1);
+    if (
+      options.length < 2 ||
+      options.length > 10 ||
+      options.some((option) => typeof option !== "string" || option.trim().length === 0) ||
+      !Number.isInteger(correctIndex) ||
+      (correctIndex as number) < 0 ||
+      (correctIndex as number) >= options.length
+    ) {
+      return null;
+    }
+    payload = { options: options as string[], correctIndex: correctIndex as number };
+  } else {
+    if (typeof tuple[5] !== "boolean") return null;
+    payload = { correct: tuple[5] };
+  }
+  if (
+    tuple[10] !== null &&
+    (!Number.isInteger(tuple[10]) || tuple[10] < 1900 || tuple[10] > 2100)
+  ) {
+    return null;
+  }
+  const officialProvider = providerId === "expanded-bank" || providerId === "official-archive";
   return {
     promptKey: normalizeSearchText(tuple[3]),
     merged: isMergedQuestion(
       tuple[3],
       type === "multiple_choice" ? (payload as { options: string[] }).options : undefined,
     ),
-    providerId: SEED_PROVIDERS[tuple[0]] ?? "expanded-bank",
+    providerId,
     externalId: tuple[1],
     type,
     prompt: tuple[3],
-    difficulty: SEED_DIFFICULTIES[tuple[4]] ?? "medium",
-    payload: payload as Question["payload"],
+    difficulty,
+    payload,
     attribution: tuple[6],
-    license: SEED_LICENSES[tuple[7]] ?? "",
+    license,
     sourceUrl: tuple[8],
     bancaNome: tuple[9],
     year: tuple[10],
     subjects: [tuple[11]],
     area: tuple[12],
-    provenanceTier: tuple[13] === 0 ? "official" : "unofficial",
+    provenanceTier: officialProvider ? "official" : "unofficial",
     sourceName: tuple[14],
     catalogSubjectId: tuple[15],
     provenanceNote: tuple[16],
   };
+}
+
+function parseSeedLine(line: string): SeedCandidate | null {
+  try {
+    return tupleToCandidate(JSON.parse(line) as SeedTuple);
+  } catch {
+    return null;
+  }
 }
 
 /** Decode one gzip+base64 seed part (tuple rows) into candidates. */
@@ -215,7 +288,10 @@ function decodeSeedPartLines(chunk: string): string[] {
 export function decodeQuestionSeedPart(chunk: string): SeedCandidate[] {
   const rows: SeedCandidate[] = [];
   for (const line of decodeSeedPartLines(chunk)) {
-    if (line) rows.push(tupleToCandidate(JSON.parse(line) as SeedTuple));
+    if (line) {
+      const candidate = parseSeedLine(line);
+      if (candidate) rows.push(candidate);
+    }
   }
   return rows;
 }
@@ -263,7 +339,10 @@ async function loadQuestionSeedCandidatesOnce(): Promise<SeedCandidate[]> {
     // (and the island animation) for the whole chunk.
     for (let start = 0; start < lines.length; start += 400) {
       for (const line of lines.slice(start, start + 400)) {
-        if (line) candidates.push(tupleToCandidate(JSON.parse(line) as SeedTuple));
+        if (line) {
+          const candidate = parseSeedLine(line);
+          if (candidate) candidates.push(candidate);
+        }
       }
       await yieldToUi();
     }
@@ -361,7 +440,48 @@ export function buildSeedBank(input: {
     return { id: syntheticId, name };
   };
 
+  // Within-seed + local dedup (audit 2026-12-24): duplicate
+  // external ids or same stem+options rows enter the virtual bank
+  // once, official copy winning; a seed copy of a locally saved
+  // question (same stem+options) is excluded even when its
+  // external id differs. Key keeps raw options so sign variants
+  // ("-2" vs "2") stay distinct.
+  let noPromptCount = 0;
+  const dedupKey = (prompt: string | undefined, payload: Question["payload"]): string => {
+    if (!prompt) return `\u0000no-prompt-${noPromptCount++}`;
+    const options =
+      payload && "options" in payload ? [...payload.options].sort().join("\u0001") : "";
+    return `${normalizeSearchText(prompt)}\u0000${options}`;
+  };
+  const localKeys = new Set(
+    input.localQuestions.map((question) => dedupKey(question.prompt, question.payload)),
+  );
+  const winnerByKey = new Map<string, SeedCandidate>();
+  const winnerByExternalId = new Map<string, SeedCandidate>();
   for (const candidate of input.candidates) {
+    if (savedExternalIds.has(candidate.externalId) || candidate.merged) continue;
+    const key = candidate.promptKey
+      ? `${candidate.promptKey}\u0000${candidate.type === "multiple_choice" ? [...(candidate.payload as { options: string[] }).options].sort().join("\u0001") : ""}`
+      : dedupKey(candidate.prompt, candidate.payload);
+    if (localKeys.has(key)) continue;
+    const rank = candidate.provenanceTier === "official" ? 0 : 1;
+    const byKey = winnerByKey.get(key);
+    if (!byKey || rank < (byKey.provenanceTier === "official" ? 0 : 1)) {
+      winnerByKey.set(key, candidate);
+    }
+    const byId = winnerByExternalId.get(candidate.externalId);
+    if (!byId || rank < (byId.provenanceTier === "official" ? 0 : 1)) {
+      winnerByExternalId.set(candidate.externalId, candidate);
+    }
+  }
+  const winners = new Set<SeedCandidate>([
+    ...[...winnerByKey.values()].filter(
+      (candidate) => winnerByExternalId.get(candidate.externalId) === candidate,
+    ),
+  ]);
+
+  for (const candidate of input.candidates) {
+    if (!winners.has(candidate)) continue;
     if (savedExternalIds.has(candidate.externalId)) continue;
     if (
       candidate.merged ??
@@ -447,7 +567,14 @@ export function seedCandidateToCandidate(
     attribution: seed.attribution,
     license: seed.license,
     sourceUrl: seed.sourceUrl,
-    hasImages: false,
+    // Renderable figure in prompt OR alternatives, markdown or bare
+    // (legacy ENEM imports); http/SVG never count as an image.
+    hasImages: [
+      seed.prompt,
+      ...(seed.type === "multiple_choice" ? (seed.payload as { options: string[] }).options : []),
+    ].some((text) =>
+      /https:\/\/[^\s"')\]]+\.(?:png|jpe?g|gif|webp|bmp)(?:[?#][^\s"')\]]*)?/i.test(text),
+    ),
     banca: seedBancaCode(seed),
     bancaNome: seed.bancaNome ?? undefined,
     year: seed.year ?? undefined,

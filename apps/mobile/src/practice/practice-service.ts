@@ -175,6 +175,9 @@ import {
   topUpFixation,
   isAiQuestion,
   isCertoErradoQuestion,
+  isDrawablePoolQuestion,
+  isUnofficialQuestion,
+  trimAiShare,
   officialSubRank,
   provenanceRank,
   weakAiDistractorTier,
@@ -215,7 +218,6 @@ async function loadSeedFillCandidates() {
   }
   return seedCandidatesCache;
 }
-
 
 /**
  * Seed counts aggregate (perf, Gabriel 2026-12-24 "travando
@@ -635,8 +637,7 @@ export async function loadPracticeModesData(
         seedCount += bucket.count;
       }
     }
-    subjectQuestionCounts[subject.id] =
-      (localCountBySubject.get(subject.id) ?? 0) + seedCount;
+    subjectQuestionCounts[subject.id] = (localCountBySubject.get(subject.id) ?? 0) + seedCount;
   }
 
   const tracks: TrackOption[] = CATALOG_TRACKS.map((track) => {
@@ -854,20 +855,18 @@ function eligiblePool(
       // the device (ETEC Q05-Q14 mega-question): never drawn again.
       .filter(
         (q) =>
-          !isMergedQuestion(
-            q.prompt,
-            q.type === "multiple_choice" ? q.payload.options : undefined,
-          ),
+          !isMergedQuestion(q.prompt, q.type === "multiple_choice" ? q.payload.options : undefined),
       )
       // Primeira vitória warm-up is not exam material: Desafie-se
       // and Simulado draw (and group-expand) without it. Other
       // modes may still draw it as ordinary easy practice.
       .filter((q) => (mode === "challenge" || mode === "simulado" ? !isStarterContent(q) : true))
-      .filter(
-        (q) =>
-          !unofficialPoolBlocked ||
-          !["mmmlu", "trivia-api", "oab", "poscomp"].includes(q.aiProvider ?? ""),
-      )
+      // By reconciled tier, not a provider list (audit
+      // 2026-12-24): OpenTDB and any unknown unofficial bank are
+      // blocked too, whatever tier the row claims.
+      .filter((q) => !unofficialPoolBlocked || !isUnofficialQuestion(q))
+      // Structurally ungradeable / broken-figure rows never draw.
+      .filter((q) => isDrawablePoolQuestion(q))
       .map((q) => ({
         ...q,
         subjectName: subjectName.get(q.subjectId) ?? null,
@@ -1310,10 +1309,17 @@ async function prepareSessionWithinBudget(
   // stay all day even if the pool grows later.
   if (mode === "daily") {
     const planned = data.dailyRecords[data.todayKey]?.questionIds ?? [];
-    const byId = new Map(data.practice.questions.map((q) => [q.id, q]));
-    const plannedQuestions = planned
-      .map((id) => byId.get(id))
-      .filter((q): q is Question => Boolean(q));
+    // Planned ids re-validate through the same eligibility +
+    // dedup + AI-cap gates as a fresh draw (audit 2026-12-24): a
+    // question merged/flagged/reclassified since planning, a
+    // duplicate id, or an AI-heavy set must not bypass them. A
+    // still-valid set is served unchanged (same five all day).
+    const eligibleById = new Map(eligiblePool(data, mode, selection).map((q) => [q.id, q]));
+    const plannedQuestions = trimAiShare(
+      dedupPool(planned.map((id) => eligibleById.get(id)).filter((q): q is Question => Boolean(q)))
+        .pool,
+      target,
+    );
     if (plannedQuestions.length >= Math.min(5, planned.length) && planned.length > 0) {
       return {
         mode,
@@ -2073,6 +2079,12 @@ async function prepareSessionWithinBudget(
       fixationFill = { difficultyRelaxedCount: 0, adjacentCount: 0, adjacentSubjectNames: [] };
     }
   }
+
+  // Final session invariants (audit 2026-12-24): no duplicate
+  // id/stem and AI share within cap, whatever fill/group
+  // expansion/top-up added. Excess AI drops to a partial/honest
+  // session instead of padding beyond Gabriel's 10% cap.
+  drawn = trimAiShare(dedupPool(drawn).pool, effectiveTarget);
 
   onProgress?.({ phase: "ready", have: drawn.length, target });
 

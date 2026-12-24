@@ -16,11 +16,7 @@
  * danger + confirm abandon. Exam logic unchanged.
  */
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -68,7 +64,14 @@ import { AnswerInput, AnswerKeyView, GradeResultView } from "./answer-input";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { DIFFICULTIES, DIFFICULTY_ICONS, DIFFICULTY_KEYS } from "./question-form";
 import { QuestionStemCard } from "./question-stem";
-import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
+import {
+  ChipRow,
+  Notice,
+  OriginChip,
+  TextField,
+  confirmDestructive,
+  useLearningStyles,
+} from "./shared";
 
 interface ExamSession {
   exam: Exam;
@@ -480,6 +483,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
             }
           >
             <QuestionReadAloud question={currentEntry.question} />
+            <OriginChip question={currentEntry.question} />
           </QuestionStemCard>
           <Card>
             <AnswerInput
@@ -631,6 +635,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
           {review.entries.slice(0, reviewVisible).map((entry, index) => (
             <Card key={entry.examQuestion.id}>
               <RichText text={reviewPrompt(entry, index)} style={styles.prompt} />
+              <OriginChip question={entry.question} />
               {entry.attempt ? (
                 <GradeResultView isCorrect={entry.attempt.isCorrect} score={entry.attempt.score} />
               ) : (
