@@ -1,0 +1,28 @@
+{
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react": "^7.37.0",
+    "prettier": "^3.3.0",
+    "turbo": "^2.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.0.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0",
+    "pnpm": ">=9"
+  },
+  "license": "Apache-2.0",
+  "name": "study-platform",
+  "packageManager": "pnpm@9.15.4",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @study-platform/mobile start",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
+  },
+  "version": "0.1.0"
+}
