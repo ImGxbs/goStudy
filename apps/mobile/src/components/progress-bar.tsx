@@ -62,7 +62,7 @@ export const ProgressBar = memo(function ProgressBar({
       style={[styles.track, { backgroundColor: theme.colors.surfaceVariant }]}
     >
       <Animated.View style={[styles.fill, { transform: [{ scaleX: animated }] }]}>
-        {color || !theme.effects.gradientEnabled ? (
+        {color || !theme.effects.brandGradientEnabled ? (
           <View
             style={[StyleSheet.absoluteFill, { backgroundColor: color ?? theme.colors.primary }]}
           />

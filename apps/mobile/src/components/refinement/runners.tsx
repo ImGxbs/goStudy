@@ -46,6 +46,7 @@ import {
   beginRepairRetry,
   createRepairSession,
   disabledRepairChoices,
+  firstWrongChoice,
   giveUpRepair,
   submitRepairChoice,
   type RepairSession,
@@ -177,12 +178,16 @@ export function QuestionRunner({
     emit(clamped, drafts, nextAttempts);
   };
 
-  const record = async (essaySelfCorrect?: boolean, hintOverride?: number) => {
+  const record = async (
+    essaySelfCorrect?: boolean,
+    hintOverride?: number,
+    draftOverride?: AnswerDraft,
+  ) => {
     setBusy(true);
     try {
       const recorded = await solveQuestion(
         question,
-        draftToAnswer(question, draft, essaySelfCorrect),
+        draftToAnswer(question, draftOverride ?? draft, essaySelfCorrect),
         Date.now() - questionStartedAt.current,
         {
           confidence: confidences[question.id] ?? null,
@@ -227,6 +232,17 @@ export function QuestionRunner({
           setRepairedIds((previous) =>
             previous.includes(question.id) ? previous : [...previous, question.id],
           );
+          // Record the first WRONG pick before the hinted correct so
+          // the question enters spaced return until a hint-free
+          // correct (immediate repair alone is not evidence).
+          const wrongChoice = firstWrongChoice(next);
+          if (wrongChoice) {
+            await record(undefined, hintLevels[question.id] ?? 0, {
+              ...emptyDraft(question),
+              mcIndex: wrongChoice.type === "multiple_choice" ? wrongChoice.selectedIndex : null,
+              tfValue: wrongChoice.type === "true_false" ? wrongChoice.value : null,
+            });
+          }
           await record(undefined, Math.max(1, hintLevels[question.id] ?? 0));
           return;
         }

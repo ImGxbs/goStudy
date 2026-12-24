@@ -6,6 +6,7 @@ import {
   continueLearningRows,
   firstName,
   greetingPeriod,
+  homeNextStep,
   studyTimeParts,
   subjectTiles,
   weekDotState,
@@ -131,5 +132,46 @@ describe("home layout logic", () => {
     const lessons = [lesson("l1", "s1", "t1", "2026-12-20T00:00:00.000Z")];
     expect(continueLearningRows(subjects, topics, lessons)).toHaveLength(1);
     expect(continueLearningRows([], [], [])).toEqual([]);
+  });
+});
+
+describe("homeNextStep", () => {
+  const none = {
+    preparing: false,
+    newlyUnlocked: 0,
+    agendaHiddenFromFold: false,
+    continueLessonPending: false,
+    nearMilestone: false,
+    studyNowAvailable: false,
+  };
+
+  it("ends the screen when nothing real is pending beyond the fold", () => {
+    expect(homeNextStep(none)).toBeNull();
+  });
+
+  it("picks exactly one line by priority, app-decided", () => {
+    expect(homeNextStep({ ...none, studyNowAvailable: true })).toBe("studyNow");
+    expect(homeNextStep({ ...none, studyNowAvailable: true, nearMilestone: true })).toBe(
+      "nearMilestone",
+    );
+    expect(
+      homeNextStep({
+        ...none,
+        studyNowAvailable: true,
+        nearMilestone: true,
+        continueLessonPending: true,
+      }),
+    ).toBe("continueLesson");
+    expect(
+      homeNextStep({
+        ...none,
+        continueLessonPending: true,
+        agendaHiddenFromFold: true,
+      }),
+    ).toBe("agenda");
+    expect(homeNextStep({ ...none, agendaHiddenFromFold: true, newlyUnlocked: 2 })).toBe(
+      "achievement",
+    );
+    expect(homeNextStep({ ...none, newlyUnlocked: 1, preparing: true })).toBe("preparing");
   });
 });

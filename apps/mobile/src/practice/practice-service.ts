@@ -106,6 +106,7 @@ import {
 import {
   areaCalibrations,
   reallocateQueue,
+  returnIntervalMultiplierForFact,
   type AreaCalibration,
   type CompletedPrediction,
 } from "../learning-loops/calibration-logic";
@@ -133,6 +134,11 @@ import {
   type SimuladoEssaySlot,
 } from "../content/slice6-logic";
 import {
+  applyEmpiricalDifficulty,
+  empiricalDifficultyByQuestion,
+  type EmpiricalDifficulty,
+} from "./empirical-difficulty-logic";
+import {
   adjacentCatalogSubjects,
   assignExpandedCandidates,
   bankFirstReport,
@@ -142,6 +148,8 @@ import {
   planUnofficialFill,
   planLastResortExpandedQueries,
   planFixationNeeds,
+  selectSeedCandidates,
+  selectUnofficialSeedCandidates,
   shouldSkipFixationAi,
   FIXATION_AI_CAP_MS,
   FIXATION_AI_MAX_CALLS,
@@ -182,6 +190,14 @@ import {
   type DailyRecords,
   type PracticeMode,
 } from "./practice-logic";
+import {
+  ALL_PRACTICE_BANCAS,
+  bancasForTrack,
+  isMergedQuestion,
+  materiasForCatalogSubject,
+} from "@study-platform/discovery";
+
+import { loadQuestionSeedCandidates, seedCandidateToCandidate } from "./question-seed-logic";
 
 export type { PracticeMode };
 
@@ -190,6 +206,91 @@ const MAX_OPENTDB_CALLS = 2;
 const MAX_UNOFFICIAL_CALLS = 4;
 const MAX_AI_CALLS = 2;
 const ENEM_YEARS = [2023, 2022, 2021, 2020, 2019, 2018];
+
+/** Embedded-seed candidates, decoded+mapped once per app run. */
+let seedCandidatesCache: ReturnType<typeof seedCandidateToCandidate>[] | null = null;
+async function loadSeedFillCandidates() {
+  if (!seedCandidatesCache) {
+    seedCandidatesCache = (await loadQuestionSeedCandidates()).map(seedCandidateToCandidate);
+  }
+  return seedCandidatesCache;
+}
+
+
+/**
+ * Seed counts aggregate (perf, Gabriel 2026-12-24 "travando
+ * muito"): setup counts used to re-normalize + merged-check all
+ * ~18k seed prompts and then filter the whole seed once per
+ * subject and once per track on EVERY Praticar load. Now the
+ * usable seed is folded once into a few hundred aggregate buckets
+ * (tier/type/banca/materias/catalog subject), cached against the
+ * local bank signature; subject/track counts sum buckets.
+ */
+interface SeedCountBucket {
+  tier: string | null | undefined;
+  type: string;
+  banca: string | null | undefined;
+  materias: readonly string[];
+  catalogSubjectId: string | null | undefined;
+  count: number;
+}
+let seedCountBucketsCache: { key: string; buckets: SeedCountBucket[] } | null = null;
+
+async function loadSeedCountBuckets(
+  localQuestions: readonly Question[],
+): Promise<SeedCountBucket[]> {
+  const key = localQuestions.map((q) => `${q.id}@${q.updatedAt}`).join("|");
+  if (seedCountBucketsCache?.key === key) return seedCountBucketsCache.buckets;
+  let seedCandidates: ReturnType<typeof seedCandidateToCandidate>[] = [];
+  try {
+    seedCandidates = await loadSeedFillCandidates();
+  } catch (error) {
+    logBestEffortFailure("practice_seed_counts_failed", error);
+  }
+  const localExternalIds = existingExternalIds([...localQuestions]);
+  const localPrompts = new Set(
+    localQuestions.map((question) => normalizeSearchText(question.prompt)),
+  );
+  const byKey = new Map<string, SeedCountBucket>();
+  for (const candidate of seedCandidates) {
+    if (localExternalIds.has(candidate.externalId)) continue;
+    if (localPrompts.has(candidate.promptKey ?? normalizeSearchText(candidate.prompt))) continue;
+    if (
+      candidate.merged ??
+      isMergedQuestion(
+        candidate.prompt,
+        candidate.type === "multiple_choice"
+          ? (candidate.payload as { options: string[] }).options
+          : undefined,
+      )
+    ) {
+      continue;
+    }
+    const materias = candidate.subjects ?? [];
+    const bucketKey = [
+      candidate.provenanceTier ?? "",
+      candidate.type,
+      candidate.banca ?? "",
+      materias.join(","),
+      candidate.catalogSubjectId ?? "",
+    ].join("|");
+    const bucket = byKey.get(bucketKey);
+    if (bucket) bucket.count += 1;
+    else {
+      byKey.set(bucketKey, {
+        tier: candidate.provenanceTier,
+        type: candidate.type,
+        banca: candidate.banca,
+        materias,
+        catalogSubjectId: candidate.catalogSubjectId,
+        count: 1,
+      });
+    }
+  }
+  const buckets = [...byKey.values()];
+  seedCountBucketsCache = { key, buckets };
+  return buckets;
+}
 
 /* Loaded state ---------------------------------------------------------- */
 
@@ -220,12 +321,28 @@ export interface PracticeModesData {
   wrongBeforeIds: ReadonlySet<string>;
   dueWrongCount: number;
   recentIds: ReadonlySet<string>;
+  /**
+   * Empirical local difficulty per question (Slice 3): re-tiered
+   * from the student's real attempts, so ENEM questions banked as
+   * "medium" stop being all-medium in Fixação/Dia quotas. Only
+   * questions with graded attempts appear; Simulado ignores it.
+   */
+  empiricalDifficultyByQuestionId: ReadonlyMap<string, EmpiricalDifficulty>;
   /** Attempt history: question id -> last answered-at (epoch ms).
    * Simulado draws unseen questions first and refills with
    * oldest-seen ones only when the fresh pool is too thin. */
   lastSeenAtByQuestionId: ReadonlyMap<string, number>;
   modules: ModuleOption[];
   tracks: TrackOption[];
+  /**
+   * Fixação subject counts: local bank + embedded seed pool the
+   * fill can actually draw for the goal track (vestibulinho =
+   * official ingresso-técnico pool only), deduped against local
+   * rows and excluding merged/corrupt extractions. The setup
+   * screen used to count local rows only (26/24/61...), hiding
+   * the seed bank that ships in the app.
+   */
+  subjectQuestionCounts: Record<string, number>;
   dailyRecords: DailyRecords;
   /** Chosen goal track id (auto-track), for fill restriction. */
   goalTrackId: string | null;
@@ -323,8 +440,14 @@ async function saveDailyRecords(
 export async function loadPracticeModesData(
   locale: Locale,
   token?: ProfileToken,
+  options?: { practice?: PracticeData },
 ): Promise<PracticeModesData | null> {
-  const [practice, study] = await Promise.all([loadPracticeData(), loadStudyData()]);
+  // Perf: the Praticar screen already loaded PracticeData for its
+  // hub; reloading all 13 tables here doubled every focus cycle.
+  const [practice, study] = await Promise.all([
+    options?.practice ?? loadPracticeData(),
+    loadStudyData(),
+  ]);
   if (!practice) return null;
   const driver = await getAppDatabase();
   const attempts = await new AttemptRepository(driver).history(practice.profileId, {
@@ -365,9 +488,23 @@ export async function loadPracticeModesData(
   // Elo calibration, discrimination sets, pretest variants and
   // prerequisite remediation — all derived on-device.
   const facts = enrichAttempts(attempts, practice.questions);
+  const empiricalDifficulty = empiricalDifficultyByQuestion(practice.questions, attempts);
+  // Learning-loops calibration areas also scale wrong-return
+  // dueAt below (confident-wrong sooner, strong later).
+  const calibrationAreas = areaCalibrations(facts);
   const dueWrong = dueWrongReturns(
     wrongReturnStates(facts, {
       consolidatedQuestionIds: consolidatedQuestionIds(facts, practice.questions),
+      returnIntervalMultiplierForAttempt: (attempt) =>
+        returnIntervalMultiplierForFact(
+          {
+            confidence: attempt.confidence ?? null,
+            isCorrect: attempt.isCorrect,
+            topicId: attempt.topicId ?? null,
+            subjectId: attempt.subjectId ?? null,
+          },
+          calibrationAreas,
+        ),
     }),
     new Date().toISOString(),
     Number.MAX_SAFE_INTEGER,
@@ -401,7 +538,6 @@ export async function loadPracticeModesData(
   // Learning loops calibration: confident-but-weak areas steer the
   // next Revisar queue (capped, interleaved) via priority ids; the
   // simulado draw is never touched by calibration.
-  const calibrationAreas = areaCalibrations(facts);
   const predictions = await loadPredictions(token);
   const reviewPool = practice.questions.filter(
     (q) => seen.has(q.subjectId) && !isStarterContent(q),
@@ -447,6 +583,62 @@ export async function loadPracticeModesData(
     }
   }
 
+  const goalTrackId = await loadGoalTrackId(token);
+  // Embedded seed pool for setup counts (local + seed, deduped),
+  // aggregated once and cached (see loadSeedCountBuckets).
+  const seedBuckets = await loadSeedCountBuckets(practice.questions);
+  const localUsable = practice.questions.filter(
+    (question) =>
+      !isMergedQuestion(
+        question.prompt,
+        question.type === "multiple_choice" ? question.payload.options : undefined,
+      ),
+  );
+  const localCountBySubject = new Map<string, number>();
+  for (const question of localUsable) {
+    localCountBySubject.set(
+      question.subjectId,
+      (localCountBySubject.get(question.subjectId) ?? 0) + 1,
+    );
+  }
+  const vestibulinhoPool = isVestibulinhoTrack(goalTrackId)
+    ? new Set(bancasForTrack(goalTrackId ?? ""))
+    : null;
+  const allPracticeBancas = new Set(ALL_PRACTICE_BANCAS);
+  const subjectQuestionCounts: Record<string, number> = {};
+  for (const subject of practice.subjects) {
+    const catalogSubject = catalogSubjectForProfile(subject, practice.topics, goalTrackId);
+    const materias = new Set(materiasForCatalogSubject(catalogSubject?.id ?? null));
+    let seedCount = 0;
+    for (const bucket of seedBuckets) {
+      const materiaMatch = bucket.materias.some((materia) => materias.has(materia));
+      if (vestibulinhoPool) {
+        if (
+          bucket.tier === "official" &&
+          bucket.type === "multiple_choice" &&
+          bucket.banca != null &&
+          vestibulinhoPool.has(bucket.banca) &&
+          materiaMatch
+        ) {
+          seedCount += bucket.count;
+        }
+      } else if (bucket.tier === "official") {
+        if (
+          bucket.type === "multiple_choice" &&
+          bucket.banca != null &&
+          allPracticeBancas.has(bucket.banca) &&
+          materiaMatch
+        ) {
+          seedCount += bucket.count;
+        }
+      } else if (bucket.catalogSubjectId === catalogSubject?.id || materiaMatch) {
+        seedCount += bucket.count;
+      }
+    }
+    subjectQuestionCounts[subject.id] =
+      (localCountBySubject.get(subject.id) ?? 0) + seedCount;
+  }
+
   const tracks: TrackOption[] = CATALOG_TRACKS.map((track) => {
     const profileSubjectIds: string[] = [];
     const profileSubjectIdByCatalogId: Record<string, string> = {};
@@ -461,19 +653,34 @@ export async function loadPracticeModesData(
       } else missingSubjectNames.push(catalogName(catalogSubject.name, locale));
     }
     const inTrack = new Set(profileSubjectIds);
+    const trackBancas = new Set(bancasForTrack(track.id));
+    const trackMaterias = new Set(
+      track.subjectIds.flatMap((catalogId) => materiasForCatalogSubject(catalogId)),
+    );
+    let seedCount = 0;
+    for (const bucket of seedBuckets) {
+      if (
+        bucket.tier === "official" &&
+        bucket.type === "multiple_choice" &&
+        bucket.banca != null &&
+        trackBancas.has(bucket.banca) &&
+        bucket.materias.some((materia) => trackMaterias.has(materia))
+      ) {
+        seedCount += bucket.count;
+      }
+    }
     return {
       track,
       profileSubjectIds,
       profileSubjectIdByCatalogId,
       missingSubjectNames,
-      questionCount: practice.questions.filter(
-        (q) => inTrack.has(q.subjectId) && !isStarterContent(q),
-      ).length,
+      questionCount:
+        localUsable.filter((q) => inTrack.has(q.subjectId) && !isStarterContent(q)).length +
+        seedCount,
     };
   });
 
   const dailyRecords = await loadDailyRecords(token);
-  const goalTrackId = await loadGoalTrackId(token);
   // Theory slice 4: honest near milestone for the Praticar hero
   // area, from the same mastery evidence as refinement-service.
   const masteryOverrides: Record<string, MasteryOverride> = {};
@@ -508,11 +715,13 @@ export async function loadPracticeModesData(
     practice,
     seenSubjectIds: seen,
     wrongBeforeIds: wrongBefore,
+    empiricalDifficultyByQuestionId: empiricalDifficulty,
     dueWrongCount: Math.min(dueWrong.length, WRONG_RETURN_SESSION_CAP),
     recentIds: recent,
     lastSeenAtByQuestionId,
     modules,
     tracks,
+    subjectQuestionCounts,
     dailyRecords,
     goalTrackId,
     todayKey,
@@ -635,7 +844,21 @@ function eligiblePool(
     (mode === "simulado" &&
       (institutionForTrack(selection.trackId) !== null || selection.trackId === "enem"));
   const pool = filterByLanguageChoice(
-    data.practice.questions
+    // Empirical re-tiering feeds the Fixação/Dia/Revisar/Desafie-se
+    // quotas; Simulado keeps stored difficulty (exam-like mix).
+    (mode === "simulado"
+      ? data.practice.questions
+      : applyEmpiricalDifficulty(data.practice.questions, data.empiricalDifficultyByQuestionId)
+    )
+      // Quarantine merged/corrupt extractions already saved on
+      // the device (ETEC Q05-Q14 mega-question): never drawn again.
+      .filter(
+        (q) =>
+          !isMergedQuestion(
+            q.prompt,
+            q.type === "multiple_choice" ? q.payload.options : undefined,
+          ),
+      )
       // Primeira vitória warm-up is not exam material: Desafie-se
       // and Simulado draw (and group-expand) without it. Other
       // modes may still draw it as ordinary easy practice.
@@ -1151,8 +1374,9 @@ async function prepareSessionWithinBudget(
 
   // Reported-question replacements queue into the same fill.
   const replacementQueue = await loadReplacementQueue();
-  // Slice 3 data saver: Wi-Fi-only fills skip the whole network
-  // chain and start partial from the local bank (queue stays).
+  // Slice 3 data saver: Wi-Fi-only fills skip the network chain;
+  // the embedded-seed leg below still fills offline (Gabriel,
+  // 2026-12-24: the bank ships in the app, Praticar must see it).
   const fillBlocked = await isNetworkFillBlocked();
   // A full simulado built from already-answered questions is not
   // "ready": fetch fresh ones (expanded bank excludes everything
@@ -1170,11 +1394,10 @@ async function prepareSessionWithinBudget(
     drawn.filter((q) => isAiQuestion(q)).length - aiShareCap(effectiveTarget),
   );
   if (
-    !fillBlocked &&
-    (drawn.length < effectiveTarget ||
-      replacementQueue.length > 0 ||
-      simuladoRepeats > 0 ||
-      aiExcess > 0)
+    drawn.length < effectiveTarget ||
+    replacementQueue.length > 0 ||
+    simuladoRepeats > 0 ||
+    aiExcess > 0
   ) {
     const needs = fillNeeds(data, mode, selection, drawn);
     if (aiExcess > 0) {
@@ -1201,6 +1424,100 @@ async function prepareSessionWithinBudget(
       ...existingExternalIds(data.practice.questions),
       ...flagged.externalIds,
     ]);
+
+    /* Bank-first dedup accounting: a need closes only by the
+       questions ACTUALLY saved. The save path blocks duplicates
+       of banked questions (near-duplicates the fill-time
+       exact-stem gate cannot see); decrementing by candidates
+       sent used to close needs falsely, skip the remaining legs,
+       and redraw a short session. */
+    const saveIntoNeed = async (
+      need: FillNeed,
+      candidates: ReturnType<typeof seedCandidateToCandidate>[],
+    ): Promise<void> => {
+      if (candidates.length === 0) return;
+      assertProfileTokenCurrent(token);
+      const report = await saveQuestionCandidatesWithReport(candidates, {
+        subjectId: need.subjectId,
+        subjectName: need.subjectName,
+        topicId: need.topicId,
+        topicName: need.topicName,
+      });
+      filledCount += report.questions.length;
+      recordCreated(report.questions, report.replaced);
+      need.count = Math.max(0, need.count - report.questions.length);
+      for (const candidate of candidates) {
+        existingPrompts.add(normalizeSearchText(candidate.prompt));
+        bankedExternalIds.add(candidate.externalId);
+      }
+    };
+    const saveAssignment = async (
+      assignment: ReturnType<typeof assignExpandedCandidates>,
+      cacheSurplus: boolean,
+    ): Promise<void> => {
+      for (const [needIndex, candidates] of assignment.perNeed) {
+        await saveIntoNeed(needs[needIndex]!, candidates);
+      }
+      if (mode === "fixation") {
+        /* Only the missing are extracted: surplus is a dedup
+           reserve, saved solely into needs still open after the
+           assigned saves; the rest is dropped, never banked as
+           cache surplus. */
+        const reserve = assignment.surplus.flatMap((surplus) => surplus.candidates);
+        let cursor = 0;
+        for (const need of needs) {
+          while (need.count > 0 && cursor < reserve.length) {
+            const slice = reserve.slice(cursor, cursor + need.count);
+            cursor += slice.length;
+            await saveIntoNeed(need, slice);
+          }
+        }
+      } else if (cacheSurplus) {
+        for (const surplus of assignment.surplus) {
+          const need = needs[surplus.needIndex]!;
+          if (surplus.candidates.length === 0) continue;
+          // Cache under the subject (never the module topic), so
+          // repeat sessions draw locally and offline.
+          assertProfileTokenCurrent(token);
+          const report = await saveQuestionCandidatesWithReport(surplus.candidates, {
+            subjectId: need.subjectId,
+            subjectName: need.subjectName,
+            topicId: null,
+            topicName: null,
+          });
+          filledCount += report.questions.length;
+          recordCreated(report.questions, report.replaced);
+          for (const candidate of surplus.candidates) {
+            existingPrompts.add(normalizeSearchText(candidate.prompt));
+            bankedExternalIds.add(candidate.externalId);
+          }
+        }
+      }
+    };
+
+    /* Embedded-seed leg (Gabriel, 2026-12-24): the gated bank
+       ships in the app, so official seed questions fill BEFORE
+       any network leg — same plan (banca pool, materia, formato),
+       same assignment, same save path. Offline/data-saver safe;
+       only assigned questions are saved, never surplus, so the
+       local bank grows by what the student actually practices. */
+    const runSeedPlan = async (plan: ReturnType<typeof planExpandedQueries>[number]) => {
+      throwIfCancelled();
+      onProgress?.({ phase: "expanded", have: drawn.length + filledCount, target });
+      try {
+        const candidates = selectSeedCandidates(await loadSeedFillCandidates(), needs, plan, {
+          excludeExternalIds: bankedExternalIds,
+          excludePrompts: existingPrompts,
+          normalizePrompt: normalizeSearchText,
+        });
+        if (candidates.length === 0) return;
+        await saveAssignment(assignExpandedCandidates(candidates, needs, plan), false);
+      } catch (error) {
+        throwIfCancelled();
+        logBestEffortFailure("practice_fill_seed_failed", error);
+        /* best-effort: network legs / partial below */
+      }
+    };
 
     /* Expanded-bank leg runner, shared by the strict MC leg, the
        capped certo/errado fill and the last-resort relaxed legs:
@@ -1245,68 +1562,7 @@ async function prepareSessionWithinBudget(
           plan.count,
           bankedExternalIds,
         );
-        const assignment = assignExpandedCandidates(fresh, needs, plan);
-        /* Bank-first dedup accounting: a need closes only by the
-           questions ACTUALLY saved. The save path blocks
-           duplicates of banked questions (near-duplicates the
-           fill-time exact-stem gate cannot see); decrementing by
-           candidates sent used to close needs falsely, skip the
-           remaining legs, and redraw a short session. */
-        const saveIntoNeed = async (need: FillNeed, candidates: typeof fresh): Promise<void> => {
-          if (candidates.length === 0) return;
-          assertProfileTokenCurrent(token);
-          const report = await saveQuestionCandidatesWithReport(candidates, {
-            subjectId: need.subjectId,
-            subjectName: need.subjectName,
-            topicId: need.topicId,
-            topicName: need.topicName,
-          });
-          filledCount += report.questions.length;
-          recordCreated(report.questions, report.replaced);
-          need.count = Math.max(0, need.count - report.questions.length);
-          for (const candidate of candidates) {
-            existingPrompts.add(normalizeSearchText(candidate.prompt));
-            bankedExternalIds.add(candidate.externalId);
-          }
-        };
-        for (const [needIndex, candidates] of assignment.perNeed) {
-          await saveIntoNeed(needs[needIndex]!, candidates);
-        }
-        if (mode === "fixation") {
-          /* Only the missing are extracted: surplus is a dedup
-             reserve, saved solely into needs still open after
-             the assigned saves; the rest is dropped, never
-             banked as cache surplus. */
-          const reserve = assignment.surplus.flatMap((surplus) => surplus.candidates);
-          let cursor = 0;
-          for (const need of needs) {
-            while (need.count > 0 && cursor < reserve.length) {
-              const slice = reserve.slice(cursor, cursor + need.count);
-              cursor += slice.length;
-              await saveIntoNeed(need, slice);
-            }
-          }
-        } else {
-          for (const surplus of assignment.surplus) {
-            const need = needs[surplus.needIndex]!;
-            if (surplus.candidates.length === 0) continue;
-            // Cache under the subject (never the module topic), so
-            // repeat sessions draw locally and offline.
-            assertProfileTokenCurrent(token);
-            const report = await saveQuestionCandidatesWithReport(surplus.candidates, {
-              subjectId: need.subjectId,
-              subjectName: need.subjectName,
-              topicId: null,
-              topicName: null,
-            });
-            filledCount += report.questions.length;
-            recordCreated(report.questions, report.replaced);
-            for (const candidate of surplus.candidates) {
-              existingPrompts.add(normalizeSearchText(candidate.prompt));
-              bankedExternalIds.add(candidate.externalId);
-            }
-          }
-        }
+        await saveAssignment(assignExpandedCandidates(fresh, needs, plan), true);
       } catch (error) {
         throwIfCancelled();
         logBestEffortFailure("practice_fill_expanded_failed", error);
@@ -1320,12 +1576,19 @@ async function prepareSessionWithinBudget(
        per mapped materia (Ciências EF classification adjacency);
        stop as soon as needs close so a filled subject never pays
        for the sibling-materia queries. */
-    for (const plan of planExpandedQueries(mode, needs, {
+    const expandedPlans = planExpandedQueries(mode, needs, {
       trackId: effectiveTrackId,
       seed: fillSeed,
-    })) {
+    });
+    for (const plan of expandedPlans) {
       if (!needs.some((need) => need.count > 0)) break;
-      await runExpandedPlan(plan);
+      await runSeedPlan(plan);
+    }
+    if (!fillBlocked) {
+      for (const plan of expandedPlans) {
+        if (!needs.some((need) => need.count > 0)) break;
+        await runExpandedPlan(plan);
+      }
     }
 
     /* 1b) Certo/errado capped fill (audit 2026-12-23): only when
@@ -1340,21 +1603,27 @@ async function prepareSessionWithinBudget(
         targetCount: effectiveTarget,
         alreadyDrawnCertoErrado: drawn.filter((q) => isCertoErradoQuestion(q)).length,
       });
-      if (certoPlan) await runExpandedPlan(certoPlan);
+      if (certoPlan) {
+        await runSeedPlan(certoPlan);
+        if (!fillBlocked && needs.some((need) => need.count > 0)) {
+          await runExpandedPlan(certoPlan);
+        }
+      }
     }
 
     /* 2) ENEM (official, keyless) for medium/any needs still open.
        Slice 8: never for vestibulinho fills — ENEM is ensino-médio
        level; the expanded vestibulinho pool + AI last resort are
        the honest sources at fundamental level. */
-    const enemNeeds = vestibulinhoFill
-      ? []
-      : needs.filter(
-          (need) =>
-            need.count > 0 &&
-            need.enemDiscipline &&
-            (need.difficulty === "medium" || need.difficulty === "any"),
-        );
+    const enemNeeds =
+      vestibulinhoFill || fillBlocked
+        ? []
+        : needs.filter(
+            (need) =>
+              need.count > 0 &&
+              need.enemDiscipline &&
+              (need.difficulty === "medium" || need.difficulty === "any"),
+          );
     const disciplines = [...new Set(enemNeeds.map((need) => need.enemDiscipline!))];
     let enemCalls = 0;
     for (const discipline of disciplines) {
@@ -1432,10 +1701,12 @@ async function prepareSessionWithinBudget(
        >=2000 first (confidence still >=80), then confidence >=70
        (year still >=2005) — one gate at a time, never the default,
        every admitted row provenance-labeled, no surplus cached. */
-    for (const plan of planLastResortExpandedQueries(mode, needs, {
-      trackId: effectiveTrackId,
-      seed: fillSeed,
-    })) {
+    for (const plan of fillBlocked
+      ? []
+      : planLastResortExpandedQueries(mode, needs, {
+          trackId: effectiveTrackId,
+          seed: fillSeed,
+        })) {
       if (!needs.some((need) => need.count > 0)) break;
       await runExpandedPlan(plan);
     }
@@ -1450,12 +1721,47 @@ async function prepareSessionWithinBudget(
     const unofficialPlans = planUnofficialFill(mode, needs, { trackId: effectiveTrackId });
     let unofficialCalls = 0;
     for (const plan of unofficialPlans) {
-      if (unofficialCalls >= MAX_UNOFFICIAL_CALLS || operation.expired()) break;
       const planNeeds = plan.needIndexes
         .map((index) => needs[index]!)
         .filter((need) => need.count > 0);
       const wanted = planNeeds.reduce((sum, need) => sum + need.count, 0);
       if (wanted <= 0) continue;
+      /* Unofficial seed first (offline-safe, labeled, never
+         vestibulinho/ENEM core — planUnofficialFill guards);
+         only assigned questions are saved, no surplus. */
+      throwIfCancelled();
+      onProgress?.({ phase: "unofficial", have: drawn.length + filledCount, target });
+      try {
+        const seedPicked = selectUnofficialSeedCandidates(await loadSeedFillCandidates(), plan, {
+          excludeExternalIds: bankedExternalIds,
+          excludePrompts: existingPrompts,
+          normalizePrompt: normalizeSearchText,
+          seed,
+        });
+        const rankedSeed = [...seedPicked].sort((a, b) => {
+          const rank = (candidate: (typeof seedPicked)[number]) =>
+            planNeeds.some(
+              (need) => need.difficulty === "any" || need.difficulty === candidate.difficulty,
+            )
+              ? 0
+              : 1;
+          return rank(a) - rank(b);
+        });
+        let seedCursor = 0;
+        for (const need of planNeeds) {
+          const slice = rankedSeed.slice(seedCursor, seedCursor + need.count);
+          seedCursor += slice.length;
+          await saveIntoNeed(need, slice);
+        }
+      } catch (error) {
+        throwIfCancelled();
+        logBestEffortFailure("practice_fill_seed_unofficial_failed", error);
+      }
+      if (fillBlocked || unofficialCalls >= MAX_UNOFFICIAL_CALLS || operation.expired()) {
+        continue;
+      }
+      const wantedAfterSeed = planNeeds.reduce((sum, need) => sum + Math.max(0, need.count), 0);
+      if (wantedAfterSeed <= 0) continue;
       onProgress?.({ phase: "unofficial", have: drawn.length + filledCount, target });
       try {
         unofficialCalls += 1;
@@ -1467,8 +1773,8 @@ async function prepareSessionWithinBudget(
               // Surplus stocks the local bank under the subject so
               // repeat sessions draw locally/offline (gap subjects
               // especially: informática, direito, administração).
-              count: Math.min(40, wanted + 10),
-              minCount: wanted,
+              count: Math.min(40, wantedAfterSeed + 10),
+              minCount: wantedAfterSeed,
               catalogSubjectId: plan.catalogSubjectId,
               difficulty: plan.difficulty,
               keyword: plan.keyword,
@@ -1484,7 +1790,7 @@ async function prepareSessionWithinBudget(
         const picked = dedupQuestions(
           result.candidates,
           existingPrompts,
-          wanted + 10,
+          wantedAfterSeed + 10,
           bankedExternalIds,
         );
         // Exact difficulty fills quotas first; the rest is surplus.
@@ -1556,17 +1862,18 @@ async function prepareSessionWithinBudget(
     /* 4) Open Trivia DB where relevant (English subject or en-US).
        Skipped for vestibulinho fills (English trivia is not
        EPCAR-style reading comprehension). */
-    const tdbNeeds = vestibulinhoFill
-      ? []
-      : needs.filter(
-          (need) =>
-            need.count > 0 &&
-            (isEnglishSubject(need) ||
-              (locale === "en-US" &&
-                need.topicId === null &&
-                need.catalogSubjectId !== null &&
-                OPENTDB_CATEGORY[need.catalogSubjectId] !== undefined)),
-        );
+    const tdbNeeds =
+      vestibulinhoFill || fillBlocked
+        ? []
+        : needs.filter(
+            (need) =>
+              need.count > 0 &&
+              (isEnglishSubject(need) ||
+                (locale === "en-US" &&
+                  need.topicId === null &&
+                  need.catalogSubjectId !== null &&
+                  OPENTDB_CATEGORY[need.catalogSubjectId] !== undefined)),
+          );
     let tdbCalls = 0;
     for (const need of tdbNeeds) {
       if (tdbCalls >= MAX_OPENTDB_CALLS || operation.expired()) break;
@@ -1646,7 +1953,7 @@ async function prepareSessionWithinBudget(
       mode === "fixation" &&
       (localTopUpCompletes ||
         shouldSkipFixationAi(Math.min(target, drawn.length + filledCount), aiAllowance));
-    if (aiNeeds.length > 0 && !fixationAiSkip && aiAllowance > 0) {
+    if (!fillBlocked && aiNeeds.length > 0 && !fixationAiSkip && aiAllowance > 0) {
       const settings = await loadAiSettings();
       throwIfCancelled();
       const providerId = settings.providerId;

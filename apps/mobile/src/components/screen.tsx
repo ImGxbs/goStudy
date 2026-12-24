@@ -40,6 +40,7 @@ import {
   scrollPolicy,
   scrollStateKey as makeScrollStateKey,
 } from "../ux/ux-logic";
+import { AnswerPill } from "./answer-pill";
 import { AmbientBlurTarget, GlassSurface, shadowStyle } from "./glass-surface";
 import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
@@ -180,6 +181,23 @@ export function Screen({
   const reduced = reducedMotion || lowEnd;
   const pathname = usePathname();
   const sectionExit = useUiStore((state) => state.sectionExit);
+  // Slice 1 question chrome: a running practice session owns the
+  // header (single header) and pins Responder above the island.
+  // Pathname-scoped: kept-alive tabs never show another tab's pill.
+  const questionChrome = useUiStore((state) => state.questionChrome);
+  const nowBarActive = useUiStore((state) => state.nowBar !== null);
+  const measuredIslandHeight = useUiStore((state) => state.islandHeight);
+  const activeChrome =
+    questionChrome && questionChrome.pathname === pathname ? questionChrome : null;
+  const hideHeader = activeChrome?.hideHeader ?? false;
+  const footer = activeChrome?.footer ?? null;
+  // Island geometry (island-tab-bar): bottom margin + 60dp tall,
+  // 72dp when morphed into the timed-session Now Bar.
+  const islandBottom = Math.max(insets.bottom + 12, 25);
+  // Island itself is unchanged; measured height only sizes the
+  // scroll bottom padding (and Responder gap) so content such as
+  // Questões offline can scroll fully clear of it at any font scale.
+  const islandHeight = Math.max(nowBarActive ? 72 : 60, measuredIslandHeight);
   const fabPress = usePressMotion({ haptic: "light" });
   const headerPress = usePressMotion({ haptic: "selection" });
   const backPress = usePressMotion({ haptic: "selection" });
@@ -467,7 +485,11 @@ export function Screen({
           // island at its 25dp margin plus breathing room.
           paddingHorizontal: 25,
           paddingTop: theme.spacing.lg,
-          paddingBottom: 104 + insets.bottom,
+          // With the fixed Responder pill, content ends above it:
+          // island + gap + 52dp pill + breathing room.
+          paddingBottom: footer
+            ? islandBottom + islandHeight + 12 + 52 + 32
+            : islandBottom + islandHeight + 32,
         },
         surface: { gap: 12 },
         eyebrow: {
@@ -543,6 +565,12 @@ export function Screen({
           borderColor: theme.colors.islandBorder,
           overflow: "hidden" as const,
         },
+        footerPosition: {
+          position: "absolute",
+          left: 25,
+          right: 25,
+          bottom: islandBottom + islandHeight + 12,
+        },
         fabPosition: {
           position: "absolute",
           right: 25,
@@ -611,7 +639,17 @@ export function Screen({
           ...shadowStyle(theme, theme.elevation.level3),
         },
       }),
-    [theme, typography, shellBackground, hasBackAction, insets.bottom, insets.top],
+    [
+      theme,
+      typography,
+      shellBackground,
+      hasBackAction,
+      insets.bottom,
+      insets.top,
+      footer,
+      islandBottom,
+      islandHeight,
+    ],
   );
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
@@ -677,8 +715,8 @@ export function Screen({
               }}
               style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
             >
-              {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-              {headerAction || backAction || headerChip ? (
+              {hideHeader ? null : eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+              {hideHeader ? null : headerAction || backAction || headerChip ? (
                 <View style={styles.titleRow}>
                   {backAction ? (
                     <Pressable
@@ -731,7 +769,7 @@ export function Screen({
                   {title}
                 </Text>
               )}
-              {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+              {!hideHeader && subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
               <EntranceCascadeProvider suppressed={suppressCascade}>
                 <ScreenScrollContext.Provider value={scrollApi}>
                   {/* Emphasis budget (theory item 1): one vivid
@@ -757,7 +795,7 @@ export function Screen({
             {stickyHeader.content}
           </GlassSurface>
         ) : null}
-        {returnPill && pillVisible && anchor && !hideFloating ? (
+        {returnPill && pillVisible && anchor && !hideFloating && !footer ? (
           <Pressable
             {...pillPress.handlers}
             style={styles.returnPillPosition}
@@ -780,7 +818,20 @@ export function Screen({
             </Animated.View>
           </Pressable>
         ) : null}
-        {fab && !hideFloating ? (
+        {/* iOS has no adjustResize: the keyboard would cover the
+            fixed pill, so it yields while typing there. Android
+            shrinks the window and the pill rides above it. */}
+        {footer && !(Platform.OS === "ios" && hideFloating) ? (
+          <View style={styles.footerPosition}>
+            <AnswerPill
+              label={footer.label}
+              busy={footer.busy}
+              disabled={footer.disabled}
+              onPress={footer.onPress}
+            />
+          </View>
+        ) : null}
+        {fab && !hideFloating && !footer ? (
           <Pressable
             {...fabPress.handlers}
             style={styles.fabPosition}

@@ -1,10 +1,5 @@
 import { memo, useMemo, type ReactNode } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
 import { usePressMotion } from "../motion";
@@ -85,11 +80,11 @@ export const SectionHeader = memo(function SectionHeader({
           minHeight: 48,
           justifyContent: "center",
           paddingHorizontal: theme.spacing.sm,
-          // Long en-US action labels wrap in their own column instead
-          // of squeezing the title into mid-word breaks.
-          flexShrink: 1,
-          minWidth: 0,
-          maxWidth: "45%",
+          // The action never shrinks: flexShrink/minWidth 0 here let
+          // the title column squeeze "Fechar" into one letter per
+          // line (Gabriel screenshot, 2026-12-24). The title texts
+          // column is the flexible one (flex 1, minWidth 0).
+          flexShrink: 0,
         },
         actionLabel: {
           color: surfaceArea ? surfaceArea.onContainer : accent,
@@ -110,13 +105,16 @@ export const SectionHeader = memo(function SectionHeader({
       </View>
       {actionLabel && onAction ? (
         <Pressable
+          style={{ flexShrink: 0 }}
           {...press.handlers}
           onPress={onAction}
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
         >
           <Animated.View style={[styles.action, press.style]}>
-            <Text style={styles.actionLabel}>{actionLabel}</Text>
+            <Text style={styles.actionLabel} numberOfLines={1}>
+              {actionLabel}
+            </Text>
           </Animated.View>
         </Pressable>
       ) : null}

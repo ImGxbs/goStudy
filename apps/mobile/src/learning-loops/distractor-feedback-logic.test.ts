@@ -11,6 +11,7 @@ import {
   classifyDistractorTrap,
   createRepairSession,
   disabledRepairChoices,
+  firstWrongChoice,
   DISTRACTOR_FEEDBACK_I18N_KEYS,
   findAnswerLeaks,
   giveUpRepair,
@@ -307,6 +308,18 @@ describe("leak guard", () => {
 
 describe("repair-retry state machine", () => {
   const q = mc("Qual é o resultado de 3 - 8?", ["5", "-5", "11", "-11"], 1);
+
+  it("firstWrongChoice exposes the error to record before a repaired correct", () => {
+    // Spaced return depends on this: recording only the hinted
+    // correct would erase the error from attempt history.
+    expect(firstWrongChoice(createRepairSession(q))).toBeNull();
+    expect(firstWrongChoice(submitRepairChoice(createRepairSession(q), q, pick(1)))).toBeNull();
+    let session = submitRepairChoice(createRepairSession(q), q, pick(0));
+    expect(firstWrongChoice(session)).toEqual(pick(0));
+    session = submitRepairChoice(beginRepairRetry(session), q, pick(1));
+    expect(session.outcome).toBe("repaired");
+    expect(firstWrongChoice(session)).toEqual(pick(0));
+  });
 
   it("correct first try ends done with full credit and no feedback", () => {
     const session = submitRepairChoice(createRepairSession(q), q, pick(1));

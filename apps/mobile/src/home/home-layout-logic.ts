@@ -133,3 +133,46 @@ export function subjectTiles(
   const rest = rows.filter((row) => !row.inProgress);
   return [...inProgress, ...rest].slice(0, limit);
 }
+
+/* Below-the-fold next step ------------------------------------------- */
+
+/**
+ * Slice 1 (Gabriel, 2026-12-24): the print fold (hero + Para hoje
+ * + Sequência) ends the Home screen. Below it there is at most ONE
+ * quiet next-step line, decided by the app from real state — never
+ * a second copy of Estudar/Praticar/Progresso sections (those live
+ * in their tabs; nothing was deleted). Priority: transient status
+ * the student cannot act on elsewhere first (modules preparing),
+ * then a fresh achievement, then today's timed agenda item when
+ * the fold's third row showed the next subject instead, then the
+ * continue lesson when an exact resume owns the hero, then a near
+ * milestone, then the guided Estudar agora session. Null when
+ * nothing real is pending beyond the fold: the screen just ends.
+ */
+export type HomeNextStepKind =
+  "preparing" | "achievement" | "agenda" | "continueLesson" | "nearMilestone" | "studyNow";
+
+export interface HomeNextStepInput {
+  /** Auto-track modules still assembling in the background. */
+  preparing: boolean;
+  /** Achievements unlocked since the last visit. */
+  newlyUnlocked: number;
+  /** A pending agenda item today that the fold did not show. */
+  agendaHiddenFromFold: boolean;
+  /** Exact resume owns the hero; continue lesson is the next step. */
+  continueLessonPending: boolean;
+  /** Honest near milestone exists (and hero is not continue). */
+  nearMilestone: boolean;
+  /** Guided Estudar agora session can start. */
+  studyNowAvailable: boolean;
+}
+
+export function homeNextStep(input: HomeNextStepInput): HomeNextStepKind | null {
+  if (input.preparing) return "preparing";
+  if (input.newlyUnlocked > 0) return "achievement";
+  if (input.agendaHiddenFromFold) return "agenda";
+  if (input.continueLessonPending) return "continueLesson";
+  if (input.nearMilestone) return "nearMilestone";
+  if (input.studyNowAvailable) return "studyNow";
+  return null;
+}

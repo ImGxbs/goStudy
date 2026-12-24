@@ -12,6 +12,8 @@ import {
   planExpandedQueries,
   planFixationNeeds,
   planUnofficialFill,
+  selectSeedCandidates,
+  selectUnofficialSeedCandidates,
   unofficialProvidersForCatalog,
   shouldSkipFixationAi,
   type FillNeed,
@@ -689,5 +691,168 @@ describe("Fixação fill guarantee (Slice 2, 2026-12-23)", () => {
     expect(assigned).toBe(2);
     expect(reserve).toBeLessThanOrEqual(plan.surplusCap);
     expect(plan.count).toBe(2 + plan.surplusCap);
+  });
+});
+
+describe("embedded seed leg selection", () => {
+  const noExclude = {
+    excludeExternalIds: new Set<string>(),
+    excludePrompts: new Set<string>(),
+    normalizePrompt: (prompt: string) => prompt.toLowerCase(),
+  };
+
+  it("vestibulinho Fixação draws only official ingresso-técnico seed, right materia", () => {
+    const needs = [
+      need({
+        catalogSubjectId: "matematica-ef",
+        enemDiscipline: null,
+        difficulty: "easy",
+        count: 10,
+      }),
+    ];
+    const plan = planExpandedQueries("fixation", needs, {
+      trackId: "vestibulinho-etec",
+      seed: "s",
+    })[0]!;
+    const pool = [
+      candidate({ externalId: "seed:etec", banca: "etec", provenanceTier: "official" }),
+      candidate({ externalId: "seed:cefet", banca: "cefetmg", provenanceTier: "official" }),
+      // Wrong level: ENEM/vestibular never enter a vestibulinho fill.
+      candidate({ externalId: "seed:enem", banca: "enem_inep", provenanceTier: "official" }),
+      candidate({ externalId: "seed:fuvest", banca: "fuvest", provenanceTier: "official" }),
+      // Unofficial never enters the official leg / vestibulinho core.
+      candidate({
+        externalId: "seed:mmmlu",
+        providerId: "mmmlu",
+        banca: "etec",
+        provenanceTier: "unofficial",
+        sourceName: "MMMLU",
+      }),
+      // Wrong materia for the targeted plan.
+      candidate({
+        externalId: "seed:hist",
+        banca: "etec",
+        provenanceTier: "official",
+        subjects: ["historia"],
+      }),
+      // Certo/errado rows never fill a strict multiple-choice plan.
+      candidate({
+        externalId: "seed:tf",
+        banca: "etec",
+        provenanceTier: "official",
+        type: "true_false",
+        payload: { correct: true },
+      }),
+    ];
+    const selected = selectSeedCandidates(pool, needs, plan, noExclude);
+    expect(selected.map((entry) => entry.externalId).sort()).toEqual(["seed:cefet", "seed:etec"]);
+  });
+
+  it("excludes banked external ids and prompts, rotates deterministically by seed", () => {
+    const needs = [need({ count: 5 })];
+    const plan = planExpandedQueries("fixation", needs, { seed: "session-a" })[0]!;
+    const pool = Array.from({ length: 20 }, (_, i) =>
+      candidate({
+        externalId: `seed:${i}`,
+        provenanceTier: "official",
+        prompt: `Questão ${i} de função quadrática com vértice e raízes reais distintas.`,
+      }),
+    );
+    const first = selectSeedCandidates(pool, needs, plan, {
+      ...noExclude,
+      excludeExternalIds: new Set(["seed:1"]),
+      excludePrompts: new Set([pool[2]!.prompt.toLowerCase()]),
+    });
+    expect(first.map((entry) => entry.externalId)).not.toContain("seed:1");
+    expect(first.map((entry) => entry.externalId)).not.toContain("seed:2");
+    const again = selectSeedCandidates(pool, needs, plan, noExclude);
+    const repeat = selectSeedCandidates(pool, needs, plan, noExclude);
+    expect(again.map((entry) => entry.externalId)).toEqual(repeat.map((entry) => entry.externalId));
+  });
+
+  it("bulk simulado selection matches needs by materia inside the track pool", () => {
+    const needs = [
+      need({
+        subjectId: "s-por",
+        subjectName: "Português",
+        catalogSubjectId: "portugues-ef",
+        enemDiscipline: null,
+        count: 12,
+      }),
+      need({
+        subjectId: "s-his",
+        subjectName: "História",
+        catalogSubjectId: "historia-ef",
+        enemDiscipline: null,
+        count: 8,
+      }),
+    ];
+    const plan = planExpandedQueries("simulado", needs, {
+      trackId: "vestibulinho-etec",
+      seed: "s",
+    })[0]!;
+    const pool = [
+      candidate({
+        externalId: "seed:por",
+        banca: "etec",
+        provenanceTier: "official",
+        subjects: ["portugues"],
+      }),
+      candidate({
+        externalId: "seed:his",
+        banca: "cotil",
+        provenanceTier: "official",
+        subjects: ["historia"],
+      }),
+      candidate({
+        externalId: "seed:mat",
+        banca: "etec",
+        provenanceTier: "official",
+        subjects: ["matematica"],
+      }),
+    ];
+    const selected = selectSeedCandidates(pool, needs, plan, noExclude);
+    expect(selected.map((entry) => entry.externalId).sort()).toEqual(["seed:his", "seed:por"]);
+    const assignment = assignExpandedCandidates(selected, needs, plan);
+    expect(assignment.perNeed.get(0)?.map((entry) => entry.externalId)).toEqual(["seed:por"]);
+    expect(assignment.perNeed.get(1)?.map((entry) => entry.externalId)).toEqual(["seed:his"]);
+  });
+
+  it("unofficial seed selection is provider+catalog bound and labeled tier only", () => {
+    const needs = [need({ catalogSubjectId: "informatica", enemDiscipline: null, count: 3 })];
+    const plans = planUnofficialFill("fixation", needs, { trackId: "vestibulares" });
+    const mmmluPlan = plans.find((plan) => plan.providerId === "mmmlu")!;
+    const pool = [
+      candidate({
+        externalId: "seed:mmmlu-info",
+        providerId: "mmmlu",
+        banca: null,
+        provenanceTier: "unofficial",
+        sourceName: "MMMLU",
+        catalogSubjectId: "informatica",
+        subjects: ["informatica"],
+      }),
+      candidate({
+        externalId: "seed:mmmlu-other",
+        providerId: "mmmlu",
+        banca: null,
+        provenanceTier: "unofficial",
+        sourceName: "MMMLU",
+        catalogSubjectId: "historia",
+        subjects: ["historia"],
+      }),
+      candidate({
+        externalId: "seed:official-info",
+        providerId: "mmmlu",
+        banca: null,
+        provenanceTier: "official",
+        catalogSubjectId: "informatica",
+        subjects: ["informatica"],
+      }),
+    ];
+    const selected = selectUnofficialSeedCandidates(pool, mmmluPlan, { ...noExclude, seed: "s" });
+    expect(selected.map((entry) => entry.externalId)).toEqual(["seed:mmmlu-info"]);
+    // Track guard stays: no unofficial plan at all for vestibulinho.
+    expect(planUnofficialFill("fixation", needs, { trackId: "vestibulinho-etec" })).toEqual([]);
   });
 });

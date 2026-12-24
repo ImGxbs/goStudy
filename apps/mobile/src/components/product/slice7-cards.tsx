@@ -14,11 +14,7 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Platform,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -450,6 +446,7 @@ export function SchoolSection() {
             subtitle={t("slice7.schoolNote")}
             value={t(school.enabled ? "slice7.on" : "slice7.off")}
             selected={school.enabled}
+            toggle
             onPress={() =>
               void update({
                 ...settings,
@@ -616,11 +613,11 @@ export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
       const parsed = parseAnkiText(raw);
       const outcome = await importAnkiCards({ cards: parsed.cards, subjectId: effectiveSubjectId });
       setMessage(
-        t("slice7.ankiImported", {
-          imported: outcome.imported,
-          duplicates: outcome.duplicates,
-          skipped: parsed.skipped,
-        }),
+        [
+          t("slice7.ankiImportedCards", { count: outcome.imported }),
+          t("slice7.ankiImportedDuplicates", { count: outcome.duplicates }),
+          t("slice7.ankiImportedSkipped", { count: parsed.skipped }),
+        ].join(", ") + ".",
       );
       await reload();
       onChanged?.();
@@ -873,6 +870,7 @@ export function AccessibilityPresetsCard() {
           subtitle={t("slice7.easyReadingNote")}
           value={t(accessibility.easyReading ? "slice7.on" : "slice7.off")}
           selected={accessibility.easyReading}
+          toggle
           onPress={() => toggle("easyReading")}
         />
         <ListRow
@@ -881,6 +879,7 @@ export function AccessibilityPresetsCard() {
           subtitle={t("slice7.highContrastNote")}
           value={t(accessibility.highContrast ? "slice7.on" : "slice7.off")}
           selected={accessibility.highContrast}
+          toggle
           onPress={() => toggle("highContrast")}
         />
         <ListRow
@@ -889,6 +888,7 @@ export function AccessibilityPresetsCard() {
           subtitle={t("slice7.readForMeNote")}
           value={t(accessibility.readForMe ? "slice7.on" : "slice7.off")}
           selected={accessibility.readForMe}
+          toggle
           onPress={() => toggle("readForMe")}
         />
         <Text style={styles.label}>{t("slice7.extraTime")}</Text>
@@ -967,8 +967,10 @@ export function CapacityPlanCard({
           <Text style={styles.body} accessibilityLiveRegion="polite">
             {plan.fits
               ? t("slice7.capacityFits", {
-                  modules: plan.modulesTotal,
-                  days: plan.studyDays,
+                  modulesText: t("slice7.capacityModules", {
+                    count: plan.modulesTotal,
+                  }),
+                  daysText: t("slice7.capacityDays", { count: plan.studyDays }),
                   minutes: plan.requiredMinutesPerDay,
                 })
               : `${t("slice7.capacityRescope", {

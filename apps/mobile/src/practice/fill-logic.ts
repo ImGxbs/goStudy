@@ -722,3 +722,128 @@ export function planUnofficialFill(
     (a, b) => order.indexOf(a.providerId) - order.indexOf(b.providerId),
   );
 }
+
+/* Embedded seed leg (Gabriel, 2026-12-24) ------------------------------
+ * The full gated bank ships inside the app (question-seed), so
+ * Praticar fills from it BEFORE any network leg: official seed
+ * first (same gates/provenance as the expanded-bank fetch, banca
+ * pool of the plan enforced exactly — vestibulinho stays
+ * ingresso-técnico, never ENEM/vestibular/unofficial), unofficial
+ * seed only inside the unofficial leg (planUnofficialFill guards:
+ * never vestibulinho, never ENEM-simulado core). Works offline and
+ * under data-saver; only assigned questions are saved (no surplus
+ * caching, no mass insert), so repeat sessions keep drawing fresh
+ * seed questions until the pool is genuinely exhausted. */
+
+/**
+ * Deterministic rotation with each hash computed once
+ * (decorate-sort-undecorate): the comparator used to re-hash
+ * string-concatenated ids on every comparison.
+ */
+function rotateSeedCandidates(
+  eligible: QuestionCandidate[],
+  seed: string,
+): QuestionCandidate[] {
+  return eligible
+    .map((candidate) => ({ candidate, hash: seedHash(`${seed}:${candidate.externalId}`) }))
+    .sort((a, b) => a.hash - b.hash)
+    .map((entry) => entry.candidate);
+}
+
+function seedHash(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Select seed candidates for one expanded-bank plan: official tier
+ * only, banca inside the plan pool, formato match (certo/errado
+ * plans take true/false rows, strict plans multiple choice),
+ * materia match for targeted/topic plans, need match for bulk
+ * plans, excluding banked/flagged external ids and prompts.
+ * Deterministically rotated by the plan seed so sessions vary
+ * without randomness; capped so assignment stays cheap.
+ */
+export function selectSeedCandidates(
+  candidates: readonly QuestionCandidate[],
+  needs: readonly FillNeed[],
+  plan: ExpandedQueryPlan,
+  options: {
+    excludeExternalIds: ReadonlySet<string>;
+    excludePrompts: ReadonlySet<string>;
+    normalizePrompt: (prompt: string) => string;
+    cap?: number;
+  },
+): QuestionCandidate[] {
+  const bancas = new Set(plan.bancas);
+  const wantedType = plan.formato === "certo_errado" ? "true_false" : "multiple_choice";
+  const eligible = candidates.filter((candidate) => {
+    if ((candidate as { merged?: boolean }).merged) return false;
+    if (candidate.provenanceTier !== "official") return false;
+    if (!candidate.banca || !bancas.has(candidate.banca)) return false;
+    if (candidate.type !== wantedType) return false;
+    if (options.excludeExternalIds.has(candidate.externalId)) return false;
+    if (
+      options.excludePrompts.has(
+        (candidate as { promptKey?: string }).promptKey ??
+          options.normalizePrompt(candidate.prompt),
+      )
+    ) {
+      return false;
+    }
+    if (plan.kind === "bulk") {
+      return needs.some((need) => need.count > 0 && needMatchesCandidate(need, candidate));
+    }
+    if (plan.materia) return candidateMaterias(candidate).includes(plan.materia);
+    return true;
+  });
+  return rotateSeedCandidates(eligible, plan.seed).slice(
+    0,
+    options.cap ?? Math.max(60, plan.count * 3),
+  );
+}
+
+/**
+ * Select unofficial seed candidates for one unofficial plan:
+ * unofficial tier only, provider and catalog subject match
+ * (declared catalog id, or materia mapping for the subject),
+ * excluding banked/flagged. Labeled "Não oficial · {source}" by
+ * the save path like every unofficial candidate.
+ */
+export function selectUnofficialSeedCandidates(
+  candidates: readonly QuestionCandidate[],
+  plan: UnofficialFillPlan,
+  options: {
+    excludeExternalIds: ReadonlySet<string>;
+    excludePrompts: ReadonlySet<string>;
+    normalizePrompt: (prompt: string) => string;
+    seed: string;
+    cap?: number;
+  },
+): QuestionCandidate[] {
+  const materias = materiasForCatalogSubject(plan.catalogSubjectId);
+  const eligible = candidates.filter((candidate) => {
+    if ((candidate as { merged?: boolean }).merged) return false;
+    if (candidate.provenanceTier !== "unofficial") return false;
+    if (candidate.providerId !== plan.providerId) return false;
+    if (options.excludeExternalIds.has(candidate.externalId)) return false;
+    if (
+      options.excludePrompts.has(
+        (candidate as { promptKey?: string }).promptKey ??
+          options.normalizePrompt(candidate.prompt),
+      )
+    ) {
+      return false;
+    }
+    if (candidate.catalogSubjectId) return candidate.catalogSubjectId === plan.catalogSubjectId;
+    return candidateMaterias(candidate).some((materia) => materias.includes(materia));
+  });
+  return rotateSeedCandidates(eligible, options.seed).slice(
+    0,
+    options.cap ?? Math.max(40, plan.count * 3),
+  );
+}

@@ -313,13 +313,19 @@ export function MatchGame({
               summaryText={
                 timed
                   ? t("refinement2b.matchDone", {
-                      pairs: round.cards.length,
+                      pairsText: t("refinement2b.matchPairs", {
+                        count: round.cards.length,
+                      }),
                       time: formatClock(finished.seconds),
                       mistakes: state.mistakes,
+                      count: state.mistakes,
                     })
                   : t("refinement2b.matchDoneUntimed", {
-                      pairs: round.cards.length,
+                      pairsText: t("refinement2b.matchPairs", {
+                        count: round.cards.length,
+                      }),
                       mistakes: state.mistakes,
+                      count: state.mistakes,
                     })
               }
               nextText={

@@ -6,10 +6,7 @@
  * Flashcard backs stay hidden until the student taps to reveal.
  */
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  View,
-} from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -38,6 +35,7 @@ import { canShowTutor, recallOmissions } from "../../learning-science/slice4-log
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
+import { IconButton } from "../icon-button";
 import { TextField } from "../text-field";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
@@ -429,6 +427,12 @@ export interface HintPanelProps extends TutorPanelProps {
   hasAttemptDraft?: boolean;
   /** Highest ladder level reached, recorded on the attempt. */
   onHintLevel?: ((level: number) => void) | undefined;
+  /**
+   * Slice 1 question screen: quiet lightbulb icon in the caller's
+   * icon row; hints/errors expand on a full-width line below.
+   * The attempt-first guardrail becomes a tap-to-read notice.
+   */
+  iconOnly?: boolean | undefined;
 }
 
 export function HintPanel({
@@ -437,6 +441,7 @@ export function HintPanel({
   topicName,
   hasAttemptDraft = true,
   onHintLevel,
+  iconOnly = false,
 }: HintPanelProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
@@ -445,6 +450,7 @@ export function HintPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hints, setHints] = useState<AiToolResult<HintDraft>[]>([]);
+  const [showAttemptFirst, setShowAttemptFirst] = useState(false);
   const abort = useAbortOnUnmount();
 
   const labels = { trueLabel: t("practice.trueLabel"), falseLabel: t("practice.falseLabel") };
@@ -477,12 +483,86 @@ export function HintPanel({
   };
 
   if (!hasAttemptDraft && hints.length === 0) {
+    if (iconOnly) {
+      return (
+        <>
+          <IconButton
+            icon="lightbulb-outline"
+            label={t("aiTools.hintButton")}
+            selected={showAttemptFirst}
+            onPress={() => setShowAttemptFirst((previous) => !previous)}
+          />
+          {showAttemptFirst ? (
+            <View style={{ width: "100%" }}>
+              <Notice
+                tone="primary"
+                icon="lightbulb-outline"
+                text={t("learningScience.hintAttemptFirst")}
+              />
+            </View>
+          ) : null}
+        </>
+      );
+    }
     return (
       <Notice
         tone="primary"
         icon="lightbulb-outline"
         text={t("learningScience.hintAttemptFirst")}
       />
+    );
+  }
+  if (iconOnly) {
+    return (
+      <>
+        <IconButton
+          icon={hints.length > 0 ? "lightbulb" : "lightbulb-outline"}
+          label={
+            hints.length === 0
+              ? t("aiTools.hintButton")
+              : hints.length < 3
+                ? t("learningScience.hintNextLevel", { level: nextLevel })
+                : t("learningScience.hintLadderDone")
+          }
+          selected={hints.length > 0}
+          busy={busy}
+          onPress={() => {
+            if (hints.length < 3 && !busy) void ask();
+          }}
+        />
+        {busy || error || hints.length > 0 ? (
+          <View style={[styles.actions, { width: "100%" }]}>
+            {busy ? (
+              <View style={styles.rowActions}>
+                <ActivityIndicator color={theme.colors.primary} size="small" />
+                <Text
+                  style={[styles.body, { flex: 1, minWidth: 0 }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {t("aiTools.hintGenerating")}
+                </Text>
+              </View>
+            ) : null}
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+            {hints.map((outcome, index) => (
+              <Card key={index}>
+                <View style={styles.actions}>
+                  <SectionHeader
+                    title={t("learningScience.hintLevelLabel", { level: index + 1 })}
+                    icon="lightbulb-outline"
+                  />
+                  <AiLabels fromCache={outcome.fromCache} />
+                  <RichText text={outcome.result.hint} style={styles.body} />
+                  <RichText text={outcome.result.guidingQuestion} style={styles.label} />
+                </View>
+              </Card>
+            ))}
+            {hints.length >= 3 ? (
+              <Notice tone="primary" icon="check" text={t("learningScience.hintLadderDone")} />
+            ) : null}
+          </View>
+        ) : null}
+      </>
     );
   }
   return (

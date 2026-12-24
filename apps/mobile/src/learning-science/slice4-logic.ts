@@ -143,6 +143,46 @@ export function calibrationKind(
   return isCorrect ? "luckyGuess" : "knownGap";
 }
 
+/**
+ * Return-interval multiplier for one attempt's calibration kind:
+ * <1 brings the spaced return sooner (known-gap errors most,
+ * then confident-wrong hypercorrection, then lucky guesses that
+ * still owe a confirmation), >1 spaces a well-calibrated strong
+ * answer later. Single source of truth: learning-loops area
+ * calibration layers its per-area multiplier on top of "none",
+ * and refinement's wrongReturnStates applies the result to
+ * dueAt. Automation-first: derived from the attempt itself,
+ * never configured by the student.
+ */
+export function returnIntervalMultiplierForKind(kind: CalibrationKind): number {
+  switch (kind) {
+    case "knownGap":
+      return 0.6;
+    case "hypercorrection":
+      return 0.75;
+    case "luckyGuess":
+      return 0.85;
+    case "calibratedSure":
+      return 1.4;
+    case "none":
+      return 1;
+  }
+}
+
+/**
+ * Apply a multiplier to a base return interval in days (e.g. one
+ * of WRONG_RETURN_INTERVALS_DAYS [1, 3, 7]). Never below 1 day —
+ * returns stay spaced, never same-day debt, so a first error
+ * always returns next day and the multiplier bites from the
+ * 3-day stage on — and never above 3x the base, so strong areas
+ * still come back eventually.
+ */
+export function adjustedReturnIntervalDays(baseDays: number, multiplier: number): number {
+  if (!Number.isFinite(baseDays) || baseDays <= 0) return 1;
+  const safeMultiplier = Number.isFinite(multiplier) ? Math.min(3, Math.max(0.4, multiplier)) : 1;
+  return Math.max(1, Math.round(baseDays * safeMultiplier));
+}
+
 /* Guess detector ------------------------------------------------------- */
 
 /**
@@ -194,9 +234,10 @@ export const CONSOLIDATION_SESSIONS = 3;
  * answers in >=3 spaced sessions (distinct days), including a
  * variant (a different question of the same concept) and an
  * interleaved occurrence (correct on a day that also touched
- * another concept). Assisted correct answers (hint ladder level
- * >=2) and pretest attempts are not evidence — the AI must never
- * substitute the attempt that proves learning.
+ * another concept). Assisted correct answers (any hint, incl. the
+ * repair retry) and pretest attempts are not evidence — the AI
+ * must never substitute the attempt that proves learning, and a
+ * wrong question only retires on hint-free spaced corrects.
  */
 export function conceptConsolidations(
   facts: readonly AttemptFact4[],
@@ -224,7 +265,7 @@ export function conceptConsolidations(
     }
   >();
   for (const fact of scored) {
-    if (fact.isCorrect !== true || fact.hintLevel >= 2) continue;
+    if (fact.isCorrect !== true || fact.hintLevel >= 1) continue;
     const key = conceptKeyOf(fact);
     if (!key) continue;
     const entry = byConcept.get(key) ?? {

@@ -280,6 +280,28 @@ describe("filter sheet mechanics", () => {
     expect(counts.bookmarked).toBe(1);
   });
 
+  it("canonicalizes banca names so long/short forms count once", () => {
+    const pool = [
+      question({ id: "b1", banca: "ETEC" }),
+      question({ id: "b2", banca: "Vestibulinho ETEC (Centro Paula Souza)" }),
+      question({ id: "b3", banca: "COTIL" }),
+      question({ id: "b4", banca: "COTIL - Colégio Técnico de Campinas" }),
+      question({ id: "b5", banca: "COTUCA" }),
+      question({ id: "b6", banca: "Colégio Técnico de Campinas (COTUCA)" }),
+    ];
+    const counts = filterValueCounts({
+      questions: pool,
+      attempts: [],
+      tagAssignments: [],
+      filters: EMPTY_BANK_FILTERS,
+    });
+    expect(counts.bancas).toEqual([
+      { value: "COTIL", count: 2 },
+      { value: "COTUCA", count: 2 },
+      { value: "ETEC", count: 2 },
+    ]);
+  });
+
   it("summarizes and clears applied filters chip by chip", () => {
     const filters = {
       ...EMPTY_BANK_FILTERS,

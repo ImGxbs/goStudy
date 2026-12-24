@@ -9,7 +9,7 @@
  * Aspect ratio is measured from the loaded image (sensible default
  * before that), width follows the container, height is capped.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -36,6 +36,7 @@ import {
   parseRichText,
   richTextImageMaxHeight,
 } from "../services/rich-text-logic";
+import { cachedImageUri, ensureImageCached } from "../services/image-cache-service";
 import { Entrance, usePressMotion } from "../motion";
 import { useTheme, useTypography } from "../theme-context";
 import { Icon } from "./icon";
@@ -74,6 +75,23 @@ function RichImage({
   const [aspectRatio, setAspectRatio] = useState(4 / 3);
   const [width, setWidth] = useState(0);
   const press = usePressMotion({ haptic: "selection" });
+  // Light bank, images on demand: cached figure (full, else pack
+  // thumbnail) renders offline; a remote figure downloads once into
+  // the permanent cache in the background for every future view.
+  const [localUri, setLocalUri] = useState<string | null>(
+    () => cachedImageUri(url, "full") ?? cachedImageUri(url, "thumb"),
+  );
+  useEffect(() => {
+    let cancelled = false;
+    if (!cachedImageUri(url, "full")) {
+      void ensureImageCached(url, "full").then((uri) => {
+        if (!cancelled && uri) setLocalUri(uri);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
 
   const height = width > 0 ? Math.min(width / aspectRatio, maxHeight) : Math.min(180, maxHeight);
   const label = alt ?? t("common.imageAlt");
@@ -147,7 +165,7 @@ function RichImage({
           </View>
         ) : null}
         <Image
-          source={{ uri: url }}
+          source={{ uri: localUri ?? url }}
           style={styles.image}
           resizeMode="contain"
           accessibilityLabel={label}

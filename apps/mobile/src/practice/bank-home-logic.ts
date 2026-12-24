@@ -19,11 +19,12 @@ import type { Attempt, Question, Subject, TagAssignment, Topic } from "@study-pl
 
 import {
   attemptStatesByQuestion,
-  bankFilterOptions,
   EMPTY_BANK_FILTERS,
+  facetedFilterCounts,
   filterBankQuestions,
   questionMetadata,
   type BankFilters,
+  type FacetedFilterCounts,
 } from "../refinement/refinement2a-logic";
 
 /** Default session length for hero/preset starts (5/10/20 choice). */
@@ -269,9 +270,18 @@ export function subjectBankRows(input: {
     const stamp = attempt.answeredAt ?? "";
     if (stamp > (latestBySubject.get(subjectId) ?? "")) latestBySubject.set(subjectId, stamp);
   }
+  // Single pass over the pool (was one full filter per subject
+  // over the 18k seed bank on every bank-home render).
+  const totals = new Map<string, { total: number; answered: number }>();
+  for (const q of input.questions) {
+    const entry = totals.get(q.subjectId) ?? { total: 0, answered: 0 };
+    entry.total += 1;
+    if (states.get(q.id)?.answered) entry.answered += 1;
+    totals.set(q.subjectId, entry);
+  }
   const rows = input.subjects.map((subject, index) => {
-    const pool = input.questions.filter((q) => q.subjectId === subject.id);
-    const answered = pool.filter((q) => states.get(q.id)?.answered).length;
+    const pool = { length: totals.get(subject.id)?.total ?? 0 };
+    const answered = totals.get(subject.id)?.answered ?? 0;
     const current = input.context?.subjectId === subject.id;
     return {
       index,
@@ -318,68 +328,9 @@ export function filterValueCounts(input: {
   tagAssignments: readonly TagAssignment[];
   filters: BankFilters;
   cachedCommentaryIds?: ReadonlySet<string>;
-}): {
-  subjects: FilterValueCount[];
-  difficulties: FilterValueCount[];
-  types: FilterValueCount[];
-  bancas: FilterValueCount[];
-  provenanceTiers: FilterValueCount[];
-  years: FilterValueCount[];
-  orgaos: FilterValueCount[];
-  cargos: FilterValueCount[];
-  areas: FilterValueCount[];
-  states: FilterValueCount[];
-  commentary: FilterValueCount[];
-  tags: FilterValueCount[];
-  bookmarked: number;
-} {
-  const { questions, attempts, tagAssignments, filters, cachedCommentaryIds } = input;
-  const countWith = (patch: Partial<BankFilters>) =>
-    filterBankQuestions(
-      questions,
-      attempts,
-      tagAssignments,
-      { ...filters, ...patch },
-      cachedCommentaryIds,
-    ).length;
-  const values = (
-    list: readonly string[],
-    patch: (value: string) => Partial<BankFilters>,
-  ): FilterValueCount[] => list.map((value) => ({ value, count: countWith(patch(value)) }));
-  const options = bankFilterOptions(questions);
-  const subjectIds = [...new Set(questions.map((q) => q.subjectId))];
-  const tagIds = [
-    ...new Set(
-      tagAssignments
-        .filter((entry) => entry.entityType === "question" && entry.deletedAt === null)
-        .map((entry) => entry.tagId),
-    ),
-  ];
-  return {
-    subjects: values(subjectIds, (subjectId) => ({ subjectId, topicId: null })),
-    difficulties: values(["easy", "medium", "hard"], (difficulty) => ({
-      difficulty: difficulty as BankFilters["difficulty"],
-    })),
-    types: values([...new Set(questions.map((q) => q.type))], (type) => ({
-      type: type as BankFilters["type"],
-    })),
-    bancas: values(options.bancas, (banca) => ({ banca })),
-    provenanceTiers: values(["official", "unofficial", "own", "ai"], (provenanceTier) => ({
-      provenanceTier: provenanceTier as BankFilters["provenanceTier"],
-    })),
-    years: values(options.examYears.map(String), (year) => ({ examYear: Number(year) })),
-    orgaos: values(options.orgaos, (orgao) => ({ orgao })),
-    cargos: values(options.cargos, (cargo) => ({ cargo })),
-    areas: values(options.areas, (area) => ({ area })),
-    states: values(["answered", "unanswered", "wrong"], (state) => ({
-      state: state as BankFilters["state"],
-    })),
-    commentary: values(["with", "without"], (commentary) => ({
-      commentary: commentary as BankFilters["commentary"],
-    })),
-    tags: values(tagIds, (tagId) => ({ tagId })),
-    bookmarked: countWith({ bookmarkedOnly: true }),
-  };
+}): FacetedFilterCounts {
+  // One-pass faceted counts (was ~50-100 full pool scans).
+  return facetedFilterCounts(input);
 }
 
 /** Active filter dimensions (search excluded — it has its own field). */
@@ -483,14 +434,25 @@ export function drawBankSession(
     }
   }
   const cap = Number.isFinite(size) && size > 0 ? Math.floor(size) : BANK_DEFAULT_SESSION_SIZE;
-  return [...pool]
-    .sort((a, b) => {
-      const aAnswered = states.get(a.id)?.answered ? 1 : 0;
-      const bAnswered = states.get(b.id)?.answered ? 1 : 0;
-      if (aAnswered !== bAnswered) return aAnswered - bAnswered;
-      return (lastAttempt.get(a.id) ?? "").localeCompare(lastAttempt.get(b.id) ?? "");
-    })
-    .slice(0, cap);
+  // Exact top-k without sorting 18k rows to keep 5/10/20:
+  // unanswered sort first in pool order (stable), answered follow
+  // by least-recent attempt — identical output to the full sort.
+  const drawn: Question[] = [];
+  const answered: Question[] = [];
+  for (const question of pool) {
+    if (states.get(question.id)?.answered) answered.push(question);
+    else if (drawn.length < cap) drawn.push(question);
+    if (drawn.length >= cap && answered.length > 0) {
+      // Still need nothing more: unanswered already fill the cap.
+      // (Answered collected so far are irrelevant.)
+      break;
+    }
+  }
+  if (drawn.length >= cap) return drawn;
+  answered.sort((a, b) =>
+    (lastAttempt.get(a.id) ?? "").localeCompare(lastAttempt.get(b.id) ?? ""),
+  );
+  return [...drawn, ...answered.slice(0, cap - drawn.length)];
 }
 
 /** Banca label actually present for a question (preset honesty). */

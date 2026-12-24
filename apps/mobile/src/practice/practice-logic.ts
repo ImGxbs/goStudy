@@ -24,10 +24,11 @@
  * - Questões do dia: 4 easy + 1 medium, deterministic per calendar
  *   day (same five all day, new set next day), streak persisted.
  *
- * Difficulty comes from the question's stored difficulty field.
- * Sources without a real difficulty (ENEM) are saved as "medium" by
- * the discovery adapter, so they fill medium slots; AI/OpenTDB carry
- * real difficulties. When a quota cannot be met from the pool, draws
+ * Difficulty comes from the pool entry the service feeds: stored
+ * difficulty re-tiered by the student's real attempts (empirical
+ * local difficulty — ENEM banked as "medium" stops being
+ * all-medium once attempted; never-attempted questions keep their
+ * stored tier). Simulado pools keep stored difficulty. When a quota cannot be met from the pool, draws
  * substitute from the nearest easier difficulty first (never adding
  * extra hard questions to Fixação/Dia) and may return a partial
  * session — the service tries keyless fill before accepting partial.

@@ -27,9 +27,11 @@
  *   because those are the most correctable errors (slice 4).
  */
 import {
+  adjustedReturnIntervalDays,
   calibrationKind,
   conceptKeyOf,
   isScoredFact,
+  returnIntervalMultiplierForKind,
   type AttemptFact4,
 } from "../learning-science/slice4-logic";
 import { hashSeed, type PoolQuestion } from "../practice/practice-logic";
@@ -547,33 +549,14 @@ export function returnIntervalMultiplierForFact(
   fact: Pick<AttemptFact4, "confidence" | "isCorrect" | "topicId" | "subjectId">,
   areas: ReadonlyMap<string, AreaCalibration>,
 ): number {
-  switch (calibrationKind(fact.confidence, fact.isCorrect)) {
-    case "knownGap":
-      return 0.6;
-    case "hypercorrection":
-      return 0.75;
-    case "luckyGuess":
-      return 0.85;
-    case "calibratedSure":
-      return 1.4;
-    case "none": {
-      const key = conceptKeyOf(fact);
-      return (key ? areas.get(key)?.returnIntervalMultiplier : undefined) ?? 1;
-    }
-  }
+  const kind = calibrationKind(fact.confidence, fact.isCorrect);
+  if (kind !== "none") return returnIntervalMultiplierForKind(kind);
+  const key = conceptKeyOf(fact);
+  return (key ? areas.get(key)?.returnIntervalMultiplier : undefined) ?? 1;
 }
 
-/**
- * Apply a multiplier to a base return interval in days (e.g. one
- * of WRONG_RETURN_INTERVALS_DAYS [1, 3, 7]). Never below 1 day —
- * returns stay spaced, never same-day debt — and never above
- * 3x the base, so strong areas still come back eventually.
- */
-export function adjustedReturnIntervalDays(baseDays: number, multiplier: number): number {
-  if (!Number.isFinite(baseDays) || baseDays <= 0) return 1;
-  const safeMultiplier = Number.isFinite(multiplier) ? clamp(multiplier, 0.4, 3) : 1;
-  return Math.max(1, Math.round(baseDays * safeMultiplier));
-}
+/** Re-exported: the primitive lives with calibrationKind (slice 4). */
+export { adjustedReturnIntervalDays };
 
 /* 3. Queue reallocation (never the simulado draw) ---------------------- */
 
@@ -961,7 +944,8 @@ export function predictionCompareSummary(input: {
     if (focus.length > 0) {
       items.push({
         key: CALIBRATION_I18N_KEYS.queueAdjusted,
-        params: { focusAreas: focus.length },
+        // count drives i18next _one/_other plural selection.
+        params: { focusAreas: focus.length, count: focus.length },
       });
     }
   }

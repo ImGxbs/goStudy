@@ -12,11 +12,7 @@
  * coverage stated honestly.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -765,7 +761,7 @@ function EnemSession({
     if (unanswered > 0) {
       Alert.alert(
         part === "day1" ? t("refinement2b.enemFinishDay1") : t("refinement2b.enemFinishMock"),
-        t("refinement2b.enemFinishConfirm", { unanswered }),
+        t("refinement2b.enemFinishConfirm", { unanswered, count: unanswered }),
         [
           { text: t("practice.modes.stay"), style: "cancel" },
           { text: t("refinement2b.enemFinishMock"), onPress: doFinish },

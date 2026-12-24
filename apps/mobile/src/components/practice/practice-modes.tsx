@@ -12,8 +12,9 @@
  * exam-like: navigation between questions, gabarito only in the
  * result. Attempts persist through the Stage 5 machinery.
  */
+import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -80,7 +81,6 @@ import { QuestionReadAloud } from "../refinement/read-aloud";
 import { QuestionStemCard } from "../learning/question-stem";
 import {
   AnswerHiddenNote,
-  AnswerPill,
   ChipRow,
   Notice,
   QuestionChips,
@@ -100,6 +100,7 @@ import {
   buildDistractorFeedback,
   createRepairSession,
   disabledRepairChoices,
+  firstWrongChoice,
   giveUpRepair,
   submitRepairChoice,
   type RepairSession,
@@ -186,6 +187,15 @@ interface SessionResult {
   questions: Question[];
   attempts: Record<string, Attempt | null>;
   timeUsedSeconds: number;
+  /**
+   * Slice 1: composition/provenance notices (official vs similar
+   * vs AI fill, bank-first, Fixação relaxation) are read once on
+   * the result screen, not repeated above every question.
+   */
+  composition?: PreparedSession["composition"];
+  vestibulinho?: PreparedSession["vestibulinho"];
+  bankFirst?: PreparedSession["bankFirst"];
+  fixationFill?: PreparedSession["fixationFill"];
   partial: boolean;
   targetCount: number;
   streak: number | null;
@@ -236,10 +246,10 @@ export function PracticeModes({
   );
 
   const reload = useCallback(async () => {
-    const loaded = await loadPracticeModesData(locale);
+    const loaded = await loadPracticeModesData(locale, undefined, { practice: data });
     setModesData(loaded);
     setLoadFailed(loaded === null);
-  }, [locale]);
+  }, [locale, data]);
 
   useEffect(() => {
     reload().catch(() => setLoadFailed(true));
@@ -342,8 +352,9 @@ export function PracticeModes({
         }
         let examId: string | null = null;
         if (mode === "simulado") {
-          const modes = await loadPracticeModesData(locale);
-          const track = modes?.tracks.find((entry) => entry.track.id === selection.trackId);
+          const track = modesData?.tracks.find(
+            (entry) => entry.track.id === selection.trackId,
+          );
           const created = await createExamWithQuestions({
             name: t("practice.modes.examName", {
               track: track ? catalogName(track.track.name, locale) : "",
@@ -369,7 +380,7 @@ export function PracticeModes({
         if (prepareAbort.current === controller) prepareAbort.current = null;
       }
     },
-    [locale, onChanged, t],
+    [locale, modesData, onChanged, t],
   );
 
   const dailyStarted = useRef(false);
@@ -388,9 +399,11 @@ export function PracticeModes({
 
   const backHome = useCallback(() => {
     setView({ kind: "home" });
-    reload().catch(() => undefined);
+    // One refresh cycle: onChanged reloads the hub data, which
+    // retriggers the modes reload via the [data] effect. Calling
+    // reload() too ran the whole derivation twice per return.
     onChanged();
-  }, [onChanged, reload]);
+  }, [onChanged]);
 
   // Android back from the empty state returns to the modes home
   // (setup/preparing/session/result register their own below).
@@ -539,13 +552,14 @@ function ModesHome({
     <View style={styles.sections}>
       <HeroCard
         area={theme.areas.ai}
-        gradient={["#FF2D96", "#913CFF"]}
+        gradient={theme.effects.brandGradientEnabled ? ["#FF2D96", "#913CFF"] : undefined}
         icon={MODE_ICONS.daily}
         title={t("practice.modes.dailyTitle")}
         subtitle={t("practice.modes.dailySubtitle")}
         badgeLabel={badgeLabel}
         ctaLabel={dailyDoneToday ? t("practice.modes.dailyAgain") : t("practice.modes.dailyStart")}
         onPress={() => onStart("daily")}
+        testID="practice-mode-daily"
       />
       <>
         <FeatureCard
@@ -555,6 +569,7 @@ function ModesHome({
           title={t("practice.modes.fixationTitle")}
           subtitle={t("practice.modes.fixationSubtitle")}
           onPress={() => onStart("fixation")}
+          testID="practice-mode-fixation"
         />
         <FeatureCard
           area={theme.areas.home}
@@ -563,6 +578,7 @@ function ModesHome({
           title={t("practice.modes.reviewTitle")}
           subtitle={t("practice.modes.reviewSubtitle")}
           onPress={() => onStart("review")}
+          testID="practice-mode-review"
         />
         <FeatureCard
           area={theme.areas.planning}
@@ -571,6 +587,7 @@ function ModesHome({
           title={t("practice.modes.challengeTitle")}
           subtitle={t("practice.modes.challengeSubtitle")}
           onPress={() => onStart("challenge")}
+          testID="practice-mode-challenge"
         />
         <FeatureCard
           area={theme.areas.ai}
@@ -579,6 +596,7 @@ function ModesHome({
           title={t("practice.modes.simuladoTitle")}
           subtitle={t("practice.modes.simuladoSubtitle")}
           onPress={() => onStart("simulado")}
+          testID="practice-mode-simulado"
         />
       </>
       <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
@@ -588,8 +606,10 @@ function ModesHome({
           <ListRow
             icon={MODE_ICONS.simulado}
             label={t("retention.simuladoResumeTitle")}
-            subtitle={t("retention.simuladoResumeBody")}
-            value={t("retention.simuladoResumeMeta", simuladoResume)}
+            subtitle={[
+              t("retention.simuladoResumeBody"),
+              t("retention.simuladoResumeMeta", simuladoResume),
+            ].join(" ")}
             onPress={onResumeSimulado}
           />
         </Card>
@@ -716,8 +736,7 @@ function ModeSetup({
               key={subject.id}
               label={subject.name}
               subtitle={t("practice.modes.fixationMeta", {
-                count: modesData.practice.questions.filter((q) => q.subjectId === subject.id)
-                  .length,
+                count: modesData.subjectQuestionCounts[subject.id] ?? 0,
               })}
               selected={subjectId === subject.id}
               onPress={() => setSubjectId(subject.id)}
@@ -1069,7 +1088,11 @@ function SessionHeader({
           pointerEvents="none"
         >
           <LinearGradient
-            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+            colors={
+              theme.effects.brandGradientEnabled
+                ? [goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]
+                : [theme.colors.primary, theme.colors.primary]
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={StyleSheet.absoluteFill}
@@ -1106,6 +1129,19 @@ const headerStyles = StyleSheet.create({
   },
 });
 
+const navigatorStyles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+});
+
+const extrasRowStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+});
+
 function SessionView({
   session,
   selection,
@@ -1125,6 +1161,8 @@ function SessionView({
 }) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
+  const pathname = usePathname();
+  const setQuestionChrome = useUiStore((state) => state.setQuestionChrome);
   const immediate = feedbackTiming(session.mode) === "immediate";
 
   const [index, setIndex] = useState(resume?.index ?? 0);
@@ -1289,6 +1327,10 @@ function SessionView({
       questions: session.questions,
       attempts: finalAttempts,
       timeUsedSeconds,
+      composition: session.composition,
+      vestibulinho: session.vestibulinho,
+      bankFirst: session.bankFirst,
+      fixationFill: session.fixationFill,
       partial: session.partial,
       targetCount: session.targetCount,
       streak,
@@ -1419,6 +1461,23 @@ function SessionView({
             setRepairedIds((previous) =>
               previous.includes(question.id) ? previous : [...previous, question.id],
             );
+            // Record the first WRONG pick before the hinted correct:
+            // otherwise the error vanishes from history and the
+            // question never enters spaced return (it must return
+            // until answered correctly without a hint).
+            const wrongChoice = firstWrongChoice(next);
+            if (wrongChoice) {
+              await recordImmediate(
+                undefined,
+                {
+                  ...emptyDraft(question),
+                  mcIndex:
+                    wrongChoice.type === "multiple_choice" ? wrongChoice.selectedIndex : null,
+                  tfValue: wrongChoice.type === "true_false" ? wrongChoice.value : null,
+                },
+                hintLevels[question.id] ?? 0,
+              );
+            }
             await recordImmediate(undefined, undefined, Math.max(1, hintLevels[question.id] ?? 0));
             return;
           }
@@ -1503,6 +1562,58 @@ function SessionView({
     (level: number) => setHintLevels((previous) => ({ ...previous, [question.id]: level })),
     [question.id],
   );
+  // Slice 1 question chrome: SessionHeader is the single header
+  // (Screen title/subtitle hidden) and Responder is pinned fixed
+  // above the island by the Screen shell, morphing label/action
+  // in place. The press handler reads the latest render through a
+  // ref, so the store only updates when label/busy/disabled change
+  // (timer ticks never churn it). The ladder pre-step keeps the
+  // Screen header and no pill: it is not a question yet.
+  const ladderActive = Boolean(ladderPlan && !ladderDone);
+  const footerVisible =
+    !ladderActive && ((showFeedback && attempt !== null) || (!essayRevealed && !repairFeedback));
+  const footerLabel = showFeedback
+    ? isLast
+      ? t("practice.modes.finishSession")
+      : t("practice.modes.nextQuestion")
+    : immediate && question.type === "essay"
+      ? t("practice.essayReveal")
+      : t("practice.modes.answer");
+  const footerBusy = showFeedback ? false : busy;
+  const footerDisabled = showFeedback ? false : paused;
+  const footerHandlerRef = useRef<() => void>(() => undefined);
+  footerHandlerRef.current = () => {
+    if (showFeedback) {
+      if (isLast) void finish();
+      else goTo(index + 1);
+    } else {
+      void confirm();
+    }
+  };
+  useEffect(() => {
+    setQuestionChrome({
+      pathname,
+      hideHeader: !ladderActive,
+      footer: footerVisible
+        ? {
+            label: footerLabel,
+            busy: footerBusy,
+            disabled: footerDisabled,
+            onPress: () => footerHandlerRef.current(),
+          }
+        : null,
+    });
+  }, [
+    pathname,
+    ladderActive,
+    footerVisible,
+    footerLabel,
+    footerBusy,
+    footerDisabled,
+    setQuestionChrome,
+  ]);
+  useEffect(() => () => setQuestionChrome(null), [setQuestionChrome]);
+
   // Next/previous/map jumps land on the new stem, not wherever the
   // previous question's confirm button left the scroll position.
   const screenScroll = useScreenScroll();
@@ -1677,44 +1788,40 @@ function SessionView({
         ]}
       />
 
-      {/* Print flow: note, then the full-width Responder pill.
-          Real extras (bookmark/confidence/hint) and session
-          notices live below it, never above the question. */}
-      {!showFeedback && !essayRevealed && !repairFeedback ? <AnswerHiddenNote /> : null}
-      {(showFeedback && attempt) || (!essayRevealed && !repairFeedback) ? (
-        <AnswerPill
-          label={
-            showFeedback
-              ? isLast
-                ? t("practice.modes.finishSession")
-                : t("practice.modes.nextQuestion")
-              : immediate && question.type === "essay"
-                ? t("practice.essayReveal")
-                : t("practice.modes.answer")
-          }
-          busy={showFeedback ? false : busy}
-          disabled={showFeedback ? false : paused}
-          onPress={() =>
-            showFeedback ? (isLast ? void finish() : goTo(index + 1)) : void confirm()
-          }
-        />
-      ) : null}
-
-      {/* R2.12: bookmark anytime (incl. simulado); note post-answer only. */}
-      <QuestionAnnotationBar question={question} noteVisible={showFeedback || essayRevealed} />
-      {!showFeedback && !essayRevealed && !repairFeedback ? (
-        <ConfidenceChips value={confidences[question.id] ?? null} onChange={onConfidenceChange} />
-      ) : null}
-      {immediate && !attempt && !essayRevealed && !repairFeedback ? (
-        <HintPanel
+      {/* Slice 1: Responder is pinned fixed above the island
+          (question chrome); extras are one quiet icon row —
+          bookmark anytime, confidence/hint pre-attempt only,
+          note/report post-attempt only (R2.12). Expanded panels
+          take a full-width line below the icons. */}
+      <View style={extrasRowStyles.row}>
+        <QuestionAnnotationBar
           question={question}
-          attempt={null}
-          subjectName={subjectName(question.subjectId)}
-          topicName={topicName(question.topicId)}
-          hasAttemptDraft={hasDraftAttempt(draft)}
-          onHintLevel={onHintLevel}
+          noteVisible={showFeedback || essayRevealed}
+          iconOnly
         />
-      ) : null}
+        {!showFeedback && !essayRevealed && !repairFeedback ? (
+          <ConfidenceChips
+            value={confidences[question.id] ?? null}
+            onChange={onConfidenceChange}
+            iconOnly
+          />
+        ) : null}
+        {immediate && !attempt && !essayRevealed && !repairFeedback ? (
+          <HintPanel
+            question={question}
+            attempt={null}
+            subjectName={subjectName(question.subjectId)}
+            topicName={topicName(question.topicId)}
+            hasAttemptDraft={hasDraftAttempt(draft)}
+            onHintLevel={onHintLevel}
+            iconOnly
+          />
+        ) : null}
+      </View>
+      {!showFeedback && !essayRevealed && !repairFeedback ? <AnswerHiddenNote /> : null}
+      {/* Essay slot stays in-session: theme + extra minutes are
+          task instructions for the simulado being taken, not a
+          composition notice. */}
       {session.essaySlot ? (
         <Notice
           tone="primary"
@@ -1727,73 +1834,6 @@ function SessionView({
                 })
               : t("vestibulinho.essaySlotInFormat", { theme: session.essaySlot.theme.title })
           }
-        />
-      ) : null}
-      {session.vestibulinho ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t(
-            session.mode === "simulado"
-              ? session.vestibulinho.ownCount > 0
-                ? "vestibulinho.simuladoComposition"
-                : "vestibulinho.simuladoCompositionSimilar"
-              : session.vestibulinho.ownCount > 0
-                ? "vestibulinho.sessionComposition"
-                : "vestibulinho.sessionCompositionSimilar",
-            session.vestibulinho,
-          )}
-        />
-      ) : null}
-      {session.composition ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t("practice.modes.compositionNote", { ...session.composition })}
-        />
-      ) : null}
-      {session.composition &&
-      (session.composition.certoErradoCount > 0 || session.composition.relaxedCount > 0) ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t("practice.modes.compositionOfficialDetail", { ...session.composition })}
-        />
-      ) : null}
-      {session.bankFirst ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t("practice.modes.bankFirstNote", { ...session.bankFirst })}
-        />
-      ) : null}
-      {session.fixationFill && session.fixationFill.difficultyRelaxedCount > 0 ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t("practice.modes.fixationRelaxedNote", {
-            difficultyRelaxedCount: session.fixationFill.difficultyRelaxedCount,
-          })}
-        />
-      ) : null}
-      {session.fixationFill && session.fixationFill.adjacentCount > 0 ? (
-        <Notice
-          tone="primary"
-          icon="information-outline"
-          text={t("practice.modes.fixationAdjacentNote", {
-            adjacentCount: session.fixationFill.adjacentCount,
-            adjacentSubjects: session.fixationFill.adjacentSubjectNames.join(", "),
-          })}
-        />
-      ) : null}
-      {session.partial ? (
-        <Notice
-          tone="warning"
-          icon="information-outline"
-          text={t("practice.modes.partialNote", {
-            have: session.questions.length,
-            target: session.targetCount,
-          })}
         />
       ) : null}
       {showFeedback && attempt ? (
@@ -1810,31 +1850,14 @@ function SessionView({
 
       {!immediate ? (
         <View style={styles.actions}>
-          <View style={styles.gridRow}>
-            <View style={styles.gridItem}>
-              <AppButton
-                label={t("practice.previous")}
-                accessibilityLabel={t("practice.modes.previousQuestion")}
-                compact
-                icon="chevron-left"
-                variant="secondary"
-                disabled={index === 0}
-                onPress={() => goTo(index - 1)}
-              />
-            </View>
-            <View style={styles.gridItem}>
-              <AppButton
-                label={t("practice.next")}
-                accessibilityLabel={t("practice.modes.nextQuestion")}
-                compact
-                icon="chevron-right"
-                variant="secondary"
-                disabled={isLast}
-                onPress={() => goTo(index + 1)}
-              />
-            </View>
-          </View>
-          <View style={styles.rowActions}>
+          {/* Compact navigator: one horizontal row (Responder above
+              the island already advances; Anterior/Próxima buttons
+              duplicated it and the 50-chip grid buried the end). */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={navigatorStyles.row}
+          >
             {session.questions.map((entry, entryIndex) => (
               <Chip
                 key={entry.id}
@@ -1852,7 +1875,7 @@ function SessionView({
                 onPress={() => goTo(entryIndex)}
               />
             ))}
-          </View>
+          </ScrollView>
           <AppButton
             label={t("practice.modes.finishSimulado")}
             icon="flag-checkered"
@@ -2018,6 +2041,65 @@ function ResultView({
           text={t("practice.modes.dailyResultStreak", { count: result.streak })}
         />
       ) : null}
+      {/* Slice 1: composition/provenance notices, read once here
+          instead of above every question. */}
+      {result.vestibulinho ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t(
+            result.mode === "simulado"
+              ? result.vestibulinho.ownCount > 0
+                ? "vestibulinho.simuladoComposition"
+                : "vestibulinho.simuladoCompositionSimilar"
+              : result.vestibulinho.ownCount > 0
+                ? "vestibulinho.sessionComposition"
+                : "vestibulinho.sessionCompositionSimilar",
+            result.vestibulinho,
+          )}
+        />
+      ) : null}
+      {result.composition ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.compositionNote", { ...result.composition })}
+        />
+      ) : null}
+      {result.composition &&
+      (result.composition.certoErradoCount > 0 || result.composition.relaxedCount > 0) ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.compositionOfficialDetail", { ...result.composition })}
+        />
+      ) : null}
+      {result.bankFirst ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.bankFirstNote", { ...result.bankFirst })}
+        />
+      ) : null}
+      {result.fixationFill && result.fixationFill.difficultyRelaxedCount > 0 ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.fixationRelaxedNote", {
+            difficultyRelaxedCount: result.fixationFill.difficultyRelaxedCount,
+          })}
+        />
+      ) : null}
+      {result.fixationFill && result.fixationFill.adjacentCount > 0 ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.fixationAdjacentNote", {
+            adjacentCount: result.fixationFill.adjacentCount,
+            adjacentSubjects: result.fixationFill.adjacentSubjectNames.join(", "),
+          })}
+        />
+      ) : null}
       {milestone ? (
         <MilestoneBanner
           text={milestoneText}
@@ -2113,6 +2195,7 @@ function ResultView({
               subtitle={t("practice.modes.resultWeakItem", {
                 subject: subjectName(entry.subjectId),
                 wrong: entry.wrong,
+                count: entry.wrong,
               })}
             />
           ))}

@@ -12,11 +12,7 @@
  * Copy is invitation-only: no guilt, no loss threats, rest planned.
  */
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -240,7 +236,10 @@ function WeeklyHeadline({
                 active: weekly.activeDays,
                 target: weekly.targetDays,
               }),
-          t("retention.weeklyBody", { rest: settings.restWeekdays.length }),
+          t("retention.weeklyBody", {
+            rest: settings.restWeekdays.length,
+            count: settings.restWeekdays.length,
+          }),
         ].join(" · ")}
       </Text>
     </View>
@@ -644,9 +643,15 @@ function ReturnCard({
       {overview.budget.dueCards > 0 || overview.budget.dueWrong > 0 ? (
         <Text style={styles.body}>
           {t("retention.returnRedistributed", {
-            cards: overview.redistribution.todayCards,
-            wrong: overview.redistribution.todayWrong,
-            days: Math.max(1, overview.redistribution.daysToClear),
+            cardsText: t("retention.returnCards", {
+              count: overview.redistribution.todayCards,
+            }),
+            wrongText: t("retention.returnWrong", {
+              count: overview.redistribution.todayWrong,
+            }),
+            daysText: t("retention.returnDays", {
+              count: Math.max(1, overview.redistribution.daysToClear),
+            }),
           })}
         </Text>
       ) : null}

@@ -494,6 +494,8 @@ describe("predictionCompareSummary", () => {
     expect(focus?.params.subjectId).toBe("mat");
     expect(items.some((item) => item.key === CALIBRATION_I18N_KEYS.returnsSooner)).toBe(true);
     expect(items.at(-1)?.key).toBe(CALIBRATION_I18N_KEYS.queueAdjusted);
+    // count drives i18next plural (_one/_other) for focus areas.
+    expect(items.at(-1)?.params.count).toBe(items.at(-1)?.params.focusAreas);
     // No hardcoded copy: every key is namespaced, params are data.
     for (const item of items) {
       expect(item.key.startsWith("learningLoops.calibration.")).toBe(true);

@@ -1,0 +1,213 @@
+import { gzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+
+import type { Question, Subject } from "@study-platform/core";
+
+import {
+  buildSeedBank,
+  decodeQuestionSeedPart,
+  isSeedQuestionId,
+  loadQuestionSeedCandidates,
+  mergeBankPool,
+  QUESTION_SEED_COUNT,
+  QUESTION_SEED_OFFICIAL_COUNT,
+  seedBancaCode,
+  seedCandidateToCandidate,
+  type SeedCandidate,
+} from "./question-seed-logic";
+
+const seedCandidate = (overrides: Partial<SeedCandidate> = {}): SeedCandidate => ({
+  providerId: "expanded-bank",
+  externalId: "expanded:etec-2024-1",
+  type: "multiple_choice",
+  prompt: "Quanto é 2 + 2?",
+  difficulty: "easy",
+  payload: { options: ["3", "4"], correctIndex: 1 },
+  attribution: "ETEC 2024",
+  license: "Banco de Questões (bsvaz) · prova oficial",
+  sourceUrl: "https://example.org/prova.pdf",
+  bancaNome: "ETEC",
+  year: 2024,
+  subjects: ["matematica"],
+  area: null,
+  provenanceTier: "official",
+  sourceName: "ETEC",
+  catalogSubjectId: null,
+  provenanceNote: null,
+  ...overrides,
+});
+
+const subject = (id: string, name: string): Subject => ({
+  id,
+  profileId: "profile-1",
+  categoryId: null,
+  name,
+  colorToken: null,
+  icon: null,
+  sortOrder: 0,
+  archivedAt: null,
+  isFavorite: false,
+  createdAt: "2026-12-24T00:00:00.000Z",
+  updatedAt: "2026-12-24T00:00:00.000Z",
+  deletedAt: null,
+  originDeviceId: "device-1",
+});
+
+describe("decodeQuestionSeedPart", () => {
+  it("round-trips a gzip+base64 tuple part", () => {
+    const tuple = [
+      0,
+      "expanded:etec-2024-1",
+      0,
+      "Quanto é 2 + 2?",
+      0,
+      ["3", "4", 1],
+      "ETEC 2024",
+      2,
+      "https://example.org/prova.pdf",
+      "ETEC",
+      2024,
+      "matematica",
+      null,
+      0,
+      "ETEC",
+      null,
+      null,
+    ];
+    const gz = gzipSync(Buffer.from(JSON.stringify(tuple)));
+    const decoded = decodeQuestionSeedPart(gz.toString("base64"));
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.externalId).toBe("expanded:etec-2024-1");
+    expect(decoded[0]?.payload).toEqual({ options: ["3", "4"], correctIndex: 1 });
+    expect(decoded[0]?.provenanceTier).toBe("official");
+  });
+});
+
+describe("embedded seed", () => {
+  it("ships the full gated bank in-app", { timeout: 30_000 }, async () => {
+    const candidates = await loadQuestionSeedCandidates();
+    expect(candidates).toHaveLength(QUESTION_SEED_COUNT);
+    expect(candidates.filter((c) => c.provenanceTier === "official")).toHaveLength(
+      QUESTION_SEED_OFFICIAL_COUNT,
+    );
+    expect(
+      candidates
+        .filter((c) => c.provenanceTier === "unofficial")
+        .every((c) => c.sourceName !== null),
+    ).toBe(true);
+    // No figure-dependent questions in the seed: zero preinstalled
+    // images (within the <=100 budget), figures stay on demand.
+    expect(candidates.every((c) => !c.prompt.includes("![ "))).toBe(true);
+    // Formatting audit 2026-12-24: no merged/contaminated rows ship.
+    expect(candidates.filter((c) => c.merged)).toHaveLength(0);
+    expect(
+      candidates.filter((c) => {
+        if (c.type !== "multiple_choice") return false;
+        const options = (c.payload as { options: string[] }).options;
+        const seen = new Set(options.map((o) => o.trim().toLowerCase().replace(/\s+/g, " ")));
+        return seen.size !== options.length;
+      }),
+    ).toHaveLength(0);
+    expect(
+      candidates.filter(
+        (c) =>
+          c.type === "multiple_choice" &&
+          (c.payload as { options: string[] }).options.some((o) =>
+            /\bquest[aã]o\s*0*\d{1,3}\b/i.test(o),
+          ),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it(
+    "ships no unclassified (geral) questions; vestibulinho pool is subject-classified",
+    { timeout: 30_000 },
+    async () => {
+      const candidates = await loadQuestionSeedCandidates();
+      expect(candidates.filter((c) => c.subjects[0] === "geral")).toHaveLength(0);
+      const vestibulinhoBancas = new Set([
+        "ETEC",
+        "COTUCA",
+        "COTIL",
+        "Colégio Pedro II",
+        "CEFET-MG",
+        "IFES",
+        "IFSC",
+        "IFFar",
+        "IFPA",
+        "IFG",
+        "IFPE",
+      ]);
+      const pool = candidates.filter(
+        (c) => c.bancaNome !== null && vestibulinhoBancas.has(c.bancaNome),
+      );
+      // 2,096 before the 2026-12-24 formatting audit quarantine.
+      expect(pool).toHaveLength(1968);
+      // ETEC-own after audit quarantine (966 before).
+      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(899);
+      expect(pool.every((c) => c.provenanceTier === "official")).toBe(true);
+      const bySubject = new Map<string, number>();
+      for (const entry of pool) {
+        const key =
+          entry.subjects[0] === "literatura"
+            ? "portugues"
+            : ["fisica", "quimica", "biologia"].includes(entry.subjects[0]!)
+              ? "ciencias"
+              : entry.subjects[0]!;
+        bySubject.set(key, (bySubject.get(key) ?? 0) + 1);
+      }
+      // Every simulado/Fixação subject has a real pool now (História
+      // and Geografia were 22/23 classified before classification).
+      expect(bySubject.get("portugues") ?? 0).toBeGreaterThan(250);
+      expect(bySubject.get("matematica") ?? 0).toBeGreaterThan(350);
+      expect(bySubject.get("ciencias") ?? 0).toBeGreaterThan(250);
+      expect(bySubject.get("historia") ?? 0).toBeGreaterThan(40);
+      expect(bySubject.get("geografia") ?? 0).toBeGreaterThan(40);
+    },
+  );
+});
+
+describe("buildSeedBank", () => {
+  it("maps to local subjects, aliases EF sciences, synthesizes the rest", () => {
+    const bank = buildSeedBank({
+      candidates: [
+        seedCandidate(),
+        seedCandidate({ externalId: "expanded:fis-1", subjects: ["fisica"] }),
+        seedCandidate({ externalId: "expanded:his-1", subjects: ["historia"] }),
+      ],
+      subjects: [subject("s-mat", "Matemática"), subject("s-cie", "Ciências")],
+      localQuestions: [],
+      profileId: "profile-1",
+    });
+    expect(bank.questions).toHaveLength(3);
+    expect(bank.questions[0]?.subjectId).toBe("s-mat");
+    expect(bank.questions[1]?.subjectId).toBe("s-cie");
+    expect(bank.subjects.map((entry) => entry.name)).toEqual(["História"]);
+    expect(bank.questions.every((question) => isSeedQuestionId(question.id))).toBe(true);
+  });
+
+  it("excludes candidates already saved locally (no double count)", () => {
+    const local = {
+      id: "local-1",
+      explanation: "ETEC 2024 · Banco\nref:expanded:etec-2024-1",
+    } as Question;
+    const bank = buildSeedBank({
+      candidates: [seedCandidate()],
+      subjects: [subject("s-mat", "Matemática")],
+      localQuestions: [local],
+      profileId: "profile-1",
+    });
+    expect(bank.questions).toHaveLength(0);
+    expect(mergeBankPool([local], bank.questions)).toHaveLength(1);
+  });
+
+  it("rehydrates candidates with provenance for the save path", () => {
+    const candidate = seedCandidateToCandidate(seedCandidate());
+    expect(candidate.externalId).toBe("expanded:etec-2024-1");
+    expect(candidate.provenanceTier).toBe("official");
+    expect(candidate.hasImages).toBe(false);
+    expect(candidate.banca).toBe("etec");
+    expect(seedBancaCode(seedCandidate({ bancaNome: "CEFET-MG" }))).toBe("cefetmg");
+    expect(seedBancaCode(seedCandidate({ bancaNome: null }))).toBeNull();
+  });
+});

@@ -753,6 +753,20 @@ export function giveUpRepair(session: RepairSession): RepairSession {
   return { ...session, phase: "done_revealed", outcome: "revealed", scoreSignal: 0 };
 }
 
+/**
+ * The first (wrong) pick of a repair session, or null when the
+ * first pick was correct/absent. Integrators MUST record this
+ * wrong attempt in history when the retry repairs the question:
+ * recording only the hinted correct would erase the error, and the
+ * question would never enter spaced return (it returns spaced
+ * until answered correctly without a hint — the immediate repair
+ * retry alone is not relearning evidence).
+ */
+export function firstWrongChoice(session: RepairSession): RepairChoice | null {
+  const first = session.attempts[0];
+  return first && !first.correct ? first.choice : null;
+}
+
 export function isRepairDone(session: RepairSession): boolean {
   return session.outcome !== null;
 }

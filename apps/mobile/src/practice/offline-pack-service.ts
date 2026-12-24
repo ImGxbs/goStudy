@@ -62,6 +62,7 @@ import {
   searchQuestionsOnline,
 } from "../services/discovery-service";
 import { logBestEffortFailure } from "../services/diagnostics-service";
+import { prefetchPackImages } from "../services/image-cache-service";
 import {
   assertProfileTokenCurrent,
   captureProfileToken,
@@ -445,7 +446,7 @@ async function runExtractionChunk(
     new Error(
       `${report.banca} ${report.edition} checked=${report.checked} ` +
         `present=${report.alreadyPresent} new=${report.newlyExtractable} ` +
-        `replaces=${report.replacesUnofficial} blocker=${report.blocker ?? "none"}`,
+        `replaces=${report.replacesUnofficial} unclassified=${report.unclassified} blocker=${report.blocker ?? "none"}`,
     ),
   );
   const transient =
@@ -461,10 +462,11 @@ async function runExtractionChunk(
       report.blocker.startsWith("gabarito-incomplete-"));
   const key = extractionEditionKey(entry.banca, entry.edition);
 
-  // Save grouped by classified subject; unclassified candidates are
-  // skipped rather than dumped under a wrong subject (they stay
-  // extractable in a later app version with better classification,
-  // since only this edition key is recorded — see docs).
+  // Save grouped by classified subject. The banca-scoped classifier
+  // labels ETEC/COTIL candidates inside the declared subject set, so
+  // official questions are no longer discarded unclassified; any
+  // residual unlabeled candidate (unknown banca) is skipped rather
+  // than dumped under a wrong subject and counted in the report.
   const byPlan = new Map<string, typeof result.toSave>();
   const planFor = (materia: string | null) =>
     materia
@@ -496,6 +498,7 @@ async function runExtractionChunk(
       topicName: null,
     });
     added += created.length;
+    void prefetchPackImages(created.flatMap((q) => [q.prompt, q.explanation]));
     createdIds.push(...created.map((question) => question.id));
   }
   pack.state = {
@@ -740,6 +743,7 @@ async function runPackDownload(
         topicName: null,
       });
       added += created.length;
+      void prefetchPackImages(created.flatMap((q) => [q.prompt, q.explanation]));
       pack.state = {
         ...pack.state,
         packQuestionIds: [...new Set([...pack.state.packQuestionIds, ...created.map((q) => q.id)])],
