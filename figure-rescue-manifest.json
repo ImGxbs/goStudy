@@ -1,0 +1,973 @@
+{
+ "schema": 1,
+ "status": "prepared-locally-not-published",
+ "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+ "mirrorUrlTemplate": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/{sha256}.webp",
+ "repoPath": "figures/<sha256>.webp in ImGxbs/goStudy (main)",
+ "note": "Gabriel decided to open ImGxbs/goStudy to host figures/; URLs go live at the visibility flip (his action in GitHub Settings > Danger Zone). File names are content-addressed (sha256 of the WebP bytes), immutable, cache-forever. App downloads on demand, never preinstalled. jsDelivr mirror serves the same public repo if raw.githubusercontent is slow.",
+ "figureCount": 30,
+ "questionCount": 30,
+ "totalBytes": 1026876,
+ "figures": [
+  {
+   "sha256": "04e1ba9b9901ad6ea938843426cdf78643aa15d68d290ca9cf435e360139d4b2",
+   "file": "figures/04e1ba9b9901ad6ea938843426cdf78643aa15d68d290ca9cf435e360139d4b2.webp",
+   "width": 1200,
+   "height": 665,
+   "bytes": 40310,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/04e1ba9b9901ad6ea938843426cdf78643aa15d68d290ca9cf435e360139d4b2.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/04e1ba9b9901ad6ea938843426cdf78643aa15d68d290ca9cf435e360139d4b2.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2027-2027/1-q43-1cot4hx",
+     "banca": "ETEC",
+     "year": 2027,
+     "subject": "matematica",
+     "questionNumber": 43,
+     "figureKind": "tirinha",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20271466028/A-CADERNO-VESTIBULINHO-1SEM2027.pdf",
+     "sourcePdfSha256": "4e8f6c2fe3e164cc628a5429e8bdfd3c4570a572ee9fcfa4b7938e8ec95b942f",
+     "sourcePdfPage": 21,
+     "zone": "question",
+     "bboxPt": [
+      29.6,
+      28.4,
+      549.8,
+      312.6
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x665](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/04e1ba9b9901ad6ea938843426cdf78643aa15d68d290ca9cf435e360139d4b2.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "06f2eabd9901088371fc81c17d68679c591cb1c9c702ddcafcfe14dd1c10a146",
+   "file": "figures/06f2eabd9901088371fc81c17d68679c591cb1c9c702ddcafcfe14dd1c10a146.webp",
+   "width": 1200,
+   "height": 612,
+   "bytes": 50448,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/06f2eabd9901088371fc81c17d68679c591cb1c9c702ddcafcfe14dd1c10a146.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/06f2eabd9901088371fc81c17d68679c591cb1c9c702ddcafcfe14dd1c10a146.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2024-2024/2-q2-1glefmt",
+     "banca": "ETEC",
+     "year": 2024,
+     "subject": "historia",
+     "questionNumber": 2,
+     "figureKind": "imagem",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20242918930/Prova.pdf",
+     "sourcePdfSha256": "d057529a7101cafac67a76fd099215a0d917501e54b183ab03d23a38d798c761",
+     "sourcePdfPage": 2,
+     "zone": "question",
+     "bboxPt": [
+      23.8,
+      286.2,
+      554.4,
+      553.9
+     ],
+     "promptOverlap": 0.96,
+     "markdown": "![figura|1200x612](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/06f2eabd9901088371fc81c17d68679c591cb1c9c702ddcafcfe14dd1c10a146.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "08715322535220884d8db2c84c5dad6a473f1abde9e1b9442d33d07f178b2bdd",
+   "file": "figures/08715322535220884d8db2c84c5dad6a473f1abde9e1b9442d33d07f178b2bdd.webp",
+   "width": 798,
+   "height": 482,
+   "bytes": 5320,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/08715322535220884d8db2c84c5dad6a473f1abde9e1b9442d33d07f178b2bdd.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/08715322535220884d8db2c84c5dad6a473f1abde9e1b9442d33d07f178b2bdd.webp",
+   "questions": [
+    {
+     "externalId": "expanded:cotuca-2018-q026",
+     "banca": "COTUCA",
+     "year": 2018,
+     "subject": "fisica",
+     "questionNumber": 26,
+     "figureKind": "desenho",
+     "sourcePdfUrl": "https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%202018.pdf",
+     "sourcePdfSha256": "b6fe866a0b5b06c2582fdf85ae6e53d0516119735603ba77879bfaeb38655406",
+     "sourcePdfPage": 16,
+     "zone": "question",
+     "bboxPt": [
+      174.9,
+      223.3,
+      435.8,
+      380.9
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|798x482](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/08715322535220884d8db2c84c5dad6a473f1abde9e1b9442d33d07f178b2bdd.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "0cc4dd7f7381d9fc5aabd2f47ac1328556a64a9159938478e2e5ed864953ed28",
+   "file": "figures/0cc4dd7f7381d9fc5aabd2f47ac1328556a64a9159938478e2e5ed864953ed28.webp",
+   "width": 1200,
+   "height": 611,
+   "bytes": 46696,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/0cc4dd7f7381d9fc5aabd2f47ac1328556a64a9159938478e2e5ed864953ed28.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/0cc4dd7f7381d9fc5aabd2f47ac1328556a64a9159938478e2e5ed864953ed28.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2015-2015/2-q8-15iez8k",
+     "banca": "ETEC",
+     "year": 2015,
+     "subject": "portugues",
+     "questionNumber": 8,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2015.pdf",
+     "sourcePdfSha256": "97fe6947ca46bc12bb4a98781a9c17c3a83c8b1401b4f08c9a68dc5ab33975ed",
+     "sourcePdfPage": 4,
+     "zone": "question",
+     "bboxPt": [
+      81.3,
+      364.7,
+      513.8,
+      584.5
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x611](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/0cc4dd7f7381d9fc5aabd2f47ac1328556a64a9159938478e2e5ed864953ed28.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "1524a61ba99f9780b728634109dc70d7ceaff1f1c81c70d10e3cd14c7e3a276c",
+   "file": "figures/1524a61ba99f9780b728634109dc70d7ceaff1f1c81c70d10e3cd14c7e3a276c.webp",
+   "width": 628,
+   "height": 345,
+   "bytes": 9718,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1524a61ba99f9780b728634109dc70d7ceaff1f1c81c70d10e3cd14c7e3a276c.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/1524a61ba99f9780b728634109dc70d7ceaff1f1c81c70d10e3cd14c7e3a276c.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2016-2016/2-q35-1k09avr",
+     "banca": "ETEC",
+     "year": 2016,
+     "subject": "ciencias",
+     "questionNumber": 35,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2016.pdf",
+     "sourcePdfSha256": "f27a0d0391d4bbe28f0e7fab01f8464167265680bfbb33b73bcbcb9eec997c09",
+     "sourcePdfPage": 16,
+     "zone": "question",
+     "bboxPt": [
+      199.2,
+      183.5,
+      406.6,
+      297.3
+     ],
+     "promptOverlap": 0.96,
+     "markdown": "![figura|628x345](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1524a61ba99f9780b728634109dc70d7ceaff1f1c81c70d10e3cd14c7e3a276c.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "167df454171ef8479b859fdd811ab7e351adce8ac73410f45dfd41f2366edc01",
+   "file": "figures/167df454171ef8479b859fdd811ab7e351adce8ac73410f45dfd41f2366edc01.webp",
+   "width": 568,
+   "height": 492,
+   "bytes": 12746,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/167df454171ef8479b859fdd811ab7e351adce8ac73410f45dfd41f2366edc01.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/167df454171ef8479b859fdd811ab7e351adce8ac73410f45dfd41f2366edc01.webp",
+   "questions": [
+    {
+     "externalId": "expanded:cotuca-2018-q035",
+     "banca": "COTUCA",
+     "year": 2018,
+     "subject": "fisica",
+     "questionNumber": 35,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%202018.pdf",
+     "sourcePdfSha256": "b6fe866a0b5b06c2582fdf85ae6e53d0516119735603ba77879bfaeb38655406",
+     "sourcePdfPage": 21,
+     "zone": "question",
+     "bboxPt": [
+      180.8,
+      293.3,
+      366.5,
+      454.1
+     ],
+     "promptOverlap": 0.99,
+     "markdown": "![figura|568x492](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/167df454171ef8479b859fdd811ab7e351adce8ac73410f45dfd41f2366edc01.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "16af79beed7b0dcb371cf15c2e60260931042fff571342b3a224ead8d0c8c4c1",
+   "file": "figures/16af79beed7b0dcb371cf15c2e60260931042fff571342b3a224ead8d0c8c4c1.webp",
+   "width": 1200,
+   "height": 785,
+   "bytes": 32134,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/16af79beed7b0dcb371cf15c2e60260931042fff571342b3a224ead8d0c8c4c1.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/16af79beed7b0dcb371cf15c2e60260931042fff571342b3a224ead8d0c8c4c1.webp",
+   "questions": [
+    {
+     "externalId": "expanded:etec-2024-1s-q028",
+     "banca": "ETEC",
+     "year": 2024,
+     "subject": "matematica",
+     "questionNumber": 28,
+     "figureKind": "grafico",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/202423718/Prova.pdf",
+     "sourcePdfSha256": "e332dcb18b302241d3da3c4f8428465c332a554458ecd78f14b3efdde667498f",
+     "sourcePdfPage": 14,
+     "zone": "base-text",
+     "bboxPt": [
+      31.6,
+      38.2,
+      552.5,
+      377.2
+     ],
+     "promptOverlap": 0.82,
+     "markdown": "![figura|1200x785](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/16af79beed7b0dcb371cf15c2e60260931042fff571342b3a224ead8d0c8c4c1.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "1dd44c3ddb2242e2d4775729e2b85eb1c3d4a653e67c904a8247b8fa81c26d6e",
+   "file": "figures/1dd44c3ddb2242e2d4775729e2b85eb1c3d4a653e67c904a8247b8fa81c26d6e.webp",
+   "width": 727,
+   "height": 582,
+   "bytes": 24520,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1dd44c3ddb2242e2d4775729e2b85eb1c3d4a653e67c904a8247b8fa81c26d6e.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/1dd44c3ddb2242e2d4775729e2b85eb1c3d4a653e67c904a8247b8fa81c26d6e.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2026-2026/2-q8-zj306c",
+     "banca": "ETEC",
+     "year": 2026,
+     "subject": "matematica",
+     "questionNumber": 8,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20262210689/A-CADERNO-VESTIBULINHO-2SEM2026.pdf",
+     "sourcePdfSha256": "c0804a31a4f951f94668a2c4714ea085b343e6d155b81ebbd00014e635178a6a",
+     "sourcePdfPage": 5,
+     "zone": "base-text",
+     "bboxPt": [
+      163.3,
+      220.1,
+      409.4,
+      416.1
+     ],
+     "promptOverlap": 0.97,
+     "markdown": "![figura|727x582](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1dd44c3ddb2242e2d4775729e2b85eb1c3d4a653e67c904a8247b8fa81c26d6e.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "22a11c52b787b6b7448e094162b115d9a70c02f95254f835d1bf59c408d3bd3a",
+   "file": "figures/22a11c52b787b6b7448e094162b115d9a70c02f95254f835d1bf59c408d3bd3a.webp",
+   "width": 1200,
+   "height": 409,
+   "bytes": 29596,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/22a11c52b787b6b7448e094162b115d9a70c02f95254f835d1bf59c408d3bd3a.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/22a11c52b787b6b7448e094162b115d9a70c02f95254f835d1bf59c408d3bd3a.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2014-2014/2-q21-1bmffps",
+     "banca": "ETEC",
+     "year": 2014,
+     "subject": "matematica",
+     "questionNumber": 21,
+     "figureKind": "esquema",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2014.pdf",
+     "sourcePdfSha256": "f8554abfdab7842d17f1c306b9aa104aacec5ab093b78dc94f3170910395926b",
+     "sourcePdfPage": 10,
+     "zone": "base-text",
+     "bboxPt": [
+      48.0,
+      256.0,
+      557.1,
+      435.0
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x409](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/22a11c52b787b6b7448e094162b115d9a70c02f95254f835d1bf59c408d3bd3a.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "22a8c6c43dac2fd9bf3baccf2f3326e32b2ba4cf95ba498f6691af1725b5c9c9",
+   "file": "figures/22a8c6c43dac2fd9bf3baccf2f3326e32b2ba4cf95ba498f6691af1725b5c9c9.webp",
+   "width": 979,
+   "height": 382,
+   "bytes": 21994,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/22a8c6c43dac2fd9bf3baccf2f3326e32b2ba4cf95ba498f6691af1725b5c9c9.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/22a8c6c43dac2fd9bf3baccf2f3326e32b2ba4cf95ba498f6691af1725b5c9c9.webp",
+   "questions": [
+    {
+     "externalId": "expanded:cotuca-2023-q013",
+     "banca": "COTUCA",
+     "year": 2023,
+     "subject": "matematica",
+     "questionNumber": 13,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%202023.pdf",
+     "sourcePdfSha256": "cd033f582d6b011691033bbe543df655aa743943934bee23dfe7ba6b5f8b5695",
+     "sourcePdfPage": 13,
+     "zone": "question",
+     "bboxPt": [
+      133.7,
+      103.6,
+      461.4,
+      235.7
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|979x382](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/22a8c6c43dac2fd9bf3baccf2f3326e32b2ba4cf95ba498f6691af1725b5c9c9.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "3f442324102d3c310183f205a64a327a06e47bdbf00a04158bfd2e8bf9723e41",
+   "file": "figures/3f442324102d3c310183f205a64a327a06e47bdbf00a04158bfd2e8bf9723e41.webp",
+   "width": 610,
+   "height": 362,
+   "bytes": 10718,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/3f442324102d3c310183f205a64a327a06e47bdbf00a04158bfd2e8bf9723e41.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/3f442324102d3c310183f205a64a327a06e47bdbf00a04158bfd2e8bf9723e41.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2013-2013/1-q34-amx2y1",
+     "banca": "ETEC",
+     "year": 2013,
+     "subject": "geografia",
+     "questionNumber": 34,
+     "figureKind": "figura",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-1s-2013.pdf",
+     "sourcePdfSha256": "72f18d275d9a88dcbb5dfc758f19b29637610b7a3b73cde35cde4517849042a4",
+     "sourcePdfPage": 16,
+     "zone": "question",
+     "bboxPt": [
+      78.7,
+      362.7,
+      285.4,
+      488.3
+     ],
+     "promptOverlap": 0.96,
+     "markdown": "![figura|610x362](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/3f442324102d3c310183f205a64a327a06e47bdbf00a04158bfd2e8bf9723e41.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "5214aa6372085b2188530ba74d1d78f87f35e5aed584123b157544de1064cb66",
+   "file": "figures/5214aa6372085b2188530ba74d1d78f87f35e5aed584123b157544de1064cb66.webp",
+   "width": 1200,
+   "height": 578,
+   "bytes": 12476,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/5214aa6372085b2188530ba74d1d78f87f35e5aed584123b157544de1064cb66.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/5214aa6372085b2188530ba74d1d78f87f35e5aed584123b157544de1064cb66.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2015-2015/1-q43-16r36pf",
+     "banca": "ETEC",
+     "year": 2015,
+     "subject": "historia",
+     "questionNumber": 43,
+     "figureKind": "figura",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-1s-2015.pdf",
+     "sourcePdfSha256": "60041ac1e74c8d4d1c244a1d1bb21a0bd26d9debf32c4a54c3fe53eef6c424ea",
+     "sourcePdfPage": 19,
+     "zone": "question",
+     "bboxPt": [
+      88.5,
+      402.6,
+      489.6,
+      595.6
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x578](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/5214aa6372085b2188530ba74d1d78f87f35e5aed584123b157544de1064cb66.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "597f04f6ab910051c9720bbd50476ff02c8393a9d4b1ff77436d8c4026a44ec4",
+   "file": "figures/597f04f6ab910051c9720bbd50476ff02c8393a9d4b1ff77436d8c4026a44ec4.webp",
+   "width": 1200,
+   "height": 807,
+   "bytes": 108358,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/597f04f6ab910051c9720bbd50476ff02c8393a9d4b1ff77436d8c4026a44ec4.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/597f04f6ab910051c9720bbd50476ff02c8393a9d4b1ff77436d8c4026a44ec4.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2014-2014/1-q26-1ei77x4",
+     "banca": "ETEC",
+     "year": 2014,
+     "subject": "matematica",
+     "questionNumber": 26,
+     "figureKind": "figura",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-1s-2014.pdf",
+     "sourcePdfSha256": "aef08331ea1cba5ae974200562c15b3684190d20ce9e560e0b8b716ea1765461",
+     "sourcePdfPage": 12,
+     "zone": "question",
+     "bboxPt": [
+      42.7,
+      277.6,
+      562.4,
+      629.5
+     ],
+     "promptOverlap": 0.98,
+     "markdown": "![figura|1200x807](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/597f04f6ab910051c9720bbd50476ff02c8393a9d4b1ff77436d8c4026a44ec4.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "5c14dff5190e8600043a25a19427cb6204261a1eb5fad21a7e4747d751228f9f",
+   "file": "figures/5c14dff5190e8600043a25a19427cb6204261a1eb5fad21a7e4747d751228f9f.webp",
+   "width": 1200,
+   "height": 1224,
+   "bytes": 65656,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/5c14dff5190e8600043a25a19427cb6204261a1eb5fad21a7e4747d751228f9f.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/5c14dff5190e8600043a25a19427cb6204261a1eb5fad21a7e4747d751228f9f.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2018-2018/2-q10-3t8gpj",
+     "banca": "ETEC",
+     "year": 2018,
+     "subject": "portugues",
+     "questionNumber": 10,
+     "figureKind": "infografico",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201826901/Prova_1modulo.pdf",
+     "sourcePdfSha256": "7c1bab660270d84590613ea01b2902cea211b6551c8fb2cb0147ec3030440393",
+     "sourcePdfPage": 6,
+     "zone": "base-text",
+     "bboxPt": [
+      43.4,
+      42.1,
+      560.4,
+      567.3
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x1224](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/5c14dff5190e8600043a25a19427cb6204261a1eb5fad21a7e4747d751228f9f.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "619dec12c2a9bbf06dc789248d86fa5f809c0b2d84307464c38cf500981e8c24",
+   "file": "figures/619dec12c2a9bbf06dc789248d86fa5f809c0b2d84307464c38cf500981e8c24.webp",
+   "width": 515,
+   "height": 417,
+   "bytes": 8332,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/619dec12c2a9bbf06dc789248d86fa5f809c0b2d84307464c38cf500981e8c24.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/619dec12c2a9bbf06dc789248d86fa5f809c0b2d84307464c38cf500981e8c24.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2016-2016/2-q26-y8ir4y",
+     "banca": "ETEC",
+     "year": 2016,
+     "subject": "matematica",
+     "questionNumber": 26,
+     "figureKind": "imagem",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2016.pdf",
+     "sourcePdfSha256": "f27a0d0391d4bbe28f0e7fab01f8464167265680bfbb33b73bcbcb9eec997c09",
+     "sourcePdfPage": 12,
+     "zone": "question",
+     "bboxPt": [
+      217.5,
+      147.5,
+      387.6,
+      284.8
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|515x417](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/619dec12c2a9bbf06dc789248d86fa5f809c0b2d84307464c38cf500981e8c24.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "74c8859c0604384e9d1a938c3aca276e851788abe6a47ba5bbb048c19e1f9ccb",
+   "file": "figures/74c8859c0604384e9d1a938c3aca276e851788abe6a47ba5bbb048c19e1f9ccb.webp",
+   "width": 1133,
+   "height": 223,
+   "bytes": 23968,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/74c8859c0604384e9d1a938c3aca276e851788abe6a47ba5bbb048c19e1f9ccb.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/74c8859c0604384e9d1a938c3aca276e851788abe6a47ba5bbb048c19e1f9ccb.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2018-2018/2-q5-1tf0hap",
+     "banca": "ETEC",
+     "year": 2018,
+     "subject": "portugues",
+     "questionNumber": 5,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201826901/Prova_1modulo.pdf",
+     "sourcePdfSha256": "7c1bab660270d84590613ea01b2902cea211b6551c8fb2cb0147ec3030440393",
+     "sourcePdfPage": 4,
+     "zone": "question",
+     "bboxPt": [
+      122.2,
+      95.1,
+      493.1,
+      171.6
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1133x223](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/74c8859c0604384e9d1a938c3aca276e851788abe6a47ba5bbb048c19e1f9ccb.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "878722b13e035a06a9d72bd965ea22f00a4e7efae089fd136914abd701746920",
+   "file": "figures/878722b13e035a06a9d72bd965ea22f00a4e7efae089fd136914abd701746920.webp",
+   "width": 1200,
+   "height": 488,
+   "bytes": 37858,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/878722b13e035a06a9d72bd965ea22f00a4e7efae089fd136914abd701746920.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/878722b13e035a06a9d72bd965ea22f00a4e7efae089fd136914abd701746920.webp",
+   "questions": [
+    {
+     "externalId": "expanded:cotuca-2014-q010",
+     "banca": "COTUCA",
+     "year": 2014,
+     "subject": "portugues",
+     "questionNumber": 10,
+     "figureKind": "imagem",
+     "sourcePdfUrl": "https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%202014.pdf",
+     "sourcePdfSha256": "856090c20a0e7ce9fc6e30a232dc4858941141df07667c4ad418b5d3266cd0f8",
+     "sourcePdfPage": 9,
+     "zone": "question",
+     "bboxPt": [
+      35.6,
+      212.3,
+      530.7,
+      412.2
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x488](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/878722b13e035a06a9d72bd965ea22f00a4e7efae089fd136914abd701746920.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "879c554b1b33a999a995d30293637f361a8f6c4f532948c9fce94caa14c23c44",
+   "file": "figures/879c554b1b33a999a995d30293637f361a8f6c4f532948c9fce94caa14c23c44.webp",
+   "width": 445,
+   "height": 355,
+   "bytes": 8106,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/879c554b1b33a999a995d30293637f361a8f6c4f532948c9fce94caa14c23c44.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/879c554b1b33a999a995d30293637f361a8f6c4f532948c9fce94caa14c23c44.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2018-2018/2-q34-8c2h6x",
+     "banca": "ETEC",
+     "year": 2018,
+     "subject": "quimica",
+     "questionNumber": 34,
+     "figureKind": "esquema",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201826901/Prova_1modulo.pdf",
+     "sourcePdfSha256": "7c1bab660270d84590613ea01b2902cea211b6551c8fb2cb0147ec3030440393",
+     "sourcePdfPage": 17,
+     "zone": "question",
+     "bboxPt": [
+      222.1,
+      324.2,
+      369.3,
+      441.3
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|445x355](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/879c554b1b33a999a995d30293637f361a8f6c4f532948c9fce94caa14c23c44.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "940b5e594e9825d53f5b0c1bc8ff3922d29d689090f605de5327a3dbf252a997",
+   "file": "figures/940b5e594e9825d53f5b0c1bc8ff3922d29d689090f605de5327a3dbf252a997.webp",
+   "width": 666,
+   "height": 434,
+   "bytes": 9192,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/940b5e594e9825d53f5b0c1bc8ff3922d29d689090f605de5327a3dbf252a997.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/940b5e594e9825d53f5b0c1bc8ff3922d29d689090f605de5327a3dbf252a997.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2026-2026/2-q27-mbkx4n",
+     "banca": "ETEC",
+     "year": 2026,
+     "subject": "matematica",
+     "questionNumber": 27,
+     "figureKind": "grafico",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20262210689/A-CADERNO-VESTIBULINHO-2SEM2026.pdf",
+     "sourcePdfSha256": "c0804a31a4f951f94668a2c4714ea085b343e6d155b81ebbd00014e635178a6a",
+     "sourcePdfPage": 13,
+     "zone": "question",
+     "bboxPt": [
+      177.6,
+      148.7,
+      399.3,
+      290.7
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|666x434](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/940b5e594e9825d53f5b0c1bc8ff3922d29d689090f605de5327a3dbf252a997.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "a3aeb5acf078884ef53147b821a4b65e8531be93ecb9f9f1f947504c31bb7727",
+   "file": "figures/a3aeb5acf078884ef53147b821a4b65e8531be93ecb9f9f1f947504c31bb7727.webp",
+   "width": 447,
+   "height": 495,
+   "bytes": 16104,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/a3aeb5acf078884ef53147b821a4b65e8531be93ecb9f9f1f947504c31bb7727.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/a3aeb5acf078884ef53147b821a4b65e8531be93ecb9f9f1f947504c31bb7727.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2018-2018/2-q40-bugtau",
+     "banca": "ETEC",
+     "year": 2018,
+     "subject": "quimica",
+     "questionNumber": 40,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201826901/Prova_1modulo.pdf",
+     "sourcePdfSha256": "7c1bab660270d84590613ea01b2902cea211b6551c8fb2cb0147ec3030440393",
+     "sourcePdfPage": 19,
+     "zone": "question",
+     "bboxPt": [
+      84.0,
+      425.0,
+      237.7,
+      590.5
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|447x495](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/a3aeb5acf078884ef53147b821a4b65e8531be93ecb9f9f1f947504c31bb7727.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "a3d49737b5fa5fe1b0c9a489466e24cc9ae7d602b213680ae84b2cb9134e1394",
+   "file": "figures/a3d49737b5fa5fe1b0c9a489466e24cc9ae7d602b213680ae84b2cb9134e1394.webp",
+   "width": 1200,
+   "height": 771,
+   "bytes": 130294,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/a3d49737b5fa5fe1b0c9a489466e24cc9ae7d602b213680ae84b2cb9134e1394.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/a3d49737b5fa5fe1b0c9a489466e24cc9ae7d602b213680ae84b2cb9134e1394.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2019-2019/1-q9-p4705o",
+     "banca": "ETEC",
+     "year": 2019,
+     "subject": "historia",
+     "questionNumber": 9,
+     "figureKind": "mapa",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201917532/Prova_1modulo.pdf",
+     "sourcePdfSha256": "6ac0aef09ce612768edea553c9187a8608932a08bfd7f2d489022726e0499231",
+     "sourcePdfPage": 5,
+     "zone": "question",
+     "bboxPt": [
+      35.5,
+      162.1,
+      551.2,
+      493.5
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x771](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/a3d49737b5fa5fe1b0c9a489466e24cc9ae7d602b213680ae84b2cb9134e1394.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "b0c860b1ea6812455a11f52df2ff67c8840b0cac74c0444f908ab60b1b514093",
+   "file": "figures/b0c860b1ea6812455a11f52df2ff67c8840b0cac74c0444f908ab60b1b514093.webp",
+   "width": 599,
+   "height": 455,
+   "bytes": 31360,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/b0c860b1ea6812455a11f52df2ff67c8840b0cac74c0444f908ab60b1b514093.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/b0c860b1ea6812455a11f52df2ff67c8840b0cac74c0444f908ab60b1b514093.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2017-2017/2-q44-12zc8h",
+     "banca": "ETEC",
+     "year": 2017,
+     "subject": "portugues",
+     "questionNumber": 44,
+     "figureKind": "desenho",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201727490/Prova_1modulo.pdf",
+     "sourcePdfSha256": "cdec5bd7d83adede931224267fd333e28449fb02e9655b05ea1df07892337709",
+     "sourcePdfPage": 20,
+     "zone": "question",
+     "bboxPt": [
+      334.7,
+      464.9,
+      532.2,
+      614.7
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|599x455](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/b0c860b1ea6812455a11f52df2ff67c8840b0cac74c0444f908ab60b1b514093.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "b8de318ae754be5be1911c5d2fc5fa31295f1baa83ffd9802170a43098ab5df9",
+   "file": "figures/b8de318ae754be5be1911c5d2fc5fa31295f1baa83ffd9802170a43098ab5df9.webp",
+   "width": 1200,
+   "height": 334,
+   "bytes": 64372,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/b8de318ae754be5be1911c5d2fc5fa31295f1baa83ffd9802170a43098ab5df9.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/b8de318ae754be5be1911c5d2fc5fa31295f1baa83ffd9802170a43098ab5df9.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2014-2014/1-q35-ri5oge",
+     "banca": "ETEC",
+     "year": 2014,
+     "subject": "matematica",
+     "questionNumber": 35,
+     "figureKind": "figura",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-1s-2014.pdf",
+     "sourcePdfSha256": "aef08331ea1cba5ae974200562c15b3684190d20ce9e560e0b8b716ea1765461",
+     "sourcePdfPage": 16,
+     "zone": "question",
+     "bboxPt": [
+      44.0,
+      33.4,
+      561.8,
+      175.4
+     ],
+     "promptOverlap": 0.98,
+     "markdown": "![figura|1200x334](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/b8de318ae754be5be1911c5d2fc5fa31295f1baa83ffd9802170a43098ab5df9.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "ba6e550813e9794bb64e5fb94f2653ade701eb789b660d4a7e45464424315b0a",
+   "file": "figures/ba6e550813e9794bb64e5fb94f2653ade701eb789b660d4a7e45464424315b0a.webp",
+   "width": 1200,
+   "height": 1041,
+   "bytes": 72850,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/ba6e550813e9794bb64e5fb94f2653ade701eb789b660d4a7e45464424315b0a.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/ba6e550813e9794bb64e5fb94f2653ade701eb789b660d4a7e45464424315b0a.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2016-2016/1-q40-9s0xi2",
+     "banca": "ETEC",
+     "year": 2016,
+     "subject": "geografia",
+     "questionNumber": 40,
+     "figureKind": "mapa",
+     "sourcePdfUrl": "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-1s-2016.pdf",
+     "sourcePdfSha256": "f2d77beaa112d90a70354e447941c7646fc41f879bd7d829786dc05a622c26a1",
+     "sourcePdfPage": 17,
+     "zone": "question",
+     "bboxPt": [
+      74.0,
+      127.8,
+      507.4,
+      508.4
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x1041](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/ba6e550813e9794bb64e5fb94f2653ade701eb789b660d4a7e45464424315b0a.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "c5a183b648308ec97c7d85cc90f469e12141dcd6b656518de44177d8ba163454",
+   "file": "figures/c5a183b648308ec97c7d85cc90f469e12141dcd6b656518de44177d8ba163454.webp",
+   "width": 951,
+   "height": 229,
+   "bytes": 8140,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/c5a183b648308ec97c7d85cc90f469e12141dcd6b656518de44177d8ba163454.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/c5a183b648308ec97c7d85cc90f469e12141dcd6b656518de44177d8ba163454.webp",
+   "questions": [
+    {
+     "externalId": "expanded:cotuca-2010-q025",
+     "banca": "COTUCA",
+     "year": 2010,
+     "subject": "fisica",
+     "questionNumber": 25,
+     "figureKind": "figura",
+     "sourcePdfUrl": "https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%202010.pdf",
+     "sourcePdfSha256": "59fdc16d7d7ccb9e2af58ed17aae62e5f10770abaee80fbb288473156db1081b",
+     "sourcePdfPage": 15,
+     "zone": "question",
+     "bboxPt": [
+      152.6,
+      111.4,
+      467.2,
+      193.1
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|951x229](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/c5a183b648308ec97c7d85cc90f469e12141dcd6b656518de44177d8ba163454.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "cf3f18d2f2e609287969a4a6fff7be5a4926fa43bec139395075314e6b15efa1",
+   "file": "figures/cf3f18d2f2e609287969a4a6fff7be5a4926fa43bec139395075314e6b15efa1.webp",
+   "width": 1200,
+   "height": 1231,
+   "bytes": 63754,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/cf3f18d2f2e609287969a4a6fff7be5a4926fa43bec139395075314e6b15efa1.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/cf3f18d2f2e609287969a4a6fff7be5a4926fa43bec139395075314e6b15efa1.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2024-2024/1-q12-1dryn5r",
+     "banca": "ETEC",
+     "year": 2024,
+     "subject": "historia",
+     "questionNumber": 12,
+     "figureKind": "mapa",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/202423718/Prova.pdf",
+     "sourcePdfSha256": "e332dcb18b302241d3da3c4f8428465c332a554458ecd78f14b3efdde667498f",
+     "sourcePdfPage": 7,
+     "zone": "question",
+     "bboxPt": [
+      68.3,
+      94.4,
+      515.9,
+      552.5
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x1231](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/cf3f18d2f2e609287969a4a6fff7be5a4926fa43bec139395075314e6b15efa1.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "cfb556dc66781395540b3f211c0a5a8d211db3eb5d6fa56bed9db884e7d119cd",
+   "file": "figures/cfb556dc66781395540b3f211c0a5a8d211db3eb5d6fa56bed9db884e7d119cd.webp",
+   "width": 860,
+   "height": 568,
+   "bytes": 28150,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/cfb556dc66781395540b3f211c0a5a8d211db3eb5d6fa56bed9db884e7d119cd.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/cfb556dc66781395540b3f211c0a5a8d211db3eb5d6fa56bed9db884e7d119cd.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2017-2017/1-q15-k4t8rl",
+     "banca": "ETEC",
+     "year": 2017,
+     "subject": "geografia",
+     "questionNumber": 15,
+     "figureKind": "esquema",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201718301/Prova_1modulo.pdf",
+     "sourcePdfSha256": "d1604110ff1df1dc22d67ca1e6c23a5eac22ceff5ad1f064071126c9609f4cc8",
+     "sourcePdfPage": 9,
+     "zone": "base-text",
+     "bboxPt": [
+      150.7,
+      203.1,
+      434.1,
+      391.5
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|860x568](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/cfb556dc66781395540b3f211c0a5a8d211db3eb5d6fa56bed9db884e7d119cd.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "d2afc01c10632a24f8e1a8497c8fdef8795b8bb204951089ae32826798d29190",
+   "file": "figures/d2afc01c10632a24f8e1a8497c8fdef8795b8bb204951089ae32826798d29190.webp",
+   "width": 1200,
+   "height": 266,
+   "bytes": 32764,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/d2afc01c10632a24f8e1a8497c8fdef8795b8bb204951089ae32826798d29190.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/d2afc01c10632a24f8e1a8497c8fdef8795b8bb204951089ae32826798d29190.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2019-2019/1-q34-1798iah",
+     "banca": "ETEC",
+     "year": 2019,
+     "subject": "matematica",
+     "questionNumber": 34,
+     "figureKind": "tabela",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/201917532/Prova_1modulo.pdf",
+     "sourcePdfSha256": "6ac0aef09ce612768edea553c9187a8608932a08bfd7f2d489022726e0499231",
+     "sourcePdfPage": 17,
+     "zone": "question",
+     "bboxPt": [
+      35.5,
+      41.6,
+      553.8,
+      155.7
+     ],
+     "promptOverlap": 1.0,
+     "markdown": "![figura|1200x266](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/d2afc01c10632a24f8e1a8497c8fdef8795b8bb204951089ae32826798d29190.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "d4767c5a007b17eb08a4ec831b849e07da1c8e406f58f5d780e27f56ecaeb696",
+   "file": "figures/d4767c5a007b17eb08a4ec831b849e07da1c8e406f58f5d780e27f56ecaeb696.webp",
+   "width": 825,
+   "height": 590,
+   "bytes": 13240,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/d4767c5a007b17eb08a4ec831b849e07da1c8e406f58f5d780e27f56ecaeb696.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/d4767c5a007b17eb08a4ec831b849e07da1c8e406f58f5d780e27f56ecaeb696.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2024-2024/2-q33-1gcddux",
+     "banca": "ETEC",
+     "year": 2024,
+     "subject": "matematica",
+     "questionNumber": 33,
+     "figureKind": "esquema",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20242918930/Prova.pdf",
+     "sourcePdfSha256": "d057529a7101cafac67a76fd099215a0d917501e54b183ab03d23a38d798c761",
+     "sourcePdfPage": 15,
+     "zone": "question",
+     "bboxPt": [
+      154.0,
+      356.2,
+      431.6,
+      552.7
+     ],
+     "promptOverlap": 0.97,
+     "markdown": "![figura|825x590](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/d4767c5a007b17eb08a4ec831b849e07da1c8e406f58f5d780e27f56ecaeb696.webp)"
+    }
+   ]
+  },
+  {
+   "sha256": "e515a01c82b147c23566421d3d567886beceb70a2606ea26161d81a488bb41be",
+   "file": "figures/e515a01c82b147c23566421d3d567886beceb70a2606ea26161d81a488bb41be.webp",
+   "width": 733,
+   "height": 443,
+   "bytes": 7702,
+   "hostedUrlTemplate": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/{sha256}.webp",
+   "hostedUrl": "https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/e515a01c82b147c23566421d3d567886beceb70a2606ea26161d81a488bb41be.webp",
+   "mirrorUrl": "https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/e515a01c82b147c23566421d3d567886beceb70a2606ea26161d81a488bb41be.webp",
+   "questions": [
+    {
+     "externalId": "official:etec-2026-2026/2-q39-1wi5zh9",
+     "banca": "ETEC",
+     "year": 2026,
+     "subject": "ciencias",
+     "questionNumber": 39,
+     "figureKind": "imagem",
+     "sourcePdfUrl": "https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/20262210689/A-CADERNO-VESTIBULINHO-2SEM2026.pdf",
+     "sourcePdfSha256": "c0804a31a4f951f94668a2c4714ea085b343e6d155b81ebbd00014e635178a6a",
+     "sourcePdfPage": 18,
+     "zone": "question",
+     "bboxPt": [
+      167.1,
+      404.0,
+      414.4,
+      558.2
+     ],
+     "promptOverlap": 0.37,
+     "markdown": "![figura|733x443](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/e515a01c82b147c23566421d3d567886beceb70a2606ea26161d81a488bb41be.webp)"
+    }
+   ]
+  }
+ ]
+}
