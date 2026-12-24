@@ -50,8 +50,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O goStudy usa a foto que você escolher só para resolver a questão que você fotografou.",
-          "cameraPermission": "O goStudy usa a câmera só para fotografar a questão que você quer resolver."
+          "photosPermission": "O goStudy usa a foto que voc\u00ea escolher s\u00f3 para resolver a quest\u00e3o que voc\u00ea fotografou.",
+          "cameraPermission": "O goStudy usa a c\u00e2mera s\u00f3 para fotografar a quest\u00e3o que voc\u00ea quer resolver."
         }
       ],
       "./plugins/with-min-sdk.js"
@@ -69,11 +69,7 @@
     "ios": {
       "bundleIdentifier": "app.gostudy",
       "supportsTablet": false,
-      "icon": {
-        "light": "./assets/icon-ios-light.png",
-        "dark": "./assets/icon-ios-dark.png",
-        "tinted": "./assets/icon-ios-tinted.png"
-      }
+      "icon": "./assets/AppIcon.icon"
     }
   }
 }
