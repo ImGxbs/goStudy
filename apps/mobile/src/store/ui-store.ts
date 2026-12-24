@@ -1,0 +1,142 @@
+import { create } from "zustand";
+
+import { clampFontScale, DEFAULT_FONT_SCALE } from "@study-platform/core";
+import { DEFAULT_LOCALE, type Locale } from "@study-platform/i18n";
+import { DEFAULT_THEME } from "@study-platform/theme";
+
+import type { LowEndMode } from "../services/device-profile-logic";
+
+/**
+ * Ephemeral UI state only (decision D3). SQLite is the data truth:
+ * settings are restored into this store on launch/focus by the
+ * settings service and persisted back on change (Stage 3).
+ */
+interface UiState {
+  locale: Locale;
+  themeId: string;
+  fontScale: number;
+  /** In-app motion opt-out (animation pass); system reduce-motion also applies. */
+  reduceMotion: boolean;
+  /** Tasteful haptics on primary/feedback actions (animation pass). */
+  hapticsEnabled: boolean;
+  /**
+   * Sessão viva optional feedback sound: OFF by default, persisted.
+   * Playback logic/earcons live in session/session-viva-logic; no
+   * native audio module is bundled yet (Expo Go risk), so enabling
+   * it today only records the preference — see the logic header.
+   */
+  feedbackSoundEnabled: boolean;
+  /**
+   * Sessão viva Now Bar: while a timed session (simulado/Desafie-se)
+   * runs, the island morphs into a timer+progress+pause pill and
+   * returns to the 4 tabs when this clears. Ephemeral only; the
+   * pause callback belongs to the live session and is never
+   * persisted.
+   */
+  nowBar: {
+    label: string;
+    detail: string;
+    remainingSeconds: number | null;
+    /** 0..1 session progress. */
+    progress: number;
+    paused: boolean;
+    onTogglePause: () => void;
+  } | null;
+  /** Slice 3 M9: low-end override (auto/on/off), persisted setting. */
+  lowEndMode: LowEndMode;
+  /** Slice 3 M9: detected weak device; null until the device read lands. */
+  deviceWeak: boolean | null;
+  /** Slice 3 data saver: automatic fills only on Wi-Fi, persisted. */
+  wifiOnlyFills: boolean;
+  /** Slice 7 accessibility presets (persisted in slice7Settings). */
+  easyReading: boolean;
+  highContrast: boolean;
+  readForMe: boolean;
+  extraTimePercent: number;
+  /**
+   * Hub <-> section exit phase (smooth-transition pass): set while
+   * the outgoing section dims/slides away, cleared in the same batch
+   * that swaps the section param so the incoming settle overlaps it.
+   * Ephemeral presentation state only, never persisted.
+   */
+  sectionExit: { pathname: string; direction: 1 | -1; nonce: number } | null;
+  /**
+   * R2.4 total focus mode: hides the island menu/badges behind a
+   * distraction-free overlay. Ephemeral only — exiting restores the
+   * exact previous UI; never persisted, never traps the user.
+   */
+  focusMode: boolean;
+  setFocusMode: (focusMode: boolean) => void;
+  setLocale: (locale: Locale) => void;
+  setThemeId: (themeId: string) => void;
+  setFontScale: (fontScale: number) => void;
+  setReduceMotion: (reduceMotion: boolean) => void;
+  setHapticsEnabled: (hapticsEnabled: boolean) => void;
+  setFeedbackSoundEnabled: (feedbackSoundEnabled: boolean) => void;
+  setNowBar: (nowBar: UiState["nowBar"]) => void;
+  setLowEndMode: (lowEndMode: LowEndMode) => void;
+  setDeviceWeak: (deviceWeak: boolean | null) => void;
+  setWifiOnlyFills: (wifiOnlyFills: boolean) => void;
+  applyAccessibility: (accessibility: {
+    easyReading: boolean;
+    highContrast: boolean;
+    readForMe: boolean;
+    extraTimePercent: number;
+  }) => void;
+  setSectionExit: (sectionExit: UiState["sectionExit"]) => void;
+  applySettings: (settings: {
+    locale: Locale;
+    themeId: string;
+    fontScale: number;
+    reduceMotion: boolean;
+    hapticsEnabled: boolean;
+    feedbackSoundEnabled: boolean;
+    lowEndMode: LowEndMode;
+    wifiOnlyFills: boolean;
+  }) => void;
+}
+
+export const useUiStore = create<UiState>()((set) => ({
+  locale: DEFAULT_LOCALE,
+  themeId: DEFAULT_THEME.id,
+  fontScale: DEFAULT_FONT_SCALE,
+  reduceMotion: false,
+  hapticsEnabled: true,
+  feedbackSoundEnabled: false,
+  nowBar: null,
+  lowEndMode: "auto",
+  deviceWeak: null,
+  wifiOnlyFills: false,
+  easyReading: false,
+  highContrast: false,
+  readForMe: false,
+  extraTimePercent: 0,
+  sectionExit: null,
+  focusMode: false,
+  setFocusMode: (focusMode) => set({ focusMode }),
+  setLocale: (locale) => set({ locale }),
+  setThemeId: (themeId) => set({ themeId }),
+  setFontScale: (fontScale) => set({ fontScale: clampFontScale(fontScale) }),
+  setReduceMotion: (reduceMotion) => set({ reduceMotion }),
+  setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
+  setFeedbackSoundEnabled: (feedbackSoundEnabled) => set({ feedbackSoundEnabled }),
+  setNowBar: (nowBar) => set({ nowBar }),
+  setLowEndMode: (lowEndMode) => set({ lowEndMode }),
+  setDeviceWeak: (deviceWeak) => set({ deviceWeak }),
+  setWifiOnlyFills: (wifiOnlyFills) => set({ wifiOnlyFills }),
+  applyAccessibility: (accessibility) => set({ ...accessibility }),
+  setSectionExit: (sectionExit) => set({ sectionExit }),
+  applySettings: (settings) =>
+    set({
+      locale: settings.locale,
+      themeId: settings.themeId,
+      fontScale: clampFontScale(settings.fontScale),
+      // R2.20 persisted toggles. The system reduced-motion setting
+      // still overrides in useReducedMotion (OR semantics).
+      reduceMotion: settings.reduceMotion,
+      hapticsEnabled: settings.hapticsEnabled,
+      feedbackSoundEnabled: settings.feedbackSoundEnabled,
+      lowEndMode: settings.lowEndMode,
+      wifiOnlyFills: settings.wifiOnlyFills,
+    }),
+}));

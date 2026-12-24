@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  hasRichImages,
+  isImageUrl,
+  limitPreviewImages,
+  parseRichText,
+  richTextImageMaxHeight,
+  richTextPlain,
+  RICH_TEXT_IMAGE_MAX_HEIGHT,
+  RICH_TEXT_PREVIEW_IMAGE_MAX_HEIGHT,
+} from "./rich-text-logic";
+
+describe("parseRichText", () => {
+  it("returns plain text untouched when there is no image", () => {
+    expect(parseRichText("Quanto é 2 + 2?")).toEqual([{ kind: "text", text: "Quanto é 2 + 2?" }]);
+    expect(parseRichText("")).toEqual([]);
+    expect(hasRichImages("sem imagem")).toBe(false);
+  });
+
+  it("parses markdown images with alt text", () => {
+    expect(parseRichText("Observe: ![gráfico](https://example.com/g.png) e responda.")).toEqual([
+      { kind: "text", text: "Observe: " },
+      { kind: "image", url: "https://example.com/g.png", alt: "gráfico" },
+      { kind: "text", text: " e responda." },
+    ]);
+  });
+
+  it("parses bare image URLs left by legacy ENEM import", () => {
+    const segments = parseRichText("Observe o gráfico. https://example.com/g.png\n\nA função é");
+    expect(segments).toContainEqual({ kind: "image", url: "https://example.com/g.png", alt: null });
+    expect(richTextPlain("Observe o gráfico. https://example.com/g.png A função é")).toBe(
+      "Observe o gráfico. A função é",
+    );
+  });
+
+  it("handles an option that is only an image URL", () => {
+    expect(parseRichText("https://example.com/alt-a.jpg")).toEqual([
+      { kind: "image", url: "https://example.com/alt-a.jpg", alt: null },
+    ]);
+  });
+
+  it("handles multiple images and query strings", () => {
+    const segments = parseRichText("![a](https://x.com/1.png?w=800) meio https://x.com/2.webp fim");
+    expect(segments.filter((s) => s.kind === "image")).toHaveLength(2);
+    expect(segments[0]).toMatchObject({ url: "https://x.com/1.png?w=800" });
+  });
+
+  it("keeps non-image URLs and malformed markdown as text", () => {
+    expect(parseRichText("Veja https://example.com/artigo para mais.")).toEqual([
+      { kind: "text", text: "Veja https://example.com/artigo para mais." },
+    ]);
+    const malformed = "![grafico](https://example.com/g.png";
+    expect(hasRichImages(malformed)).toBe(true); // bare URL still recovered
+    expect(parseRichText("![x](notaurl)")).toEqual([{ kind: "text", text: "![x](notaurl)" }]);
+  });
+
+  it("does not swallow trailing sentence punctuation", () => {
+    const segments = parseRichText("Veja https://example.com/g.png.");
+    expect(segments).toContainEqual({ kind: "image", url: "https://example.com/g.png", alt: null });
+  });
+
+  it("isImageUrl accepts image extensions only", () => {
+    expect(isImageUrl("https://x.com/a.PNG")).toBe(true);
+    expect(isImageUrl("https://x.com/a.pdf")).toBe(false);
+    expect(isImageUrl("ftp://x.com/a.png")).toBe(false);
+  });
+});
+
+describe("preview image caps", () => {
+  it("full rendering keeps the default cap, previews cap lower", () => {
+    expect(richTextImageMaxHeight()).toBe(RICH_TEXT_IMAGE_MAX_HEIGHT);
+    expect(richTextImageMaxHeight(3)).toBe(RICH_TEXT_PREVIEW_IMAGE_MAX_HEIGHT);
+    expect(richTextImageMaxHeight(3, 80)).toBe(80);
+    expect(richTextImageMaxHeight(undefined, 200)).toBe(200);
+    expect(richTextImageMaxHeight(3, 0)).toBe(RICH_TEXT_PREVIEW_IMAGE_MAX_HEIGHT);
+  });
+
+  it("previews keep only the first image; full text keeps all", () => {
+    const segments = parseRichText(
+      "Veja ![a](https://x.com/a.png) e ![b](https://x.com/b.png) fim",
+    );
+    expect(segments.filter((s) => s.kind === "image")).toHaveLength(2);
+    const preview = limitPreviewImages(segments, true);
+    expect(preview.filter((s) => s.kind === "image")).toHaveLength(1);
+    expect(limitPreviewImages(segments, false)).toBe(segments);
+  });
+});
