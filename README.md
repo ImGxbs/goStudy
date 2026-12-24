@@ -40,6 +40,7 @@ Offline-first, local-first study platform (goStudy). Android first (installable 
 Requirements: Node.js ^22.13.0 || ^24.3.0 (Expo SDK 58), pnpm 9.15.4.
 
 ```bash
+node tools/generate-assets.mjs   # restore icon/splash PNGs (byte-exact, SHA-256 verified)
 pnpm install
 pnpm run typecheck && pnpm run lint && pnpm run test
 pnpm dev   # Expo dev server; open in Expo Go on Android
