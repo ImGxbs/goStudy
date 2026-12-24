@@ -1,4 +1,5 @@
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { usePressMotion } from "../motion";
 
@@ -27,7 +28,7 @@ interface FeatureCardProps {
    * already owns it. Default is "compact" — vivid is opt-in, so a
    * new card can never silently spend the budget.
    */
-  variant?: "vivid" | "compact" | undefined;
+  variant?: "vivid" | "compact" | "row" | undefined;
   /** Optional x/y progress bar (Netflix-style continue signal). */
   progress?: { value: number; label: string } | undefined;
 }
@@ -63,7 +64,8 @@ export function FeatureCard({
   const typography = useTypography();
   const press = usePressMotion({ haptic: "light" });
   const vividClaim = useEmphasisClaim(variant === "vivid" ? "feature" : null);
-  const compact = variant === "compact" || !vividClaim;
+  const row = variant === "row";
+  const compact = variant === "compact" || (!row && !vividClaim);
   const roles = typeRoles(typography);
   const badge = accentBadge(theme, area.accent);
   const compactLine = compactCardLine(subtitle, meta);
@@ -73,7 +75,7 @@ export function FeatureCard({
     // 176 left a band of empty gradient on short-subtitle cards.
     // Row equalization is preserved by flex: 1 on pressable/card —
     // a taller sibling still stretches this card to match.
-    pressable: { flex: 1, minWidth: 0, minHeight: compact ? 112 : 152 },
+    pressable: { flex: 1, minWidth: 0, minHeight: row ? 84 : compact ? 112 : 152 },
     card: { flex: 1, minWidth: 0, minHeight: compact ? 112 : 152 },
     content: {
       flex: 1,
@@ -82,6 +84,35 @@ export function FeatureCard({
       justifyContent: "space-between",
       gap: compact ? theme.spacing.sm : theme.spacing.md,
     },
+    rowSurface: {
+      flex: 1,
+      minHeight: 84,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderRadius: 28,
+      borderCurve: theme.effects.cornerCurve,
+      borderWidth: theme.effects.cardBorderWidth,
+      borderColor: theme.effects.translucent
+        ? theme.colors.glassBorder
+        : theme.colors.outlineVariant,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      overflow: "hidden",
+      ...shadowStyle(theme, theme.elevation.level1),
+    },
+    rowTile: {
+      width: 56,
+      height: 56,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+    },
+    rowTexts: { flex: 1, minWidth: 0, gap: 2 },
+    rowTitle: { color: theme.colors.onSurface, ...roles.cardTitle, fontWeight: "800" as const },
+    rowSubtitle: { color: theme.colors.onSurfaceMuted, ...roles.meta, fontWeight: "500" as const },
     compactSurface: {
       flex: 1,
       minHeight: 112,
@@ -138,7 +169,25 @@ export function FeatureCard({
       ) : null}
     </View>
   );
-  const content = compact ? (
+  const content = row ? (
+    <GlassSurface style={styles.rowSurface}>
+      <LinearGradient
+        colors={[area.gradient[0], area.gradient[1]]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.rowTile}
+      >
+        <Icon name={icon} size={28} color={area.onContainer} />
+      </LinearGradient>
+      <View style={styles.rowTexts}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {compactLine ? <Text style={styles.rowSubtitle}>{compactLine}</Text> : null}
+      </View>
+      {onPress ? (
+        <Icon name={registryIcon("chevron")} size={22} color={theme.colors.onSurfaceMuted} />
+      ) : null}
+    </GlassSurface>
+  ) : compact ? (
     <GlassSurface style={styles.compactSurface}>
       <View style={styles.content}>
         <View style={styles.compactTop}>

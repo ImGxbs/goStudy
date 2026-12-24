@@ -27,7 +27,6 @@ import { ExpandedFlashcard } from "../../src/components/learning/expanded-flashc
 import { EmptyState } from "../../src/components/empty-state";
 import { DoneRow, FeatureCard } from "../../src/components/feature-card";
 import { GlassIconTile, GradientSurface } from "../../src/components/gradient-surface";
-import { CardRow } from "../../src/components/hub";
 import { BACK_PRIORITY } from "../../src/navigation/back-registry";
 import { useBackHandler } from "../../src/navigation/use-back-handler";
 import { HeroCard } from "../../src/components/hero-card";
@@ -846,7 +845,8 @@ export default function HomeScreen() {
       case "firstUse":
         return (
           <HeroCard
-            area={theme.areas.study}
+            area={theme.areas.ai}
+            gradient={["#C2185B", "#A4136B"]}
             icon="compass-outline"
             eyebrow={t("declutter.todaySubtitle")}
             title={t("declutter.goalHeroTitle")}
@@ -873,7 +873,8 @@ export default function HomeScreen() {
             : null;
         return (
           <HeroCard
-            area={theme.areas.study}
+            area={theme.areas.ai}
+            gradient={["#C2185B", "#A4136B"]}
             icon="play"
             eyebrow={[continueEntry.subject.name, continueEntry.topic?.name]
               .filter(Boolean)
@@ -935,24 +936,22 @@ export default function HomeScreen() {
 
   return (
     <Screen
-      eyebrow={
+      title={
         activeProfile
           ? t(
               `homeLayout.greeting${greetingPeriod(new Date().getHours()) === "morning" ? "Morning" : greetingPeriod(new Date().getHours()) === "afternoon" ? "Afternoon" : "Evening"}`,
-              {
-                name: firstName(activeProfile.displayName),
-              },
+              { name: firstName(activeProfile.displayName) },
             )
           : t("home.greetingNoProfile")
       }
-      title={t(
-        continueEntry || distinctResume
-          ? "homeLayout.continueHeadline"
-          : "homeLayout.startHeadline",
-      )}
       subtitle={
         performance
           ? [
+              t(
+                continueEntry || distinctResume
+                  ? "homeLayout.continueHeadline"
+                  : "homeLayout.startHeadline",
+              ),
               t("retention.flexibleHeadline", {
                 kept: performance.retentionSummary.weekly.last7PlanKeptDays,
               }),
@@ -961,14 +960,6 @@ export default function HomeScreen() {
               }),
             ].join(" · ")
           : t("declutter.todaySubtitle")
-      }
-      headerChip={
-        performance && performance.streak.current > 0
-          ? {
-              icon: "fire",
-              label: t("homeLayout.streakChip", { count: performance.streak.current }),
-            }
-          : undefined
       }
       headerAction={{
         icon: "cog-outline",
@@ -1020,7 +1011,7 @@ export default function HomeScreen() {
                  the session; secondaries stay suppressed until
                  the win (seeded flashcards below remain). */
               <HeroCard
-                area={theme.areas.practice}
+                area={theme.areas.ai}
                 icon="trophy-outline"
                 eyebrow={t("firstWin.homeHeroEyebrow")}
                 title={t(
@@ -1260,9 +1251,9 @@ export default function HomeScreen() {
                 />
               </>
             ) : (
-              <CardRow>
+              <>
                 <FeatureCard
-                  variant="compact"
+                  variant="row"
                   area={theme.areas.practice}
                   icon="calendar-check"
                   title={t("declutter.dailyQuestions")}
@@ -1279,7 +1270,7 @@ export default function HomeScreen() {
                   onPress={openDaily}
                 />
                 <FeatureCard
-                  variant="compact"
+                  variant="row"
                   area={theme.areas.planning}
                   icon="calendar-today"
                   title={t("declutter.agendaToday")}
@@ -1300,7 +1291,7 @@ export default function HomeScreen() {
                     router.navigate({ pathname: "/progress", params: { section: "agenda" } })
                   }
                 />
-              </CardRow>
+              </>
             )}
             {/* Retention/micro-sessions after today's primary
                 surfaces: weekly+presence already headline the

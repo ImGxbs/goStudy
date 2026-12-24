@@ -1,4 +1,5 @@
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
@@ -25,12 +26,12 @@ import { accentBadge, typeRoles } from "./ui-rhythm";
 
 function subjectAreas(theme: ReturnType<typeof useTheme>): AreaTokens[] {
   return [
-    theme.areas.study,
-    theme.areas.home,
-    theme.areas.ai,
-    theme.areas.planning,
     theme.areas.practice,
+    theme.areas.study,
     theme.areas.settings,
+    theme.areas.planning,
+    theme.areas.ai,
+    theme.areas.home,
   ];
 }
 
@@ -425,57 +426,66 @@ function SubjectTile({
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
+  const locale = useUiStore((state) => state.locale);
   const roles = typeRoles(typography);
   const press = usePressMotion({ haptic: "light" });
+  const meta =
+    row.lessonsTotal > 0
+      ? `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${formatPercent(row.fraction, locale)}`
+      : t("homeLayout.newSubject");
   return (
     <Pressable
       {...press.handlers}
       style={{ flex: 1, minWidth: 0 }}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={row.subject.name}
+      accessibilityLabel={[row.subject.name, meta].join(". ")}
       accessibilityHint={t("homeLayout.openSubjectHint")}
     >
-      <Animated.View
-        style={[
-          press.style,
-          {
-            minHeight: 92,
-            alignItems: "center",
-            justifyContent: "center",
-            gap: theme.spacing.sm,
-            padding: theme.spacing.sm,
-            borderRadius: theme.shape.card,
-            borderWidth: 1,
-            borderColor: theme.colors.divider,
-            backgroundColor: theme.colors.surface,
-          },
-        ]}
-      >
-        <View
+      <Animated.View style={press.style}>
+        <LinearGradient
+          colors={[area.gradient[0], area.gradient[1]]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={{
-            width: 44,
-            height: 44,
-            borderRadius: theme.shape.tile,
-            borderWidth: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            ...accentBadge(theme, area.accent),
+            minHeight: 148,
+            justifyContent: "space-between",
+            gap: theme.spacing.md,
+            padding: 16,
+            borderRadius: 28,
+            overflow: "hidden",
           }}
         >
-          <Icon name={subjectIcon(row)} size={24} color={area.accent} />
-        </View>
-        <Text
-          numberOfLines={2}
-          style={{
-            color: theme.colors.onSurface,
-            ...roles.meta,
-            fontWeight: "700",
-            textAlign: "center",
-          }}
-        >
-          {row.subject.name}
-        </Text>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 14,
+              backgroundColor: "rgba(255,255,255,0.22)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "800" }}>
+              {row.subject.name.trim().charAt(0).toUpperCase()}
+            </Text>
+          </View>
+          <View style={{ gap: 4 }}>
+            <Text
+              numberOfLines={2}
+              style={{ color: area.onContainer, ...roles.cardTitle, fontWeight: "800" }}
+            >
+              {row.subject.name}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={{ color: area.onContainerMuted, ...roles.meta, fontWeight: "500" }}
+            >
+              {meta}
+            </Text>
+            <ProgressBar value={row.fraction} accessibilityLabel={meta} color={theme.colors.ctaSurface} />
+          </View>
+        </LinearGradient>
       </Animated.View>
     </Pressable>
   );
@@ -501,14 +511,21 @@ export function SubjectTilesSection({
         actionLabel={t("homeLayout.seeAllSubjects")}
         onAction={onSeeAll}
       />
-      <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-        {rows.map((row, index) => (
-          <SubjectTile
-            key={row.subject.id}
-            row={row}
-            area={areas[index % areas.length] ?? theme.areas.study}
-            onPress={() => onOpenSubject(row.subject.id)}
-          />
+      <View style={{ gap: 12 }}>
+        {Array.from({ length: Math.ceil(rows.length / 2) }, (_, rowIndex) => (
+          <View key={rowIndex} style={{ flexDirection: "row", gap: 12 }}>
+            {rows.slice(rowIndex * 2, rowIndex * 2 + 2).map((row, index) => (
+              <SubjectTile
+                key={row.subject.id}
+                row={row}
+                area={areas[(rowIndex * 2 + index) % areas.length] ?? theme.areas.study}
+                onPress={() => onOpenSubject(row.subject.id)}
+              />
+            ))}
+            {rows.slice(rowIndex * 2, rowIndex * 2 + 2).length === 1 ? (
+              <View style={{ flex: 1 }} />
+            ) : null}
+          </View>
         ))}
       </View>
     </View>

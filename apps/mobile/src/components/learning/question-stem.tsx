@@ -29,7 +29,7 @@ interface QuestionStemCardProps {
 export function QuestionStemCard({ prompt, meta, children }: QuestionStemCardProps) {
   const theme = useTheme();
   const typography = useTypography();
-  const area = theme.areas.practice;
+  const area = theme.areas.ai;
   const paragraphs = splitStemParagraphs(prompt);
   const styles = StyleSheet.create({
     accent: {
@@ -61,7 +61,6 @@ export function QuestionStemCard({ prompt, meta, children }: QuestionStemCardPro
   });
   return (
     <Card>
-      <View style={styles.accent} />
       {meta ? <View style={styles.metaRow}>{meta}</View> : null}
       {paragraphs.map((paragraph, index) =>
         paragraph.kind === "baseText" ? (

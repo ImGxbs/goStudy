@@ -415,8 +415,8 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   const styles = StyleSheet.create({
     wrapper: {
       position: "absolute",
-      left: theme.spacing.md,
-      right: theme.spacing.md,
+      left: 20,
+      right: 20,
       bottom: Math.max(insets.bottom, theme.spacing.md),
       backgroundColor: theme.colors.islandSurface,
       borderRadius: theme.shape.island,

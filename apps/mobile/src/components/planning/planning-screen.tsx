@@ -914,8 +914,8 @@ export function PlanningScreen() {
   const pendingTasks = data.tasks.filter((task) => task.status !== "done").length;
   const timerMeta = `${statusLabel} · ${formatClock(clockMs)}`;
   const agendaSubtitle = `${t("planning.viewDay")} · ${t("planning.viewWeek")}`;
-  const tasksMeta = `${pendingTasks} ${t("planning.pending")}`;
-  const goalsMeta = `${data.goals.length} ${t("planning.goalsTitle")}`;
+  const tasksMeta = t("planning.pendingCount", { count: pendingTasks });
+  const goalsMeta = t("planning.goalsCount", { count: data.goals.length });
   const phaseTotalMinutes =
     timer.phase === "focus"
       ? data.pomodoroConfig.focusMinutes
@@ -1557,6 +1557,7 @@ export function PlanningScreen() {
             {/* Primary: Desempenho hero (level/XP badge), first. */}
             <HeroCard
               area={theme.areas.ai}
+              gradient={["#7B2FF7", "#5B21B6"]}
               icon="chart-line"
               title={t("declutter.progressPrimary")}
               subtitle={t("declutter.progressPrimarySubtitle")}
@@ -1580,9 +1581,9 @@ export function PlanningScreen() {
               onPress={() => open("performance")}
             />
             {/* Secondary: at most four visible cards. */}
-            <CardRow>
+            <>
               <FeatureCard
-                variant="compact"
+                variant="row"
                 area={theme.areas.home}
                 icon="calendar-month-outline"
                 title={t("planning.agendaTitle")}
@@ -1591,7 +1592,7 @@ export function PlanningScreen() {
                 onPress={() => open("agenda")}
               />
               <FeatureCard
-                variant="compact"
+                variant="row"
                 area={theme.areas.planning}
                 icon="timer-outline"
                 title={t("planning.timerTitle")}
@@ -1599,10 +1600,8 @@ export function PlanningScreen() {
                 meta={timerMeta}
                 onPress={() => open("timer")}
               />
-            </CardRow>
-            <CardRow>
               <FeatureCard
-                variant="compact"
+                variant="row"
                 area={theme.areas.ai}
                 icon="target"
                 title={t("planning.goalsTitle")}
@@ -1611,7 +1610,7 @@ export function PlanningScreen() {
                 onPress={() => open("goals")}
               />
               <FeatureCard
-                variant="compact"
+                variant="row"
                 area={theme.areas.study}
                 icon="format-list-checks"
                 title={t("planning.tasksTitle")}
@@ -1619,7 +1618,7 @@ export function PlanningScreen() {
                 meta={tasksMeta}
                 onPress={() => open("tasks")}
               />
-            </CardRow>
+            </>
             {/* Everything else behind a discreet "Mais" toggle. */}
             <AppButton
               label={showMore ? t("ui.showLess") : t("declutter.more")}

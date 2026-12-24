@@ -653,7 +653,11 @@
     "seeAllSubjects": "See all",
     "lessonsOf": "{{subject}} · {{watched}} of {{total}} lessons",
     "openSubjectHint": "Opens the subject lessons",
-    "heroProgress": "{{percent}} done · {{watched}} of {{total}} lessons"
+    "heroProgress": "{{percent}} done · {{watched}} of {{total}} lessons",
+    "streakChip_one": "{{count}} day",
+    "streakChip_other": "{{count}} days",
+    "lessonsWord": "lessons",
+    "newSubject": "new"
   },
   "hub": {
     "backToHub": "Back",
@@ -936,7 +940,11 @@
     "topic": "Topic",
     "viewDay": "Day",
     "viewWeek": "Week",
-    "weekTotal": "Week: {{minutes}} min · {{sessions}} sessions"
+    "weekTotal": "Week: {{minutes}} min · {{sessions}} sessions",
+    "goalsCount_one": "{{count}} goal",
+    "goalsCount_other": "{{count}} goals",
+    "pendingCount_one": "{{count}} pending",
+    "pendingCount_other": "{{count}} pending"
   },
   "practice": {
     "abandonExam": "Abandon",
@@ -2264,7 +2272,9 @@
     "weekday3": "Wednesday",
     "weekday4": "Thursday",
     "weekday5": "Friday",
-    "weekday6": "Saturday"
+    "weekday6": "Saturday",
+    "totalStudyDays_one": "{{count}} study day in total",
+    "totalStudyDays_other": "{{count}} study days in total"
   },
   "content": {
     "calendarTitle": "Official calendar & bureaucracy",

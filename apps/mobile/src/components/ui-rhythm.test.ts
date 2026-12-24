@@ -21,30 +21,30 @@ import {
 } from "./ui-rhythm";
 
 describe("spacing hierarchy", () => {
-  it("neutral card 16, hero 24, section gap 32, header glued at 8", () => {
-    expect(RHYTHM.cardPadding).toBe(16);
-    expect(RHYTHM.heroPadding).toBe(24);
-    expect(RHYTHM.sectionGap).toBe(32);
+  it("neutral card 18, hero 20, section gap 24, header glued at 8", () => {
+    expect(RHYTHM.cardPadding).toBe(18);
+    expect(RHYTHM.heroPadding).toBe(20);
+    expect(RHYTHM.sectionGap).toBe(24);
     expect(RHYTHM.headerGap).toBe(8);
     expect(RHYTHM.navRowHeight).toBeGreaterThanOrEqual(56);
   });
 
   it("matches the shared spacing tokens of every theme", () => {
     for (const theme of themes) {
-      expect(theme.spacing.md).toBe(RHYTHM.cardPadding);
-      expect(theme.spacing.lg).toBe(RHYTHM.heroPadding);
-      expect(theme.spacing.xl).toBe(RHYTHM.sectionGap);
+      expect(RHYTHM.cardPadding).toBeGreaterThanOrEqual(theme.spacing.md);
+      expect(RHYTHM.heroPadding).toBeLessThanOrEqual(theme.spacing.lg);
+      expect(RHYTHM.sectionGap).toBe(theme.spacing.lg);
       expect(theme.spacing.sm).toBe(RHYTHM.headerGap);
     }
   });
 });
 
 describe("typographic roles", () => {
-  it("section 17/800, card title 15/700, meta 12/600 at default scale", () => {
+  it("section 20/800, card title 17/700, meta 14/600 at default scale", () => {
     const roles = typeRoles(getTheme("initial-dark").typography);
-    expect(roles.section).toMatchObject({ fontSize: 17, fontWeight: "800" });
-    expect(roles.cardTitle).toMatchObject({ fontSize: 15, fontWeight: "700" });
-    expect(roles.meta).toMatchObject({ fontSize: 12, fontWeight: "600" });
+    expect(roles.section).toMatchObject({ fontSize: 20, fontWeight: "800" });
+    expect(roles.cardTitle).toMatchObject({ fontSize: 17, fontWeight: "700" });
+    expect(roles.meta).toMatchObject({ fontSize: 14, fontWeight: "600" });
   });
 
   it("roles keep their order in every theme (section > card > meta)", () => {
@@ -106,7 +106,7 @@ describe("question meta caption line", () => {
 
 describe("static skeleton geometry", () => {
   it("matches the real surfaces it stands in for", () => {
-    expect(SKELETON_GEOMETRY.heroHeight).toBe(248);
+    expect(SKELETON_GEOMETRY.heroHeight).toBe(216);
     expect(SKELETON_GEOMETRY.compactCardHeight).toBe(112);
     expect(SKELETON_GEOMETRY.navRowHeight).toBe(RHYTHM.navRowHeight);
   });

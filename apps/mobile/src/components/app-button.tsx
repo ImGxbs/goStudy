@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { PressGlow, usePressMotion } from "../motion";
 
@@ -174,6 +175,15 @@ export function AppButton({
     >
       <Animated.View style={press.style}>
         <GlassSurface style={styles.button} intensityScale={0.8}>
+          {effective === "primary" && !disabled && theme.effects.gradientEnabled ? (
+            <LinearGradient
+              colors={[theme.areas.ai.gradient[0], theme.areas.ai.gradient[1]]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+          ) : null}
           {pressed && !disabled && !busy ? (
             <View style={styles.stateLayer} pointerEvents="none" />
           ) : null}

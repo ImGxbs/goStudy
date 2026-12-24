@@ -187,7 +187,7 @@ export default function SettingsScreen() {
   };
 
   const styles = StyleSheet.create({
-    sections: { gap: theme.spacing.xl },
+    sections: { gap: 14 },
     options: { gap: theme.spacing.xs },
     note: {
       fontSize: typography.body,

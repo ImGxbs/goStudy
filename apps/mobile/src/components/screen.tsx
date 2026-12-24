@@ -461,11 +461,11 @@ export function Screen({
       backgroundColor: shellBackground,
       // Direction A: 16dp screen margin + 16dp neutral-card
       // padding (was 24+24); hero/gradient cards keep 24 inside.
-      paddingHorizontal: theme.spacing.md,
+      paddingHorizontal: 20,
       paddingTop: theme.spacing.lg,
       paddingBottom: 120 + insets.bottom,
     },
-    surface: { gap: theme.spacing.md },
+    surface: { gap: 14 },
     eyebrow: {
       color: theme.colors.onSurfaceMuted,
       fontSize: typography.body,
@@ -478,7 +478,7 @@ export function Screen({
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.md,
+      paddingHorizontal: 20,
       borderRadius: theme.shape.full,
       backgroundColor: theme.colors.islandSurface,
       borderWidth: theme.components.navigationBorderWidth,

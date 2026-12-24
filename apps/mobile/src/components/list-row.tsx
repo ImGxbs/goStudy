@@ -63,15 +63,17 @@ export const ListRow = memo(function ListRow({
       paddingVertical: theme.spacing.sm,
     },
     badge: {
-      width: 44,
-      height: 44,
-      borderRadius: theme.shape.tile,
+      width: 52,
+      height: 52,
+      borderRadius: 16,
       borderCurve: theme.effects.cornerCurve,
       borderWidth: badgeTint && !selected ? 1 : 0,
       borderColor: badgeTint?.borderColor ?? "transparent",
       backgroundColor: selected
         ? theme.colors.chipSelectedSurface
-        : (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
+        : area && !surfaceArea
+          ? area.container
+          : (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -102,7 +104,7 @@ export const ListRow = memo(function ListRow({
               selected
                 ? theme.colors.onChipSelectedSurface
                 : area && !surfaceArea
-                  ? area.accent
+                  ? area.onContainer
                   : theme.colors.onSurfaceVariant
             }
           />
@@ -152,36 +154,30 @@ export const ListRow = memo(function ListRow({
 export function NavGroup({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const items = Children.toArray(children).filter(isValidElement);
+  // Identity prints: each navigation row is its own dark card with
+  // breathing room, not one grouped surface with hairlines.
   return (
-    <GlassSurface
-      style={{
-        borderRadius: theme.shape.card,
-        borderCurve: theme.effects.cornerCurve,
-        borderWidth: theme.effects.cardBorderWidth,
-        borderColor: theme.effects.translucent
-          ? theme.colors.glassBorder
-          : theme.colors.outlineVariant,
-        backgroundColor: theme.colors.surfaceContainerLow,
-        paddingHorizontal: RHYTHM.cardPadding,
-        paddingVertical: theme.spacing.xs,
-        overflow: "hidden",
-        ...shadowStyle(theme, theme.elevation.level1),
-      }}
-    >
-      {items.map((child, index) => (
-        <View key={child.key}>
-          {index > 0 ? (
-            <View
-              style={{
-                height: 1,
-                marginLeft: 44 + theme.spacing.md,
-                backgroundColor: theme.colors.divider,
-              }}
-            />
-          ) : null}
+    <View style={{ gap: 12 }}>
+      {items.map((child) => (
+        <GlassSurface
+          key={child.key}
+          style={{
+            borderRadius: 28,
+            borderCurve: theme.effects.cornerCurve,
+            borderWidth: theme.effects.cardBorderWidth,
+            borderColor: theme.effects.translucent
+              ? theme.colors.glassBorder
+              : theme.colors.outlineVariant,
+            backgroundColor: theme.colors.surfaceContainerLow,
+            paddingHorizontal: 16,
+            paddingVertical: 6,
+            overflow: "hidden",
+            ...shadowStyle(theme, theme.elevation.level1),
+          }}
+        >
           {child}
-        </View>
+        </GlassSurface>
       ))}
-    </GlassSurface>
+    </View>
   );
 }

@@ -46,9 +46,9 @@ describe("M11 golden-path invariants", () => {
     );
     // Direction A: nav rows read the 56dp floor from RHYTHM.
     expect(read("src/components/list-row.tsx")).toContain("minHeight: RHYTHM.navRowHeight");
-    expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 56");
+    expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 72");
     expect(read("src/components/text-field.tsx")).toContain("minHeight: 56");
-    expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 64");
+    expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 72");
     expect(read("src/components/island-tab-bar.tsx")).toContain("minHeight: 60");
     expect(read("src/components/section-header.tsx")).toContain("minHeight: 48");
     expect(read("src/components/segmented.tsx")).toContain("minHeight: 48");

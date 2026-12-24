@@ -653,7 +653,11 @@
     "seeAllSubjects": "Ver todas",
     "lessonsOf": "{{subject}} · {{watched}} de {{total}} aulas",
     "openSubjectHint": "Abre as aulas da matéria",
-    "heroProgress": "{{percent}} concluído · {{watched}} de {{total}} aulas"
+    "heroProgress": "{{percent}} concluído · {{watched}} de {{total}} aulas",
+    "streakChip_one": "{{count}} dia",
+    "streakChip_other": "{{count}} dias",
+    "lessonsWord": "aulas",
+    "newSubject": "novo"
   },
   "hub": {
     "backToHub": "Voltar",
@@ -936,7 +940,11 @@
     "topic": "Tópico",
     "viewDay": "Dia",
     "viewWeek": "Semana",
-    "weekTotal": "Semana: {{minutes}} min · {{sessions}} sessões"
+    "weekTotal": "Semana: {{minutes}} min · {{sessions}} sessões",
+    "goalsCount_one": "{{count}} meta",
+    "goalsCount_other": "{{count}} metas",
+    "pendingCount_one": "{{count}} pendente",
+    "pendingCount_other": "{{count}} pendentes"
   },
   "practice": {
     "abandonExam": "Abandonar",
@@ -2264,7 +2272,9 @@
     "weekday3": "quarta",
     "weekday4": "quinta",
     "weekday5": "sexta",
-    "weekday6": "sábado"
+    "weekday6": "sábado",
+    "totalStudyDays_one": "{{count}} dia de estudo no total",
+    "totalStudyDays_other": "{{count}} dias de estudo no total"
   },
   "content": {
     "calendarTitle": "Calendário oficial e burocracia",

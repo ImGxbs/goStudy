@@ -35,9 +35,9 @@ export function StatTile({ value, label, icon, area, accessibilityLabel }: StatT
     tile: {
       flex: 1,
       minWidth: 0,
-      minHeight: 96,
+      minHeight: 112,
       gap: theme.spacing.xs,
-      padding: theme.spacing.md,
+      padding: 18,
       borderRadius: theme.shape.card,
       borderCurve: theme.effects.cornerCurve,
       borderWidth: theme.effects.cardBorderWidth,

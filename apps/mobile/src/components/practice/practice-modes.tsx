@@ -69,7 +69,7 @@ import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
-import { CardRow, SectionBack } from "../hub";
+import { SectionBack } from "../hub";
 import type { IconName } from "../icon";
 import { QuestionAnnotationBar } from "../learning/annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
@@ -548,7 +548,8 @@ function ModesHome({
         </Card>
       ) : null}
       <HeroCard
-        area={theme.areas.practice}
+        area={theme.areas.ai}
+        gradient={["#E91E8C", "#8B3DFF"]}
         icon={MODE_ICONS.daily}
         title={t("practice.modes.dailyTitle")}
         subtitle={t("practice.modes.dailySubtitle")}
@@ -559,10 +560,10 @@ function ModesHome({
       />
       {/* Theory slice 4: honest near milestone in the hero area. */}
       {modesData.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
-      <CardRow>
+      <>
         <FeatureCard
           area={theme.areas.study}
-          variant="compact"
+          variant="row"
           icon={MODE_ICONS.fixation}
           title={t("practice.modes.fixationTitle")}
           subtitle={t("practice.modes.fixationSubtitle")}
@@ -570,7 +571,7 @@ function ModesHome({
         />
         <FeatureCard
           area={theme.areas.home}
-          variant="compact"
+          variant="row"
           icon={MODE_ICONS.review}
           title={t("practice.modes.reviewTitle")}
           subtitle={t("practice.modes.reviewSubtitle")}
@@ -581,11 +582,9 @@ function ModesHome({
           }
           onPress={() => onStart("review")}
         />
-      </CardRow>
-      <CardRow>
         <FeatureCard
           area={theme.areas.planning}
-          variant="compact"
+          variant="row"
           icon={MODE_ICONS.challenge}
           title={t("practice.modes.challengeTitle")}
           subtitle={t("practice.modes.challengeSubtitle")}
@@ -593,15 +592,16 @@ function ModesHome({
         />
         <FeatureCard
           area={theme.areas.ai}
-          variant="compact"
+          variant="row"
           icon={MODE_ICONS.simulado}
           title={t("practice.modes.simuladoTitle")}
           subtitle={t("practice.modes.simuladoSubtitle")}
           onPress={() => onStart("simulado")}
         />
-      </CardRow>
+      </>
       <Card accessibilityLabel={t("practice.modes.toolsTitle")}>
         <ListRow
+          area={theme.areas.settings}
           icon={TOOLS_ICON}
           label={t("practice.modes.toolsTitle")}
           subtitle={t("practice.modes.toolsSubtitle")}

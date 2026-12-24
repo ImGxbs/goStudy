@@ -39,6 +39,7 @@ export default tseslint.config(
             "primary",
             "cta",
             "compact",
+            "row",
             // Emphasis/motion intent identifiers (theory items 1+10).
             "supporting",
             "celebration",

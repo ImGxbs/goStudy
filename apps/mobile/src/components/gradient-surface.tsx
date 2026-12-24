@@ -108,6 +108,7 @@ interface GradientSurfaceProps {
   emphasis?: "hero" | "supporting" | undefined;
   /** Parent card already claimed; pass its verdict, don't re-claim. */
   vivid?: boolean | undefined;
+  gradient?: readonly [string, string] | undefined;
 }
 
 /**
@@ -131,6 +132,7 @@ export function GradientSurface({
   radius,
   emphasis = "hero",
   vivid: vividProp,
+  gradient,
 }: GradientSurfaceProps) {
   const theme = useTheme();
   const lowEnd = useLowEndMode();
@@ -155,21 +157,21 @@ export function GradientSurface({
     },
     circleLarge: {
       position: "absolute",
-      width: 190,
-      height: 190,
+      width: 180,
+      height: 180,
       borderRadius: theme.shape.full,
-      right: -72,
-      top: -84,
+      right: -64,
+      bottom: -88,
       backgroundColor: area.decorative,
       opacity: effects.decorativeShapeOpacity,
     },
     circleSmall: {
       position: "absolute",
-      width: 72,
-      height: 72,
+      width: 110,
+      height: 110,
       borderRadius: theme.shape.full,
-      right: 54,
-      bottom: -34,
+      right: -18,
+      bottom: -62,
       backgroundColor: area.decorative,
       opacity: effects.decorativeShapeOpacity,
     },
@@ -208,7 +210,7 @@ export function GradientSurface({
     <>
       <View style={styles.circleLarge} pointerEvents="none" />
       <View style={styles.circleSmall} pointerEvents="none" />
-      {decorativeIcon && effects.decorativeIconOpacity > 0 ? (
+      {decorativeIcon && decorativeSize > 0 && effects.decorativeIconOpacity > 0 ? (
         <View style={styles.decorativeIcon} pointerEvents="none">
           <Icon name={decorativeIcon} size={decorativeSize} color={area.decorative} />
         </View>
@@ -229,7 +231,7 @@ export function GradientSurface({
     return (
       <GlassSurface style={{ ...styles.surface, ...style }}>
         <LinearGradient
-          colors={[area.gradient[0], area.gradient[1]]}
+          colors={[gradient?.[0] ?? area.gradient[0], gradient?.[1] ?? area.gradient[1]]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
@@ -253,7 +255,7 @@ export function GradientSurface({
   }
   return (
     <LinearGradient
-      colors={[area.gradient[0], area.gradient[1]]}
+      colors={[gradient?.[0] ?? area.gradient[0], gradient?.[1] ?? area.gradient[1]]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.surface, style]}

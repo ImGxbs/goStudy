@@ -27,15 +27,15 @@ import type { Theme, TypographyTokens } from "@study-platform/theme";
 /** Spacing hierarchy (dp). Values match theme.spacing md/xl/sm. */
 export const RHYTHM = {
   /** Neutral Card / compact card inner padding. */
-  cardPadding: 16,
+  cardPadding: 18,
   /** Hero and vivid gradient card inner padding. */
-  heroPadding: 24,
+  heroPadding: 20,
   /** Gap between two sections of a hub. */
-  sectionGap: 32,
+  sectionGap: 24,
   /** Gap between a SectionHeader and the content it titles. */
   headerGap: 8,
   /** Navigation list-row floor (grouped rows, ≥48dp target). */
-  navRowHeight: 56,
+  navRowHeight: 72,
 } as const;
 
 /** Tabular figures for stats, timers and any compared numbers. */
@@ -63,10 +63,10 @@ export interface TypeRoles {
  * (label 13) and Material keep their proportionally smaller voice.
  */
 export function typeRoles(typography: TypographyTokens): TypeRoles {
-  const sectionSize = typography.label + 3;
-  const cardTitleSize = typography.label + 1;
-  const metaSize = typography.caption;
-  const statSize = typography.heading + 4;
+  const sectionSize = typography.label + 6;
+  const cardTitleSize = typography.label + 3;
+  const metaSize = typography.caption + 2;
+  const statSize = typography.heading + 9;
   return {
     hero: {
       fontSize: typography.title,
@@ -178,7 +178,7 @@ export function metaLineText(parts: readonly (string | null | undefined)[]): str
  * No shimmer/animation (weak devices, reduced motion, calm).
  */
 export const SKELETON_GEOMETRY = {
-  heroHeight: 248,
+  heroHeight: 216,
   compactCardHeight: 112,
   navRowHeight: RHYTHM.navRowHeight,
   sectionHeaderHeight: 36,

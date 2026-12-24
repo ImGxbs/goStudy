@@ -497,26 +497,26 @@ export function OptionRow({
             badgeFg: theme.colors.background,
           }
         : {
-            bg: selected ? theme.colors.primaryContainer : theme.colors.surfaceVariant,
+            bg: selected ? theme.colors.surfaceContainerHigh : theme.colors.surfaceContainerLow,
             fg: selected
-              ? theme.colors.onPrimaryContainer
+              ? theme.colors.onSurface
               : disabled
                 ? theme.colors.onSurfaceMuted
                 : theme.colors.onSurface,
-            border: selected ? theme.colors.primary : "transparent",
-            badgeBg: selected ? theme.colors.primary : theme.colors.surfaceElevated,
-            badgeFg: selected ? theme.colors.onPrimary : theme.colors.onSurfaceVariant,
+            border: selected ? theme.colors.islandSelected : "transparent",
+            badgeBg: selected ? theme.colors.islandSelected : theme.colors.surfaceContainerHighest,
+            badgeFg: selected ? theme.colors.onIslandSelected : theme.colors.onSurfaceVariant,
           };
   const gradientBorder = selected && !feedback && theme.effects.gradientEnabled && !lowEnd;
   const styles = StyleSheet.create({
     row: {
-      minHeight: 64,
+      minHeight: 72,
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing.md,
       paddingHorizontal: theme.spacing.md,
       paddingVertical: theme.spacing.sm,
-      borderRadius: theme.shape.large,
+      borderRadius: 28,
       borderWidth: 2,
       borderColor: gradientBorder ? "transparent" : palette.border,
       backgroundColor: palette.bg,
@@ -524,8 +524,8 @@ export function OptionRow({
       ...(flex ? { flex: 1 } : null),
     },
     badge: {
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       borderRadius: theme.shape.full,
       alignItems: "center",
       justifyContent: "center",
@@ -605,10 +605,10 @@ export function OptionRow({
     >
       {gradientBorder ? (
         <LinearGradient
-          colors={[...theme.areas.practice.gradient]}
+          colors={[...theme.areas.ai.gradient]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={{ borderRadius: theme.shape.large + 2, padding: 2 }}
+          style={{ borderRadius: 30, padding: 2 }}
         >
           {row}
         </LinearGradient>

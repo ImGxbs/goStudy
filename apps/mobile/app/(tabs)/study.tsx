@@ -11,6 +11,8 @@ import { Chip } from "../../src/components/chip";
 import { EmptyState } from "../../src/components/empty-state";
 import { FeatureCard } from "../../src/components/feature-card";
 import { HeroCard } from "../../src/components/hero-card";
+import { SubjectTilesSection } from "../../src/components/home-layout-sections";
+import { subjectTiles } from "../../src/home/home-layout-logic";
 import { CardRow, useSectionParam } from "../../src/components/hub";
 import { HubSkeleton } from "../../src/components/skeleton";
 import { Icon, type IconName } from "../../src/components/icon";
@@ -938,6 +940,7 @@ export default function StudyScreen() {
     hero.kind === "first" || hero.kind === "continue" ? (
       <HeroCard
         area={theme.areas.study}
+        gradient={["#067A4A", "#055C38"]}
         icon="play"
         eyebrow={t(
           hero.kind === "first" ? "declutter.firstLessonTitle" : "declutter.continueWatching",
@@ -960,6 +963,7 @@ export default function StudyScreen() {
     ) : hero.kind === "preparing" ? (
       <HeroCard
         area={theme.areas.study}
+        gradient={["#067A4A", "#055C38"]}
         icon="progress-clock"
         eyebrow={t("declutter.continueWatching")}
         title={
@@ -976,7 +980,7 @@ export default function StudyScreen() {
       />
     ) : hero.kind === "allDone" ? (
       <HeroCard
-        area={theme.areas.study}
+        area={theme.areas.ai}
         icon="check-circle-outline"
         title={t("declutter.allDoneTitle")}
         subtitle={t("declutter.allDoneSubtitle")}
@@ -1078,10 +1082,17 @@ export default function StudyScreen() {
             {heroCard}
             {assemblyStatus}
             {chosenTrack ? (
+              <SubjectTilesSection
+                rows={subjectTiles(data.subjects, data.topics, data.lessons)}
+                onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
+                onSeeAll={() => open("subjects")}
+              />
+            ) : null}
+            {chosenTrack ? (
               <>
-                <CardRow>
+                <>
                   <FeatureCard
-                    variant="compact"
+                    variant="row"
                     area={theme.areas.home}
                     icon="book-open"
                     title={t("declutter.subjectsButton")}
@@ -1091,7 +1102,7 @@ export default function StudyScreen() {
                     onPress={() => open("subjects")}
                   />
                   <FeatureCard
-                    variant="compact"
+                    variant="row"
                     area={theme.areas.planning}
                     icon="timer-outline"
                     title={t("declutter.quickReview")}
@@ -1100,10 +1111,8 @@ export default function StudyScreen() {
                     )}
                     onPress={() => open("review")}
                   />
-                </CardRow>
-                <CardRow>
                   <FeatureCard
-                    variant="compact"
+                    variant="row"
                     area={theme.areas.ai}
                     icon="note-text-outline"
                     title={t("declutter.notesButton")}
@@ -1111,14 +1120,14 @@ export default function StudyScreen() {
                     onPress={() => open("notes")}
                   />
                   <FeatureCard
-                    variant="compact"
+                    variant="row"
                     area={theme.areas.settings}
                     icon="magnify"
                     title={t("declutter.discoverButton")}
                     subtitle={t("declutter.discoverButtonSubtitle")}
                     onPress={() => open("discover")}
                   />
-                </CardRow>
+                </>
                 <NavGroup>
                   <ListRow
                     area={theme.areas.settings}

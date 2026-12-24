@@ -25,6 +25,7 @@ interface HeroCardProps {
   accessibilityHint?: string | undefined;
   /** Optional x/y progress bar under the subtitle (continue signal). */
   progress?: { value: number; label: string } | undefined;
+  gradient?: readonly [string, string] | undefined;
 }
 
 /**
@@ -48,6 +49,7 @@ export function HeroCard({
   accessibilityLabel,
   accessibilityHint,
   progress,
+  gradient,
 }: HeroCardProps) {
   const theme = useTheme();
   const typography = useTypography();
@@ -63,15 +65,15 @@ export function HeroCard({
   // (CTA/badge/progress); a title+subtitle hero at 248dp was mostly
   // empty gradient. Compact still grows past the floor if the
   // texts wrap (minHeight, not fixed height).
-  const heroMinHeight = ctaLabel || badgeLabel || progress ? 248 : 176;
+  const heroMinHeight = ctaLabel || badgeLabel || progress ? 216 : 168;
   const styles = StyleSheet.create({
     pressable: { minHeight: heroMinHeight },
     card: { minHeight: heroMinHeight },
     content: {
       flex: 1,
-      padding: theme.spacing.lg,
+      padding: 20,
       justifyContent: "space-between",
-      gap: theme.spacing.lg,
+      gap: theme.spacing.md,
     },
     topRow: {
       flexDirection: "row",
@@ -133,11 +135,11 @@ export function HeroCard({
     cta: {
       alignSelf: "flex-start",
       maxWidth: "100%",
-      minHeight: 56,
+      minHeight: 48,
       flexDirection: "row",
       alignItems: "center",
       gap: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.lg,
+      paddingHorizontal: 20,
       borderRadius: theme.shape.button,
       backgroundColor: vivid ? theme.colors.ctaSurface : theme.colors.filledButton,
       ...shadowStyle(theme, theme.elevation.level2),
@@ -154,15 +156,15 @@ export function HeroCard({
   const content = (
     <GradientSurface
       area={area}
-      decorativeIcon={icon}
-      decorativeSize={176}
+      decorativeSize={0}
       radius={theme.shape.hero}
       vivid={vivid}
+      gradient={gradient}
       style={styles.card}
     >
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <GlassIconTile area={area} icon={icon} size={64} iconSize={34} />
+          <GlassIconTile area={area} icon={icon} size={56} iconSize={30} />
           {badgeLabel ? (
             <FeedbackPulse signal="pop" signalKey={badgeLabel} haptic={false}>
               <GlassSurface style={styles.badge} intensityScale={0.7}>
@@ -192,11 +194,6 @@ export function HeroCard({
           {ctaLabel ? (
             <View style={styles.cta}>
               <Text style={styles.ctaText}>{ctaLabel}</Text>
-              <Icon
-                name="chevron-right"
-                size={24}
-                color={vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton}
-              />
             </View>
           ) : null}
         </View>

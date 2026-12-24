@@ -7,8 +7,7 @@ import type { AreaTokens } from "@study-platform/theme";
 
 import { useTheme, useTypography } from "../theme-context";
 import { useAreaSurface } from "./gradient-surface";
-import { Icon, type IconName } from "./icon";
-import { ICON_SIZES } from "./icon-registry";
+import type { IconName } from "./icon";
 import { RHYTHM, accentBadge, typeRoles } from "./ui-rhythm";
 
 interface SectionHeaderProps {
@@ -33,7 +32,6 @@ interface SectionHeaderProps {
 export function SectionHeader({
   title,
   subtitle,
-  icon,
   actionLabel,
   onAction,
   area: areaProp,
@@ -94,11 +92,6 @@ export function SectionHeader({
   });
   return (
     <View style={styles.container}>
-      {icon ? (
-        <View style={styles.badge}>
-          <Icon name={icon} size={ICON_SIZES.meta} color={accent} />
-        </View>
-      ) : null}
       <View style={styles.texts}>
         <Text style={styles.title} accessibilityRole="header">
           {title}
