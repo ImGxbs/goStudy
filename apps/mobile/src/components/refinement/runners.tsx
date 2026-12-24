@@ -57,6 +57,7 @@ import {
   repairChoiceFromDraft,
 } from "../learning-loops/learning-loops";
 import { QuestionReadAloud } from "./read-aloud";
+import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 export interface QuestionRunnerProgress {
   index: number;
@@ -603,7 +604,10 @@ export function FlashcardRunner({
           icon="cards-outline"
           tone="primary"
         />
-        <Chip label={subjectName(card.subjectId)} icon="book-open" />
+        <Chip
+          label={subjectName(card.subjectId)}
+          icon={profileSubjectIcon({ name: subjectName(card.subjectId) })}
+        />
       </View>
       <ProgressBar
         value={index / queue.length}

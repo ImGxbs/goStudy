@@ -512,6 +512,10 @@ export const PREFERENCE_KEYS = {
   // fading-ladder progress per concept. Additive key; older files
   // lack it and defaults apply.
   slice9Settings: "slice9Settings",
+  // Knowledge Web 0.3: portable personal exploration state only
+  // (catalog IDs, filters, history, preferences, unresolved refs).
+  // The global knowledge package is never stored in a profile.
+  knowledgeWebState: "knowledgeWebState",
 } as const;
 
 /* ------------------------------------------------------------------ */

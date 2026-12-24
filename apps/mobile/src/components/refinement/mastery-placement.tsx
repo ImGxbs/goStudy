@@ -6,11 +6,7 @@
  * starting module and marks the proven prefix as mastered.
  */
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -49,6 +45,8 @@ import { SectionHeader } from "../section-header";
 import { QuestionRunner } from "./runners";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
+import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
+import { SubjectBadge } from "../subject-badge";
 
 const STATE_KEYS: Record<MasteryState, string> = {
   not_started: "refinement.masteryNotStarted",
@@ -302,7 +300,7 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
               <Chip
                 key={module.topic.id}
                 label={module.topic.name}
-                icon="play"
+                icon={profileModuleIcon(subjectName(subjectId), module.topic.name)}
                 selected={index === shownResult.suggestedStartIndex}
                 onPress={() => void adjustStart(index)}
               />
@@ -346,7 +344,14 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
         ].join(". ");
         return (
           <Card key={module.topic.id}>
-            <Text style={styles.heading}>{module.topic.name}</Text>
+            <View style={styles.rowActions}>
+              <SubjectBadge
+                subjectName={subjectName(subjectId)}
+                moduleName={module.topic.name}
+                size={32}
+              />
+              <Text style={styles.heading}>{module.topic.name}</Text>
+            </View>
             {(() => {
               const incidence = data.incidenceByTopic.get(module.topic.id);
               return incidence && incidence.bankTotal >= 20 && incidence.share >= 0.15 ? (

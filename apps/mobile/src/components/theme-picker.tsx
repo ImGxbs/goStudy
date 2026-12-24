@@ -1,10 +1,6 @@
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { memo } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { useTranslation } from "react-i18next";
 

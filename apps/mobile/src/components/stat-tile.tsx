@@ -6,10 +6,7 @@
  * the icon badge + value; no gradient (budget intact).
  */
 import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
 import type { AreaTokens } from "@study-platform/theme";

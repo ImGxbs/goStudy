@@ -6,12 +6,7 @@
  * lives in Progresso › Mais. Navigation is the caller's job; hero
  * selection is pure logic in src/ux/ux-logic.ts.
  */
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 

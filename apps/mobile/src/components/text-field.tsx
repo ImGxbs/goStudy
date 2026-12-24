@@ -1,11 +1,5 @@
 import { useRef, useState, type ComponentRef } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-  type TextInputProps,
-} from "react-native";
+import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import { Text } from "./app-text";
 
 import { useTheme, useTypography } from "../theme-context";

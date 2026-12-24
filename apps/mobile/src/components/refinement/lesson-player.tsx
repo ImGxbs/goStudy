@@ -9,14 +9,7 @@
  * gracefully to external open. Manual mark stays available.
  */
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";

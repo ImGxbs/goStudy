@@ -43,6 +43,7 @@ import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
+import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const PUZZLE_ICON = "puzzle-outline" as const;
 
@@ -231,7 +232,7 @@ export function MatchGame({
             label: `${subjectName(entry.subjectId)} · ${t("refinement2b.matchDeckMeta", {
               count: entry.cards.length,
             })}`,
-            icon: "cards-outline" as const,
+            icon: profileSubjectIcon({ name: subjectName(entry.subjectId) }),
           }))}
           selected={deck?.deckKey ?? null}
           onSelect={(value) => {

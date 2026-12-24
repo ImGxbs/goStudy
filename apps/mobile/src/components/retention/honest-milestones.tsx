@@ -6,10 +6,7 @@
  * icon + text (never color alone), no extra animation — these
  * repeat daily, so motion stays subtle by frequency rule.
  */
-import {
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";

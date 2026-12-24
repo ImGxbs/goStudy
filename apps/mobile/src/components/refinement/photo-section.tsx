@@ -9,11 +9,7 @@
  */
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  View,
-} from "react-native";
+import { ActivityIndicator, Image, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -35,6 +31,7 @@ import { Notice, TextField, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 import { aiErrorText } from "./ai-tools";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 interface PickedPhoto {
   uri: string;
@@ -226,9 +223,17 @@ export function PhotoSection() {
             <View style={styles.rowActions}>
               <Chip label={t("aiTools.aiLabel")} icon="robot-outline" tone="primary" />
               {draft.subjectGuess ? (
-                <Chip label={draft.subjectGuess} icon="book-open-outline" />
+                <Chip
+                  label={draft.subjectGuess}
+                  icon={profileSubjectIcon({ name: draft.subjectGuess })}
+                />
               ) : null}
-              {draft.topicGuess ? <Chip label={draft.topicGuess} icon="layers-outline" /> : null}
+              {draft.topicGuess ? (
+                <Chip
+                  label={draft.topicGuess}
+                  icon={profileModuleIcon(draft.subjectGuess ?? "", draft.topicGuess)}
+                />
+              ) : null}
             </View>
             <SectionHeader title={t("aiTools.photoExtracted")} icon="text-box-outline" />
             <RichText text={draft.extractedText} style={styles.body} />

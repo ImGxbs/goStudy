@@ -92,6 +92,7 @@ describe("font scale settings (Stage 3)", () => {
       slice7Settings: "slice7Settings",
       // Pre-APK Slice 9 big-bets settings.
       slice9Settings: "slice9Settings",
+      knowledgeWebState: "knowledgeWebState",
     });
   });
 

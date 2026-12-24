@@ -6,11 +6,7 @@
  * profiles are guided to the goal picker, never a dead end.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -51,6 +47,7 @@ import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { LessonPlayer } from "./lesson-player";
 import { youtubeVideoId } from "../../refinement/refinement2c-logic";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const BLOCK_ICONS: Record<GuidedBlockKind, IconName> = {
   flashcards: "cards-outline",
@@ -457,7 +454,13 @@ function LessonBlock({
     <View style={styles.sections}>
       <HeroCard
         area={theme.areas.study}
-        icon="play"
+        icon={
+          subject && topic
+            ? profileModuleIcon(subject.name, topic.name)
+            : subject
+              ? profileSubjectIcon(subject)
+              : "play"
+        }
         eyebrow={t("refinement.blockLesson")}
         title={lesson.title}
         subtitle={[subject?.name, topic?.name].filter(Boolean).join(" · ")}

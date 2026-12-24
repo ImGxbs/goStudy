@@ -62,6 +62,7 @@ import { EmptyState } from "../empty-state";
 import { ListRow } from "../list-row";
 import { SectionHeader } from "../section-header";
 import { TextField } from "../text-field";
+import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 function useSliceDStyles() {
   const theme = useTheme();
@@ -189,7 +190,7 @@ export function GlobalSearchSection() {
               <ListRow
                 key={subject.id}
                 label={subject.name}
-                icon="book-open"
+                icon={profileSubjectIcon(subject)}
                 onPress={() =>
                   router.navigate({ pathname: "/study", params: { subjectId: subject.id } })
                 }
@@ -207,7 +208,11 @@ export function GlobalSearchSection() {
               <ListRow
                 key={topic.id}
                 label={topic.name}
-                icon="file-tree"
+                subtitle={results.subjects.find((s) => s.id === topic.subjectId)?.name}
+                icon={profileModuleIcon(
+                  results.subjects.find((s) => s.id === topic.subjectId)?.name ?? "",
+                  topic.name,
+                )}
                 onPress={() =>
                   router.navigate({ pathname: "/study", params: { subjectId: topic.subjectId } })
                 }
