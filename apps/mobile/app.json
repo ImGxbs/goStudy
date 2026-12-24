@@ -4,7 +4,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#0B0714"
       },
       "minSdkVersion": 29,
       "package": "app.gostudy",
@@ -17,15 +17,15 @@
       ]
     },
     "androidNavigationBar": {
-      "backgroundColor": "#000000",
+      "backgroundColor": "#0B0714",
       "barStyle": "light-content"
     },
     "androidStatusBar": {
-      "backgroundColor": "#000000",
+      "backgroundColor": "#0B0714",
       "barStyle": "light-content",
       "translucent": false
     },
-    "backgroundColor": "#000000",
+    "backgroundColor": "#0B0714",
     "experiments": {
       "typedRoutes": true
     },
@@ -44,7 +44,7 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#6D28D9"
+          "color": "#913CFF"
         }
       ],
       [
@@ -61,7 +61,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#000000"
+      "backgroundColor": "#0B0714"
     },
     "userInterfaceStyle": "automatic",
     "version": "1.1.0",

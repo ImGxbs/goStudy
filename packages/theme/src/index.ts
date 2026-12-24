@@ -617,10 +617,50 @@ const glassSurface = "rgba(255,255,255,0.18)";
 const glassBorder = "rgba(255,255,255,0.30)";
 
 /**
- * Base identity approved by Gabriel on 2026-12-22 from the Praticar
- * mockup: black background, vivid saturated gradient cards, glass
- * icon tiles, decorative translucent shapes, white pill CTAs, and a
+ * goStudy brand identity — the exact app-icon palette (Gabriel,
+ * 2026-12-23: the brand follows the icon colors). The default
+ * theme is derived from these stops, never the other way round:
+ * - neutrals are the icon background hue family (#0B0714, violet-
+ *   black) stepped up in lightness;
+ * - text accents are icon/complementary hues tinted toward the
+ *   spark white (~30%) so they meet WCAG AA as text on the dark
+ *   neutrals (the raw violet #913CFF is only 4.07:1 on the
+ *   background, so `primary` is its tint; the raw violet itself
+ *   carries white text at 4.89:1, so it is used verbatim for the
+ *   island selected segment / filled buttons);
+ * - hero gradients are the icon gradients shaded toward the icon
+ *   background until white + muted card text meet AA on both
+ *   stops (raw pink/orange stops fail white text at 3.46/2.33:1).
+ *   Only the two hero areas carry a brand gradient (ai = g, the
+ *   Home resume hero; practice = S) — the emphasis budget's one
+ *   vivid hero per screen stays the brand moment, while the
+ *   complementary areas (blue/green/teal/amber, same saturation
+ *   family) shade deeper so they never out-shout it.
+ */
+export const goStudyBrand = {
+  /** Icon background; also the default theme background + CTA ink. */
+  background: "#0B0714",
+  /** Icon spark; also on-surface text and the white pill CTA. */
+  spark: "#FFFFFF",
+  /** Icon `g` gradient, exact stops. */
+  gGradient: ["#FF2D96", "#913CFF"],
+  /** Icon `S` gradient, exact stops. */
+  sGradient: ["#FF8C00", "#FF2D6E"],
+  /** `g` shaded 25% toward the background: AA for card text. */
+  gGradientAa: ["#C22476", "#702FC4"],
+  /** `S` shaded toward the background (orange 40%, rose 25%): AA. */
+  sGradientAa: ["#9D5708", "#C22458"],
+  /** Raw icon violet: white text on it is 4.89:1 (AA verbatim). */
+  islandSelected: "#913CFF",
+} as const;
+
+/**
+ * Default goStudy theme: icon-palette identity (see goStudyBrand)
+ * over the structure Gabriel approved on 2026-12-22 from the
+ * Praticar mockup — vivid saturated gradient cards, glass icon
+ * tiles, decorative translucent shapes, white pill CTAs, and a
  * floating island menu with a vivid violet selected segment.
+ * The other seven themes keep their authentic palettes unchanged.
  */
 export const initialDarkTheme: Theme = {
   id: "initial-dark",
@@ -629,45 +669,72 @@ export const initialDarkTheme: Theme = {
   dark: true,
   colors: completeColors(
     {
-      background: "#000000",
-      surface: "#15171D",
-      surfaceElevated: "#21242D",
-      onSurface: "#FFFFFF",
-      onSurfaceMuted: "#B8BDC9",
-      primary: "#A78BFA",
-      onPrimary: "#2E1065",
-      primaryContainer: "#4C1D95",
-      onPrimaryContainer: "#EDE9FE",
-      secondary: "#F9A8D4",
-      onSecondary: "#500724",
-      secondaryContainer: "#831843",
-      onSecondaryContainer: "#FCE7F3",
-      success: "#7BD88F",
-      successContainer: "#173D24",
-      onSuccessContainer: "#C9F2D4",
-      warning: "#F2C94C",
-      warningContainer: "#453A12",
-      onWarningContainer: "#FBEFC0",
-      error: "#F28B82",
-      errorContainer: "#4A201D",
-      onErrorContainer: "#FFD9D4",
-      surfaceVariant: "#23262F",
-      onSurfaceVariant: "#D5D9E2",
-      // Boundary token: >=3:1 on background and card (was
-      // #454B59 at 2.05-2.40:1 — chip/field edges vanished).
-      outline: "#707888",
-      divider: "#2B2F39",
+      // Neutrals: the icon background hue family, stepped up.
+      background: goStudyBrand.background,
+      surface: "#150F1F",
+      surfaceElevated: "#211A2E",
+      onSurface: goStudyBrand.spark,
+      onSurfaceMuted: "#CEC4DE",
+      // Primary = icon violet tinted 30% toward spark (AA text);
+      // secondary = icon pink tinted 35%; tertiary carries the
+      // info role (no separate info token) in complementary blue.
+      primary: "#B276FF",
+      onPrimary: "#1E0538",
+      primaryContainer: "#471F7E",
+      onPrimaryContainer: "#E4CEFF",
+      secondary: "#FF76BB",
+      onSecondary: "#38071F",
+      secondaryContainer: "#6D1648",
+      onSecondaryContainer: "#FFCAE5",
+      tertiary: "#6CA4FF",
+      onTertiary: "#061A38",
+      tertiaryContainer: "#193672",
+      onTertiaryContainer: "#CADEFF",
+      // Semantic hues harmonized to the icon saturation family:
+      // success complementary green, warning the S orange tinted,
+      // error rose-red next to the S rose. Containers shade the
+      // same hues toward the icon background.
+      success: "#59DB8F",
+      successContainer: "#084127",
+      onSuccessContainer: "#BFF1D4",
+      warning: "#FFA940",
+      warningContainer: "#59320E",
+      onWarningContainer: "#FFE2BF",
+      error: "#FF768B",
+      onError: "#38060F",
+      errorContainer: "#68152A",
+      onErrorContainer: "#FFCAD2",
+      surfaceVariant: "#2A2138",
+      onSurfaceVariant: "#E4DCF0",
+      // Boundary token: >=3:1 on background and card.
+      outline: "#8A7CA6",
+      divider: "#2E253D",
       glassSurface,
       glassBorder,
-      onGlass: "#FFFFFF",
-      ctaSurface: "#FFFFFF",
-      onCtaSurface: "#111318",
-      islandSurface: "#24262D",
-      islandBorder: "#3A3E49",
-      islandSelected: "#7C3AED",
-      onIslandSelected: "#FFFFFF",
-      badgeSurface: "rgba(0,0,0,0.22)",
-      onBadgeSurface: "#FFFFFF",
+      onGlass: goStudyBrand.spark,
+      // White pill CTA = spark white, inked with the icon bg.
+      ctaSurface: goStudyBrand.spark,
+      onCtaSurface: goStudyBrand.background,
+      islandSurface: "#1D1629",
+      islandBorder: "#3A2F4D",
+      // Exact icon violet (white label AA at 4.89:1); filled
+      // buttons and selected chips derive from this token.
+      islandSelected: goStudyBrand.islandSelected,
+      onIslandSelected: goStudyBrand.spark,
+      badgeSurface: "rgba(11,7,20,0.30)",
+      onBadgeSurface: goStudyBrand.spark,
+      // Tonal ladder in the same violet-black family.
+      surfaceDim: goStudyBrand.background,
+      surfaceBright: "#332842",
+      surfaceContainerLowest: "#080510",
+      surfaceContainerLow: "#150F1F",
+      surfaceContainer: "#1A1424",
+      surfaceContainerHigh: "#211A2E",
+      surfaceContainerHighest: "#2A2138",
+      outlineVariant: "#2E253D",
+      inversePrimary: goStudyBrand.islandSelected,
+      scrim: goStudyBrand.background,
+      shadow: goStudyBrand.background,
     },
     true,
   ),
@@ -848,76 +915,86 @@ export const initialDarkTheme: Theme = {
     true,
   ),
   components: completeComponents(),
+  // Same derivation as the area accents: saturated icon-family /
+  // complementary hues tinted ~30% toward spark, AA on background.
   subjectPalette: [
-    "#60A5FA",
-    "#34D399",
-    "#FBBF24",
-    "#FB7185",
-    "#A78BFA",
-    "#22D3EE",
-    "#FB923C",
-    "#A3E635",
+    "#6CA4FF",
+    "#4CD887",
+    "#FFD64C",
+    "#FF6C9A",
+    "#B276FF",
+    "#4CD4CD",
+    "#FFAE4C",
+    "#9FD94C",
   ],
   areas: {
+    // Complementary blue, shaded deeper than the brand heroes.
     home: {
-      container: "#1E3A8A",
-      gradient: ["#075985", "#1E3A8A"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#E0F2FE",
-      accent: "#7DD3FC",
+      container: "#1D448E",
+      gradient: ["#2460C4", "#1D448E"],
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#E3EDFF",
+      accent: "#6CA4FF",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
+    // Complementary green.
     study: {
-      container: "#065F46",
-      gradient: ["#047857", "#065F46"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#D1FAE5",
-      accent: "#6EE7B7",
+      container: "#06582E",
+      gradient: ["#057739", "#06582E"],
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#DFF7E8",
+      accent: "#4CD887",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
+    // Brand hero: the icon S gradient (orange -> rose), AA-shaded.
     practice: {
-      container: "#831843",
-      gradient: ["#BE185D", "#831843"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#FCE7F3",
-      accent: "#F9A8D4",
+      container: goStudyBrand.sGradientAa[1],
+      gradient: goStudyBrand.sGradientAa,
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#FFF0E6",
+      accent: "#FF6C9A",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
+    // Complementary amber (between the S orange and yellow).
     planning: {
-      container: "#7C2D12",
-      gradient: ["#C2410C", "#7C2D12"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#FFEDD5",
-      accent: "#FDBA74",
+      container: "#54400E",
+      gradient: ["#8A690A", "#54400E"],
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#FFF6DE",
+      accent: "#FFD64C",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
+    // Complementary teal.
     settings: {
-      container: "#134E4A",
-      gradient: ["#0F766E", "#134E4A"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#CCFBF1",
-      accent: "#5EEAD4",
+      container: "#065659",
+      gradient: ["#057373", "#065659"],
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#DFF8F6",
+      accent: "#4CD4CD",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
+    // Brand hero: the icon g gradient (pink -> violet), AA-shaded.
+    // This is the Home resume hero, so the first vivid surface the
+    // student sees is the icon itself.
     ai: {
-      container: "#4C1D95",
-      gradient: ["#6D28D9", "#4C1D95"],
-      onContainer: "#FFFFFF",
-      onContainerMuted: "#EDE9FE",
-      accent: "#C4B5FD",
+      container: goStudyBrand.gGradientAa[1],
+      gradient: goStudyBrand.gGradientAa,
+      onContainer: goStudyBrand.spark,
+      onContainerMuted: "#F6EFFF",
+      accent: "#B276FF",
       glassSurface,
       glassBorder,
-      decorative: "#FFFFFF",
+      decorative: goStudyBrand.spark,
     },
   },
 };
@@ -983,7 +1060,19 @@ const lightSemantic = {
   onErrorContainer: "#410E0B",
 };
 
-const darkPalette = initialDarkTheme.subjectPalette;
+// Pinned literal, not derived from the default theme: the other
+// dark themes keep this palette unchanged when the goStudy brand
+// palette moves (2026-12-23 icon identity).
+const darkPalette = [
+  "#60A5FA",
+  "#34D399",
+  "#FBBF24",
+  "#FB7185",
+  "#A78BFA",
+  "#22D3EE",
+  "#FB923C",
+  "#A3E635",
+] as const;
 const lightPalette = [
   "#1D4ED8",
   "#047857",

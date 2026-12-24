@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, getTheme, initialDarkTheme, themes } from "../src/index";
+import { DEFAULT_THEME, getTheme, goStudyBrand, initialDarkTheme, themes } from "../src/index";
 
 type Rgba = [number, number, number, number];
 
@@ -522,15 +522,67 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
     }
   });
 
-  it("goStudy vivid base is preserved", () => {
-    expect(initialDarkTheme.colors.background).toBe("#000000");
-    expect(initialDarkTheme.colors.islandSelected).toBe("#7C3AED");
-    expect(initialDarkTheme.colors.filledButton).toBe("#7C3AED");
-    expect(initialDarkTheme.areas.home.gradient).toEqual(["#075985", "#1E3A8A"]);
-    expect(initialDarkTheme.areas.practice.gradient).toEqual(["#BE185D", "#831843"]);
+  it("goStudy brand follows the exact icon palette (Gabriel 2026-12-23)", () => {
+    // Exact icon stops, exported as brand tokens.
+    expect(goStudyBrand.background).toBe("#0B0714");
+    expect(goStudyBrand.gGradient).toEqual(["#FF2D96", "#913CFF"]);
+    expect(goStudyBrand.sGradient).toEqual(["#FF8C00", "#FF2D6E"]);
+    expect(goStudyBrand.spark).toBe("#FFFFFF");
+    // The default theme is built from them: background + CTA ink
+    // are the icon background, island selected / filled / selected
+    // chip are the raw icon violet (white label AA verbatim), and
+    // the white pill CTA is the spark.
+    const c = initialDarkTheme.colors;
+    expect(c.background).toBe(goStudyBrand.background);
+    expect(c.islandSelected).toBe("#913CFF");
+    expect(c.filledButton).toBe("#913CFF");
+    expect(c.chipSelectedSurface).toBe("#913CFF");
+    expect(c.ctaSurface).toBe("#FFFFFF");
+    expect(c.onCtaSurface).toBe("#0B0714");
+    expect(contrastRatio(c.onIslandSelected, c.islandSelected)).toBeGreaterThanOrEqual(4.5);
+    // Raw icon stops cannot carry card text (white on pink/orange
+    // fails AA), so hero gradients are the AA-shaded derivatives —
+    // and only the two hero areas carry a brand gradient
+    // (emphasis budget: one vivid brand hero per screen).
+    expect(contrastRatio("#FFFFFF", goStudyBrand.gGradient[0])).toBeLessThan(4.5);
+    expect(contrastRatio("#FFFFFF", goStudyBrand.sGradient[0])).toBeLessThan(4.5);
+    expect(initialDarkTheme.areas.ai.gradient).toEqual([...goStudyBrand.gGradientAa]);
+    expect(initialDarkTheme.areas.practice.gradient).toEqual([...goStudyBrand.sGradientAa]);
+    for (const [name, area] of Object.entries(initialDarkTheme.areas)) {
+      if (name === "ai" || name === "practice") continue;
+      expect(area.gradient, name).not.toEqual([...goStudyBrand.gGradientAa]);
+      expect(area.gradient, name).not.toEqual([...goStudyBrand.sGradientAa]);
+    }
+    // Primary is the icon violet tinted for AA text on the icon
+    // background (raw violet is 4.07:1 there).
+    expect(contrastRatio("#913CFF", c.background)).toBeLessThan(4.5);
+    expect(contrastRatio(c.primary, c.background)).toBeGreaterThanOrEqual(4.5);
     expect(initialDarkTheme.shape.card).toBe(34);
     expect(initialDarkTheme.effects.gradientEnabled).toBe(true);
     expect(initialDarkTheme.effects.blurIntensity).toBe(0);
+  });
+
+  it("brand recolor leaves the other seven themes authentic and unchanged", () => {
+    // Shared dark subject palette + semantic set are pinned
+    // literals: One UI dark / Liquid Glass / Material dark keep
+    // the pre-brand values even though the default theme moved.
+    const pinnedPalette = [
+      "#60A5FA",
+      "#34D399",
+      "#FBBF24",
+      "#FB7185",
+      "#A78BFA",
+      "#22D3EE",
+      "#FB923C",
+      "#A3E635",
+    ];
+    for (const theme of [oneUiDark, liquidGlassTheme, materialDarkTheme]) {
+      expect(theme.subjectPalette, theme.id).toEqual(pinnedPalette);
+      expect(theme.colors.background, theme.id).not.toBe(goStudyBrand.background);
+    }
+    expect(oneUiDark.colors.success).toBe("#7BD88F");
+    expect(oneUiDark.colors.islandSelected).toBe("#0B57D0");
+    expect(initialDarkTheme.subjectPalette).not.toEqual(pinnedPalette);
   });
 
   it("every theme exposes the complete extended token surface", () => {
