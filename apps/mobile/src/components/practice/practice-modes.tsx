@@ -1,0 +1,2153 @@
+/**
+ * Praticar five modes (Gabriel's specification, 2026-12-22): the tab
+ * home is the approved mockup — hero "Questões do dia" (4 easy + 1
+ * medium, streak/done badge), 2x2 grid Fixação / Revisar conteúdos /
+ * Desafie-se / Simulado with rule subtitles, and the previous tools
+ * (bank, flashcards, search, AI, stats) as a secondary card.
+ *
+ * The app draws every session automatically (practice-service fills
+ * keylessly when the bank is short); the student never reviews or
+ * chooses individual questions and never sees an answer before
+ * answering. Feedback is immediate except Simulado, which is
+ * exam-like: navigation between questions, gabarito only in the
+ * result. Attempts persist through the Stage 5 machinery.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
+
+import type { Attempt, Question } from "@study-platform/core";
+import { formatPercent } from "@study-platform/i18n";
+
+import { catalogName } from "../../catalog/catalog-logic";
+import { institutionForTrack } from "../../catalog/vestibulinho-logic";
+import { VestibulinhoCard, vestibulinhoFormatLine } from "../catalog/vestibulinho-card";
+import {
+  feedbackTiming,
+  sessionSummary,
+  weakAreas,
+  type PracticeMode,
+  type SessionAnswerResult,
+} from "../../practice/practice-logic";
+import {
+  completeDailySession,
+  createExamWithQuestions,
+  loadPracticeModesData,
+  prepareSession,
+  type ModeSelection,
+  type PracticeModesData,
+  type PreparedSession,
+  type PrepareProgress,
+} from "../../practice/practice-service";
+import { loadAttemptsByIds } from "../../refinement/refinement-service";
+import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
+import { isGenericSimuladoResume } from "../../retention/slice5-logic";
+import {
+  draftToAnswer,
+  emptyDraft,
+  formatClock,
+  hasDraftAttempt,
+  isDraftComplete,
+  type AnswerDraft,
+} from "../../services/learning-logic";
+import {
+  answerExamQuestion,
+  examEntries,
+  finishExamById,
+  solveQuestion,
+  type PracticeData,
+} from "../../services/learning-service";
+import { BACK_PRIORITY } from "../../navigation/back-registry";
+import { useBackHandler } from "../../navigation/use-back-handler";
+import { useUiStore } from "../../store/ui-store";
+import { usePreservedState } from "../../store/use-preserved-state";
+import { useTheme } from "../../theme-context";
+import { AppButton } from "../app-button";
+import { Card } from "../card";
+import { Chip } from "../chip";
+import { EmptyState } from "../empty-state";
+import { FeatureCard } from "../feature-card";
+import { GlassIconTile } from "../gradient-surface";
+import { HeroCard } from "../hero-card";
+import { CardRow, SectionBack } from "../hub";
+import type { IconName } from "../icon";
+import { QuestionAnnotationBar } from "../learning/annotation";
+import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { QuestionReadAloud } from "../refinement/read-aloud";
+import { QuestionStemCard } from "../learning/question-stem";
+import { ChipRow, Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
+import { ListRow } from "../list-row";
+import { ProgressBar } from "../progress-bar";
+import {
+  CalibrationFeedback,
+  ConfidenceChips,
+  type ConfidenceValue,
+} from "../learning-science/confidence";
+import { HintPanel, TutorPanel } from "../refinement/ai-tools";
+import {
+  beginRepairRetry,
+  buildDistractorFeedback,
+  createRepairSession,
+  disabledRepairChoices,
+  giveUpRepair,
+  submitRepairChoice,
+  type RepairSession,
+} from "../../learning-loops/distractor-feedback-logic";
+import {
+  completePrediction,
+  createPrediction,
+  predictionCompareSummary,
+  type CompletedPrediction,
+} from "../../learning-loops/calibration-logic";
+import { appendPrediction } from "../../learning-loops/prediction-store";
+import { buildWorkedExampleLadder } from "../../learning-loops/worked-example-logic";
+import {
+  isRepairQuestion,
+  LadderCard,
+  RepairFeedbackPanel,
+  repairChoiceFromDraft,
+} from "../learning-loops/learning-loops";
+import { RichText } from "../rich-text";
+import {
+  DelayedSkeleton,
+  MilestoneBanner,
+  MorphingActionPill,
+  QuestionSwap,
+} from "../../session/session-viva";
+import {
+  MASTERY_NAME_KEYS,
+  isMilestoneSession,
+  nextStepSubject,
+  skillDeltas,
+  wrongQuestionIds,
+} from "../../session/session-viva-logic";
+import { useScreenScroll, type MeasurableNode } from "../screen";
+import { SectionHeader } from "../section-header";
+import { peakEndClosing } from "../../retention/honest-milestones-logic";
+import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
+import { OfflinePackCard } from "./offline-pack-card";
+
+const MODE_ICONS: Record<PracticeMode, IconName> = {
+  daily: "fire",
+  fixation: "target",
+  review: "book-refresh-outline",
+  challenge: "lightning-bolt",
+  simulado: "clipboard-text-outline",
+};
+const TOOLS_ICON: IconName = "toolbox-outline";
+const STREAK_ICON: IconName = "fire";
+const DONE_ICON: IconName = "check-circle";
+const PAUSED_ICON: IconName = "pause-circle-outline";
+const STEM_ITEM_KEY = "stem";
+const ANSWERS_ITEM_KEY = "answers";
+
+function weakKey(entry: { subjectId: string; topicId: string | null }): string {
+  return entry.subjectId + ":" + (entry.topicId ?? "");
+}
+
+function sessionKey(session: PreparedSession): string {
+  return session.mode + ":" + session.questions.map((q) => q.id).join(",");
+}
+
+interface SessionResume {
+  index: number;
+  drafts: Record<string, AnswerDraft>;
+  attempts: Record<string, Attempt>;
+  startedAt: string;
+}
+
+type ViewState =
+  | { kind: "home" }
+  | { kind: "setup"; mode: PracticeMode }
+  | { kind: "preparing"; mode: PracticeMode; selection: ModeSelection }
+  | { kind: "empty"; mode: PracticeMode; selection: ModeSelection }
+  | {
+      kind: "session";
+      session: PreparedSession;
+      selection: ModeSelection;
+      examId: string | null;
+      resume?: SessionResume | undefined;
+    }
+  | { kind: "result"; result: SessionResult; selection: ModeSelection };
+
+interface SessionResult {
+  mode: PracticeMode;
+  /** Learning loops: completed score prediction (simulado, optional). */
+  prediction?: CompletedPrediction | null;
+  /** Question ids repaired on the retry (partial-credit signal). */
+  repairedIds?: string[];
+  /** Named trap corrected per repaired question (confident only). */
+  repairedTraps?: Record<string, string>;
+  questions: Question[];
+  attempts: Record<string, Attempt | null>;
+  timeUsedSeconds: number;
+  partial: boolean;
+  targetCount: number;
+  streak: number | null;
+}
+
+interface PracticeModesProps {
+  data: PracticeData;
+  onChanged: () => void;
+  onOpenTools: () => void;
+  onGoStudy: () => void;
+  /** R1.2: reopen the exact unfinished practice session on mount. */
+  autoResume?: boolean | undefined;
+  /** UX refinement: Home Questões do dia deep-links straight into
+   * the daily session (1 tap, no hub in between). */
+  autoStartDaily?: boolean | undefined;
+  /** Automatic AI: generated questions open Fixação on the subject
+   * immediately (1 tap total, no setup/preview). */
+  autoStartFixationSubjectId?: string | null | undefined;
+}
+
+export function PracticeModes({
+  data,
+  onChanged,
+  onOpenTools,
+  onGoStudy,
+  autoResume = false,
+  autoStartDaily = false,
+  autoStartFixationSubjectId = null,
+}: PracticeModesProps) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const locale = useUiStore((state) => state.locale);
+  const [modesData, setModesData] = useState<PracticeModesData | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [view, setView] = useState<ViewState>({ kind: "home" });
+  const [progress, setProgress] = useState<PrepareProgress | null>(null);
+  const prepareAbort = useRef<AbortController | null>(null);
+  // Generation guard: a cancelled preparation that settles late
+  // must never clobber a newer view (cancel -> home -> start again).
+  const prepareGeneration = useRef(0);
+  // M4: leaving the tab mid-prepare cancels the fill chain.
+  useEffect(
+    () => () => {
+      prepareGeneration.current += 1;
+      prepareAbort.current?.abort();
+    },
+    [],
+  );
+
+  const reload = useCallback(async () => {
+    const loaded = await loadPracticeModesData(locale);
+    setModesData(loaded);
+    setLoadFailed(loaded === null);
+  }, [locale]);
+
+  useEffect(() => {
+    reload().catch(() => setLoadFailed(true));
+  }, [reload, data]);
+
+  // R1.2 Continuar de onde parei: rebuild the exact session
+  // (questions, index, own drafts, recorded attempts, timer start).
+  const openResume = useCallback(async () => {
+    if (!modesData) return;
+    const resume = await loadResumeStateRaw().catch(() => null);
+    if (!resume || resume.kind !== "practice") return;
+    if (!["daily", "fixation", "review", "challenge", "simulado"].includes(resume.mode)) {
+      return;
+    }
+    const byId = new Map(modesData.practice.questions.map((q) => [q.id, q]));
+    const questions = resume.questionIds
+      .map((id) => byId.get(id))
+      .filter((q): q is Question => Boolean(q));
+    if (questions.length === 0) return;
+    const attempts = await loadAttemptsByIds(Object.values(resume.attemptIds)).catch(() => ({}));
+    setView({
+      kind: "session",
+      session: {
+        mode: resume.mode as PracticeMode,
+        questions,
+        targetCount: resume.targetCount,
+        partial: resume.partial,
+        filledCount: 0,
+        timeLimitSeconds: resume.timeLimitSeconds,
+        dateKey: resume.dateKey,
+      },
+      selection: resume.selection as ModeSelection,
+      examId: resume.examId,
+      resume: {
+        index: Math.min(resume.index, questions.length - 1),
+        drafts: resume.drafts as Record<string, AnswerDraft>,
+        attempts,
+        startedAt: resume.startedAt,
+      },
+    });
+  }, [modesData]);
+
+  const resumeTried = useRef(false);
+  useEffect(() => {
+    if (!autoResume || resumeTried.current || !modesData) return;
+    resumeTried.current = true;
+    void openResume();
+  }, [autoResume, modesData, openResume]);
+
+  // Slice 5 (M12 decision): a generic unfinished simulado does not
+  // claim the Home hero; its exact-resume slot lives here in Praticar.
+  const [simuladoResume, setSimuladoResume] = useState<{
+    answered: number;
+    total: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!modesData || view.kind !== "home") return;
+    let alive = true;
+    void loadResumeStateRaw()
+      .then((resume) => {
+        if (!alive) return;
+        if (resume && resume.kind === "practice" && isGenericSimuladoResume(resume)) {
+          setSimuladoResume({
+            answered: Object.keys(resume.attemptIds).length,
+            total: resume.questionIds.length,
+          });
+        } else {
+          setSimuladoResume(null);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [modesData, view.kind]);
+
+  const start = useCallback(
+    async (mode: PracticeMode, selection: ModeSelection) => {
+      setView({ kind: "preparing", mode, selection });
+      setProgress(null);
+      const controller = new AbortController();
+      prepareAbort.current = controller;
+      const generation = ++prepareGeneration.current;
+      const isCurrent = () => prepareGeneration.current === generation;
+      try {
+        const session = await prepareSession(
+          mode,
+          selection,
+          locale,
+          (progress) => {
+            if (isCurrent()) setProgress(progress);
+          },
+          { signal: controller.signal },
+        );
+        if (!isCurrent()) return;
+        onChanged();
+        if (session.questions.length === 0) {
+          setView({ kind: "empty", mode, selection });
+          return;
+        }
+        let examId: string | null = null;
+        if (mode === "simulado") {
+          const modes = await loadPracticeModesData(locale);
+          const track = modes?.tracks.find((entry) => entry.track.id === selection.trackId);
+          const created = await createExamWithQuestions({
+            name: t("practice.modes.examName", {
+              track: track ? catalogName(track.track.name, locale) : "",
+            }),
+            subjectIds: [...new Set(session.questions.map((q) => q.subjectId))],
+            questionIds: session.questions.map((q) => q.id),
+            timeLimitSeconds: session.timeLimitSeconds,
+          });
+          examId = created.exam.id;
+        }
+        if (!isCurrent()) return;
+        setView({ kind: "session", session, selection, examId });
+      } catch (error) {
+        if (!isCurrent()) return;
+        // User cancel / profile switch: go home silently, no
+        // scary generic error for a deliberate exit.
+        const code = (error as { code?: unknown })?.code;
+        if (code !== "cancelled" && code !== "STALE_PROFILE") {
+          Alert.alert(t("practice.errorGeneric"));
+        }
+        setView({ kind: "home" });
+      } finally {
+        if (prepareAbort.current === controller) prepareAbort.current = null;
+      }
+    },
+    [locale, onChanged, t],
+  );
+
+  const dailyStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStartDaily || dailyStarted.current || !modesData) return;
+    dailyStarted.current = true;
+    void start("daily", {});
+  }, [autoStartDaily, modesData, start]);
+
+  const fixationStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStartFixationSubjectId || fixationStarted.current || !modesData) return;
+    fixationStarted.current = true;
+    void start("fixation", { subjectId: autoStartFixationSubjectId });
+  }, [autoStartFixationSubjectId, modesData, start]);
+
+  const backHome = useCallback(() => {
+    setView({ kind: "home" });
+    reload().catch(() => undefined);
+    onChanged();
+  }, [onChanged, reload]);
+
+  // Android back from the empty state returns to the modes home
+  // (setup/preparing/session/result register their own below).
+  useBackHandler(
+    BACK_PRIORITY.view,
+    () => {
+      backHome();
+      return true;
+    },
+    { enabled: view.kind === "empty" },
+  );
+
+  if (!modesData) {
+    return loadFailed ? (
+      <EmptyState
+        icon="alert-circle-outline"
+        title={t("practice.errorGeneric")}
+        body={t("practice.noProfileBody")}
+        actionLabel={t("practice.modes.retry")}
+        onAction={() => void reload().catch(() => setLoadFailed(true))}
+      />
+    ) : (
+      <Card>
+        <DelayedSkeleton rows={3} />
+        <Text style={styles.body} accessibilityLiveRegion="polite">
+          {t("ui.loading")}
+        </Text>
+      </Card>
+    );
+  }
+
+  switch (view.kind) {
+    case "home":
+      return (
+        <ModesHome
+          modesData={modesData}
+          simuladoResume={simuladoResume}
+          onResumeSimulado={() => void openResume()}
+          onStart={(mode) => {
+            if (mode === "daily" || mode === "review") void start(mode, {});
+            else setView({ kind: "setup", mode });
+          }}
+          onOpenTools={onOpenTools}
+        />
+      );
+    case "setup":
+      return (
+        <ModeSetup
+          mode={view.mode}
+          modesData={modesData}
+          onBack={backHome}
+          onStart={(selection) => void start(view.mode, selection)}
+        />
+      );
+    case "preparing":
+      return (
+        <PreparingView
+          mode={view.mode}
+          progress={progress}
+          onCancel={() => {
+            // Cancel leaves the spinner immediately; the fill chain
+            // aborts in the background and its late settle is
+            // generation-guarded, so back/cancel can never strand
+            // the student on "preparing".
+            prepareGeneration.current += 1;
+            prepareAbort.current?.abort();
+            setView({ kind: "home" });
+          }}
+        />
+      );
+    case "empty":
+      return (
+        <View style={styles.sections}>
+          <SectionBack onBack={backHome} label={t("practice.modes.backToModes")} />
+          <EmptyState
+            icon={MODE_ICONS[view.mode]}
+            title={t("practice.modes.emptyTitle")}
+            body={t("practice.modes.emptyBody")}
+            actionLabel={t("practice.modes.emptyGoStudy")}
+            onAction={onGoStudy}
+          />
+          <AppButton
+            label={t("practice.modes.emptyGoTools")}
+            icon={TOOLS_ICON}
+            variant="tonal"
+            onPress={onOpenTools}
+          />
+          <AppButton
+            label={t("practice.modes.retry")}
+            icon="refresh"
+            variant="ghost"
+            onPress={() => void start(view.mode, view.selection)}
+          />
+        </View>
+      );
+    case "session":
+      return (
+        <SessionView
+          key={sessionKey(view.session)}
+          session={view.session}
+          selection={view.selection}
+          examId={view.examId}
+          resume={view.resume}
+          modesData={modesData}
+          onQuit={backHome}
+          onFinish={(result) => {
+            if (result.prediction) void appendPrediction(result.prediction);
+            setView({ kind: "result", result, selection: view.selection });
+            onChanged();
+          }}
+        />
+      );
+    case "result":
+      return (
+        <ResultView
+          result={view.result}
+          modesData={modesData}
+          onNewSession={() => void start(view.result.mode, view.selection)}
+          onBack={backHome}
+        />
+      );
+  }
+}
+
+/* Home -------------------------------------------------------------------- */
+
+function ModesHome({
+  modesData,
+  simuladoResume,
+  onResumeSimulado,
+  onStart,
+  onOpenTools,
+}: {
+  modesData: PracticeModesData;
+  simuladoResume: { answered: number; total: number } | null;
+  onResumeSimulado: () => void;
+  onStart: (mode: PracticeMode) => void;
+  onOpenTools: () => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const { streak, dailyDoneToday } = modesData;
+  const badgeLabel = dailyDoneToday
+    ? t("practice.modes.dailyDone")
+    : streak > 0
+      ? t("practice.modes.streak", { count: streak })
+      : undefined;
+  return (
+    <View style={styles.sections}>
+      {simuladoResume ? (
+        <Card accessibilityLabel={t("retention.simuladoResumeTitle")}>
+          <ListRow
+            icon={MODE_ICONS.simulado}
+            label={t("retention.simuladoResumeTitle")}
+            subtitle={t("retention.simuladoResumeBody")}
+            value={t("retention.simuladoResumeMeta", simuladoResume)}
+            onPress={onResumeSimulado}
+          />
+        </Card>
+      ) : null}
+      <HeroCard
+        area={theme.areas.practice}
+        icon={MODE_ICONS.daily}
+        title={t("practice.modes.dailyTitle")}
+        subtitle={t("practice.modes.dailySubtitle")}
+        badgeLabel={badgeLabel}
+        badgeIcon={dailyDoneToday ? DONE_ICON : STREAK_ICON}
+        ctaLabel={dailyDoneToday ? t("practice.modes.dailyAgain") : t("practice.modes.dailyStart")}
+        onPress={() => onStart("daily")}
+      />
+      {/* Theory slice 4: honest near milestone in the hero area. */}
+      {modesData.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
+      <CardRow>
+        <FeatureCard
+          area={theme.areas.study}
+          variant="compact"
+          icon={MODE_ICONS.fixation}
+          title={t("practice.modes.fixationTitle")}
+          subtitle={t("practice.modes.fixationSubtitle")}
+          onPress={() => onStart("fixation")}
+        />
+        <FeatureCard
+          area={theme.areas.home}
+          variant="compact"
+          icon={MODE_ICONS.review}
+          title={t("practice.modes.reviewTitle")}
+          subtitle={t("practice.modes.reviewSubtitle")}
+          meta={
+            modesData.dueWrongCount > 0
+              ? t("refinement.reviewDueMeta", { count: modesData.dueWrongCount })
+              : t("practice.modes.reviewMeta", { count: modesData.seenSubjectIds.size })
+          }
+          onPress={() => onStart("review")}
+        />
+      </CardRow>
+      <CardRow>
+        <FeatureCard
+          area={theme.areas.planning}
+          variant="compact"
+          icon={MODE_ICONS.challenge}
+          title={t("practice.modes.challengeTitle")}
+          subtitle={t("practice.modes.challengeSubtitle")}
+          onPress={() => onStart("challenge")}
+        />
+        <FeatureCard
+          area={theme.areas.ai}
+          variant="compact"
+          icon={MODE_ICONS.simulado}
+          title={t("practice.modes.simuladoTitle")}
+          subtitle={t("practice.modes.simuladoSubtitle")}
+          onPress={() => onStart("simulado")}
+        />
+      </CardRow>
+      <Card accessibilityLabel={t("practice.modes.toolsTitle")}>
+        <ListRow
+          icon={TOOLS_ICON}
+          label={t("practice.modes.toolsTitle")}
+          subtitle={t("practice.modes.toolsSubtitle")}
+          onPress={onOpenTools}
+        />
+      </Card>
+      {/* Offline pack: count/size/status + 1-tap controls. Below
+          the five modes so the hero/grid stay exactly as approved;
+          mounting also triggers a Wi-Fi-gated top-up check. */}
+      <OfflinePackCard compact />
+    </View>
+  );
+}
+
+function moduleSubtitle(subjectName: string, meta: string): string {
+  return subjectName + " · " + meta;
+}
+
+/* Setup (only the choice Gabriel specified per mode) ----------------------- */
+
+function ModeSetup({
+  mode,
+  modesData,
+  onBack,
+  onStart,
+}: {
+  mode: PracticeMode;
+  modesData: PracticeModesData;
+  onBack: () => void;
+  onStart: (selection: ModeSelection) => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const locale = useUiStore((state) => state.locale);
+  const [subjectId, setSubjectId] = usePreservedState<string | null>(
+    `modeSetup:${mode}:subjectId`,
+    null,
+  );
+  const [moduleSubjectId, setModuleSubjectId] = usePreservedState<string | null>(
+    `modeSetup:${mode}:moduleSubjectId`,
+    () => modesData.modules[0]?.subjectId ?? null,
+  );
+  const [topicId, setTopicId] = usePreservedState<string | null>(`modeSetup:${mode}:topicId`, null);
+  const [trackId, setTrackId] = usePreservedState<string | null>(`modeSetup:${mode}:trackId`, null);
+  const [challengeCount, setChallengeCount] = usePreservedState(
+    `modeSetup:${mode}:challengeCount`,
+    "5",
+  );
+  const [simuladoCount, setSimuladoCount] = usePreservedState(
+    `modeSetup:${mode}:simuladoCount`,
+    "40",
+  );
+  // Slice 6: língua estrangeira choice + essay slot in simulado.
+  const [language, setLanguage] = usePreservedState(`modeSetup:${mode}:language`, "ingles");
+  const [includeEssay, setIncludeEssay] = usePreservedState(
+    `modeSetup:${mode}:includeEssay`,
+    "yes",
+  );
+  // Learning loops calibration: optional score prediction (percent
+  // bucket), never blocking and never changing the simulado draw.
+  const [predictionPercent, setPredictionPercent] = usePreservedState(
+    `modeSetup:${mode}:predictionPercent`,
+    "skip",
+  );
+
+  // Android back from setup returns to the modes home.
+  useBackHandler(BACK_PRIORITY.view, () => {
+    onBack();
+    return true;
+  });
+
+  const area =
+    mode === "fixation"
+      ? theme.areas.study
+      : mode === "challenge"
+        ? theme.areas.planning
+        : theme.areas.ai;
+  const title =
+    mode === "fixation"
+      ? t("practice.modes.fixationTitle")
+      : mode === "challenge"
+        ? t("practice.modes.challengeTitle")
+        : t("practice.modes.simuladoTitle");
+  const note =
+    mode === "fixation"
+      ? t("practice.modes.fixationFeedbackNote")
+      : mode === "challenge"
+        ? t("practice.modes.challengeFeedbackNote")
+        : t("practice.modes.simuladoFeedbackNote");
+
+  const canStart =
+    mode === "fixation"
+      ? subjectId !== null
+      : mode === "challenge"
+        ? topicId !== null
+        : trackId !== null;
+  const selectedTrack = modesData.tracks.find((entry) => entry.track.id === trackId);
+  const institution = institutionForTrack(trackId);
+
+  return (
+    <View style={styles.sections}>
+      <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
+      <Card area={area} decorativeIcon={MODE_ICONS[mode]}>
+        <GlassIconTile area={area} icon={MODE_ICONS[mode]} />
+        <Text style={[styles.heading, { color: area.onContainer }]} accessibilityRole="header">
+          {title}
+        </Text>
+        <Text style={[styles.body, { color: area.onContainerMuted }]}>{note}</Text>
+      </Card>
+
+      {mode === "fixation" ? (
+        <Card>
+          <SectionHeader title={t("practice.modes.fixationPickSubject")} />
+          {modesData.practice.subjects.map((subject) => (
+            <ListRow
+              key={subject.id}
+              label={subject.name}
+              subtitle={t("practice.modes.fixationMeta", {
+                count: modesData.practice.questions.filter((q) => q.subjectId === subject.id)
+                  .length,
+              })}
+              selected={subjectId === subject.id}
+              onPress={() => setSubjectId(subject.id)}
+            />
+          ))}
+        </Card>
+      ) : null}
+
+      {mode === "challenge" ? (
+        <>
+          <Card>
+            <SectionHeader title={t("practice.modes.challengePickModule")} />
+            <ChipRow
+              label={t("practice.modes.fixationPickSubject")}
+              options={modesData.practice.subjects
+                .filter((subject) =>
+                  modesData.modules.some((module) => module.subjectId === subject.id),
+                )
+                .map((subject) => ({ value: subject.id, label: subject.name }))}
+              selected={moduleSubjectId}
+              onSelect={(value) => {
+                setModuleSubjectId(value);
+                setTopicId(null);
+              }}
+            />
+            {modesData.modules
+              .filter((module) => module.subjectId === moduleSubjectId)
+              .map((module) => (
+                <ListRow
+                  key={module.topicId}
+                  label={module.topicName}
+                  subtitle={moduleSubtitle(
+                    module.subjectName,
+                    t("practice.modes.challengeMeta", { count: module.hardCount }),
+                  )}
+                  selected={topicId === module.topicId}
+                  onPress={() => setTopicId(module.topicId)}
+                />
+              ))}
+          </Card>
+          <Card>
+            <ChipRow
+              label={t("practice.modes.challengeCount")}
+              options={[
+                { value: "5", label: t("practice.modes.challengeOption5") },
+                { value: "10", label: t("practice.modes.challengeOption10") },
+              ]}
+              selected={challengeCount}
+              onSelect={setChallengeCount}
+            />
+          </Card>
+        </>
+      ) : null}
+
+      {mode === "simulado" ? (
+        <>
+          <Card>
+            <SectionHeader title={t("practice.modes.simuladoPickTrack")} />
+            {modesData.tracks
+              .filter((entry) => entry.track.group !== "vestibulinhos")
+              .map((entry) => (
+                <ListRow
+                  key={entry.track.id}
+                  icon={entry.track.icon}
+                  label={catalogName(entry.track.name, locale)}
+                  subtitle={t("practice.modes.simuladoMeta", { count: entry.questionCount })}
+                  selected={trackId === entry.track.id}
+                  onPress={() => setTrackId(entry.track.id)}
+                />
+              ))}
+            <SectionHeader
+              title={t("vestibulinho.sectionTitle")}
+              icon="school-outline"
+              subtitle={t("vestibulinho.sectionSubtitle")}
+            />
+            {modesData.tracks
+              .filter((entry) => entry.track.group === "vestibulinhos")
+              .map((entry) => {
+                const entryInstitution = institutionForTrack(entry.track.id);
+                return (
+                  <ListRow
+                    key={entry.track.id}
+                    icon={entry.track.icon}
+                    label={catalogName(entry.track.name, locale)}
+                    subtitle={
+                      entryInstitution
+                        ? vestibulinhoFormatLine(entryInstitution, t)
+                        : t("practice.modes.simuladoMeta", { count: entry.questionCount })
+                    }
+                    selected={trackId === entry.track.id}
+                    onPress={() => setTrackId(entry.track.id)}
+                  />
+                );
+              })}
+            {selectedTrack && selectedTrack.missingSubjectNames.length > 0 ? (
+              <Notice
+                tone="warning"
+                icon="information-outline"
+                text={t("practice.modes.simuladoMissing", {
+                  names: selectedTrack.missingSubjectNames.join(", "),
+                })}
+              />
+            ) : null}
+          </Card>
+          {institution ? <VestibulinhoCard institution={institution} /> : null}
+          {!institution ? (
+            <Card>
+              <ChipRow
+                label={t("practice.modes.simuladoCount")}
+                options={["40", "50", "60"].map((value) => ({
+                  value,
+                  label: t("practice.modes.simuladoOption", { count: Number(value) }),
+                }))}
+                selected={simuladoCount}
+                onSelect={setSimuladoCount}
+              />
+              <ChipRow
+                label={t("content.languageChoice")}
+                options={[
+                  { value: "ingles", label: t("content.languageIngles") },
+                  { value: "espanhol", label: t("content.languageEspanhol") },
+                ]}
+                selected={language}
+                onSelect={setLanguage}
+              />
+              <ChipRow
+                label={t("content.simuladoEssay")}
+                options={[
+                  { value: "yes", label: t("content.simuladoEssayYes") },
+                  { value: "no", label: t("content.simuladoEssayNo") },
+                ]}
+                selected={includeEssay}
+                onSelect={setIncludeEssay}
+              />
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+
+      {mode === "simulado" ? (
+        <Card>
+          <SectionHeader
+            title={t("learningLoops.calibration.predictTitle")}
+            icon="target"
+            subtitle={t("learningLoops.calibration.predictPrompt")}
+          />
+          <ChipRow
+            options={[
+              { value: "skip", label: t("learningLoops.calibration.predictSkip") },
+              ...["40", "60", "80"].map((value) => {
+                const total = institution ? institution.format.questions : Number(simuladoCount);
+                return {
+                  value,
+                  label: t("learningLoops.calibration.predictOption", {
+                    count: Math.round((total * Number(value)) / 100),
+                    total,
+                  }),
+                };
+              }),
+            ]}
+            selected={predictionPercent}
+            onSelect={setPredictionPercent}
+          />
+        </Card>
+      ) : null}
+
+      <AppButton
+        label={t("practice.modes.dailyStart")}
+        icon="play"
+        variant="primary"
+        disabled={!canStart}
+        onPress={() => {
+          if (mode === "fixation" && subjectId) onStart({ subjectId });
+          else if (mode === "challenge" && topicId)
+            onStart({ topicId, count: Number(challengeCount) });
+          else if (mode === "simulado" && trackId)
+            onStart({
+              trackId,
+              count: institution ? institution.format.questions : Number(simuladoCount),
+              language: language === "espanhol" ? "espanhol" : "ingles",
+              includeEssay: includeEssay === "yes",
+              predictedCorrect:
+                predictionPercent === "skip"
+                  ? null
+                  : Math.round(
+                      ((institution ? institution.format.questions : Number(simuladoCount)) *
+                        Number(predictionPercent)) /
+                        100,
+                    ),
+            });
+        }}
+      />
+    </View>
+  );
+}
+
+/* Preparing ----------------------------------------------------------------- */
+
+function PreparingView({
+  mode,
+  progress,
+  onCancel,
+}: {
+  mode: PracticeMode;
+  progress: PrepareProgress | null;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  // M4: Android back cancels the preparation (fill chain aborts,
+  // banked questions stay) instead of being swallowed.
+  useBackHandler(BACK_PRIORITY.session, () => {
+    onCancel();
+    return true;
+  });
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const phaseKey =
+    progress?.phase === "expanded"
+      ? "practice.modes.preparingExpanded"
+      : progress?.phase === "enem"
+        ? "practice.modes.preparingEnem"
+        : progress?.phase === "unofficial"
+          ? "practice.modes.preparingUnofficial"
+          : progress?.phase === "opentdb"
+            ? "practice.modes.preparingOpentdb"
+            : progress?.phase === "ai"
+              ? "practice.modes.preparingAi"
+              : "practice.modes.preparingPool";
+  return (
+    <Card>
+      <GlassIconTile area={theme.areas.practice} icon={MODE_ICONS[mode]} />
+      <Text style={styles.heading} accessibilityRole="header">
+        {t("practice.modes.preparing")}
+      </Text>
+      <Text style={styles.body} accessibilityLiveRegion="polite">
+        {t(phaseKey)}
+      </Text>
+      {progress ? (
+        <>
+          <ProgressBar
+            value={progress.target > 0 ? progress.have / progress.target : 0}
+            accessibilityLabel={t("practice.modes.preparingProgress", {
+              have: progress.have,
+              target: progress.target,
+            })}
+          />
+          <Text style={styles.caption}>
+            {t("practice.modes.preparingProgress", {
+              have: progress.have,
+              target: progress.target,
+            })}
+          </Text>
+        </>
+      ) : null}
+      <DelayedSkeleton rows={2} />
+      <AppButton
+        label={t("practice.preparingCancel")}
+        icon="close"
+        variant="ghost"
+        onPress={onCancel}
+      />
+    </Card>
+  );
+}
+
+/* Session ------------------------------------------------------------------- */
+
+function SessionView({
+  session,
+  selection,
+  examId,
+  resume,
+  modesData,
+  onQuit,
+  onFinish,
+}: {
+  session: PreparedSession;
+  selection: ModeSelection;
+  examId: string | null;
+  resume?: SessionResume | undefined;
+  modesData: PracticeModesData;
+  onQuit: () => void;
+  onFinish: (result: SessionResult) => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const immediate = feedbackTiming(session.mode) === "immediate";
+
+  const [index, setIndex] = useState(resume?.index ?? 0);
+  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>(() => ({
+    ...Object.fromEntries(session.questions.map((q) => [q.id, emptyDraft(q)])),
+    ...(resume?.drafts ?? {}),
+  }));
+  const [attempts, setAttempts] = useState<Record<string, Attempt | null>>(resume?.attempts ?? {});
+  const [essayRevealed, setEssayRevealed] = useState(false);
+  const [needsAnswer, setNeedsAnswer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confidences, setConfidences] = useState<Record<string, ConfidenceValue>>({});
+  // Learning loops: repair-retry sessions per question, repaired ids,
+  // and the worked-example ladder gate before Fixação.
+  const [repairSessions, setRepairSessions] = useState<Record<string, RepairSession>>({});
+  const [repairedIds, setRepairedIds] = useState<string[]>([]);
+  const [ladderDone, setLadderDone] = useState(false);
+  const ladderPlan = useMemo(() => {
+    if (session.mode !== "fixation" || !selection.subjectId || resume) return null;
+    const mastery = modesData.ladderMasteryBySubject.get(selection.subjectId);
+    if (!mastery) return null;
+    const sessionIds = new Set(session.questions.map((q) => q.id));
+    const plan = buildWorkedExampleLadder({
+      questions: modesData.practice.questions.filter((q) => !sessionIds.has(q.id)),
+      mastery,
+      skill: { subjectId: selection.subjectId },
+    });
+    return plan.steps.some((step) => step.kind !== "independent") ? plan : null;
+  }, [modesData, resume, selection.subjectId, session.mode, session.questions]);
+  const [hintLevels, setHintLevels] = useState<Record<string, number>>({});
+  const [remaining, setRemaining] = useState<number | null>(session.timeLimitSeconds);
+  // Sessão viva Now Bar pause: freezing shifts the deadline on
+  // resume, so paused time never counts against the student.
+  const [paused, setPaused] = useState(false);
+  const pausedAtRef = useRef<number | null>(null);
+  const setNowBar = useUiStore((state) => state.setNowBar);
+  const startedAt = useRef(resume ? Date.parse(resume.startedAt) : Date.now());
+  const questionStartedAt = useRef(Date.now());
+  const examIdRef = useRef<string | null>(examId);
+  const finishingRef = useRef(false);
+  const stateRef = useRef({ attempts, drafts, index });
+  stateRef.current = { attempts, drafts, index };
+
+  // R1.2: persist the exact position on every change (device-local;
+  // own drafts only, never gabaritos). Finishing clears it below;
+  // quitting keeps it so Continuar de onde parei can reopen here.
+  useEffect(() => {
+    saveResumeStateSoon({
+      kind: "practice",
+      mode: session.mode,
+      selection: selection as Record<string, unknown>,
+      questionIds: session.questions.map((q) => q.id),
+      index,
+      drafts: drafts as Record<string, unknown>,
+      attemptIds: Object.fromEntries(
+        Object.entries(attempts)
+          .filter(([, entry]) => entry !== null)
+          .map(([id, entry]) => [id, entry!.id]),
+      ),
+      examId,
+      startedAt: new Date(startedAt.current).toISOString(),
+      timeLimitSeconds: session.timeLimitSeconds,
+      partial: session.partial,
+      targetCount: session.targetCount,
+      dateKey: session.dateKey,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [attempts, drafts, examId, index, selection, session]);
+
+  const question = session.questions[index]!;
+  const draft = drafts[question.id] ?? emptyDraft(question);
+  const attempt = attempts[question.id] ?? null;
+  const answeredCount = session.questions.filter((q) => attempts[q.id]).length;
+  const subjectName = (id: string) =>
+    modesData.practice.subjects.find((subject) => subject.id === id)?.name ?? id;
+  const topicName = (id: string | null) =>
+    id ? (modesData.practice.topics.find((topic) => topic.id === id)?.name ?? null) : null;
+
+  const finish = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    const timeUsedSeconds = Math.round((Date.now() - startedAt.current) / 1000);
+    let finalAttempts = { ...stateRef.current.attempts };
+    try {
+      if (session.mode === "simulado" && examIdRef.current) {
+        // Save the current draft if it changed and is complete.
+        const current = session.questions[stateRef.current.index]!;
+        const currentDraft = stateRef.current.drafts[current.id];
+        if (currentDraft && isDraftComplete(current, currentDraft) && !finalAttempts[current.id]) {
+          finalAttempts[current.id] = await answerExamQuestion(
+            examIdRef.current,
+            current,
+            draftToAnswer(current, currentDraft),
+          );
+        }
+        await finishExamById(examIdRef.current);
+        const entries = await examEntries(examIdRef.current);
+        finalAttempts = Object.fromEntries(
+          entries.map((entry) => [entry.question.id, entry.attempt]),
+        );
+      }
+    } catch {
+      if (session.mode === "simulado" && examIdRef.current) {
+        // Keep the resume pointer and stay in the session so the
+        // student can retry finishing instead of losing the exam.
+        finishingRef.current = false;
+        Alert.alert(t("practice.errorGeneric"));
+        return;
+      }
+      /* non-exam result still shows what was recorded locally */
+    }
+    let streak: number | null = null;
+    if (session.mode === "daily" && session.dateKey) {
+      const correct = session.questions.filter(
+        (q) => finalAttempts[q.id]?.isCorrect === true,
+      ).length;
+      try {
+        const completed = await completeDailySession({
+          dateKey: session.dateKey,
+          questionIds: session.questions.map((q) => q.id),
+          correct,
+        });
+        streak = completed.streak;
+      } catch {
+        streak = null;
+      }
+    }
+    saveResumeStateSoon(null);
+    // Learning loops calibration: close the optional prediction with
+    // the real result; the draw was never influenced by it.
+    let prediction: CompletedPrediction | null = null;
+    if (session.mode === "simulado" && selection.predictedCorrect != null) {
+      const created = createPrediction({
+        id: `simulado-${startedAt.current}`,
+        context: "simulado",
+        predictedCorrect: selection.predictedCorrect,
+        totalQuestions: session.questions.length,
+        predictedAt: new Date(startedAt.current).toISOString(),
+        examId: examIdRef.current,
+      });
+      if (created) {
+        const correct = session.questions.filter(
+          (q) => finalAttempts[q.id]?.isCorrect === true,
+        ).length;
+        prediction = completePrediction(created, correct, new Date().toISOString());
+      }
+    }
+    onFinish({
+      mode: session.mode,
+      prediction,
+      repairedIds,
+      // Theory slice 8: name the corrected trap only when the
+      // classifier was confident; generic stays unnamed.
+      repairedTraps: Object.fromEntries(
+        repairedIds.flatMap((id) => {
+          const trap = repairSessions[id]?.feedback?.trap;
+          return trap && trap.type !== "generic" && trap.confidence !== "low"
+            ? [[id, trap.type] as const]
+            : [];
+        }),
+      ),
+      questions: session.questions,
+      attempts: finalAttempts,
+      timeUsedSeconds,
+      partial: session.partial,
+      targetCount: session.targetCount,
+      streak,
+    });
+  }, [onFinish, repairSessions, repairedIds, selection.predictedCorrect, session, t]);
+
+  // Countdown (Desafie-se / Simulado): auto-finish at zero. While
+  // paused (Now Bar) the clock freezes; resume shifts startedAt by
+  // the paused span so the deadline moves with it.
+  useEffect(() => {
+    if (session.timeLimitSeconds === null || paused) return;
+    const deadline = startedAt.current + session.timeLimitSeconds * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0) void finish();
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [finish, paused, session.timeLimitSeconds]);
+
+  const togglePause = useCallback(() => {
+    if (paused) {
+      if (pausedAtRef.current !== null) {
+        startedAt.current += Date.now() - pausedAtRef.current;
+        pausedAtRef.current = null;
+      }
+      setPaused(false);
+    } else {
+      pausedAtRef.current = Date.now();
+      setPaused(true);
+    }
+  }, [paused]);
+
+  // Sessão viva: timed sessions morph the island into the Now Bar
+  // (timer + progress + pause); clearing on unmount morphs it back
+  // to the 4 tabs. Untimed sessions keep the tabs.
+  useEffect(() => {
+    if (session.timeLimitSeconds === null) return;
+    setNowBar({
+      label: t(`practice.modes.${session.mode}Title`),
+      detail: t("practice.modes.progress", {
+        current: index + 1,
+        total: session.questions.length,
+      }),
+      remainingSeconds: remaining,
+      progress:
+        session.questions.length > 0
+          ? (immediate ? index + (attempt ? 1 : 0) : answeredCount) / session.questions.length
+          : 0,
+      paused,
+      onTogglePause: togglePause,
+    });
+  }, [
+    answeredCount,
+    attempt,
+    immediate,
+    index,
+    paused,
+    remaining,
+    session.mode,
+    session.questions.length,
+    session.timeLimitSeconds,
+    setNowBar,
+    t,
+    togglePause,
+  ]);
+  useEffect(() => () => setNowBar(null), [setNowBar]);
+
+  const goTo = (next: number) => {
+    setIndex(Math.max(0, Math.min(session.questions.length - 1, next)));
+    setEssayRevealed(false);
+    setNeedsAnswer(false);
+    questionStartedAt.current = Date.now();
+  };
+
+  const recordImmediate = async (
+    essaySelfCorrect?: boolean,
+    draftOverride?: AnswerDraft,
+    hintOverride?: number,
+  ) => {
+    setBusy(true);
+    try {
+      const recorded = await solveQuestion(
+        question,
+        draftToAnswer(question, draftOverride ?? draft, essaySelfCorrect),
+        Date.now() - questionStartedAt.current,
+        {
+          confidence: confidences[question.id] ?? null,
+          hintLevel: hintOverride ?? hintLevels[question.id] ?? 0,
+        },
+      );
+      setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
+    } catch {
+      Alert.alert(t("practice.errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async () => {
+    if (!isDraftComplete(question, draft)) {
+      setNeedsAnswer(true);
+      return;
+    }
+    setNeedsAnswer(false);
+    if (immediate) {
+      if (question.type === "essay" && !essayRevealed) {
+        setEssayRevealed(true);
+        return;
+      }
+      // Learning loops repair retry (daily/fixation/review; Desafie-se
+      // stays timed-pressure, simulado stays exam-like): first wrong
+      // MC/TF pick gets distractor feedback + one hinted retry before
+      // anything is recorded or revealed.
+      const repairEligible = session.mode !== "challenge" && isRepairQuestion(question) && !attempt;
+      const choice = repairEligible ? repairChoiceFromDraft(question, draft) : null;
+      if (repairEligible && choice) {
+        const current = repairSessions[question.id] ?? createRepairSession(question);
+        if (current.phase === "first_attempt" || current.phase === "repair_attempt") {
+          const next = submitRepairChoice(current, question, choice);
+          setRepairSessions((previous) => ({ ...previous, [question.id]: next }));
+          if (next.phase === "repair_feedback") return;
+          if (next.outcome === "repaired") {
+            setRepairedIds((previous) =>
+              previous.includes(question.id) ? previous : [...previous, question.id],
+            );
+            await recordImmediate(undefined, undefined, Math.max(1, hintLevels[question.id] ?? 0));
+            return;
+          }
+        }
+      }
+      await recordImmediate();
+      return;
+    }
+    // Simulado: record into the exam slot, no feedback, move on —
+    // but only when the save landed; advancing on failure would
+    // silently drop the answer.
+    setBusy(true);
+    try {
+      if (examIdRef.current) {
+        const recorded = await answerExamQuestion(
+          examIdRef.current,
+          question,
+          draftToAnswer(question, draft),
+          { confidence: confidences[question.id] ?? null },
+        );
+        setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
+      }
+    } catch {
+      Alert.alert(t("practice.errorGeneric"));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    if (index < session.questions.length - 1) goTo(index + 1);
+  };
+
+  const quit = () => {
+    Alert.alert(t("practice.modes.quitConfirmTitle"), t("practice.modes.quitConfirmBody"), [
+      { text: t("practice.modes.stay"), style: "cancel" },
+      { text: t("practice.modes.quitConfirm"), style: "destructive", onPress: onQuit },
+    ]);
+  };
+
+  // Android back asks the same quit confirmation as the button.
+  useBackHandler(BACK_PRIORITY.session, () => {
+    quit();
+    return true;
+  });
+
+  const isLast = index === session.questions.length - 1;
+  const showFeedback = immediate && attempt !== null;
+  const repairSession = repairSessions[question.id] ?? null;
+  const repairFeedback = repairSession?.phase === "repair_feedback" ? repairSession.feedback : null;
+  const disabledChoices = repairSession ? disabledRepairChoices(repairSession) : [];
+  const disabledMcIndexes = new Set(
+    disabledChoices.flatMap((choice) =>
+      choice.type === "multiple_choice" ? [choice.selectedIndex] : [],
+    ),
+  );
+  const disabledTfValue =
+    disabledChoices.find((choice) => choice.type === "true_false")?.value ?? null;
+  // Next/previous/map jumps land on the new stem, not wherever the
+  // previous question's confirm button left the scroll position.
+  const screenScroll = useScreenScroll();
+  const rootRef = useRef<MeasurableNode | null>(null);
+  useEffect(() => {
+    screenScroll?.scrollToField(rootRef.current);
+  }, [index, screenScroll]);
+
+  if (ladderPlan && !ladderDone) {
+    return (
+      <LadderCard
+        plan={ladderPlan}
+        questionsById={new Map(modesData.practice.questions.map((q) => [q.id, q]))}
+        onDone={() => setLadderDone(true)}
+      />
+    );
+  }
+
+  return (
+    <View
+      ref={(node) => {
+        rootRef.current = node as unknown as MeasurableNode | null;
+      }}
+      style={styles.sections}
+    >
+      {session.essaySlot ? (
+        <Notice
+          tone="primary"
+          icon="file-document-edit-outline"
+          text={
+            session.essaySlot.extraMinutes > 0
+              ? t("content.simuladoEssaySlot", {
+                  theme: session.essaySlot.theme.title,
+                  minutes: session.essaySlot.extraMinutes,
+                })
+              : t("vestibulinho.essaySlotInFormat", { theme: session.essaySlot.theme.title })
+          }
+        />
+      ) : null}
+      {session.vestibulinho ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t(
+            session.mode === "simulado"
+              ? session.vestibulinho.ownCount > 0
+                ? "vestibulinho.simuladoComposition"
+                : "vestibulinho.simuladoCompositionSimilar"
+              : session.vestibulinho.ownCount > 0
+                ? "vestibulinho.sessionComposition"
+                : "vestibulinho.sessionCompositionSimilar",
+            session.vestibulinho,
+          )}
+        />
+      ) : null}
+      {session.composition ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.compositionNote", { ...session.composition })}
+        />
+      ) : null}
+      {session.composition &&
+      (session.composition.certoErradoCount > 0 || session.composition.relaxedCount > 0) ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.compositionOfficialDetail", { ...session.composition })}
+        />
+      ) : null}
+      {session.bankFirst ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.bankFirstNote", { ...session.bankFirst })}
+        />
+      ) : null}
+      {session.fixationFill && session.fixationFill.difficultyRelaxedCount > 0 ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.fixationRelaxedNote", {
+            difficultyRelaxedCount: session.fixationFill.difficultyRelaxedCount,
+          })}
+        />
+      ) : null}
+      {session.fixationFill && session.fixationFill.adjacentCount > 0 ? (
+        <Notice
+          tone="primary"
+          icon="information-outline"
+          text={t("practice.modes.fixationAdjacentNote", {
+            adjacentCount: session.fixationFill.adjacentCount,
+            adjacentSubjects: session.fixationFill.adjacentSubjectNames.join(", "),
+          })}
+        />
+      ) : null}
+      {session.partial ? (
+        <Notice
+          tone="warning"
+          icon="information-outline"
+          text={t("practice.modes.partialNote", {
+            have: session.questions.length,
+            target: session.targetCount,
+          })}
+        />
+      ) : null}
+      <View style={styles.rowActions}>
+        <Chip
+          label={t("practice.modes.progress", {
+            current: index + 1,
+            total: session.questions.length,
+          })}
+          icon={MODE_ICONS[session.mode]}
+          tone="primary"
+        />
+        {remaining !== null ? (
+          <Chip
+            label={t("practice.modes.timeLeft", { time: formatClock(remaining) })}
+            icon="timer-outline"
+            tone={remaining <= 60 ? "error" : "warning"}
+          />
+        ) : null}
+        {!immediate ? (
+          <Chip
+            label={t("practice.modes.answeredCount", {
+              answered: answeredCount,
+              total: session.questions.length,
+            })}
+            icon="check-circle-outline"
+          />
+        ) : null}
+      </View>
+      <ProgressBar
+        value={(index + (showFeedback ? 1 : 0)) / session.questions.length}
+        accessibilityLabel={t("practice.modes.progress", {
+          current: index + 1,
+          total: session.questions.length,
+        })}
+      />
+
+      {/* Sessão viva: stem + alternatives swap with exit rotation
+          and ≤4 stagger; progress bar above and the morphing
+          action pill below persist, so the next tap never waits. */}
+      <QuestionSwap
+        swapKey={question.id}
+        items={[
+          <QuestionStemCard
+            key={STEM_ITEM_KEY}
+            prompt={question.prompt}
+            meta={
+              <QuestionMeta
+                question={question}
+                subject={subjectName(question.subjectId)}
+                topic={topicName(question.topicId)}
+                extra={
+                  session.discriminationIds?.includes(question.id)
+                    ? t("learningScience.discriminationChip")
+                    : null
+                }
+              />
+            }
+          >
+            <QuestionReadAloud question={question} />
+          </QuestionStemCard>,
+          <Card key={ANSWERS_ITEM_KEY}>
+            <AnswerInput
+              question={question}
+              draft={draft}
+              disabled={showFeedback || repairFeedback !== null || paused}
+              disabledMcIndexes={disabledMcIndexes}
+              disabledTfValue={disabledTfValue}
+              feedback={
+                showFeedback && attempt
+                  ? { isCorrect: attempt.isCorrect, signalKey: attempt.id }
+                  : null
+              }
+              onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
+            />
+            {repairFeedback ? (
+              <RepairFeedbackPanel
+                feedback={repairFeedback}
+                busy={busy}
+                onRetry={() => {
+                  if (!repairSession) return;
+                  setRepairSessions((previous) => ({
+                    ...previous,
+                    [question.id]: beginRepairRetry(repairSession),
+                  }));
+                  setDrafts((previous) => ({
+                    ...previous,
+                    [question.id]: { ...draft, mcIndex: null, tfValue: null },
+                  }));
+                }}
+                onGiveUp={() => {
+                  if (!repairSession) return;
+                  setRepairSessions((previous) => ({
+                    ...previous,
+                    [question.id]: giveUpRepair(repairSession),
+                  }));
+                  void recordImmediate(
+                    undefined,
+                    undefined,
+                    Math.max(1, hintLevels[question.id] ?? 0),
+                  );
+                }}
+              />
+            ) : null}
+            {repairSession?.phase === "repair_attempt" && !attempt ? (
+              <Notice
+                tone="primary"
+                icon="refresh"
+                text={t("learningLoops.repairRetry.retryPrompt")}
+              />
+            ) : null}
+            {needsAnswer ? (
+              <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+            ) : null}
+            {paused ? (
+              <View style={styles.actions}>
+                <Notice
+                  tone="warning"
+                  icon={PAUSED_ICON}
+                  text={[t("sessionViva.pausedTitle"), t("sessionViva.pausedBody")].join(". ")}
+                />
+                <AppButton
+                  label={t("sessionViva.pausedResume")}
+                  icon="play"
+                  variant="primary"
+                  onPress={togglePause}
+                />
+              </View>
+            ) : null}
+            {/* R2.12: bookmark anytime (incl. simulado); note post-answer only. */}
+            <QuestionAnnotationBar
+              question={question}
+              noteVisible={showFeedback || essayRevealed}
+            />
+            {!showFeedback && !essayRevealed && !repairFeedback ? (
+              <ConfidenceChips
+                value={confidences[question.id] ?? null}
+                onChange={(value) =>
+                  setConfidences((previous) => ({ ...previous, [question.id]: value }))
+                }
+              />
+            ) : null}
+            {immediate && !attempt && !essayRevealed && !repairFeedback ? (
+              <HintPanel
+                question={question}
+                attempt={null}
+                subjectName={subjectName(question.subjectId)}
+                topicName={topicName(question.topicId)}
+                hasAttemptDraft={hasDraftAttempt(draft)}
+                onHintLevel={(level) =>
+                  setHintLevels((previous) => ({ ...previous, [question.id]: level }))
+                }
+              />
+            ) : null}
+            {showFeedback && attempt ? (
+              <View style={styles.actions}>
+                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+                {repairedIds.includes(question.id) ? (
+                  <Notice
+                    tone="success"
+                    icon="check-circle-outline"
+                    text={t("learningLoops.repairRetry.repaired")}
+                  />
+                ) : null}
+                <CalibrationFeedback question={question} attempt={attempt} />
+              </View>
+            ) : null}
+            {immediate && essayRevealed && !attempt ? (
+              <View style={styles.actions}>
+                <AnswerKeyView question={question} />
+                <Notice
+                  tone="primary"
+                  icon="information-outline"
+                  text={t("practice.essaySelfHint")}
+                />
+                <View style={styles.actions}>
+                  <View>
+                    <AppButton
+                      label={t("practice.essaySelfCorrect")}
+                      icon="check"
+                      variant="primary"
+                      busy={busy}
+                      onPress={() => void recordImmediate(true)}
+                    />
+                  </View>
+                  <View>
+                    <AppButton
+                      label={t("practice.essaySelfIncorrect")}
+                      icon="close"
+                      variant="danger"
+                      busy={busy}
+                      onPress={() => void recordImmediate(false)}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : null}
+          </Card>,
+        ]}
+      />
+
+      {/* Verify → Continue: ONE morphing pill instance whose
+          label/icon/action swap in place, pressable in the same
+          frame feedback lands. */}
+      {(showFeedback && attempt) || (!essayRevealed && !repairFeedback) ? (
+        <MorphingActionPill
+          morphKey={showFeedback ? `continue-${question.id}` : `verify-${question.id}`}
+          label={
+            showFeedback
+              ? isLast
+                ? t("practice.modes.finishSession")
+                : t("practice.modes.nextQuestion")
+              : immediate && question.type === "essay"
+                ? t("practice.essayReveal")
+                : t("practice.modes.confirmAnswer")
+          }
+          icon={showFeedback ? "chevron-right" : "check"}
+          variant="primary"
+          busy={showFeedback ? false : busy}
+          disabled={showFeedback ? false : paused}
+          onPress={() =>
+            showFeedback ? (isLast ? void finish() : goTo(index + 1)) : void confirm()
+          }
+        />
+      ) : null}
+
+      {showFeedback && attempt ? (
+        <Card>
+          {question.type !== "essay" ? <AnswerKeyView question={question} /> : null}
+          <TutorPanel
+            question={question}
+            attempt={attempt}
+            subjectName={subjectName(question.subjectId)}
+            topicName={topicName(question.topicId)}
+          />
+        </Card>
+      ) : null}
+
+      {!immediate ? (
+        <View style={styles.actions}>
+          <View style={styles.gridRow}>
+            <View style={styles.gridItem}>
+              <AppButton
+                label={t("practice.previous")}
+                accessibilityLabel={t("practice.modes.previousQuestion")}
+                compact
+                icon="chevron-left"
+                variant="secondary"
+                disabled={index === 0}
+                onPress={() => goTo(index - 1)}
+              />
+            </View>
+            <View style={styles.gridItem}>
+              <AppButton
+                label={t("practice.next")}
+                accessibilityLabel={t("practice.modes.nextQuestion")}
+                compact
+                icon="chevron-right"
+                variant="secondary"
+                disabled={isLast}
+                onPress={() => goTo(index + 1)}
+              />
+            </View>
+          </View>
+          <View style={styles.rowActions}>
+            {session.questions.map((entry, entryIndex) => (
+              <Chip
+                key={entry.id}
+                label={String(entryIndex + 1)}
+                accessibilityLabel={[
+                  t("practice.modes.progress", {
+                    current: entryIndex + 1,
+                    total: session.questions.length,
+                  }),
+                  t(attempts[entry.id] ? "practice.answeredBadge" : "practice.pendingBadge"),
+                ].join(". ")}
+                icon={attempts[entry.id] ? "check" : undefined}
+                selected={entryIndex === index}
+                tone={attempts[entry.id] ? "success" : "neutral"}
+                onPress={() => goTo(entryIndex)}
+              />
+            ))}
+          </View>
+          <AppButton
+            label={t("practice.modes.finishSimulado")}
+            icon="flag-checkered"
+            variant="primary"
+            busy={busy}
+            disabled={paused}
+            onPress={() => void finish()}
+          />
+        </View>
+      ) : null}
+
+      <AppButton
+        label={t("practice.modes.quitSession")}
+        icon="close"
+        variant="ghost"
+        onPress={quit}
+      />
+    </View>
+  );
+}
+
+/* Result -------------------------------------------------------------------- */
+
+function ResultView({
+  result,
+  modesData,
+  onNewSession,
+  onBack,
+}: {
+  result: SessionResult;
+  modesData: PracticeModesData;
+  onNewSession: () => void;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const locale = useUiStore((state) => state.locale);
+  const results: SessionAnswerResult[] = result.questions.map((question) => ({
+    questionId: question.id,
+    subjectId: question.subjectId,
+    topicId: question.topicId,
+    isCorrect: result.attempts[question.id]?.isCorrect ?? null,
+    score: result.attempts[question.id]?.score ?? null,
+  }));
+  const summary = sessionSummary(results);
+  const resultSubtitle =
+    t("practice.modes.resultTitle") +
+    " · " +
+    formatPercent(summary.score, locale) +
+    " · " +
+    t("practice.modes.resultTime", { time: formatClock(result.timeUsedSeconds) });
+  const [visibleCount, setVisibleCount] = useState(10);
+  const [reviewWrongOnly, setReviewWrongOnly] = useState(false);
+  // Sessão viva result: honest skill delta (pre-session ladder
+  // evidence + this session), per-area hits, next step, milestone.
+  const deltas = skillDeltas(modesData.ladderMasteryBySubject, results);
+  const wrongIds = wrongQuestionIds(results);
+  const nextStepId = nextStepSubject(deltas);
+  const milestone = isMilestoneSession({
+    correct: summary.correct,
+    total: summary.total,
+    streak: result.streak,
+  });
+  const milestoneText =
+    result.streak !== null && result.streak > 0 && (result.streak % 30 === 0 || result.streak === 7)
+      ? t("sessionViva.milestoneStreak", { count: result.streak })
+      : summary.correct === summary.total
+        ? t("sessionViva.milestonePerfect", { total: summary.total })
+        : t("sessionViva.milestoneStrong", { correct: summary.correct, total: summary.total });
+  const reviewQuestions = reviewWrongOnly
+    ? result.questions.filter((question) => wrongIds.includes(question.id))
+    : result.questions.slice(0, visibleCount);
+  const screenScroll = useScreenScroll();
+  const rootRef = useRef<MeasurableNode | null>(null);
+  useEffect(() => {
+    screenScroll?.scrollToField(rootRef.current);
+  }, [screenScroll]);
+  const weak = weakAreas(results);
+  const subjectName = (id: string) =>
+    modesData.practice.subjects.find((subject) => subject.id === id)?.name ?? id;
+  const topicName = (id: string | null) =>
+    id ? (modesData.practice.topics.find((topic) => topic.id === id)?.name ?? null) : null;
+
+  // Theory slice 8: peak-end closing — real win + one-line summary
+  // + already-decided next step; celebration only at milestones.
+  const strongestDelta = [...deltas]
+    .filter((delta) => delta.total >= 3)
+    .sort((a, b) => b.correct / b.total - a.correct / a.total || b.total - a.total)[0];
+  const weakestDelta = nextStepId
+    ? deltas.find((delta) => delta.subjectId === nextStepId)
+    : undefined;
+  const leveledDelta = deltas.find((delta) => delta.leveledUp);
+  const closing = peakEndClosing({
+    correct: summary.correct,
+    total: summary.total,
+    repairedCount: result.repairedIds?.length ?? 0,
+    correctedTrap: Object.values(result.repairedTraps ?? {})[0] ?? null,
+    leveledUpLabel: leveledDelta ? subjectName(leveledDelta.subjectId) : null,
+    strongest: strongestDelta
+      ? {
+          label: subjectName(strongestDelta.subjectId),
+          correct: strongestDelta.correct,
+          total: strongestDelta.total,
+        }
+      : null,
+    weakest: weakestDelta
+      ? {
+          label: subjectName(weakestDelta.subjectId),
+          correct: weakestDelta.correct,
+          total: weakestDelta.total,
+        }
+      : null,
+    milestone,
+  });
+  const modeTitle = t(
+    result.mode === "daily"
+      ? "practice.modes.dailyTitle"
+      : result.mode === "fixation"
+        ? "practice.modes.fixationTitle"
+        : result.mode === "review"
+          ? "practice.modes.reviewTitle"
+          : result.mode === "challenge"
+            ? "practice.modes.challengeTitle"
+            : "practice.modes.simuladoTitle",
+  );
+
+  // Android back from the result returns to the modes home.
+  useBackHandler(BACK_PRIORITY.view, () => {
+    onBack();
+    return true;
+  });
+
+  return (
+    <View
+      ref={(node) => {
+        rootRef.current = node as unknown as MeasurableNode | null;
+      }}
+      style={styles.sections}
+    >
+      <HeroCard
+        area={theme.areas.practice}
+        icon={MODE_ICONS[result.mode]}
+        title={t("practice.modes.resultScore", {
+          correct: summary.correct,
+          total: summary.total,
+        })}
+        subtitle={resultSubtitle}
+        badgeLabel={
+          result.streak !== null && result.streak > 0
+            ? t("practice.modes.streak", { count: result.streak })
+            : undefined
+        }
+        badgeIcon={STREAK_ICON}
+      />
+      {result.partial ? (
+        <Notice
+          tone="warning"
+          icon="information-outline"
+          text={t("practice.modes.partialNote", {
+            have: result.questions.length,
+            target: result.targetCount,
+          })}
+        />
+      ) : null}
+      {result.mode === "daily" && result.streak !== null ? (
+        <Notice
+          tone="success"
+          icon={STREAK_ICON}
+          text={t("practice.modes.dailyResultStreak", { count: result.streak })}
+        />
+      ) : null}
+      {milestone ? (
+        <MilestoneBanner
+          text={milestoneText}
+          signalKey={[result.mode, summary.correct, summary.total, result.streak ?? 0].join("-")}
+        />
+      ) : null}
+      <PeakEndClosingCard
+        closing={closing}
+        nextText={
+          closing.wrong > 0
+            ? undefined
+            : result.mode === "daily"
+              ? t("honestMilestones.nextTomorrow")
+              : t("honestMilestones.nextNewSession", { mode: modeTitle })
+        }
+        nextLabel={
+          closing.wrong > 0
+            ? undefined
+            : result.mode === "daily"
+              ? t("practice.modes.backToModes")
+              : t("practice.modes.newSession")
+        }
+        onNext={
+          closing.wrong > 0
+            ? () => setReviewWrongOnly(true)
+            : result.mode === "daily"
+              ? onBack
+              : onNewSession
+        }
+      />
+      {deltas.length > 0 ? (
+        <Card>
+          <SectionHeader title={t("sessionViva.resultDeltaTitle")} icon="trending-up" />
+          {deltas.map((delta) => (
+            <ListRow
+              key={delta.subjectId}
+              icon={delta.leveledUp ? "arrow-up-bold-circle-outline" : "circle-outline"}
+              label={
+                delta.leveledUp
+                  ? t("sessionViva.resultDeltaUp", {
+                      subject: subjectName(delta.subjectId),
+                      before: t(MASTERY_NAME_KEYS[delta.before]),
+                      after: t(MASTERY_NAME_KEYS[delta.after]),
+                    })
+                  : t("sessionViva.resultDeltaSame", {
+                      subject: subjectName(delta.subjectId),
+                      level: t(MASTERY_NAME_KEYS[delta.after]),
+                    })
+              }
+              subtitle={t("sessionViva.resultAreaHits", {
+                subject: subjectName(delta.subjectId),
+                correct: delta.correct,
+                total: delta.total,
+              })}
+            />
+          ))}
+          {nextStepId ? (
+            <Notice
+              tone="primary"
+              icon="compass-outline"
+              text={t("sessionViva.nextStep", { subject: subjectName(nextStepId) })}
+            />
+          ) : null}
+          {wrongIds.length > 0 && !reviewWrongOnly ? (
+            <AppButton
+              label={t("sessionViva.reviewWrongCount", { count: wrongIds.length })}
+              icon="history"
+              variant="primary"
+              onPress={() => setReviewWrongOnly(true)}
+            />
+          ) : null}
+          {reviewWrongOnly ? (
+            <AppButton
+              label={t("sessionViva.showAllReview")}
+              icon="format-list-bulleted"
+              variant="secondary"
+              onPress={() => setReviewWrongOnly(false)}
+            />
+          ) : null}
+        </Card>
+      ) : null}
+      {weak.length > 0 ? (
+        <Card>
+          <SectionHeader title={t("practice.modes.resultWeakTitle")} icon="target" />
+          {weak.map((entry) => (
+            <ListRow
+              key={weakKey(entry)}
+              label={
+                topicName(entry.topicId)
+                  ? `${subjectName(entry.subjectId)} · ${topicName(entry.topicId)}`
+                  : subjectName(entry.subjectId)
+              }
+              subtitle={t("practice.modes.resultWeakItem", {
+                subject: subjectName(entry.subjectId),
+                wrong: entry.wrong,
+              })}
+            />
+          ))}
+        </Card>
+      ) : null}
+      {result.prediction ? (
+        <Card>
+          <SectionHeader title={t("learningLoops.calibration.resultTitle")} icon="target" />
+          <View style={styles.actions}>
+            {predictionCompareSummary({
+              completed: result.prediction,
+              history: [...modesData.predictions, result.prediction],
+              areas: modesData.calibrationAreas,
+              areaLabels: new Map(
+                [...modesData.calibrationAreas.values()].map((area) => [
+                  area.areaKey,
+                  area.subjectId
+                    ? topicName(area.topicId)
+                      ? `${subjectName(area.subjectId)} · ${topicName(area.topicId)}`
+                      : subjectName(area.subjectId)
+                    : area.areaKey,
+                ]),
+              ),
+            }).map((item) => (
+              <Notice
+                key={item.key}
+                tone="primary"
+                icon="information-outline"
+                text={t(item.key, item.params)}
+              />
+            ))}
+          </View>
+        </Card>
+      ) : null}
+      <Card>
+        <SectionHeader title={t("practice.modes.resultReviewTitle")} icon="history" />
+        <View style={styles.actions}>
+          {reviewQuestions.map((question, index) => {
+            const attempt = result.attempts[question.id] ?? null;
+            return (
+              <View key={question.id} style={styles.subCard}>
+                <QuestionMeta
+                  question={question}
+                  subject={[index + 1, subjectName(question.subjectId)].join(". ")}
+                  topic={topicName(question.topicId)}
+                />
+                <RichText text={question.prompt} style={styles.prompt} />
+                {attempt ? (
+                  <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+                ) : (
+                  <Notice
+                    tone="warning"
+                    icon="alert-circle"
+                    text={t("practice.modes.resultUnanswered")}
+                  />
+                )}
+                {attempt && attempt.isCorrect === false && isRepairQuestion(question)
+                  ? (() => {
+                      const draftForAttempt: AnswerDraft = {
+                        mcIndex:
+                          attempt.answer.type === "multiple_choice"
+                            ? attempt.answer.selectedIndex
+                            : null,
+                        tfValue: attempt.answer.type === "true_false" ? attempt.answer.value : null,
+                        essayText: "",
+                        matching: [],
+                        fillValues: [],
+                      };
+                      const choice = repairChoiceFromDraft(question, draftForAttempt);
+                      const feedback = choice ? buildDistractorFeedback(question, choice) : null;
+                      if (!feedback) return null;
+                      return feedback.messages.slice(0, 2).map((message) => (
+                        <Notice
+                          key={message.key}
+                          tone="warning"
+                          icon="alert-circle-outline"
+                          text={t(message.key, {
+                            ...message.params,
+                            choice:
+                              "value" in feedback.chosen
+                                ? feedback.chosen.value
+                                  ? t("practice.trueLabel")
+                                  : t("practice.falseLabel")
+                                : "",
+                          })}
+                        />
+                      ));
+                    })()
+                  : null}
+                {result.repairedIds?.includes(question.id) ? (
+                  <Notice
+                    tone="success"
+                    icon="check-circle-outline"
+                    text={t("learningLoops.repairRetry.repaired")}
+                  />
+                ) : null}
+                <AnswerKeyView question={question} />
+                {/* R2.12: note visible in post-answer review. */}
+                <QuestionAnnotationBar question={question} noteVisible />
+                {attempt ? (
+                  <TutorPanel
+                    question={question}
+                    attempt={attempt}
+                    subjectName={subjectName(question.subjectId)}
+                    topicName={topicName(question.topicId)}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      </Card>
+      {!reviewWrongOnly && result.questions.length > visibleCount ? (
+        <AppButton
+          label={[
+            t("ui.showMore"),
+            t("ui.showingCount", {
+              shown: Math.min(visibleCount, result.questions.length),
+              total: result.questions.length,
+            }),
+          ].join(" · ")}
+          icon="chevron-down"
+          variant="tonal"
+          onPress={() => setVisibleCount((count) => count + 10)}
+        />
+      ) : null}
+      <AppButton
+        label={t("practice.modes.newSession")}
+        icon="refresh"
+        variant="primary"
+        onPress={onNewSession}
+      />
+      <AppButton
+        label={t("practice.modes.backToModes")}
+        icon="arrow-left"
+        variant="secondary"
+        onPress={onBack}
+      />
+    </View>
+  );
+}

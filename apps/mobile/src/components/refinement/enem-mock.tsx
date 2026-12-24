@@ -1,0 +1,1175 @@
+/**
+ * R2.1 real ENEM mock + quick mock, in Praticar → Ferramentas.
+ * Full mock: official areas/order/timing (day 1 Linguagens +
+ * Ciências Humanas + essay slot 5h30; day 2 Ciências da Natureza +
+ * Matemática 5h), two-day or single structure, completable across
+ * app restarts (exam slots + mock record + R1.2 resume pointer),
+ * answers/commentary hidden until the whole mock finishes, TRI
+ * result labeled as a rough estimate with its range. Quick mock:
+ * 15 questions, ~30 min. SISU simulator below (user-entered
+ * cutoffs only). Questions come from the local bank filled by the
+ * expanded official bank / ENEM API — keyless, no AI, partial
+ * coverage stated honestly.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
+
+import type { Attempt, EssaySubmission, Question } from "@study-platform/core";
+
+import { listEssays } from "../../refinement/ai-tools-service";
+import {
+  abandonEnemMock,
+  activeEnemMock,
+  attachEssayToMock,
+  finishEnemPart,
+  loadEnemMocks,
+  prepareEnemMock,
+  startEnemDay2,
+  type EnemPrepareProgress,
+} from "../../refinement/refinement2b-service";
+import {
+  ENEM_AREA_LABEL_KEYS,
+  ENEM_DAY_TIME_LIMIT_SECONDS,
+  latestFinishedEnemMock,
+  QUICK_MOCK_TIME_LIMIT_SECONDS,
+  type EnemArea,
+  type EnemMockKind,
+  type EnemMockRecord,
+  type EnemMockStructure,
+} from "../../refinement/refinement2b-logic";
+import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
+import {
+  draftFromAnswer,
+  draftToAnswer,
+  emptyDraft,
+  formatClock,
+  isDraftComplete,
+  type AnswerDraft,
+} from "../../services/learning-logic";
+import { isCancellation, useAbortOnUnmount } from "../../services/use-abort-on-unmount";
+import {
+  answerExamQuestion,
+  examEntries,
+  type PracticeData,
+} from "../../services/learning-service";
+import { BACK_PRIORITY } from "../../navigation/back-registry";
+import { useBackHandler } from "../../navigation/use-back-handler";
+import { usePreservedState } from "../../store/use-preserved-state";
+import { useUiStore } from "../../store/ui-store";
+import { useTheme } from "../../theme-context";
+import { applyExtraTime } from "../../product/slice7-logic";
+import { AppButton } from "../app-button";
+import { Card } from "../card";
+import { Chip } from "../chip";
+import { EmptyState } from "../empty-state";
+import { FeatureCard } from "../feature-card";
+import { GlassIconTile } from "../gradient-surface";
+import { HeroCard } from "../hero-card";
+import { SectionBack } from "../hub";
+import { QuestionAnnotationBar } from "../learning/annotation";
+import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { QuestionStemCard } from "../learning/question-stem";
+import { ChipRow, Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
+import { ListRow } from "../list-row";
+import { ProgressBar } from "../progress-bar";
+import { RichText } from "../rich-text";
+import { useScreenScroll, type MeasurableNode } from "../screen";
+import { SectionHeader } from "../section-header";
+import { TutorPanel } from "./ai-tools";
+import { peakEndClosing } from "../../retention/honest-milestones-logic";
+import { isMilestoneSession } from "../../session/session-viva-logic";
+import { PeakEndClosingCard } from "../retention/honest-milestones";
+import { QuestionReadAloud } from "./read-aloud";
+import { SisuSimulator } from "./sisu-simulator";
+
+type Part = "day1" | "day2" | "single";
+
+const QUICK_ICON = "lightning-bolt" as const;
+const FILTER_ICON = "filter-outline" as const;
+
+function sessionKey(session: SessionState): string {
+  return session.record.id + ":" + session.part;
+}
+
+interface SessionState {
+  record: EnemMockRecord;
+  part: Part;
+  questions: Question[];
+  index: number;
+  drafts: Record<string, AnswerDraft>;
+  attempts: Record<string, Attempt | null>;
+  startedAtMs: number;
+  timeLimitSeconds: number;
+}
+
+type ViewState =
+  | { kind: "home" }
+  | { kind: "preparing" }
+  | { kind: "empty" }
+  | { kind: "session"; session: SessionState }
+  | { kind: "result"; record: EnemMockRecord };
+
+function partTimeLimit(record: EnemMockRecord, part: Part): number {
+  // Slice 7 tempo extra preset applies to every mock part.
+  const extra = useUiStore.getState().extraTimePercent;
+  if (record.kind === "quick") return applyExtraTime(QUICK_MOCK_TIME_LIMIT_SECONDS, extra);
+  if (part === "day1") return applyExtraTime(ENEM_DAY_TIME_LIMIT_SECONDS[1], extra);
+  if (part === "day2") return applyExtraTime(ENEM_DAY_TIME_LIMIT_SECONDS[2], extra);
+  return applyExtraTime(ENEM_DAY_TIME_LIMIT_SECONDS[1] + ENEM_DAY_TIME_LIMIT_SECONDS[2], extra);
+}
+
+function currentPart(record: EnemMockRecord): Part {
+  if (record.structure === "single") return "single";
+  return record.examIds.day2 ? "day2" : "day1";
+}
+
+export function EnemMockSection({
+  data,
+  onChanged,
+  onOpenEssay,
+  autoResume = false,
+}: {
+  data: PracticeData;
+  onChanged: () => void;
+  onOpenEssay: () => void;
+  autoResume?: boolean;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const locale = useUiStore((state) => state.locale);
+  const [mocks, setMocks] = useState<EnemMockRecord[]>([]);
+  const [essays, setEssays] = useState<EssaySubmission[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<ViewState>({ kind: "home" });
+  const [progress, setProgress] = useState<EnemPrepareProgress | null>(null);
+  const [structure, setStructure] = usePreservedState<EnemMockStructure>(
+    "enem:structure",
+    "two-day",
+  );
+  const [busy, setBusy] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [loadedMocks, loadedEssays] = await Promise.all([
+      loadEnemMocks().catch(() => []),
+      listEssays().catch(() => []),
+    ]);
+    setMocks(loadedMocks);
+    setEssays(loadedEssays.filter((essay) => essay.correction !== null));
+    setLoaded(true);
+    return loadedMocks;
+  }, []);
+  useEffect(() => {
+    reload().catch(() => undefined);
+  }, [reload, data]);
+
+  const names = {
+    day1: t("refinement2b.enemExamNameDay1"),
+    day2: t("refinement2b.enemExamNameDay2"),
+    single: t("refinement2b.enemExamNameSingle"),
+    quick: t("refinement2b.enemExamNameQuick"),
+  };
+
+  const openSession = useCallback(
+    async (record: EnemMockRecord, part: Part, startedAtOverrideMs?: number) => {
+      const examId = record.examIds[part];
+      if (!examId) return;
+      const entries = await examEntries(examId);
+      const questions = entries.map((entry) => entry.question);
+      if (questions.length === 0) return;
+      const attempts: Record<string, Attempt | null> = Object.fromEntries(
+        entries.map((entry) => [entry.question.id, entry.attempt]),
+      );
+      let drafts: Record<string, AnswerDraft> = Object.fromEntries(
+        questions.map((q) => [
+          q.id,
+          attempts[q.id] ? draftFromAnswer(q, attempts[q.id]!.answer) : emptyDraft(q),
+        ]),
+      );
+      let index = Math.max(
+        0,
+        questions.findIndex((q) => !attempts[q.id]),
+      );
+      // R1.2: restore the student's own drafts/position for this mock.
+      const resume = await loadResumeStateRaw().catch(() => null);
+      if (
+        resume?.kind === "practice" &&
+        (resume.mode === "enem-mock" || resume.mode === "quick-mock") &&
+        (resume.selection as { mockId?: string; part?: string }).mockId === record.id &&
+        (resume.selection as { part?: string }).part === part
+      ) {
+        drafts = { ...drafts, ...(resume.drafts as Record<string, AnswerDraft>) };
+        index = Math.min(Math.max(0, resume.index), questions.length - 1);
+      }
+      const exam = data.exams.find((entry) => entry.id === examId);
+      const startedAtMs =
+        startedAtOverrideMs ??
+        (exam?.startedAt ? Date.parse(exam.startedAt) : Date.parse(record.startedAt) || Date.now());
+      setView({
+        kind: "session",
+        session: {
+          record,
+          part,
+          questions,
+          index,
+          drafts,
+          attempts,
+          startedAtMs,
+          timeLimitSeconds: partTimeLimit(record, part),
+        },
+      });
+    },
+    [data.exams],
+  );
+
+  // Home Continuar deep-link: reopen the active mock session.
+  const resumeTried = useRef(false);
+  useEffect(() => {
+    if (!autoResume || resumeTried.current || !loaded) return;
+    resumeTried.current = true;
+    const active = activeEnemMock(mocks);
+    if (active && active.status === "in_progress") {
+      openSession(active, currentPart(active)).catch(() => undefined);
+    }
+  }, [autoResume, loaded, mocks, openSession]);
+
+  const abort = useAbortOnUnmount();
+  const start = async (kind: EnemMockKind) => {
+    setView({ kind: "preparing" });
+    setProgress(null);
+    setExpiredNotice(false);
+    try {
+      const record = await prepareEnemMock({
+        kind,
+        structure,
+        locale,
+        names,
+        onProgress: setProgress,
+        signal: abort.start(),
+      });
+      onChanged();
+      await reload();
+      if (!record) {
+        setView({ kind: "empty" });
+        return;
+      }
+      await openSession(record, currentPart(record), Date.now());
+    } catch (error) {
+      if (!isCancellation(error)) Alert.alert(t("practice.errorGeneric"));
+      setView({ kind: "home" });
+    }
+  };
+
+  const finishPart = useCallback(
+    async (session: SessionState, expired: boolean): Promise<boolean> => {
+      setBusy(true);
+      try {
+        const record = await finishEnemPart(session.record, session.part);
+        onChanged();
+        await reload();
+        if (expired) setExpiredNotice(true);
+        if (record.status === "finished") {
+          saveResumeStateSoon(null);
+          setView({ kind: "result", record });
+        } else {
+          setView({ kind: "home" });
+        }
+        return true;
+      } catch {
+        Alert.alert(t("practice.errorGeneric"));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onChanged, reload, t],
+  );
+
+  // Android back: preparing consumes (fill lands in the session,
+  // cannot unwind underneath it); empty returns to the mock home.
+  // Session/result register their own handlers below.
+  useBackHandler(BACK_PRIORITY.session, () => true, {
+    enabled: view.kind === "preparing",
+  });
+  useBackHandler(
+    BACK_PRIORITY.view,
+    () => {
+      setView({ kind: "home" });
+      return true;
+    },
+    { enabled: view.kind === "empty" },
+  );
+
+  if (!loaded) {
+    return (
+      <Card>
+        <ActivityIndicator color={theme.colors.primary} size="small" />
+        <Text style={styles.body}>{t("profiles.loading")}</Text>
+      </Card>
+    );
+  }
+
+  const active = activeEnemMock(mocks);
+  const latest = latestFinishedEnemMock(mocks);
+  const history = mocks.filter((entry) => entry.status === "finished");
+
+  const essaySlot = (record: EnemMockRecord) => {
+    const latestEssay = essays[0] ?? null;
+    return (
+      <Card>
+        <SectionHeader
+          title={t("refinement2b.enemEssaySlotTitle")}
+          icon="file-document-edit-outline"
+          subtitle={t("refinement2b.enemEssaySlotBody")}
+        />
+        {record.essayScore !== null ? (
+          <Notice
+            tone="success"
+            icon="check-circle"
+            text={t("refinement2b.enemEssayAttached", { score: record.essayScore })}
+          />
+        ) : latestEssay?.correction ? (
+          <AppButton
+            label={t("refinement2b.enemEssayAttach", { score: latestEssay.correction.total })}
+            icon="link-variant"
+            variant="tonal"
+            busy={busy}
+            onPress={() =>
+              void (async () => {
+                setBusy(true);
+                try {
+                  const updated = await attachEssayToMock(record, latestEssay);
+                  await reload();
+                  if (view.kind === "result") setView({ kind: "result", record: updated });
+                  if (view.kind === "session") {
+                    setView({
+                      kind: "session",
+                      session: { ...view.session, record: updated },
+                    });
+                  }
+                } catch {
+                  Alert.alert(t("practice.errorGeneric"));
+                } finally {
+                  setBusy(false);
+                }
+              })()
+            }
+          />
+        ) : (
+          <Notice
+            tone="primary"
+            icon="information-outline"
+            text={t("refinement2b.enemEssayNone")}
+          />
+        )}
+        <AppButton
+          label={t("refinement2b.enemEssayOpen")}
+          icon="pencil-outline"
+          variant="secondary"
+          onPress={onOpenEssay}
+        />
+      </Card>
+    );
+  };
+
+  const coverageView = (record: EnemMockRecord) => (
+    <Card>
+      <SectionHeader title={t("refinement2b.enemCoverageTitle")} icon="layers-outline" />
+      {record.coverage.map((entry) => (
+        <View key={entry.area} style={styles.actions}>
+          <Text style={styles.body}>
+            {t("refinement2b.enemCoverage", {
+              area: t(ENEM_AREA_LABEL_KEYS[entry.area]),
+              have: entry.have,
+              target: entry.target,
+            })}
+          </Text>
+          <ProgressBar
+            value={entry.target > 0 ? entry.have / entry.target : 0}
+            accessibilityLabel={t("refinement2b.enemCoverage", {
+              area: t(ENEM_AREA_LABEL_KEYS[entry.area]),
+              have: entry.have,
+              target: entry.target,
+            })}
+            color={entry.partial ? theme.colors.warning : theme.colors.success}
+          />
+        </View>
+      ))}
+      {record.partial ? (
+        <Notice
+          tone="warning"
+          icon="information-outline"
+          text={t("refinement2b.enemPartialNote")}
+        />
+      ) : null}
+    </Card>
+  );
+
+  switch (view.kind) {
+    case "preparing":
+      return (
+        <Card>
+          <GlassIconTile area={theme.areas.practice} icon="school-outline" />
+          <Text style={styles.heading} accessibilityRole="header">
+            {t("refinement2b.enemPreparing")}
+          </Text>
+          <Text style={styles.body} accessibilityLiveRegion="polite">
+            {progress?.area
+              ? t("refinement2b.enemPreparingArea", {
+                  area: t(ENEM_AREA_LABEL_KEYS[progress.area]),
+                })
+              : t("refinement2b.enemPreparingPool")}
+          </Text>
+          {progress ? (
+            <>
+              <ProgressBar
+                value={progress.target > 0 ? progress.have / progress.target : 0}
+                accessibilityLabel={t("refinement2b.enemPreparingProgress", {
+                  have: progress.have,
+                  target: progress.target,
+                })}
+              />
+              <Text style={styles.caption}>
+                {t("refinement2b.enemPreparingProgress", {
+                  have: progress.have,
+                  target: progress.target,
+                })}
+              </Text>
+            </>
+          ) : null}
+          <ActivityIndicator color={theme.colors.primary} size="small" />
+        </Card>
+      );
+    case "empty":
+      return (
+        <View style={styles.sections}>
+          <SectionBack onBack={() => setView({ kind: "home" })} />
+          <EmptyState
+            icon="school-outline"
+            title={t("refinement2b.enemEmptyTitle")}
+            body={t("refinement2b.enemEmptyBody")}
+            actionLabel={t("practice.modes.retry")}
+            onAction={() => setView({ kind: "home" })}
+          />
+        </View>
+      );
+    case "session":
+      return (
+        <EnemSession
+          key={sessionKey(view.session)}
+          session={view.session}
+          data={data}
+          busy={busy}
+          essaySlot={
+            view.session.record.kind === "full" && view.session.part !== "day2"
+              ? essaySlot(view.session.record)
+              : null
+          }
+          onQuit={() => setView({ kind: "home" })}
+          onFinish={(expired) => finishPart(view.session, expired)}
+        />
+      );
+    case "result":
+      return (
+        <EnemResult
+          record={view.record}
+          data={data}
+          essaySlot={view.record.kind === "full" ? essaySlot(view.record) : null}
+          coverage={coverageView(view.record)}
+          expiredNotice={expiredNotice}
+          onBack={() => {
+            setExpiredNotice(false);
+            setView({ kind: "home" });
+          }}
+        />
+      );
+    case "home":
+      break;
+  }
+
+  return (
+    <View style={styles.sections}>
+      <Card>
+        <SectionHeader
+          title={t("refinement2b.enemTitle")}
+          icon="school-outline"
+          subtitle={t("refinement2b.enemSubtitle")}
+        />
+      </Card>
+      {expiredNotice ? (
+        <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
+      ) : null}
+
+      {active ? (
+        <View style={styles.sections}>
+          <Card>
+            <SectionHeader
+              title={t("refinement2b.enemActiveTitle")}
+              icon="timer-outline"
+              subtitle={
+                active.status === "awaiting_day2"
+                  ? t("refinement2b.enemAwaitingDay2")
+                  : active.kind === "quick"
+                    ? t("refinement2b.enemQuickTitle")
+                    : currentPart(active) === "day2"
+                      ? t("refinement2b.enemDay2")
+                      : t("refinement2b.enemDay1")
+              }
+            />
+            {active.status === "awaiting_day2" ? (
+              <AppButton
+                label={t("refinement2b.enemStartDay2")}
+                icon="play"
+                variant="primary"
+                busy={busy}
+                onPress={() =>
+                  void (async () => {
+                    setBusy(true);
+                    try {
+                      const record = await startEnemDay2(active, names.day2, data.questions);
+                      onChanged();
+                      await reload();
+                      await openSession(record, "day2", Date.now());
+                    } catch {
+                      Alert.alert(t("practice.errorGeneric"));
+                    } finally {
+                      setBusy(false);
+                    }
+                  })()
+                }
+              />
+            ) : (
+              <AppButton
+                label={t("refinement2b.enemContinue")}
+                icon="play"
+                variant="primary"
+                onPress={() =>
+                  void openSession(active, currentPart(active)).catch(() =>
+                    Alert.alert(t("practice.errorGeneric")),
+                  )
+                }
+              />
+            )}
+            <AppButton
+              label={t("refinement2b.enemAbandon")}
+              icon="close"
+              variant="ghost"
+              onPress={() =>
+                Alert.alert(t("refinement2b.enemAbandon"), t("refinement2b.enemAbandonConfirm"), [
+                  { text: t("practice.modes.stay"), style: "cancel" },
+                  {
+                    text: t("refinement2b.enemAbandon"),
+                    style: "destructive",
+                    onPress: () =>
+                      void abandonEnemMock(active)
+                        .then(async () => {
+                          saveResumeStateSoon(null);
+                          onChanged();
+                          await reload();
+                        })
+                        .catch(() => Alert.alert(t("practice.errorGeneric"))),
+                  },
+                ])
+              }
+            />
+          </Card>
+          {coverageView(active)}
+          {active.kind === "full" ? essaySlot(active) : null}
+        </View>
+      ) : (
+        <View style={styles.sections}>
+          <Card>
+            <SectionHeader
+              title={t("refinement2b.enemFullTitle")}
+              icon="school-outline"
+              subtitle={t("refinement2b.enemFullBody")}
+            />
+            <Text style={styles.body}>{t("refinement2b.enemDay1")}</Text>
+            <Text style={styles.body}>{t("refinement2b.enemDay2")}</Text>
+            <ChipRow
+              label={t("refinement2b.enemStructureTitle")}
+              options={[
+                { value: "two-day", label: t("refinement2b.enemStructureTwoDay") },
+                { value: "single", label: t("refinement2b.enemStructureSingle") },
+              ]}
+              selected={structure}
+              onSelect={(value) => setStructure(value as EnemMockStructure)}
+            />
+            <AppButton
+              label={t("refinement2b.enemStartFull")}
+              icon="play"
+              variant="primary"
+              onPress={() => void start("full")}
+            />
+          </Card>
+          <FeatureCard
+            area={theme.areas.study}
+            variant="compact"
+            icon={QUICK_ICON}
+            title={t("refinement2b.enemQuickTitle")}
+            subtitle={t("refinement2b.enemQuickBody")}
+            onPress={() => void start("quick")}
+          />
+        </View>
+      )}
+
+      {history.length > 0 ? (
+        <Card>
+          <SectionHeader title={t("refinement2b.enemHistoryTitle")} icon="history" />
+          {history.map((record) => (
+            <ListRow
+              key={record.id}
+              icon="school-outline"
+              label={
+                record.kind === "quick"
+                  ? t("refinement2b.enemQuickTitle")
+                  : t("refinement2b.enemFullTitle")
+              }
+              subtitle={
+                record.result?.overall != null
+                  ? t("refinement2b.enemResultOverall", { estimate: record.result.overall })
+                  : undefined
+              }
+              onPress={() => setView({ kind: "result", record })}
+            />
+          ))}
+        </Card>
+      ) : null}
+
+      <SisuSimulator latestMock={latest} />
+    </View>
+  );
+}
+
+/* Session ----------------------------------------------------------------- */
+
+function EnemSession({
+  session: initial,
+  data,
+  busy,
+  essaySlot,
+  onQuit,
+  onFinish,
+}: {
+  session: SessionState;
+  data: PracticeData;
+  busy: boolean;
+  essaySlot: React.ReactNode;
+  onQuit: () => void;
+  onFinish: (expired: boolean) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const [index, setIndex] = useState(initial.index);
+  const [drafts, setDrafts] = useState(initial.drafts);
+  const [attempts, setAttempts] = useState(initial.attempts);
+  const [needsAnswer, setNeedsAnswer] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const finishedRef = useRef(false);
+  const { record, part, questions } = initial;
+  const question = questions[index]!;
+  const draft = drafts[question.id] ?? emptyDraft(question);
+  const answeredCount = questions.filter((q) => attempts[q.id]).length;
+  const areaOf = (q: Question): EnemArea | null => record.areaByQuestionId[q.id] ?? null;
+  const currentArea = areaOf(question);
+  const subjectName = (id: string) =>
+    data.subjects.find((subject) => subject.id === id)?.name ?? id;
+
+  // R1.2 resume pointer: own drafts/position only, never gabaritos.
+  useEffect(() => {
+    saveResumeStateSoon({
+      kind: "practice",
+      mode: record.kind === "quick" ? "quick-mock" : "enem-mock",
+      selection: { mockId: record.id, part },
+      questionIds: questions.map((q) => q.id),
+      index,
+      drafts: drafts as Record<string, unknown>,
+      attemptIds: Object.fromEntries(
+        Object.entries(attempts)
+          .filter(([, entry]) => entry !== null)
+          .map(([id, entry]) => [id, entry!.id]),
+      ),
+      examId: record.examIds[part],
+      startedAt: new Date(initial.startedAtMs).toISOString(),
+      timeLimitSeconds: initial.timeLimitSeconds,
+      partial: record.partial,
+      targetCount: questions.length,
+      dateKey: null,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [attempts, drafts, index, initial, part, questions, record]);
+
+  // Official timing: auto-finish this part at zero.
+  useEffect(() => {
+    const deadline = initial.startedAtMs + initial.timeLimitSeconds * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0 && !finishedRef.current) {
+        finishedRef.current = true;
+        void onFinish(true).then((ok) => {
+          // A failed finish must be retryable, not a dead session.
+          if (!ok) finishedRef.current = false;
+        });
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [initial.startedAtMs, initial.timeLimitSeconds, onFinish]);
+
+  const goTo = (next: number) => {
+    setIndex(Math.max(0, Math.min(questions.length - 1, next)));
+    setNeedsAnswer(false);
+  };
+
+  const confirm = async () => {
+    if (!isDraftComplete(question, draft)) {
+      setNeedsAnswer(true);
+      return;
+    }
+    setNeedsAnswer(false);
+    setSaving(true);
+    try {
+      const examId = record.examIds[part];
+      if (examId) {
+        const recorded = await answerExamQuestion(examId, question, draftToAnswer(question, draft));
+        setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
+      }
+    } catch {
+      Alert.alert(t("practice.errorGeneric"));
+      return;
+    } finally {
+      setSaving(false);
+    }
+    if (index < questions.length - 1) goTo(index + 1);
+  };
+
+  const finish = () => {
+    const unanswered = questions.length - answeredCount;
+    const doFinish = () => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      void onFinish(false).then((ok) => {
+        if (!ok) finishedRef.current = false;
+      });
+    };
+    if (unanswered > 0) {
+      Alert.alert(
+        part === "day1" ? t("refinement2b.enemFinishDay1") : t("refinement2b.enemFinishMock"),
+        t("refinement2b.enemFinishConfirm", { unanswered }),
+        [
+          { text: t("practice.modes.stay"), style: "cancel" },
+          { text: t("refinement2b.enemFinishMock"), onPress: doFinish },
+        ],
+      );
+    } else {
+      doFinish();
+    }
+  };
+
+  // Quitting keeps the mock in progress (resumable, answers kept);
+  // confirm first — same for the button and Android back, which
+  // previously left the session with no confirmation at all.
+  const quit = () => {
+    Alert.alert(t("refinement2b.enemQuitTitle"), t("refinement2b.enemQuitBody"), [
+      { text: t("practice.modes.stay"), style: "cancel" },
+      { text: t("practice.modes.quitConfirm"), style: "destructive", onPress: onQuit },
+    ]);
+  };
+  useBackHandler(BACK_PRIORITY.session, () => {
+    quit();
+    return true;
+  });
+
+  const areaQuestions = questions
+    .map((q, qIndex) => ({ q, qIndex }))
+    .filter(({ q }) => areaOf(q) === currentArea);
+
+  const screenScroll = useScreenScroll();
+  const rootRef = useRef<MeasurableNode | null>(null);
+  useEffect(() => {
+    screenScroll?.scrollToField(rootRef.current);
+  }, [index, screenScroll]);
+
+  return (
+    <View
+      ref={(node) => {
+        rootRef.current = node as unknown as MeasurableNode | null;
+      }}
+      style={styles.sections}
+    >
+      {record.partial ? (
+        <Notice
+          tone="warning"
+          icon="information-outline"
+          text={t("refinement2b.enemPartialNote")}
+        />
+      ) : null}
+      <View style={styles.rowActions}>
+        <Chip
+          label={
+            part === "day1"
+              ? t("refinement2b.enemDay1Short")
+              : part === "day2"
+                ? t("refinement2b.enemDay2Short")
+                : record.kind === "quick"
+                  ? t("refinement2b.enemQuickTitle")
+                  : t("refinement2b.enemFullTitle")
+          }
+          icon="school-outline"
+          tone="primary"
+        />
+        {remaining !== null ? (
+          <Chip
+            label={t("practice.modes.timeLeft", { time: formatClock(remaining) })}
+            icon="timer-outline"
+            tone={remaining <= 300 ? "error" : "warning"}
+          />
+        ) : null}
+        <Chip
+          label={t("practice.modes.answeredCount", {
+            answered: answeredCount,
+            total: questions.length,
+          })}
+          icon="check-circle-outline"
+        />
+        {currentArea ? (
+          <Chip label={t(ENEM_AREA_LABEL_KEYS[currentArea])} icon="layers-outline" />
+        ) : null}
+      </View>
+      <ProgressBar
+        value={questions.length > 0 ? answeredCount / questions.length : 0}
+        accessibilityLabel={t("practice.modes.answeredCount", {
+          answered: answeredCount,
+          total: questions.length,
+        })}
+      />
+      <QuestionStemCard
+        prompt={question.prompt}
+        meta={
+          <QuestionMeta
+            question={question}
+            subject={subjectName(question.subjectId)}
+            extra={t("practice.modes.progress", {
+              current: index + 1,
+              total: questions.length,
+            })}
+          />
+        }
+      >
+        <QuestionReadAloud question={question} />
+      </QuestionStemCard>
+
+      <Card>
+        <AnswerInput
+          question={question}
+          draft={draft}
+          onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
+        />
+        {needsAnswer ? (
+          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+        ) : null}
+        {/* Bookmark anytime; personal note stays hidden until review. */}
+        <QuestionAnnotationBar question={question} noteVisible={false} />
+        <AppButton
+          label={t("practice.modes.confirmAnswer")}
+          icon="check"
+          variant="primary"
+          busy={saving}
+          onPress={() => void confirm()}
+        />
+        <View style={styles.gridRow}>
+          <View style={styles.gridItem}>
+            <AppButton
+              label={t("practice.previous")}
+              accessibilityLabel={t("practice.modes.previousQuestion")}
+              compact
+              icon="chevron-left"
+              variant="secondary"
+              disabled={index === 0}
+              onPress={() => goTo(index - 1)}
+            />
+          </View>
+          <View style={styles.gridItem}>
+            <AppButton
+              label={t("practice.next")}
+              accessibilityLabel={t("practice.modes.nextQuestion")}
+              compact
+              icon="chevron-right"
+              variant="secondary"
+              disabled={index === questions.length - 1}
+              onPress={() => goTo(index + 1)}
+            />
+          </View>
+        </View>
+        {/* Question map for the current area only (45 chips max). */}
+        <View style={styles.rowActions}>
+          {areaQuestions.map(({ q, qIndex }) => (
+            <Chip
+              key={q.id}
+              label={String(qIndex + 1)}
+              accessibilityLabel={[
+                t("practice.modes.progress", {
+                  current: qIndex + 1,
+                  total: questions.length,
+                }),
+                t(attempts[q.id] ? "practice.answeredBadge" : "practice.pendingBadge"),
+              ].join(". ")}
+              icon={attempts[q.id] ? "check" : undefined}
+              selected={qIndex === index}
+              tone={attempts[q.id] ? "success" : "neutral"}
+              onPress={() => goTo(qIndex)}
+            />
+          ))}
+        </View>
+        <AppButton
+          label={
+            part === "day1" ? t("refinement2b.enemFinishDay1") : t("refinement2b.enemFinishMock")
+          }
+          icon="flag-checkered"
+          variant="primary"
+          busy={busy}
+          onPress={finish}
+        />
+        <AppButton
+          label={t("practice.modes.quitSession")}
+          icon="close"
+          variant="ghost"
+          onPress={quit}
+        />
+      </Card>
+      {essaySlot}
+    </View>
+  );
+}
+
+/* Result ------------------------------------------------------------------ */
+
+function EnemResult({
+  record,
+  data,
+  essaySlot,
+  coverage,
+  expiredNotice,
+  onBack,
+}: {
+  record: EnemMockRecord;
+  data: PracticeData;
+  essaySlot: React.ReactNode;
+  coverage: React.ReactNode;
+  expiredNotice: boolean;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const [entries, setEntries] = useState<{ question: Question; attempt: Attempt | null }[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(10);
+  const screenScroll = useScreenScroll();
+  const rootRef = useRef<MeasurableNode | null>(null);
+  useEffect(() => {
+    screenScroll?.scrollToField(rootRef.current);
+  }, [screenScroll]);
+
+  // Android back from the result returns to the mock home.
+  useBackHandler(BACK_PRIORITY.view, () => {
+    onBack();
+    return true;
+  });
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const examIds = [record.examIds.day1, record.examIds.day2, record.examIds.single].filter(
+        (id): id is string => Boolean(id),
+      );
+      const all: { question: Question; attempt: Attempt | null }[] = [];
+      for (const examId of examIds) {
+        const partEntries = await examEntries(examId).catch(() => []);
+        all.push(
+          ...partEntries.map((entry) => ({ question: entry.question, attempt: entry.attempt })),
+        );
+      }
+      if (alive) setEntries(all);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [record]);
+
+  const result = record.result;
+  const wrong = entries.filter((entry) => entry.attempt?.isCorrect !== true);
+  const visible = showAll ? entries : wrong;
+  const subjectName = (id: string) =>
+    data.subjects.find((subject) => subject.id === id)?.name ?? id;
+
+  // Theory slice 8: peak-end closing from the real entries/areas.
+  const correctCount = entries.filter((entry) => entry.attempt?.isCorrect === true).length;
+  const areaResults = (result?.areas ?? [])
+    .filter((area) => area.total > 0)
+    .map((area) => ({
+      label: t(ENEM_AREA_LABEL_KEYS[area.area]),
+      correct: area.correct,
+      total: area.total,
+    }));
+  const strongestArea = [...areaResults].sort(
+    (a, b) => b.correct / b.total - a.correct / a.total || b.total - a.total,
+  )[0];
+  const weakestArea = [...areaResults]
+    .filter((area) => area.correct < area.total)
+    .sort((a, b) => a.correct / a.total - b.correct / b.total || b.total - a.total)[0];
+  const closing = peakEndClosing({
+    correct: correctCount,
+    total: entries.length,
+    strongest: strongestArea ?? null,
+    weakest: weakestArea ?? null,
+    milestone: isMilestoneSession({
+      correct: correctCount,
+      total: entries.length,
+      streak: null,
+    }),
+  });
+
+  return (
+    <View
+      ref={(node) => {
+        rootRef.current = node as unknown as MeasurableNode | null;
+      }}
+      style={styles.sections}
+    >
+      <HeroCard
+        area={theme.areas.practice}
+        icon="medal-outline"
+        title={
+          result?.overall != null
+            ? t("refinement2b.enemResultOverall", { estimate: result.overall })
+            : t("refinement2b.enemResultTitle")
+        }
+        subtitle={
+          result?.overallWithEssay != null
+            ? t("refinement2b.enemResultOverallEssay", { estimate: result.overallWithEssay })
+            : t("refinement2b.enemResultTitle")
+        }
+      />
+      {expiredNotice ? (
+        <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
+      ) : null}
+      {entries.length > 0 ? (
+        <PeakEndClosingCard
+          closing={closing}
+          nextLabel={closing.wrong > 0 ? t("honestMilestones.ctaReviewWrong") : undefined}
+          onNext={
+            closing.wrong > 0
+              ? () => {
+                  setShowAll(false);
+                  setVisibleCount(10);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {result ? (
+        <Card>
+          {result.areas.map((area) =>
+            area.estimate !== null ? (
+              <Text key={area.area} style={styles.body}>
+                {t("refinement2b.enemResultArea", {
+                  area: t(ENEM_AREA_LABEL_KEYS[area.area]),
+                  correct: area.correct,
+                  total: area.total,
+                  estimate: area.estimate,
+                  low: area.low,
+                  high: area.high,
+                })}
+              </Text>
+            ) : null,
+          )}
+          {result.essayScore !== null ? (
+            <Text style={styles.body}>
+              {t("refinement2b.enemResultEssay", { score: result.essayScore })}
+            </Text>
+          ) : null}
+          <Notice tone="primary" icon="information-outline" text={t("refinement2b.enemTriNote")} />
+        </Card>
+      ) : null}
+      {coverage}
+      {essaySlot}
+      <Card>
+        <SectionHeader title={t("refinement2b.enemResultReviewTitle")} icon="history" />
+        <AppButton
+          label={
+            showAll
+              ? t("refinement2b.enemResultReviewWrong", { count: wrong.length })
+              : t("refinement2b.enemResultReviewAll")
+          }
+          icon={FILTER_ICON}
+          variant="tonal"
+          onPress={() => {
+            setShowAll(!showAll);
+            setVisibleCount(10);
+          }}
+        />
+        <View style={styles.actions}>
+          {visible.slice(0, visibleCount).map(({ question, attempt }, entryIndex) => (
+            <View key={question.id} style={styles.subCard}>
+              <QuestionMeta
+                question={question}
+                subject={[entryIndex + 1, subjectName(question.subjectId)].join(". ")}
+                topic={
+                  record.areaByQuestionId[question.id]
+                    ? t(ENEM_AREA_LABEL_KEYS[record.areaByQuestionId[question.id]!])
+                    : null
+                }
+              />
+              <RichText text={question.prompt} style={styles.prompt} />
+              {attempt ? (
+                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+              ) : (
+                <Notice
+                  tone="warning"
+                  icon="alert-circle"
+                  text={t("practice.modes.resultUnanswered")}
+                />
+              )}
+              <AnswerKeyView question={question} />
+              <QuestionAnnotationBar question={question} noteVisible />
+              {attempt ? (
+                <TutorPanel
+                  question={question}
+                  attempt={attempt}
+                  subjectName={subjectName(question.subjectId)}
+                  topicName={null}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      </Card>
+      {visible.length > visibleCount ? (
+        <AppButton
+          label={[
+            t("ui.showMore"),
+            t("ui.showingCount", {
+              shown: Math.min(visibleCount, visible.length),
+              total: visible.length,
+            }),
+          ].join(" · ")}
+          icon="chevron-down"
+          variant="tonal"
+          onPress={() => setVisibleCount((count) => count + 10)}
+        />
+      ) : null}
+      <AppButton
+        label={t("practice.modes.backToModes")}
+        icon="arrow-left"
+        variant="secondary"
+        onPress={onBack}
+      />
+    </View>
+  );
+}

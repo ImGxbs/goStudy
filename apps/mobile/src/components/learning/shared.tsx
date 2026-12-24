@@ -1,0 +1,726 @@
+/**
+ * Shared Practice-tab building blocks (Stage 5, One UI pass): token
+ * styles, guided text fields, chip pickers, feedback notices and
+ * large selectable option rows. Theme tokens only, font scale
+ * respected, every interactive element at least 48dp with an
+ * accessibility label, and meaning never carried by color alone
+ * (selected/feedback states always pair icon + text).
+ *
+ * The TextField/ChipRow props are unchanged from the original API
+ * (other sections import them); they now render through the shared
+ * design-system components.
+ */
+import { useEffect, useRef } from "react";
+import { Alert, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useTranslation } from "react-i18next";
+
+import {
+  isEditedOfficialCopy,
+  isUnofficialQuestion,
+  questionSourceName,
+  type Question,
+} from "@study-platform/core";
+
+import { expandedOriginLabel, questionOriginKey } from "../../services/discovery-logic";
+
+import { FeedbackPulse, PressGlow, usePressMotion, useReducedMotion } from "../../motion";
+import { resolveMotion } from "../../motion-logic";
+import { DrawnCheck, GlowSweep } from "../../session/session-viva";
+import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
+import { Chip } from "../chip";
+import { MetaLine, QuestionMetaLine, UnofficialBadge } from "../meta-line";
+import { ICON_SIZES, registryIcon } from "../icon-registry";
+import { RHYTHM, typeRoles } from "../ui-rhythm";
+import { richTextPlain } from "../../services/rich-text-logic";
+import { Icon, type IconName } from "../icon";
+import { RichText } from "../rich-text";
+import { TextField as DesignTextField } from "../text-field";
+
+/** The text/layout styles every learning section shares. */
+export function useLearningStyles() {
+  const theme = useTheme();
+  const typography = useTypography();
+  return StyleSheet.create({
+    sections: { gap: theme.spacing.md },
+    /** Hub stack: 32dp between sections (Direction A rhythm). */
+    sectionStack: { gap: RHYTHM.sectionGap },
+    body: {
+      color: theme.colors.onSurfaceMuted,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+    },
+    label: {
+      color: theme.colors.onSurface,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+      fontWeight: "600",
+    },
+    heading: {
+      color: theme.colors.onSurface,
+      fontSize: typography.heading,
+      lineHeight: typography.heading * typography.lineHeightMultiplier,
+      fontWeight: "700",
+    },
+    /**
+     * Question stem: long-form reading type (16-18sp, medium),
+     * never the display/title tier — a texto-base stem at title
+     * size filled the whole screen (Gabriel, 2026-12-22).
+     */
+    prompt: {
+      color: theme.colors.onSurface,
+      fontSize: typography.questionStem,
+      lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
+      fontWeight: "500",
+    },
+    /** Texto-base / quoted passage inside a stem: one step down. */
+    baseText: {
+      color: theme.colors.onSurface,
+      fontSize: typography.questionBaseText,
+      lineHeight: typography.questionBaseText * typography.readingLineHeightMultiplier,
+      fontWeight: "400",
+    },
+    /** Answer alternative text. */
+    alternative: {
+      color: theme.colors.onSurface,
+      fontSize: typography.questionAlternative,
+      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+      fontWeight: "500",
+    },
+    caption: {
+      color: theme.colors.onSurfaceMuted,
+      ...typeRoles(typography).meta,
+      fontVariant: ["tabular-nums"] as const,
+    },
+    meta: {
+      color: theme.colors.primary,
+      fontSize: typography.label,
+      fontWeight: "600" as const,
+      fontVariant: ["tabular-nums"] as const,
+    },
+    success: { color: theme.colors.success, fontSize: typography.body, fontWeight: "700" },
+    error: { color: theme.colors.error, fontSize: typography.body, fontWeight: "700" },
+    warning: { color: theme.colors.warning, fontSize: typography.body, fontWeight: "700" },
+    input: {
+      borderWidth: 1,
+      borderColor: theme.colors.outline,
+      borderRadius: theme.shape.medium,
+      padding: theme.spacing.md,
+      color: theme.colors.onSurface,
+      fontSize: typography.body,
+      minHeight: 48,
+    },
+    actions: { gap: theme.spacing.sm },
+    rowActions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+    /**
+     * Two-column card/button grid row (hub cards, grade buttons).
+     * minWidth: 0 on both row and items: without it a long button
+     * label's intrinsic min-content width starves its sibling and
+     * the sibling's label wraps syllable-by-syllable.
+     */
+    gridRow: { flexDirection: "row", gap: theme.spacing.sm, minWidth: 0 },
+    gridItem: { flex: 1, flexShrink: 1, minWidth: 0 },
+    /** Inset sub-card inside a Card (options, pairs, review entries). */
+    subCard: {
+      backgroundColor: theme.colors.surfaceVariant,
+      borderRadius: theme.shape.large,
+      padding: theme.spacing.md,
+      gap: theme.spacing.sm,
+    },
+    divider: { height: 1, backgroundColor: theme.colors.divider },
+  });
+}
+
+interface TextFieldProps {
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  /** Visible label; defaults to the placeholder text. */
+  label?: string;
+  helper?: string;
+  error?: string;
+  icon?: IconName;
+  multiline?: boolean;
+  numeric?: boolean;
+  editable?: boolean;
+  autoFocus?: boolean;
+}
+
+/** Guided field: visible label above, helper/error below. */
+export function TextField({
+  value,
+  onChangeText,
+  placeholder,
+  label,
+  helper,
+  error,
+  icon,
+  multiline = false,
+  numeric = false,
+  editable = true,
+  autoFocus = false,
+}: TextFieldProps) {
+  return (
+    <DesignTextField
+      label={label ?? placeholder}
+      helper={helper}
+      error={error}
+      icon={icon}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      multiline={multiline}
+      numberOfLines={multiline ? 3 : undefined}
+      textAlignVertical={multiline ? "top" : undefined}
+      editable={editable}
+      autoFocus={autoFocus}
+      keyboardType={numeric ? "numeric" : "default"}
+    />
+  );
+}
+
+export interface ChipOption {
+  value: string;
+  label: string;
+  icon?: IconName;
+}
+
+interface ChipRowProps {
+  label?: string;
+  options: ChipOption[];
+  /** Selected option value; null = none selected. */
+  selected: string | null;
+  onSelect: (value: string) => void;
+}
+
+/**
+ * Wrapping row of selectable chips (subject/topic/type pickers,
+ * filters). Selected = filled container + check icon + state.
+ */
+export function ChipRow({ label, options, selected, onSelect }: ChipRowProps) {
+  const styles = useLearningStyles();
+  return (
+    <View style={styles.actions}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <View style={styles.rowActions}>
+        {options.map((option) => (
+          <Chip
+            key={option.value}
+            label={option.label}
+            icon={option.icon}
+            selected={selected === option.value}
+            onPress={() => onSelect(option.value)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export type NoticeTone = "primary" | "success" | "warning" | "error";
+
+interface NoticeProps {
+  tone: NoticeTone;
+  icon: IconName;
+  text: string;
+  /** Override the feedback choreography (soft-amber wrong answer). */
+  feedbackSignal?: "correct" | "wrong" | null | undefined;
+  /**
+   * Direction A: informational notices demote to a caption line
+   * (icon + muted text, no container) so banners mean feedback.
+   * Defaults to "caption" for tone="primary", "banner" otherwise.
+   */
+  emphasis?: "banner" | "caption" | undefined;
+  /** Inline recovery action (e.g. retry) — never a native Alert. */
+  actionLabel?: string | undefined;
+  onAction?: (() => void | Promise<void>) | undefined;
+}
+
+/**
+ * Feedback banner: tinted container + icon + text (never color
+ * alone), announced politely to assistive tech. Informational
+ * (primary) notices render as a quiet caption line by default;
+ * errors that can be retried carry the retry inline here.
+ */
+export function Notice({
+  tone,
+  icon,
+  text,
+  feedbackSignal,
+  emphasis,
+  actionLabel,
+  onAction,
+}: NoticeProps) {
+  const theme = useTheme();
+  const typography = useTypography();
+  const press = usePressMotion({ haptic: "selection" });
+  const caption = (emphasis ?? (tone === "primary" ? "caption" : "banner")) === "caption";
+  const palette = {
+    primary: { bg: theme.colors.primaryContainer, fg: theme.colors.onPrimaryContainer },
+    success: { bg: theme.colors.successContainer, fg: theme.colors.onSuccessContainer },
+    warning: { bg: theme.colors.warningContainer, fg: theme.colors.onWarningContainer },
+    error: { bg: theme.colors.errorContainer, fg: theme.colors.onErrorContainer },
+  }[tone];
+  const styles = StyleSheet.create({
+    container: caption
+      ? {
+          flexDirection: "row" as const,
+          alignItems: "center" as const,
+          gap: theme.spacing.xs,
+          paddingVertical: theme.spacing.xs,
+        }
+      : {
+          flexDirection: "row" as const,
+          alignItems: "center" as const,
+          gap: theme.spacing.sm,
+          backgroundColor: palette.bg,
+          borderRadius: theme.shape.large,
+          padding: theme.spacing.md,
+        },
+    text: caption
+      ? {
+          flex: 1,
+          flexShrink: 1,
+          minWidth: 0,
+          color: theme.colors.onSurfaceMuted,
+          ...typeRoles(typography).meta,
+        }
+      : {
+          flex: 1,
+          flexShrink: 1,
+          minWidth: 0,
+          color: palette.fg,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "600" as const,
+        },
+    action: {
+      minHeight: 48,
+      minWidth: 48,
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: theme.spacing.xs,
+      paddingHorizontal: theme.spacing.sm,
+    },
+    actionLabel: {
+      color: caption ? theme.colors.primary : palette.fg,
+      fontSize: typography.label,
+      lineHeight: typography.label * typography.lineHeightMultiplier,
+      fontWeight: "800" as const,
+    },
+  });
+  const signal =
+    feedbackSignal !== undefined
+      ? feedbackSignal
+      : tone === "success"
+        ? "correct"
+        : tone === "error"
+          ? "wrong"
+          : null;
+  return (
+    <FeedbackPulse signal={signal} signalKey={text}>
+      <View style={styles.container} accessibilityLiveRegion="polite">
+        <Icon
+          name={icon}
+          size={caption ? ICON_SIZES.meta : ICON_SIZES.feature}
+          color={caption ? theme.colors.onSurfaceMuted : palette.fg}
+        />
+        <Text style={styles.text}>{text}</Text>
+        {actionLabel && onAction ? (
+          <Pressable
+            {...press.handlers}
+            onPress={onAction}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+          >
+            <Animated.View style={[styles.action, press.style]}>
+              <Icon
+                name={registryIcon("retry")}
+                size={ICON_SIZES.meta}
+                color={caption ? theme.colors.primary : palette.fg}
+              />
+              <Text style={styles.actionLabel}>{actionLabel}</Text>
+            </Animated.View>
+          </Pressable>
+        ) : null}
+      </View>
+    </FeedbackPulse>
+  );
+}
+
+export type OptionFeedbackState = "correct" | "wrong" | "reveal" | null;
+
+interface OptionRowProps {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Leading icon (true/false); a letter badge is used otherwise. */
+  icon?: IconName;
+  /** Short badge text, e.g. the option letter. */
+  badge?: string;
+  /** Grow to share a row (true/false side by side). */
+  flex?: boolean;
+  /**
+   * Sessão viva post-attempt choreography. ONLY set after the
+   * attempt is recorded — never pre-attempt (answers stay hidden):
+   * correct = drawn check + bounce + green glow sweep; wrong =
+   * damped shake + soft amber; reveal = the correct alternative
+   * pulses exactly once after a miss.
+   */
+  feedback?: OptionFeedbackState;
+  /** Distinguishes repeated feedback on the same row. */
+  feedbackKey?: string | number | undefined;
+  /** Text seal paired with feedback color (never color alone). */
+  feedbackSeal?: string | undefined;
+}
+
+/**
+ * Large selectable answer row (>=64dp): badge/icon, label, and a
+ * check when selected — selection is never color alone. Sessão
+ * viva: selecting springs with a subject/session gradient border
+ * (border only, gradient budget intact; flat themes keep a solid
+ * primary border) + selection haptic; post-attempt states celebrate
+ * correct more than they punish error (see feedback prop).
+ */
+export function OptionRow({
+  label,
+  selected,
+  onPress,
+  disabled = false,
+  icon,
+  badge,
+  flex = false,
+  feedback = null,
+  feedbackKey,
+  feedbackSeal,
+}: OptionRowProps) {
+  const theme = useTheme();
+  const typography = useTypography();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const reduced = reducedMotion || lowEnd;
+  const press = usePressMotion({ kind: "pill", haptic: "selection" });
+  const pop = useRef(new Animated.Value(1)).current;
+  const shakeX = useRef(new Animated.Value(0)).current;
+  const wasSelected = useRef(selected);
+  const previousFeedback = useRef<OptionFeedbackState>(null);
+  useEffect(() => {
+    if (selected && !wasSelected.current && !feedback && !reduced) {
+      pop.setValue(
+        1 + resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).maxScaleDeviation,
+      );
+      const animation = Animated.spring(pop, {
+        toValue: 1,
+        ...resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).spring,
+        useNativeDriver: true,
+      });
+      animation.start();
+      wasSelected.current = selected;
+      return () => animation.stop();
+    }
+    wasSelected.current = selected;
+  }, [feedback, pop, reduced, selected, theme]);
+  useEffect(() => {
+    if (!feedback || previousFeedback.current === feedback || reduced) {
+      previousFeedback.current = feedback;
+      return;
+    }
+    previousFeedback.current = feedback;
+    if (feedback === "wrong") {
+      const animation = Animated.sequence(
+        ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
+          Animated.timing(shakeX, {
+            toValue,
+            duration:
+              resolveMotion(theme.motion, "shake", { reducedMotion: reduced }).durationMs /
+              ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ),
+      );
+      animation.start();
+      return () => animation.stop();
+    }
+    // correct bounce / reveal single pulse
+    // Repeated feedback stays subtle (frequency rule); the drawn
+    // check + glow sweep carry the celebration, not a big bounce.
+    pop.setValue(
+      feedback === "correct"
+        ? 1 - resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).maxScaleDeviation
+        : 1,
+    );
+    const animation =
+      feedback === "correct"
+        ? Animated.spring(pop, {
+            toValue: 1,
+            ...resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).spring,
+            useNativeDriver: true,
+          })
+        : Animated.sequence([
+            Animated.timing(pop, {
+              toValue: ANSWER_CHOREOGRAPHY.revealPulseTo,
+              duration:
+                resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).durationMs / 2,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+            Animated.timing(pop, {
+              toValue: 1,
+              duration:
+                resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).durationMs / 2,
+              easing: Easing.in(Easing.quad),
+              useNativeDriver: true,
+            }),
+          ]);
+    animation.start();
+    return () => animation.stop();
+  }, [feedback, feedbackKey, pop, reduced, shakeX, theme]);
+  const palette =
+    feedback === "correct" || feedback === "reveal"
+      ? {
+          bg: theme.colors.successContainer,
+          fg: theme.colors.onSuccessContainer,
+          border: theme.colors.success,
+          badgeBg: theme.colors.success,
+          badgeFg: theme.colors.background,
+        }
+      : feedback === "wrong"
+        ? {
+            // Soft amber, never harsh red.
+            bg: theme.colors.warningContainer,
+            fg: theme.colors.onWarningContainer,
+            border: theme.colors.warning,
+            badgeBg: theme.colors.warning,
+            badgeFg: theme.colors.background,
+          }
+        : {
+            bg: selected ? theme.colors.primaryContainer : theme.colors.surfaceVariant,
+            fg: selected
+              ? theme.colors.onPrimaryContainer
+              : disabled
+                ? theme.colors.onSurfaceMuted
+                : theme.colors.onSurface,
+            border: selected ? theme.colors.primary : "transparent",
+            badgeBg: selected ? theme.colors.primary : theme.colors.surfaceElevated,
+            badgeFg: selected ? theme.colors.onPrimary : theme.colors.onSurfaceVariant,
+          };
+  const gradientBorder = selected && !feedback && theme.effects.gradientEnabled && !lowEnd;
+  const styles = StyleSheet.create({
+    row: {
+      minHeight: 64,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.sm,
+      borderRadius: theme.shape.large,
+      borderWidth: 2,
+      borderColor: gradientBorder ? "transparent" : palette.border,
+      backgroundColor: palette.bg,
+      overflow: "hidden",
+      ...(flex ? { flex: 1 } : null),
+    },
+    badge: {
+      width: 40,
+      height: 40,
+      borderRadius: theme.shape.full,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.badgeBg,
+    },
+    badgeText: {
+      color: palette.badgeFg,
+      fontSize: typography.label,
+      fontWeight: "700",
+    },
+    label: {
+      flex: 1,
+      // M6: disabled answers keep AA text (muted on surfaceVariant,
+      // matrix-tested) instead of group opacity.
+      color: palette.fg,
+      fontSize: typography.questionAlternative,
+      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+      fontWeight: selected || feedback ? "600" : "500",
+    },
+    seal: {
+      color: palette.fg,
+      fontSize: typography.caption,
+      fontWeight: "800",
+    },
+  });
+  const row = (
+    <Animated.View
+      style={[
+        styles.row,
+        press.style,
+        { transform: [...press.style.transform, { scale: pop }, { translateX: shakeX }] },
+      ]}
+    >
+      <PressGlow press={press} color={palette.fg} />
+      {feedback === "correct" ? (
+        <GlowSweep color={theme.colors.success} signalKey={feedbackKey} />
+      ) : null}
+      <View style={styles.badge}>
+        {icon ? (
+          <Icon name={icon} size={22} color={palette.badgeFg} />
+        ) : (
+          <Text style={styles.badgeText}>{badge ?? ""}</Text>
+        )}
+      </View>
+      <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+        <RichText text={label} style={styles.label} />
+        {feedback && feedbackSeal ? <Text style={styles.seal}>{feedbackSeal}</Text> : null}
+      </View>
+      {feedback === "correct" || feedback === "reveal" ? (
+        <DrawnCheck color={theme.colors.success} signalKey={feedbackKey} />
+      ) : feedback === "wrong" ? (
+        <Icon name="alert-circle-outline" size={26} color={theme.colors.warning} />
+      ) : (
+        <Icon
+          name={selected ? "check-circle" : "radiobox-blank"}
+          size={26}
+          color={selected ? theme.colors.primary : theme.colors.onSurfaceMuted}
+        />
+      )}
+    </Animated.View>
+  );
+  const accessibilityLabel = [
+    badge ? `${badge}) ${richTextPlain(label) || label}` : richTextPlain(label) || label,
+    feedback && feedbackSeal ? feedbackSeal : null,
+  ]
+    .filter(Boolean)
+    .join(". ");
+  return (
+    <Pressable
+      {...(disabled ? {} : press.handlers)}
+      style={flex ? { flex: 1, flexShrink: 1, minWidth: 0 } : undefined}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected, disabled }}
+    >
+      {gradientBorder ? (
+        <LinearGradient
+          colors={[...theme.areas.practice.gradient]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ borderRadius: theme.shape.large + 2, padding: 2 }}
+        >
+          {row}
+        </LinearGradient>
+      ) : (
+        row
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * Destructive-action confirmation: the existing handler only runs
+ * after the user confirms with the danger-styled button.
+ */
+export function confirmDestructive(options: {
+  title: string;
+  message: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}): void {
+  Alert.alert(options.title, options.message, [
+    { text: options.cancelLabel, style: "cancel" },
+    { text: options.confirmLabel, style: "destructive", onPress: options.onConfirm },
+  ]);
+}
+
+/**
+ * Unofficial-bank label ("Não oficial · Open Trivia DB") or null.
+ * Unofficial sources are marked everywhere a question appears —
+ * bank, session, result/review, solve panel — with distinct
+ * warning styling, never as quiet caption text (Gabriel,
+ * 2026-12-23).
+ */
+export function useUnofficialLabel(question: Question): string | null {
+  const { t } = useTranslation();
+  if (!isUnofficialQuestion(question)) return null;
+  const source = questionSourceName(question);
+  return source ? t("provenance.unofficialSource", { source }) : t("provenance.unofficial");
+}
+
+/**
+ * Question origin as meta text (Direction A chip diet; name kept
+ * for existing call sites): banca + year for expanded-bank
+ * questions ("FUVEST 2023"), otherwise the source label (ENEM,
+ * AI, imported, your bank). Unofficial-bank questions render the
+ * distinct warning badge instead. Attribution is always visible,
+ * never only in the explanation. Prefer QuestionMeta where
+ * subject/topic/difficulty are also shown.
+ */
+export function OriginChip({ question }: { question: Question }) {
+  const { t } = useTranslation();
+  const unofficialLabel = useUnofficialLabel(question);
+  if (unofficialLabel) return <UnofficialBadge label={unofficialLabel} />;
+  const label = expandedOriginLabel(question) ?? t(questionOriginKey(question));
+  return (
+    <MetaLine
+      parts={[
+        label,
+        // R2.10: an edited official question is labeled as an
+        // edited copy; the attribution above is always retained.
+        isEditedOfficialCopy(question) ? t("refinement2.editedCopy") : null,
+      ]}
+    />
+  );
+}
+
+/** Origin label text for QuestionMetaLine composition. */
+export function useOriginLabel(question: Question): string {
+  const { t } = useTranslation();
+  const unofficialLabel = useUnofficialLabel(question);
+  if (unofficialLabel) return unofficialLabel;
+  const label = expandedOriginLabel(question) ?? t(questionOriginKey(question));
+  return isEditedOfficialCopy(question) ? `${label} · ${t("refinement2.editedCopy")}` : label;
+}
+
+const QUESTION_DIFFICULTY_KEYS = {
+  easy: "practice.difficultyEasy",
+  medium: "practice.difficultyMedium",
+  hard: "practice.difficultyHard",
+} as const;
+
+/**
+ * Whole question meta as one caption line (Direction A):
+ * "Matemática · Funções · COTIL 2018 · Média" with a difficulty
+ * dot. Subject/topic names come from the caller (it owns the
+ * catalog); origin + difficulty resolve here so every surface
+ * (bank rows, solve panel, practice session) reads identically.
+ */
+export function QuestionMeta({
+  question,
+  subject,
+  topic,
+  extra,
+}: {
+  question: Question;
+  subject?: string | null | undefined;
+  topic?: string | null | undefined;
+  extra?: string | null | undefined;
+}) {
+  const { t } = useTranslation();
+  const origin = useOriginLabel(question);
+  const unofficialLabel = useUnofficialLabel(question);
+  return (
+    <QuestionMetaLine
+      subject={subject}
+      topic={topic}
+      origin={unofficialLabel ? null : origin}
+      unofficialLabel={unofficialLabel}
+      difficulty={question.difficulty}
+      difficultyLabel={t(QUESTION_DIFFICULTY_KEYS[question.difficulty])}
+      extra={extra}
+    />
+  );
+}

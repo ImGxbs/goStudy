@@ -1,0 +1,813 @@
+/**
+ * Expanded flashcard: tapping a card (Home carousel preview or a
+ * review surface) expands it to the center of the screen like a
+ * real card (Gabriel, 2026-12-22), as the top of a physical pile
+ * ("como se fosse realmente uma pilha de cartas"): the next cards
+ * peek behind it scaled/offset/rotated with depth shadow, dragging
+ * the top card rotates it with the finger while the card underneath
+ * rises, releasing past the threshold throws it off the pile and
+ * the next card settles on top with a spring; Anterior flies the
+ * previous card back onto the pile; grade buttons toss the card
+ * left (again/hard) or right (good/easy). Front OR back only, flip
+ * animation preserved, full text scrollable inside the card.
+ * Closing (backdrop, close button, Android back) returns to the
+ * exact position underneath — nothing underneath unmounts.
+ *
+ * Motion: native-driver transform/opacity only, sampled by the UI
+ * thread at the display refresh rate (60/90/120/144Hz identical
+ * feel). Interruptible: grabbing the card mid-throw cancels the
+ * throw and hands control back to the finger. Reduced motion:
+ * every transition is an instant swap, no drag travel.
+ */
+import { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
+
+import type { Flashcard, FlashcardGrade } from "@study-platform/core";
+
+import { useHaptics, useReducedMotion } from "../../motion";
+import { BACK_PRIORITY } from "../../navigation/back-registry";
+import { useBackHandler } from "../../navigation/use-back-handler";
+import { clozeFilledText, parseCloze } from "../../product/slice7-logic";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
+import { AppButton } from "../app-button";
+import { EmphasisBudgetProvider, GradientSurface } from "../gradient-surface";
+import { resolveMotion } from "../../motion-logic";
+import { Icon } from "../icon";
+import { RichText } from "../rich-text";
+import {
+  gradeThrowDirection,
+  stackDragRotation,
+  stackLayer,
+  stackPeekCount,
+  stackReleaseAction,
+  stackRiseProgress,
+  STACK_VERTICAL_FOLLOW,
+} from "./card-stack-logic";
+import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
+
+const GRADES: FlashcardGrade[] = ["again", "hard", "good", "easy"];
+const GRADE_KEYS: Record<FlashcardGrade, string> = {
+  again: "practice.gradeAgain",
+  hard: "practice.gradeHard",
+  good: "practice.gradeGood",
+  easy: "practice.gradeEasy",
+};
+
+export interface ExpandedFlashcardProps {
+  visible: boolean;
+  cards: Flashcard[];
+  /** Index of the card to open at; internal navigation from there. */
+  initialIndex: number;
+  initialRevealed?: boolean;
+  subjectName: (card: Flashcard) => string;
+  onClose: () => void;
+  /** Fired when the visible card/revealed state changes. */
+  onPositionChange?: (index: number, revealed: boolean) => void;
+  /** Review context: grade buttons once revealed. */
+  onGrade?: (card: Flashcard, grade: FlashcardGrade) => void | Promise<void>;
+  gradeLabel?: (card: Flashcard, grade: FlashcardGrade) => string;
+  busy?: boolean;
+  /** Home context: primary action under the card (open full review). */
+  primaryAction?: { label: string; onPress: () => void } | undefined;
+}
+
+export function ExpandedFlashcard({
+  visible,
+  cards,
+  initialIndex,
+  initialRevealed = false,
+  subjectName,
+  onClose,
+  onPositionChange,
+  onGrade,
+  gradeLabel,
+  busy = false,
+  primaryAction,
+}: ExpandedFlashcardProps) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const haptics = useHaptics();
+  // Motion tokens by intent (theory item 10): card throw/return,
+  // flip (reduced = crossfade), entrance settle.
+  const cardMotion = resolveMotion(theme.motion, "card", { reducedMotion: reduced, lowEnd });
+  const flipMotion = resolveMotion(theme.motion, "flip", { reducedMotion: reduced, lowEnd });
+  const entranceMotion = resolveMotion(theme.motion, "entrance", {
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [index, setIndex] = useState(initialIndex);
+  const [revealed, setRevealed] = useState(initialRevealed);
+  const flip = useRef(new Animated.Value(0)).current;
+  const entrance = useRef(new Animated.Value(0)).current;
+  const dragX = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  /** 0 = pile at rest, 1 = card underneath fully risen to the top. */
+  const lift = useRef(new Animated.Value(0)).current;
+  const flipping = useRef(false);
+  /** Bumped to cancel a running throw/return (interruptible). */
+  const generation = useRef(0);
+  /** A grade is being recorded: the throw must land, no grabbing. */
+  const grading = useRef(false);
+  const dragBase = useRef({ x: 0, y: 0 });
+  const dragCurrent = useRef({ x: 0, y: 0 });
+
+  const stopStackAnimations = () => {
+    generation.current += 1;
+    dragX.stopAnimation();
+    dragY.stopAnimation();
+    lift.stopAnimation();
+  };
+
+  const resetStack = () => {
+    dragX.setValue(0);
+    dragY.setValue(0);
+    lift.setValue(0);
+    dragBase.current = { x: 0, y: 0 };
+    dragCurrent.current = { x: 0, y: 0 };
+  };
+
+  // (Re)open at the requested card, expanding from center.
+  useEffect(() => {
+    if (!visible) return;
+    stopStackAnimations();
+    resetStack();
+    setIndex(Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0)));
+    setRevealed(initialRevealed);
+    flip.setValue(0);
+    entrance.setValue(reduced ? 1 : 0);
+    if (!reduced) {
+      Animated.spring(entrance, {
+        toValue: 1,
+        ...entranceMotion.spring,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [visible]);
+
+  // Android back closes the expanded card first, back to position.
+  useBackHandler(
+    BACK_PRIORITY.overlay,
+    () => {
+      onClose();
+      return true;
+    },
+    { enabled: visible },
+  );
+
+  const cardWidth = Math.min(windowWidth - theme.spacing.md * 2, 520);
+  // Height budget: card + controls + safe-area padding must fit the
+  // window. Reserve the control height up front (stable across
+  // flip: grade space is reserved whenever grading exists, not
+  // only once revealed). The pile peeks ~26dp below the top card;
+  // that overhang rides inside the scroll padding, not the budget.
+  const controlsReserve =
+    (onGrade ? 56 * 2 + theme.spacing.sm : primaryAction ? 72 : 0) + theme.spacing.sm + 56;
+  const availableHeight =
+    windowHeight -
+    insets.top -
+    insets.bottom -
+    theme.spacing.lg * 2 -
+    theme.spacing.md -
+    controlsReserve;
+  const cardHeight = Math.max(220, Math.min(cardWidth * 1.35, availableHeight, 640));
+  const throwDistance = windowWidth * 0.92;
+
+  const settleOn = (nextIndex: number) => {
+    setIndex(nextIndex);
+    setRevealed(false);
+    flip.setValue(0);
+    resetStack();
+    onPositionChange?.(nextIndex, false);
+  };
+
+  /**
+   * Throw the top card off the pile in `direction` while the card
+   * underneath rises; `after` runs once it has left (swap to the
+   * next card, or close at the end of the deck). `beforeSwap`
+   * (recording a grade) runs in parallel with the throw and the
+   * swap waits for both.
+   */
+  const throwOff = (direction: -1 | 1, after: () => void, beforeSwap?: () => Promise<void>) => {
+    if (reduced) {
+      void (async () => {
+        try {
+          await beforeSwap?.();
+        } catch {
+          grading.current = false;
+          return;
+        }
+        after();
+      })();
+      return;
+    }
+    stopStackAnimations();
+    const gen = generation.current;
+    haptics("selection");
+    const thrown = new Promise<void>((resolve) => {
+      Animated.parallel([
+        Animated.timing(dragX, {
+          toValue: direction * throwDistance,
+          duration: cardMotion.durationMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(dragY, {
+          toValue: 44,
+          duration: cardMotion.durationMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(lift, {
+          toValue: 1,
+          ...cardMotion.spring,
+          useNativeDriver: true,
+        }),
+      ]).start(() => resolve());
+    });
+    void (async () => {
+      try {
+        await Promise.all([thrown, beforeSwap?.() ?? Promise.resolve()]);
+      } catch {
+        // Recording failed: the card comes back onto the pile
+        // instead of vanishing ungraded.
+        if (generation.current === gen) {
+          grading.current = false;
+          springBack();
+        }
+        return;
+      }
+      if (generation.current !== gen) return;
+      after();
+    })();
+  };
+
+  const goNext = (direction: -1 | 1 = -1) => {
+    if (grading.current || index >= cards.length - 1) return;
+    const target = index + 1;
+    throwOff(direction, () => settleOn(target));
+  };
+
+  /**
+   * Bring the previous card back onto the pile: it flies in from
+   * the right (or from wherever the finger released it) while the
+   * card it covers sinks back into the stack.
+   */
+  const goPrevious = (fromX?: number) => {
+    if (grading.current || index <= 0) return;
+    const target = index - 1;
+    if (reduced) {
+      settleOn(target);
+      return;
+    }
+    stopStackAnimations();
+    const gen = generation.current;
+    haptics("selection");
+    setIndex(target);
+    setRevealed(false);
+    flip.setValue(0);
+    onPositionChange?.(target, false);
+    dragX.setValue(fromX ?? throwDistance);
+    dragY.setValue(36);
+    lift.setValue(1);
+    dragCurrent.current = { x: fromX ?? throwDistance, y: 36 };
+    Animated.parallel([
+      Animated.spring(dragX, {
+        toValue: 0,
+        ...cardMotion.spring,
+        useNativeDriver: true,
+      }),
+      Animated.spring(dragY, {
+        toValue: 0,
+        ...cardMotion.spring,
+        useNativeDriver: true,
+      }),
+      Animated.timing(lift, {
+        toValue: 0,
+        duration: cardMotion.durationMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      if (generation.current === gen) resetStack();
+    });
+  };
+
+  const springBack = () => {
+    if (reduced) {
+      resetStack();
+      return;
+    }
+    stopStackAnimations();
+    const gen = generation.current;
+    Animated.parallel([
+      Animated.spring(dragX, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
+      Animated.spring(dragY, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
+      Animated.spring(lift, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
+    ]).start(() => {
+      if (generation.current === gen) resetStack();
+    });
+  };
+
+  const toggleFlip = () => {
+    if (flipping.current || grading.current) return;
+    if (Math.abs(dragCurrent.current.x) > 24) return;
+    const next = !revealed;
+    flipping.current = true;
+    // Reduced-motion variant: flip -> crossfade (opacity dip via
+    // the same value, rotation zeroed below), never a hard swap
+    // that loses which side changed.
+    const halfMs = Math.max(40, flipMotion.durationMs / 2);
+    Animated.timing(flip, { toValue: 1, duration: halfMs, useNativeDriver: true }).start(() => {
+      setRevealed(next);
+      onPositionChange?.(index, next);
+      flip.setValue(-1);
+      Animated.timing(flip, { toValue: 0, duration: halfMs, useNativeDriver: true }).start(() => {
+        flipping.current = false;
+      });
+    });
+  };
+
+  // Perf + crash guard: ONE PanResponder for the modal's life,
+  // latest handlers ride a ref instead of recreating per render.
+  // Every hook in this component MUST stay above the early return
+  // below: hooks after it crashed the app on open (Gabriel,
+  // 2026-12-22, hooks-order regression test guards this).
+  const handlersRef = useRef<{
+    onGrant: () => void;
+    onMove: (dx: number, dy: number) => void;
+    onRelease: (dx: number, vx: number) => void;
+    canDrag: () => boolean;
+  }>({
+    onGrant: () => {},
+    onMove: () => {},
+    onRelease: () => {},
+    canDrag: () => false,
+  });
+  handlersRef.current = {
+    canDrag: () => !grading.current,
+    onGrant: () => {
+      // Grabbing mid-throw/return interrupts it: the finger takes
+      // over from exactly where the card is.
+      stopStackAnimations();
+      dragX.stopAnimation((value) => {
+        dragBase.current.x = value;
+      });
+      dragY.stopAnimation((value) => {
+        dragBase.current.y = value;
+      });
+    },
+    onMove: (dx, dy) => {
+      if (reduced) return;
+      const x = dragBase.current.x + dx;
+      const y = dragBase.current.y + dy * STACK_VERTICAL_FOLLOW;
+      dragCurrent.current = { x, y };
+      dragX.setValue(x);
+      dragY.setValue(y);
+      lift.setValue(stackRiseProgress(x));
+    },
+    onRelease: (dx, vx) => {
+      const totalX = dragBase.current.x + dx;
+      const action = stackReleaseAction(totalX, vx, index < cards.length - 1, index > 0);
+      dragBase.current = { x: 0, y: 0 };
+      if (action === "next") goNext(-1);
+      else if (action === "previous") goPrevious(Math.max(totalX, 0));
+      else springBack();
+    },
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) =>
+        handlersRef.current.canDrag() &&
+        Math.abs(gesture.dx) > 24 &&
+        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+      onMoveShouldSetPanResponderCapture: (_event, gesture) =>
+        handlersRef.current.canDrag() &&
+        Math.abs(gesture.dx) > 24 &&
+        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+      onPanResponderGrant: () => handlersRef.current.onGrant(),
+      onPanResponderMove: (_event, gesture) => handlersRef.current.onMove(gesture.dx, gesture.dy),
+      onPanResponderRelease: (_event, gesture) =>
+        handlersRef.current.onRelease(gesture.dx, gesture.vx),
+      onPanResponderTerminate: (_event, gesture) =>
+        handlersRef.current.onRelease(gesture.dx, gesture.vx),
+    }),
+  ).current;
+
+  const card = cards[index];
+  if (!visible || !card) return null;
+  const area = theme.areas.practice;
+  // Low-end tier: one peeking card instead of two (frame budget).
+  const peekCount = Math.min(stackPeekCount(cards.length - 1 - index), lowEnd ? 1 : 2);
+
+  const frontDisplay = revealed
+    ? clozeFilledText(card.front)
+    : (parseCloze(card.front)?.blankedText ?? card.front);
+  const rotateY = flip.interpolate({
+    inputRange: [-1, 0, 1],
+    outputRange: reduced ? ["0deg", "0deg", "0deg"] : ["-90deg", "0deg", "90deg"],
+  });
+  const flipOpacity = flip.interpolate({
+    inputRange: [-1, 0, 1],
+    outputRange: reduced ? [0.25, 1, 0.25] : [1, 1, 1],
+  });
+  const entranceScale = entrance.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
+  const dragRotate = dragX.interpolate({
+    inputRange: [-260, 0, 260],
+    outputRange: [`${stackDragRotation(-260)}deg`, "0deg", `${stackDragRotation(260)}deg`],
+    extrapolate: "clamp",
+  });
+
+  const styles = StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)" },
+    backdropPress: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
+    // Scrollable centering as the last resort on very short
+    // windows: controls stay reachable instead of clipped.
+    scrollContent: {
+      flexGrow: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: theme.spacing.md,
+      paddingTop: theme.spacing.lg + insets.top,
+      paddingBottom: theme.spacing.lg + insets.bottom,
+      gap: theme.spacing.md,
+    },
+    stackWrap: { width: cardWidth, height: cardHeight },
+    stackLayer: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      width: cardWidth,
+      height: cardHeight,
+    },
+    topCard: {
+      width: cardWidth,
+      height: cardHeight,
+      borderRadius: theme.shape.card,
+      // Depth shadow so the top card reads as lifted off the pile.
+      shadowColor: "#000000",
+      shadowOpacity: 0.38,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 14 },
+      elevation: 14,
+    },
+    surface: { width: cardWidth, height: cardHeight },
+    content: { flex: 1, padding: theme.spacing.lg, gap: theme.spacing.md },
+    topRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: theme.spacing.md,
+    },
+    deckLabel: {
+      flex: 1,
+      minWidth: 0,
+      color: area.onContainerMuted,
+      fontSize: typography.label,
+      lineHeight: typography.label * typography.lineHeightMultiplier,
+      fontWeight: "700",
+    },
+    badge: {
+      flexShrink: 0,
+      minHeight: 36,
+      justifyContent: "center",
+      paddingHorizontal: theme.spacing.md,
+      borderRadius: theme.shape.full,
+      backgroundColor: theme.colors.badgeSurface,
+      borderWidth: theme.effects.glassBorderWidth,
+      borderColor: area.glassBorder,
+    },
+    badgeText: {
+      color: theme.colors.onBadgeSurface,
+      fontSize: typography.label,
+      fontWeight: "800",
+    },
+    closeButton: {
+      width: 48,
+      height: 48,
+      borderRadius: theme.shape.full,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.colors.badgeSurface,
+    },
+    closeSpacer: { width: 48, height: 48 },
+    textScroll: { flex: 1 },
+    textContent: { flexGrow: 1, justifyContent: "center", paddingVertical: theme.spacing.md },
+    front: {
+      textAlign: "center",
+      color: area.onContainer,
+      fontSize: typography.questionStem + 3,
+      lineHeight: (typography.questionStem + 3) * typography.readingLineHeightMultiplier,
+      fontWeight: "600",
+    },
+    back: {
+      textAlign: "center",
+      color: area.onContainer,
+      fontSize: typography.questionAlternative + 2,
+      lineHeight: (typography.questionAlternative + 2) * typography.readingLineHeightMultiplier,
+      fontWeight: "600",
+    },
+    hintRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: theme.spacing.xs,
+    },
+    hint: {
+      flexShrink: 1,
+      textAlign: "center",
+      color: area.onContainerMuted,
+      fontSize: typography.label,
+      lineHeight: typography.label * typography.lineHeightMultiplier,
+      fontWeight: "700",
+    },
+    controls: { width: cardWidth, gap: theme.spacing.sm },
+    navRow: { flexDirection: "row", gap: theme.spacing.sm, width: cardWidth },
+    navPrevious: { flex: FLASHCARD_NAV_FLEX.previous, minWidth: 0 },
+    navFlip: { flex: FLASHCARD_NAV_FLEX.flip, minWidth: 0 },
+    navNext: { flex: FLASHCARD_NAV_FLEX.next, minWidth: 0 },
+    gradeGrid: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm, width: cardWidth },
+    gradeItem: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
+  });
+
+  /**
+   * A card peeking from the pile. Front only (cloze blanked) —
+   * never an answer — and hidden from TalkBack: it is the next
+   * card's preview, announced when it becomes the top card.
+   * As `lift` goes 0→1 each layer rises one step toward the top.
+   */
+  const renderStackLayer = (depth: number) => {
+    const layerCard = cards[index + depth];
+    if (!layerCard) return null;
+    const from = stackLayer(depth);
+    const to = depth === 1 ? { scale: 1, translateY: 0, rotateDeg: 0, opacity: 1 } : stackLayer(1);
+    const layerFront = parseCloze(layerCard.front)?.blankedText ?? layerCard.front;
+    return (
+      <Animated.View
+        key={["stack", depth, layerCard.id].join("-")}
+        style={[
+          styles.stackLayer,
+          {
+            opacity: Animated.multiply(
+              entrance,
+              lift.interpolate({ inputRange: [0, 1], outputRange: [from.opacity, to.opacity] }),
+            ),
+            transform: [
+              {
+                translateY: lift.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [from.translateY, to.translateY],
+                }),
+              },
+              {
+                scale: lift.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [from.scale, to.scale],
+                }),
+              },
+              {
+                rotate: lift.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [`${from.rotateDeg}deg`, `${to.rotateDeg}deg`],
+                }),
+              },
+            ],
+          },
+        ]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <GradientSurface
+          area={area}
+          decorativeIcon="cards-outline"
+          style={styles.surface}
+          emphasis="supporting"
+        >
+          <View style={styles.content}>
+            <View style={styles.topRow}>
+              <Text style={styles.deckLabel} numberOfLines={2}>
+                {subjectName(layerCard)}
+              </Text>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {[index + depth + 1, cards.length].join(" / ")}
+                </Text>
+              </View>
+              <View style={styles.closeSpacer} />
+            </View>
+            <View style={[styles.textScroll, styles.textContent]}>
+              <RichText text={layerFront} style={styles.front} />
+            </View>
+            <View style={styles.hintRow}>
+              <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />
+              <Text style={styles.hint}>{t("declutter.flashcardTapHint")}</Text>
+            </View>
+          </View>
+        </GradientSurface>
+      </Animated.View>
+    );
+  };
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      {/* Backdrop is a sibling behind the content, never an ancestor
+          button: nesting every control inside one Pressable made
+          TalkBack treat the whole modal as a single "close" button
+          and hid the card text. The visible close button is the
+          accessible affordance; backdrop tap still closes. */}
+      {/* Fresh emphasis budget: the expanded card is its own
+          screen — top card is the one vivid surface, pile peeks
+          stay neutral + tint. */}
+      <EmphasisBudgetProvider>
+        <View style={styles.backdrop}>
+          <Pressable style={styles.backdropPress} onPress={onClose} accessible={false} />
+          <ScrollView contentContainerStyle={styles.scrollContent}>
+            <View style={styles.stackWrap}>
+              {/* Deepest first so the nearer card paints above it. */}
+              {peekCount >= 2 ? renderStackLayer(2) : null}
+              {peekCount >= 1 ? renderStackLayer(1) : null}
+              <Animated.View
+                style={[
+                  styles.topCard,
+                  {
+                    opacity: Animated.multiply(entrance, flipOpacity),
+                    transform: [
+                      { perspective: 900 },
+                      { translateX: dragX },
+                      { translateY: dragY },
+                      { rotate: dragRotate },
+                      { scale: entranceScale },
+                      { rotateY },
+                    ],
+                  },
+                ]}
+                {...pan.panHandlers}
+              >
+                {/* Tap-to-flip for sighted users; not an accessibility
+                element itself, so deck label, card text, hint and the
+                close button stay individually reachable. Flipping is
+                also on the labeled nav button below. */}
+                <Pressable onPress={toggleFlip} accessible={false}>
+                  <GradientSurface
+                    area={area}
+                    decorativeIcon="cards-outline"
+                    style={styles.surface}
+                  >
+                    <View style={styles.content}>
+                      <View style={styles.topRow}>
+                        {/* 2-line visual cap; TalkBack gets the full
+                          deck label, never the ellipsized text. */}
+                        <Text
+                          style={styles.deckLabel}
+                          numberOfLines={2}
+                          accessibilityLabel={subjectName(card)}
+                        >
+                          {subjectName(card)}
+                        </Text>
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>
+                            {[index + 1, cards.length].join(" / ")}
+                          </Text>
+                        </View>
+                        <Pressable
+                          style={styles.closeButton}
+                          onPress={onClose}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("practice.close")}
+                          hitSlop={8}
+                        >
+                          <Icon name="close" size={24} color={theme.colors.onBadgeSurface} />
+                        </Pressable>
+                      </View>
+                      <ScrollView
+                        style={styles.textScroll}
+                        contentContainerStyle={styles.textContent}
+                        showsVerticalScrollIndicator={false}
+                      >
+                        <RichText
+                          text={revealed ? card.back : frontDisplay}
+                          style={revealed ? styles.back : styles.front}
+                        />
+                      </ScrollView>
+                      <View style={styles.hintRow}>
+                        <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />
+                        <Text style={styles.hint}>{t("declutter.flashcardTapHint")}</Text>
+                      </View>
+                    </View>
+                  </GradientSurface>
+                </Pressable>
+              </Animated.View>
+            </View>
+
+            <View style={styles.controls}>
+              {onGrade && revealed ? (
+                <View style={styles.gradeGrid}>
+                  {GRADES.map((grade) => (
+                    <View key={grade} style={styles.gradeItem}>
+                      <AppButton
+                        label={gradeLabel ? gradeLabel(card, grade) : t(GRADE_KEYS[grade])}
+                        variant={
+                          grade === "easy" ? "primary" : grade === "again" ? "danger" : "tonal"
+                        }
+                        compact
+                        busy={busy}
+                        onPress={() => {
+                          if (grading.current) return;
+                          grading.current = true;
+                          const gradedCard = card;
+                          const target = index + 1;
+                          throwOff(
+                            gradeThrowDirection(grade),
+                            () => {
+                              grading.current = false;
+                              if (target < cards.length) settleOn(target);
+                              else onClose();
+                            },
+                            async () => {
+                              await onGrade(gradedCard, grade);
+                            },
+                          );
+                        }}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : primaryAction ? (
+                <View>
+                  <AppButton
+                    label={primaryAction.label}
+                    variant="cta"
+                    onPress={primaryAction.onPress}
+                  />
+                </View>
+              ) : null}
+              <View style={styles.navRow}>
+                <View style={styles.navPrevious}>
+                  <AppButton
+                    label={t("practice.previous")}
+                    icon="chevron-left"
+                    variant="secondary"
+                    compact
+                    disabled={index === 0}
+                    onPress={() => goPrevious()}
+                  />
+                </View>
+                <View style={styles.navFlip}>
+                  <AppButton
+                    label={t("declutter.flashcardFlipShort")}
+                    accessibilityLabel={t("declutter.flashcardFlip")}
+                    icon="swap-horizontal"
+                    variant="tonal"
+                    compact
+                    onPress={toggleFlip}
+                  />
+                </View>
+                <View style={styles.navNext}>
+                  <AppButton
+                    label={t("practice.next")}
+                    icon="chevron-right"
+                    variant="secondary"
+                    compact
+                    disabled={index >= cards.length - 1}
+                    onPress={() => goNext(-1)}
+                  />
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </EmphasisBudgetProvider>
+    </Modal>
+  );
+}

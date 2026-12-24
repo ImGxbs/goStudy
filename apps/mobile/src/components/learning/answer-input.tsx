@@ -1,0 +1,346 @@
+/**
+ * Answer input for all five question types (Stage 5), shared by the
+ * solve flow and mock exams so correction behaves identically in
+ * both. Controlled component: the parent owns the AnswerDraft.
+ * Also renders the answer key (gabarito) and a grade result.
+ *
+ * One UI pass: choices are large selectable rows (badge/icon +
+ * label + check when selected), matching pairs are chips inside
+ * sub-cards, and feedback/gabarito are icon + text containers —
+ * never color alone.
+ */
+import { useMemo } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
+
+import type { Question } from "@study-platform/core";
+import { formatPercent } from "@study-platform/i18n";
+
+import {
+  assignMatch,
+  fillBlankSegments,
+  shuffledOrder,
+  type AnswerDraft,
+} from "../../services/learning-logic";
+import { useUiStore } from "../../store/ui-store";
+import { useTheme, useTypography } from "../../theme-context";
+import { Chip } from "../chip";
+import { Icon } from "../icon";
+import { RichText } from "../rich-text";
+import { CommentaryView } from "../refinement/commentary";
+import { ReadAloudButton } from "../refinement/read-aloud";
+import { Notice, OptionRow, TextField, useLearningStyles } from "./shared";
+
+interface AnswerInputProps {
+  question: Question;
+  draft: AnswerDraft;
+  onChange: (draft: AnswerDraft) => void;
+  /** Lock editing (e.g. after the result is shown). */
+  disabled?: boolean;
+  /** Learning loops repair retry: MC option indexes / TF value the
+   * student already tried and got wrong — marked, not selectable. */
+  disabledMcIndexes?: ReadonlySet<number> | undefined;
+  disabledTfValue?: boolean | null | undefined;
+  /**
+   * Sessão viva post-attempt feedback. Callers pass this ONLY after
+   * the attempt is recorded (never in simulado, never pre-attempt),
+   * so the correct alternative is never revealed early.
+   */
+  feedback?: { isCorrect: boolean | null; signalKey?: string | number } | null | undefined;
+}
+
+export function AnswerInput({
+  question,
+  draft,
+  onChange,
+  disabled = false,
+  disabledMcIndexes,
+  disabledTfValue = null,
+  feedback = null,
+}: AnswerInputProps) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const matchingOrder = useMemo(
+    () =>
+      question.type === "matching" ? shuffledOrder(question.payload.pairs.length, question.id) : [],
+    [question],
+  );
+
+  switch (question.type) {
+    case "multiple_choice":
+      return (
+        <View style={styles.actions}>
+          {question.payload.options.map((option, index) => {
+            const isCorrectOption = feedback !== null && index === question.payload.correctIndex;
+            const isChosen = draft.mcIndex === index;
+            const state = !feedback
+              ? null
+              : isCorrectOption && isChosen
+                ? ("correct" as const)
+                : isCorrectOption
+                  ? ("reveal" as const)
+                  : isChosen && feedback.isCorrect === false
+                    ? ("wrong" as const)
+                    : null;
+            return (
+              <OptionRow
+                key={index}
+                label={option}
+                badge={String.fromCharCode(65 + index)}
+                selected={isChosen}
+                disabled={disabled || (disabledMcIndexes?.has(index) ?? false)}
+                feedback={state}
+                feedbackKey={feedback?.signalKey}
+                feedbackSeal={
+                  state === "correct"
+                    ? t("sessionViva.correctSeal")
+                    : state === "reveal"
+                      ? t("sessionViva.revealSeal")
+                      : state === "wrong"
+                        ? t("sessionViva.wrongSeal")
+                        : undefined
+                }
+                onPress={() => {
+                  if (!disabled && !(disabledMcIndexes?.has(index) ?? false))
+                    onChange({ ...draft, mcIndex: index });
+                }}
+              />
+            );
+          })}
+        </View>
+      );
+    case "true_false": {
+      const tfState = (value: boolean) =>
+        !feedback
+          ? null
+          : question.payload.correct === value && draft.tfValue === value
+            ? ("correct" as const)
+            : question.payload.correct === value
+              ? ("reveal" as const)
+              : draft.tfValue === value && feedback.isCorrect === false
+                ? ("wrong" as const)
+                : null;
+      const tfSeal = (value: boolean) =>
+        tfState(value) === "correct"
+          ? t("sessionViva.correctSeal")
+          : tfState(value) === "reveal"
+            ? t("sessionViva.revealSeal")
+            : tfState(value) === "wrong"
+              ? t("sessionViva.wrongSeal")
+              : undefined;
+      return (
+        <View style={styles.actions}>
+          <OptionRow
+            label={t("practice.trueLabel")}
+            icon="check"
+            feedback={tfState(true)}
+            feedbackKey={feedback?.signalKey}
+            feedbackSeal={tfSeal(true)}
+            selected={draft.tfValue === true}
+            disabled={disabled || disabledTfValue === true}
+            onPress={() => {
+              if (!disabled && disabledTfValue !== true) onChange({ ...draft, tfValue: true });
+            }}
+          />
+          <OptionRow
+            label={t("practice.falseLabel")}
+            icon="close"
+            feedback={tfState(false)}
+            feedbackKey={feedback?.signalKey}
+            feedbackSeal={tfSeal(false)}
+            selected={draft.tfValue === false}
+            disabled={disabled || disabledTfValue === false}
+            onPress={() => {
+              if (!disabled && disabledTfValue !== false) onChange({ ...draft, tfValue: false });
+            }}
+          />
+        </View>
+      );
+    }
+    case "essay":
+      return (
+        <TextField
+          value={draft.essayText}
+          onChangeText={(essayText) => onChange({ ...draft, essayText })}
+          placeholder={t("practice.essayWritePlaceholder")}
+          icon="pencil"
+          multiline
+          editable={!disabled}
+        />
+      );
+    case "matching":
+      return (
+        <View style={styles.actions}>
+          <Notice tone="primary" icon="gesture-tap" text={t("practice.matchingHint")} />
+          {question.payload.pairs.map((pair, leftIndex) => (
+            <View key={leftIndex} style={styles.subCard}>
+              <RichText text={pair.left} style={styles.alternative} />
+              <View style={styles.rowActions}>
+                {matchingOrder.map((rightIndex) => {
+                  const right = question.payload.pairs[rightIndex];
+                  if (!right) return null;
+                  return (
+                    <Chip
+                      key={rightIndex}
+                      label={right.right}
+                      icon="link-variant"
+                      size="small"
+                      selected={draft.matching[leftIndex] === rightIndex}
+                      onPress={
+                        disabled
+                          ? undefined
+                          : () =>
+                              onChange({
+                                ...draft,
+                                matching: assignMatch(draft.matching, leftIndex, rightIndex),
+                              })
+                      }
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+        </View>
+      );
+    case "fill_blank": {
+      const segments = fillBlankSegments(question.payload.text);
+      const rendered = segments
+        .map((segment, index) =>
+          index < segments.length - 1
+            ? `${segment}(${t("practice.blankLabel", { number: index + 1 })})`
+            : segment,
+        )
+        .join("");
+      return (
+        <View style={styles.actions}>
+          <View style={styles.subCard}>
+            <RichText text={rendered} style={styles.prompt} />
+          </View>
+          {question.payload.answers.map((_, index) => (
+            <TextField
+              key={index}
+              value={draft.fillValues[index] ?? ""}
+              onChangeText={(value) => {
+                const fillValues = [...draft.fillValues];
+                fillValues[index] = value;
+                onChange({ ...draft, fillValues });
+              }}
+              label={t("practice.blankLabel", { number: index + 1 })}
+              placeholder={t("practice.blankAnswerPlaceholder", { number: index + 1 })}
+              icon="pencil"
+              editable={!disabled}
+            />
+          ))}
+        </View>
+      );
+    }
+  }
+}
+
+/** The gabarito for a question, shown after answering. */
+export function AnswerKeyView({ question }: { question: Question }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const lines: string[] = [];
+  switch (question.type) {
+    case "multiple_choice":
+      lines.push(question.payload.options[question.payload.correctIndex] ?? "");
+      break;
+    case "true_false":
+      lines.push(t(question.payload.correct ? "practice.trueLabel" : "practice.falseLabel"));
+      break;
+    case "essay":
+      lines.push(question.payload.expectedAnswer);
+      if (question.payload.rubric) lines.push(question.payload.rubric);
+      break;
+    case "matching":
+      for (const pair of question.payload.pairs) {
+        lines.push(`${pair.left} → ${pair.right}`);
+      }
+      break;
+    case "fill_blank":
+      question.payload.answers.forEach((accepted, index) => {
+        lines.push(`${t("practice.blankLabel", { number: index + 1 })}: ${accepted.join(" / ")}`);
+      });
+      break;
+  }
+  const styles = StyleSheet.create({
+    container: {
+      backgroundColor: theme.colors.successContainer,
+      borderRadius: theme.shape.large,
+      padding: theme.spacing.md,
+      gap: theme.spacing.sm,
+    },
+    header: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+    title: {
+      flex: 1,
+      color: theme.colors.onSuccessContainer,
+      fontSize: typography.heading,
+      lineHeight: typography.heading * typography.lineHeightMultiplier,
+      fontWeight: "700",
+    },
+    line: {
+      color: theme.colors.onSuccessContainer,
+      fontSize: typography.questionAlternative,
+      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+    },
+  });
+  return (
+    <View style={{ gap: theme.spacing.sm }}>
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Icon name="key-variant" size={22} color={theme.colors.onSuccessContainer} />
+          <Text style={styles.title} accessibilityRole="header">
+            {t("practice.answerKey")}
+          </Text>
+        </View>
+        {lines.map((line, index) => (
+          <RichText key={index} text={line} style={styles.line} />
+        ))}
+        {/* R2.3: post-answer only (this view never renders pre-attempt). */}
+        <ReadAloudButton text={lines.join(". ")} title={t("practice.answerKey")} />
+      </View>
+      {/* R2.13: commentary with origin label (official/AI/user),
+          provenance lines stripped; cached tutor explanations
+          included. Post-answer only, like the gabarito above. */}
+      <CommentaryView question={question} />
+    </View>
+  );
+}
+
+interface GradeResultViewProps {
+  isCorrect: boolean | null;
+  score: number | null;
+}
+
+/** Correct / incorrect / partial verdict: container + icon + text. */
+export function GradeResultView({ isCorrect, score }: GradeResultViewProps) {
+  const { t } = useTranslation();
+  const locale = useUiStore((state) => state.locale);
+  if (isCorrect === true) {
+    return <Notice tone="success" icon="check-circle" text={t("practice.resultCorrect")} />;
+  }
+  if (score !== null && score > 0) {
+    return (
+      <Notice
+        tone="warning"
+        icon="alert-circle"
+        text={t("practice.resultPartial", { score: formatPercent(score, locale) })}
+      />
+    );
+  }
+  if (isCorrect === false) {
+    // Sessão viva: soft amber + warning haptic, never harsh red.
+    return (
+      <Notice
+        tone="warning"
+        icon="alert-circle-outline"
+        text={t("practice.resultIncorrect")}
+        feedbackSignal="wrong"
+      />
+    );
+  }
+  return null;
+}

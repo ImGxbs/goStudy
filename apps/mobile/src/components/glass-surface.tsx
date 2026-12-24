@@ -1,0 +1,310 @@
+import { BlurTargetView, BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  Component,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type AccessibilityRole,
+  type LayoutChangeEvent,
+  type ViewStyle,
+} from "react-native";
+
+import type { Theme } from "@study-platform/theme";
+
+import { useLowEndMode, useTheme } from "../theme-context";
+import { shouldUseNativeBlur } from "./glass-logic";
+
+/**
+ * Liquid Glass material (theme authenticity + crash fix 2026-12-22).
+ *
+ * ROOT CAUSE of the S24+ crash: the previous implementation wrapped
+ * the WHOLE app in one BlurTargetView and mounted a BlurView for
+ * nearly every surface (cards, chips, buttons, tiles — often nested)
+ * INSIDE that target. Dimezis BlurView forbids exactly this: "The
+ * BlurTarget may not contain a BlurView that targets the same
+ * BlurTarget" — the target snapshot recursively contains the blur
+ * views targeting it, which crashes native rendering.
+ *
+ * Safe architecture now:
+ * 1. Each Screen mounts `AmbientBlurTarget`: a BlurTargetView that
+ *    contains ONLY the ambient background, as a sibling BEHIND the
+ *    screen content. No BlurView ever lives inside its target.
+ * 2. Native BlurView is opt-in (`nativeBlur`) for at most two static
+ *    surfaces per screen (header action, sticky bar). Every other
+ *    glass surface — cards, island, chips, buttons, tiles, fields —
+ *    is the translucent fallback: low-alpha surface + specular
+ *    highlight over the ambient background. It is genuinely
+ *    see-through (content/ambient shows through), just not blurred,
+ *    and it cannot crash.
+ * 3. Each native-blur surface sits behind an error boundary that
+ *    latches to the translucent fallback if rendering ever throws.
+ * 4. Android < 31 / no target / non-glass themes: plain token views,
+ *    zero blur cost.
+ */
+
+type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
+
+const BlurTargetContext = createContext<BlurTargetRef | null>(null);
+
+/**
+ * Per-screen ambient blur target. Renders the background + ambient
+ * colors inside a BlurTargetView positioned behind `children`, and
+ * provides its ref to opted-in GlassSurfaces among the children.
+ * The children are SIBLINGS of the target, never inside it — that
+ * separation is what makes native blur safe (see header comment).
+ * Mounted in every theme so theme switches never remount screens;
+ * in non-glass themes the ambient layer renders nothing.
+ */
+export function AmbientBlurTarget({
+  backgroundColor,
+  children,
+}: {
+  backgroundColor: string;
+  children: ReactNode;
+}) {
+  const targetRef = useRef<ComponentRef<typeof View> | null>(null);
+  return (
+    <BlurTargetContext.Provider value={targetRef}>
+      <View style={styles.fill}>
+        <BlurTargetView ref={targetRef} style={[styles.ambientTarget, { backgroundColor }]}>
+          <AmbientBackground />
+        </BlurTargetView>
+        {children}
+      </View>
+    </BlurTargetContext.Provider>
+  );
+}
+
+/**
+ * Latches a native-blur surface to its translucent fallback if the
+ * BlurView subtree ever throws while rendering, so a glass surface
+ * can never take the app down with it.
+ */
+class GlassBlurBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[goStudy] glass blur failed; using translucent fallback", error);
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/** Soft-shadow style from theme tokens paired with an elevation dp. */
+export function shadowStyle(theme: Theme, elevationDp: number): ViewStyle {
+  if (theme.effects.shadowOpacity <= 0 || elevationDp <= 0) {
+    return { elevation: 0 };
+  }
+  return {
+    elevation: elevationDp,
+    shadowColor: theme.colors.shadow,
+    shadowOpacity: theme.effects.shadowOpacity,
+    shadowRadius: theme.effects.shadowRadius,
+    shadowOffset: { width: 0, height: theme.effects.shadowOffsetY },
+  };
+}
+
+interface GlassSurfaceProps {
+  children?: ReactNode;
+  style?: ViewStyle | undefined;
+  /** Multiplier on the theme blur intensity (native-blur surfaces). */
+  intensityScale?: number | undefined;
+  /**
+   * Opt into a real native BlurView. ONLY for static surfaces inside
+   * a Screen's AmbientBlurTarget (header action, sticky bar). Every
+   * other surface stays translucent fallback — see header comment.
+   */
+  nativeBlur?: boolean | undefined;
+  /** Specular top-edge highlight (glass light catch). */
+  specular?: boolean | undefined;
+  onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  accessibilityRole?: AccessibilityRole | undefined;
+  pointerEvents?: "auto" | "none" | "box-none" | "box-only" | undefined;
+}
+
+/**
+ * A surface that is glass in the Liquid Glass theme and a plain
+ * token-colored view in every other theme. Callers pass their normal
+ * surface style (background, radius, border, padding); in glass mode
+ * the background token is already low-alpha rgba, so the ambient
+ * background (and, for the island, scrolling content) shows through.
+ * Native blur only when `nativeBlur` is set and the safety policy in
+ * glass-logic allows it; otherwise translucent fallback.
+ */
+export function GlassSurface({
+  children,
+  style,
+  intensityScale = 1,
+  nativeBlur = false,
+  specular = true,
+  onLayout,
+  accessibilityRole,
+  pointerEvents,
+}: GlassSurfaceProps) {
+  const theme = useTheme();
+  const lowEnd = useLowEndMode();
+  const blurTarget = useContext(BlurTargetContext);
+  const { effects } = theme;
+  // expo-blur 58.0.7 Android: a BlurView whose intensity never
+  // changes after mount may never apply its radius to the blur
+  // controller created when the target id lands (expo/expo#55859).
+  // Nudging blurReductionFactor once after mount re-applies the
+  // radius through the native setter; visually identical (4.5 -> 4).
+  const [armed, setArmed] = useState(false);
+  const useBlur = shouldUseNativeBlur({
+    optIn: nativeBlur,
+    translucent: effects.translucent,
+    blurIntensity: effects.blurIntensity,
+    hasTarget: blurTarget !== null,
+    platform: Platform.OS,
+    platformVersion: Platform.Version,
+    failed: false, // GlassBlurBoundary latches failures to fallback
+    lowEnd,
+  });
+  // Perf: only blur surfaces pay the armed second render; every
+  // other card/chip/button (all themes, low-end) renders once.
+  useEffect(() => {
+    if (!useBlur) return;
+    const frame = requestAnimationFrame(() => setArmed(true));
+    return () => cancelAnimationFrame(frame);
+  }, [useBlur]);
+  const specularLine =
+    effects.translucent && specular && !lowEnd ? (
+      <LinearGradient
+        colors={["transparent", theme.colors.specular, "transparent"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        pointerEvents="none"
+        style={[styles.specular, { height: effects.specularWidth }]}
+      />
+    ) : null;
+  const fallback = (
+    <View
+      style={style}
+      onLayout={onLayout}
+      accessibilityRole={accessibilityRole}
+      pointerEvents={pointerEvents}
+    >
+      {specularLine}
+      {children}
+    </View>
+  );
+  if (!useBlur || blurTarget === null) {
+    return fallback;
+  }
+  return (
+    <GlassBlurBoundary fallback={fallback}>
+      <BlurView
+        blurTarget={blurTarget}
+        blurMethod="dimezisBlurViewSdk31Plus"
+        intensity={Math.min(100, Math.round(effects.blurIntensity * intensityScale))}
+        blurReductionFactor={armed ? 4 : 4.5}
+        tint={effects.blurTint}
+        onLayout={onLayout}
+        accessibilityRole={accessibilityRole}
+        pointerEvents={pointerEvents}
+        style={[style, styles.blurClip]}
+      >
+        {specularLine}
+        {children}
+      </BlurView>
+    </GlassBlurBoundary>
+  );
+}
+
+/**
+ * Colorful ambient background behind glass screens: a diagonal
+ * multi-stop gradient plus soft color blobs, at the theme's ambient
+ * opacity over the deep background. This is what shows through the
+ * translucent cards/island and gives the blur its color. Renders
+ * nothing in themes without ambient colors.
+ */
+export function AmbientBackground() {
+  const theme = useTheme();
+  const lowEnd = useLowEndMode();
+  // Slice 3 M9: ambient gradient + blobs are decorative GPU work;
+  // low-end glass sits on the plain background (contrast improves).
+  if (lowEnd) return null;
+  const { ambientColors, ambientOpacity } = theme.effects;
+  if (ambientColors.length === 0 || ambientOpacity <= 0) return null;
+  const blobs = [
+    { color: ambientColors[0], size: 340, top: -120, left: -110 },
+    { color: ambientColors[1] ?? ambientColors[0], size: 300, top: 180, right: -130 },
+    { color: ambientColors[2] ?? ambientColors[0], size: 280, bottom: 60, left: -120 },
+    { color: ambientColors[3] ?? ambientColors[0], size: 260, bottom: -110, right: -90 },
+  ];
+  return (
+    <View style={styles.ambient} pointerEvents="none">
+      <LinearGradient
+        colors={[...ambientColors] as [string, string, ...string[]]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[StyleSheet.absoluteFill, { opacity: ambientOpacity * 0.55 }]}
+      />
+      {blobs.map((blob, index) => (
+        <View key={index} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {[1, 0.72, 0.46].map((scale) => (
+            <View
+              key={scale}
+              style={{
+                position: "absolute",
+                width: blob.size * scale,
+                height: blob.size * scale,
+                borderRadius: theme.shape.full,
+                backgroundColor: blob.color,
+                opacity: ambientOpacity * 0.16,
+                ...(blob.top !== undefined
+                  ? { top: blob.top + (blob.size * (1 - scale)) / 2 }
+                  : { bottom: (blob.bottom ?? 0) + (blob.size * (1 - scale)) / 2 }),
+                ...(blob.left !== undefined
+                  ? { left: blob.left + (blob.size * (1 - scale)) / 2 }
+                  : { right: (blob.right ?? 0) + (blob.size * (1 - scale)) / 2 }),
+              }}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  ambientTarget: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  blurClip: { overflow: "hidden" },
+  specular: {
+    position: "absolute",
+    top: 0,
+    left: 12,
+    right: 12,
+    zIndex: 1,
+  },
+  ambient: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: "hidden",
+  },
+});
