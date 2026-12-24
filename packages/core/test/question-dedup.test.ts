@@ -227,3 +227,49 @@ describe("batch dedup + incoming plan (official wins)", () => {
     expect(batch.duplicatesRemoved).toBe(1);
   });
 });
+
+describe("audit 2026-12-24 regressions", () => {
+  it("unofficial/AI providers can never be relabeled official by stored tier", () => {
+    for (const aiProvider of ["opentdb", "mmmlu", "oab", "poscomp", "trivia-api", "banco-x"]) {
+      expect(
+        questionProvenanceTier({ source: "imported", aiProvider, provenanceTier: "official" }),
+      ).toBe("unofficial");
+    }
+    expect(
+      questionProvenanceTier({
+        source: "ai",
+        aiProvider: "pollinations",
+        provenanceTier: "official",
+      }),
+    ).toBe("ai");
+    expect(questionProvenanceTier({ source: "manual", provenanceTier: "official" })).toBe("own");
+    expect(
+      questionProvenanceTier({
+        source: "imported",
+        aiProvider: "enem",
+        provenanceTier: "official",
+      }),
+    ).toBe("official");
+    // Downgrade claims stay respected.
+    expect(
+      questionProvenanceTier({
+        source: "imported",
+        aiProvider: "enem",
+        provenanceTier: "unofficial",
+      }),
+    ).toBe("unofficial");
+  });
+
+  it("stem normalization preserves sign, inequality and decimal meaning", () => {
+    expect(normalizeQuestionStem("O valor é -2")).not.toBe(normalizeQuestionStem("O valor é 2"));
+    expect(normalizeQuestionStem("x < -1")).not.toBe(normalizeQuestionStem("x 1"));
+    expect(normalizeQuestionStem("mede 1,5 m")).toBe(normalizeQuestionStem("mede 1.5 m"));
+    expect(normalizeQuestionStem("mede 1,5 m")).not.toBe(normalizeQuestionStem("mede 15 m"));
+    expect(
+      areDuplicateQuestions(
+        mc("Quanto vale -2 + 5 neste cálculo simples?", ["3", "7"]),
+        mc("Quanto vale 2 + 5 neste cálculo simples?", ["3", "7"]),
+      ).duplicate,
+    ).toBe(false);
+  });
+});

@@ -1,0 +1,2176 @@
+{
+  "note": "Support-text quarantine list (Gabriel 2026-12-24): seed rows classified truly-missing-base by the full-seed classifier audit (817 rows) that the pattern detector cannot reach (booklet assertions, implicit deictics). Quarantined by tools/audit-question-seed.mjs; reinstate only with the base text attached from the official exam.",
+  "count": 434,
+  "rows": [
+    {
+      "externalId": "expanded:afa-2019-q046",
+      "banca": "AFA",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:afa-2019-q048",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2021-q046",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2022-q011",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2023-q009",
+      "banca": "AFA",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:afa-2024-q046",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2025-q005",
+      "banca": "AFA",
+      "reason": "texto_n_no_block"
+    },
+    {
+      "externalId": "expanded:afa-2025-q009",
+      "banca": "AFA",
+      "reason": "texto_n_no_block"
+    },
+    {
+      "externalId": "expanded:afa-2026-q002",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2026-q037",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:afa-2026-q045",
+      "banca": "AFA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2008-q006",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2008-q009",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2009-q014",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2012-q001",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2012-q011",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2012-q014",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2013-q006",
+      "banca": "CEFET-MG",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:cefetmg-2013-q007",
+      "banca": "CEFET-MG",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:cefetmg-2014-q009",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2015-q005",
+      "banca": "CEFET-MG",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:cefetmg-2015-q010",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2016-q005",
+      "banca": "CEFET-MG",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:cefetmg-2016-q009",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2016-q012",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2017-q009",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cefetmg-2018-q008",
+      "banca": "CEFET-MG",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cotil-2016-q013",
+      "banca": "COTIL",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:cotil-2018-q050",
+      "banca": "COTIL",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cotuca-2010-q033",
+      "banca": "COTUCA",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:cotuca-2011-q028",
+      "banca": "COTUCA",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:cotuca-2016-q009b",
+      "banca": "COTUCA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cotuca-2020-q012",
+      "banca": "COTUCA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cotuca-2024-q011",
+      "banca": "COTUCA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:cotuca-2025-q001b",
+      "banca": "COTUCA",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:cotuca-2025-q011",
+      "banca": "COTUCA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:efomm-2027-dia1-q018",
+      "banca": "EFOMM",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:efomm-2027-dia1-q023",
+      "banca": "EFOMM",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:enem-inep-2024-d1-ledor-q080",
+      "banca": "ENEM",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:epcar-2019-q047",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2020-q013",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2020-q048",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2021-q008",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2023-q007",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2024-q038",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2025-q011",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:epcar-2025-q040",
+      "banca": "EPCAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:escola-naval-2022-dia1-q024",
+      "banca": "Escola Naval",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:escola-naval-2025-dia1-q029",
+      "banca": "Escola Naval",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:escola-naval-2026-dia1-q032",
+      "banca": "Escola Naval",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:espcex-2005-matematica-geografia-historia-q016",
+      "banca": "EsPCEx",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:espcex-2008-matematica-portugues-redacao-q017",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2012-1dia-q012",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2012-1dia-q018",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2012-1dia-q019",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2012-1dia-q030",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2013-1dia-q008",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2013-2dia-q045",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2014-1dia-q016",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2014-2dia-q049",
+      "banca": "EsPCEx",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:espcex-2015-1dia-q011",
+      "banca": "EsPCEx",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:espcex-2017-1dia-q004",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2017-1dia-q007",
+      "banca": "EsPCEx",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:espcex-2017-1dia-q009",
+      "banca": "EsPCEx",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:espcex-2017-1dia-q012",
+      "banca": "EsPCEx",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:espcex-2017-2dia-q056",
+      "banca": "EsPCEx",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:espcex-2020-1dia-q019",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2023-1dia-q018",
+      "banca": "EsPCEx",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:espcex-2025-2dia-q056",
+      "banca": "EsPCEx",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:fempar-2024-q009",
+      "banca": "FEMPAR",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:fempar-2024-q019b",
+      "banca": "FEMPAR",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2005-prova-primeira-fase-q010",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2005-prova-primeira-fase-q034",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2005-prova-primeira-fase-q081",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2005-prova-primeira-fase-q085",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2005-prova-primeira-fase-q087",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q013",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q082",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q083",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q084",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q086",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2006-1fase-prova-v-q087",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2007-1fase-prova-v-q070",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2008-1fase-prova-v-q042",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2009-1fase-prova-v-q018",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2009-1fase-prova-v-q019",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2009-1fase-prova-v-q023",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2011-1fase-prova-v-q073",
+      "banca": "FUVEST",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:fuvest-2012-1fase-prova-v-q041",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2012-1fase-prova-v-q043",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2012-1fase-prova-v-q052",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2013-1fase-prova-v-q045",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2013-1fase-prova-v-q077",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2013-1fase-prova-v-q085",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2014-1fase-prova-v-q090",
+      "banca": "FUVEST",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:fuvest-2015-1fase-prova-v-q028",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2015-1fase-prova-v-q033",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2016-1fase-prova-v-q060",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2016-1fase-prova-v-q063",
+      "banca": "FUVEST",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:fuvest-2017-1fase-prova-v-q015",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2018-1fase-prova-v-q078",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2018-1fase-prova-v-q080",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2019-primeira-fase-q065",
+      "banca": "FUVEST",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:fuvest-2019-primeira-fase-q066",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q033",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q037",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q039",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q040",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q044",
+      "banca": "FUVEST",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:fuvest-2024-primeira-fase-prova-k-q002",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2024-primeira-fase-prova-k-q027",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2024-primeira-fase-prova-k-q073",
+      "banca": "FUVEST",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:fuvest-2024-primeira-fase-prova-x-q065",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2025-primeira-fase-prova-v1-q029",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2025-primeira-fase-prova-v1-q043",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:fuvest-2026-fase1-prova-v1-q019",
+      "banca": "FUVEST",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:iffar-2025-q001",
+      "banca": "IFFar",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:iffar-2025-q002",
+      "banca": "IFFar",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:ime-2009-port-ing-cfg-q035",
+      "banca": "IME",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:ime-2013-cfg-cfrm-portugues-ingles-2014-q003",
+      "banca": "IME",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:ime-2013-cfg-cfrm-portugues-ingles-2014-q024",
+      "banca": "IME",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:ime-2014-port-ingl-q020",
+      "banca": "IME",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:ime-2019-prova-de-portugues-e-ingles-q001",
+      "banca": "IME",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:ita-2019-q018",
+      "banca": "ITA",
+      "reason": "highlighted_term_formatting_or_base_lost"
+    },
+    {
+      "externalId": "expanded:ita-2020-q027",
+      "banca": "ITA",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:ita-2023-q023",
+      "banca": "ITA",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:obmep-2010-1fase-n2-q012",
+      "banca": "OBMEP",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa1-q018",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa1-q020",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa1-q024",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa1-q032",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa1-q038",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa2-q002",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa2-q037",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa2-q038",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa2-q046",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2017-etapa2-q065",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q006",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q014",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q015",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q018",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q019",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q021",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q022",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q024",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa1-q068",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q003",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q006",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q018",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q026",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q036",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q039",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q041",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q044",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa2-q099",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q009",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q016",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q019",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q021",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q025",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q027",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q029",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q034",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q038",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q047",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2018-etapa3-q074",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa1-q007b",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa1-q016",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa1-q042",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa2-q022",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa2-q025",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa2-q027",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa2-q032",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa2-q047",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q012",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q013",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q034",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q035",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q047",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q070",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q074",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2019-etapa3-q083",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa1-parte2-q076",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte1-q001",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte1-q005",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte2-q012",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte2-q014",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte2-q047",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa2-parte2-q048",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa3-parte2-q012",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa3-parte2-q046",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2020-etapa3-parte2-q047",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q011",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q012",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q014",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q034",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q039",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q041",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q044",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q050",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa1-parte2-q089",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte1-q004",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte1-q006b",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q011",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q015",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q018",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q037",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q039",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q042",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q068",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa2-parte2-q072",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte1-q002",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q018",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q032",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q033",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q035",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q036",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q041",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q045",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q062",
+      "banca": "PAS UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:pas-unb-2021-etapa3-parte2-q069",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q023",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q024",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q031",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q033",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q066",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q018",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q019",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q022",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q036",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q005",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q009b",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q026",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q039",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q056",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q093",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q109",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q024",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q054",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q057",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q061",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q073",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q074",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q075",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa1-q077",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q011",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q022",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q023",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q029",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q054",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q082",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q085",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa2-q087",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa3-q018",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa3-q025",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa3-q028",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2023-etapa3-q088",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q043",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q044",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q053",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q054",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q056",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q058",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q063",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa1-q068",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q006",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q024",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q026",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q030",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q036",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q038",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q042",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q089",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q096",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa2-q106",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q015",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q016",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q065",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q071",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q072",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q074",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q076",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q090",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q091",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q092",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q107",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa1-parte2-q033",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa1-parte2-q058",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa1-parte2-q061",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa1-parte2-q065",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa1-parte2-q068",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa2-parte2-q032",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa2-parte2-q037",
+      "banca": "PAS UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa2-parte2-q097",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa3-q005",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa3-q059",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:pas-unb-2025-etapa3-q062",
+      "banca": "PAS UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:uerj-2018-2s-q026",
+      "banca": "UERJ",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q003",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q004",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q009",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q011",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q015",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q032",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q046",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos1e2-q050",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2016-conhecimentos3-q107",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q013",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q040",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q041",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q055",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q057",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q070",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia1-q107",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2017-dia2-q120",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2018-dia1-q012",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2018-dia1-q027",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2018-dia1-q117",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2018-dia1-q118",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q021",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q024",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q032",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q038",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q049",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q054",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q063",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q099",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q106",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q107",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia1-q110",
+      "banca": "UnB",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia2-q013",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2019-dia2-q032",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos1-q008b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos1-q013",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q001",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q005",
+      "banca": "UnB",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q026",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q043",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q067",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q097",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2022-conhecimentos2-q117",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q018",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q020",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q021b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q036",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q056",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q075",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q077",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q080",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q098",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q099",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia1-q100",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2023-dia2-q111",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q013",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q014",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q028",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q043",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q081",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q085",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q089",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos2-q119",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2024-conhecimentos3-q143",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q002b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q010",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q013b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q014b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q027b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos1-q028b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos2-q002",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos2-q006",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2025-conhecimentos2-q094",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos1-q011b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos1-q017b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos1-q019b",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q022",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q034",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q041",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q042",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q046",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q104",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos2-q115",
+      "banca": "UnB",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos3-q018",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unb-2026-conhecimentos3-q075",
+      "banca": "UnB",
+      "reason": "pas_unb_booklet_assertion"
+    },
+    {
+      "externalId": "expanded:unicamp-2017-f12017qy-q013",
+      "banca": "UNICAMP",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2015-ssa3-dia1-q025b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2015-ssa3-dia1-q026b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2015-ssa3-dia1-q030",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa1-dia1-q033",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa1-dia1-q034b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa1-dia1-q037b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa2-dia1-q033",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa2-dia1-q034",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa3-dia1-q025b",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa3-dia1-q030",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2016-ssa3-dia1-q031",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2017-ssa2-dia1-q004",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2018-ssa1-dia2-q015",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2018-ssa2-dia1-q033b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa1-dia1-q033",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa1-dia1-q033b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa1-dia1-q035b",
+      "banca": "UPE",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa1-dia1-q037b",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa1-dia1-q038b",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa2-dia1-q004",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa2-dia2-q001",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa2-dia2-q031",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa3-dia1-q001",
+      "banca": "UPE",
+      "reason": "texto_n_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2019-ssa3-dia1-q030",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa1-dia1-q012",
+      "banca": "UPE",
+      "reason": "texto_n_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa1-dia1-q037",
+      "banca": "UPE",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa1-dia2-q019",
+      "banca": "UPE",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa2-dia1-q006",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa2-dia2-q035",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa3-dia1-q005",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa3-dia2-q011",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa3-dia2-q044",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2020-ssa3-dia2-q053",
+      "banca": "UPE",
+      "reason": "assertion_stem_no_base"
+    },
+    {
+      "externalId": "expanded:upe-2021-ssa2-dia1-q033",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2021-ssa2-dia1-q040",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2022-ssa1-dia1-q038b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2022-ssa3-dia1-q026b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2023-ssa3-dia1-q030",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2024-ssa2-dia1-q005",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2024-ssa3-dia1-q025",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2024-ssa3-dia1-q026",
+      "banca": "UPE",
+      "reason": "line_verse_paragraph_ref_no_block"
+    },
+    {
+      "externalId": "expanded:upe-2024-ssa3-dia1-q031b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2024-ssa3-dia1-q033b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2026-ssa1-dia1-q004",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "expanded:upe-2026-ssa2-dia1-q020b",
+      "banca": "UPE",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "mmmlu:PT_BR:management:7015",
+      "banca": "",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "official:etec-2013-2013/1-q50-17pwi75",
+      "banca": "ETEC",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "official:etec-2017-2017/1-q49-1bejhsv",
+      "banca": "ETEC",
+      "reason": "deictic_medium_no_block"
+    },
+    {
+      "externalId": "official:etec-2018-2018/1-q49-1ptlxly",
+      "banca": "ETEC",
+      "reason": "short_deictic_no_quote"
+    },
+    {
+      "externalId": "official:etec-2019-2019/2-q2-1ip4hk4",
+      "banca": "ETEC",
+      "reason": "range_header_no_block"
+    }
+  ]
+}

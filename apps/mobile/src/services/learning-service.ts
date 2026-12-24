@@ -261,12 +261,12 @@ export async function createQuestion(input: QuestionInput): Promise<Question> {
     orgao: input.orgao ?? null,
     cargo: input.cargo ?? null,
     area: input.area ?? null,
-    provenanceTier:
-      input.provenanceTier ??
-      questionProvenanceTier({
-        source: input.source ?? "manual",
-        aiProvider: input.aiProvider ?? null,
-      }),
+    // Reconciled, never trusted as claimed (audit 2026-12-24).
+    provenanceTier: questionProvenanceTier({
+      source: input.source ?? "manual",
+      aiProvider: input.aiProvider ?? null,
+      provenanceTier: input.provenanceTier ?? null,
+    }),
     sourceName:
       input.sourceName ??
       questionSourceName({ aiProvider: input.aiProvider ?? null, banca: input.banca ?? null }),
@@ -306,12 +306,11 @@ export async function replaceQuestionContent(id: string, input: QuestionInput): 
     orgao: input.orgao ?? null,
     cargo: input.cargo ?? null,
     area: input.area ?? null,
-    provenanceTier:
-      input.provenanceTier ??
-      questionProvenanceTier({
-        source: input.source ?? existing.source,
-        aiProvider: input.aiProvider ?? null,
-      }),
+    provenanceTier: questionProvenanceTier({
+      source: input.source ?? existing.source,
+      aiProvider: input.aiProvider ?? null,
+      provenanceTier: input.provenanceTier ?? null,
+    }),
     sourceName:
       input.sourceName ??
       questionSourceName({ aiProvider: input.aiProvider ?? null, banca: input.banca ?? null }),

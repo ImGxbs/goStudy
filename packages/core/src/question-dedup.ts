@@ -196,6 +196,17 @@ export function normalizeQuestionStem(prompt: string): string {
     // x² and x2 all key as "x2"; H_2O keys as "h2o".
     .replace(/[{}^_]/g, "");
   text = [...text].map((ch) => GLYPH_WORDS[ch] ?? ch).join("");
+  // Sign/inequality/decimal are meaning, not punctuation (audit
+  // 2026-12-24): "-2" must never key as "2", "x < -1" never as
+  // "x 1", "1,5" never as "1 5" — sign-blind keys merged distinct
+  // math questions and let one copy replace/block the other. Only
+  // an attached minus counts ("-2", "= -3"); spaced subtraction
+  // ("3 - 2") and word hyphens keep folding away.
+  text = text
+    .replace(/</g, " lt ")
+    .replace(/>/g, " gt ")
+    .replace(/(^|[\s(=<>+*/,:;])-(\d)/g, "$1 neg $2")
+    .replace(/(\d)[.,](\d)/g, "$1p$2");
   const normalized = text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

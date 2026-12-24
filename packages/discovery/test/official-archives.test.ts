@@ -280,7 +280,11 @@ describe("ETEC expansion parser regressions (2026-12-24)", () => {
       "Enunciado completo da terceira questão sobre matemática básica aplicada.",
       ...alts,
     ].join("\n");
-    const report = parseOfficialExamTextWithReport(text, ["a", "b", "c"], meta);
+    const report = parseOfficialExamTextWithReport(
+      text,
+      Array.from({ length: 50 }, () => "a"),
+      meta,
+    );
     expect(report.detected).toBe(3);
     expect(report.candidates).toHaveLength(3);
   });
@@ -289,7 +293,9 @@ describe("ETEC expansion parser regressions (2026-12-24)", () => {
     const text = [
       "Questão 01",
       "Leia o texto para responder às questões 01 e 02.",
-      "Texto-base sobre o ciclo da água na natureza e sua importância para a agricultura brasileira contemporânea. ".repeat(8),
+      "Texto-base sobre o ciclo da água na natureza e sua importância para a agricultura brasileira contemporânea. ".repeat(
+        8,
+      ),
       "De acordo com o texto, o ciclo da água é importante porque",
       ...alts,
       "Questão 02",
@@ -299,6 +305,57 @@ describe("ETEC expansion parser regressions (2026-12-24)", () => {
     const report = parseOfficialExamTextWithReport(text, ["a", "b"], meta);
     expect(report.candidates).toHaveLength(2);
     expect(report.candidates[1]?.prompt).toContain("ciclo da água na natureza");
+  });
+
+  it("wrapped and enumerated range instructions share the base with every sibling", () => {
+    const song = "Ei quero-quero, oi tico-tico, o homem vem aí com a gaiola na mão. ".repeat(6);
+    const text = [
+      "Questão 21",
+      "Leia o trecho da canção Passaredo, de Chico Buarque de Hollanda",
+      "e Francis Hime, para responder às questões de 21 a 23.",
+      song,
+      "A letra da canção nos remete à",
+      ...alts,
+      "Questão 22",
+      "O título da canção apresentada se justifica pela",
+      ...alts,
+      "Questão 23",
+      "Assinale a alternativa que apresenta um sinônimo para o termo destacado em negrito na canção.",
+      ...alts,
+    ].join("\n");
+    const report = parseOfficialExamTextWithReport(
+      text,
+      Array.from({ length: 50 }, () => "a"),
+      meta,
+    );
+    expect(report.candidates).toHaveLength(3);
+    for (const candidate of report.candidates) {
+      expect(candidate.prompt).toContain("quero-quero");
+    }
+    const enumerated = [
+      "Questão 04",
+      "Leia o poema abaixo para responder às questões 4, 5 e 6.",
+      "Quem construiu a Tebas de sete portas? Nos livros estão nomes de reis e de construtores. ".repeat(
+        5,
+      ),
+      "Analisando a linguagem do poema, escolha a alternativa CORRETA.",
+      ...alts,
+      "Questão 05",
+      "Escolha a alternativa que interpreta o texto CORRETAMENTE.",
+      ...alts,
+      "Questão 06",
+      "A respeito do poema, compreende-se que o eu lírico, através de suas perguntas:",
+      ...alts,
+    ].join("\n");
+    const enumeratedReport = parseOfficialExamTextWithReport(
+      enumerated,
+      Array.from({ length: 50 }, () => "a"),
+      meta,
+    );
+    expect(enumeratedReport.candidates).toHaveLength(3);
+    for (const candidate of enumeratedReport.candidates) {
+      expect(candidate.prompt).toContain("Tebas de sete portas");
+    }
   });
 
   it("manifest carries 24 official ETEC editions (2013-2027)", () => {
@@ -603,5 +660,32 @@ describe("ETEC/COTIL subject classification (not discarded unclassified)", () =>
     expect(report.candidates[0]?.subjects).toEqual(["ciencias"]);
     expect(report.candidates[0]?.category).toBe("ciencias");
     expect(report.unclassified).toBe(0);
+  });
+});
+
+describe("gabarito annulled/conflict (audit 2026-12-24)", () => {
+  it("annulled sticks against later pairs; conflicts exclude", () => {
+    const annulled = parseOfficialGabarito("01 A 02 ANULADA 02 D 03 C", 3, ["a", "b", "c", "d"]);
+    expect(annulled.letters).toEqual(["a", null, "c"]);
+    expect(annulled.annulled).toContain(2);
+    const conflict = parseOfficialGabarito("01 A 01 B 02 C 03 D", 3, ["a", "b", "c", "d"]);
+    expect(conflict.letters).toEqual([null, "c", "d"]);
+  });
+
+  it("combined quadro needs distinct coverage and excludes conflicts", () => {
+    const repeated = parseCombinedGabaritoQuadro("1 2 3 4 5\nA B C D A\n1 2 3 4 5\nA B C D A", 10, [
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+    expect(repeated).toBeNull();
+    const conflict = parseCombinedGabaritoQuadro(
+      "1 2 3 4 5 6 7 8\nA B C D A B C D\n1 2 3 4 5\nB B C D A",
+      8,
+      ["a", "b", "c", "d"],
+    );
+    expect(conflict?.letters[0]).toBeNull();
+    expect(conflict?.annulled).toContain(1);
   });
 });

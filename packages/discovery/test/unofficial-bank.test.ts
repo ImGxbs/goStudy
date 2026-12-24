@@ -336,4 +336,75 @@ describe("unofficial wiring", () => {
     expect(unofficialGateReason("Qual é sqrt(2 + 3?", ["a", "b"])).toBe("unbalanced_math");
     expect(unofficialGateReason("Qual é sqrt(2) ao quadrado?", ["2", "4"])).toBeNull();
   });
+
+  it("shared gate rejects inverted CEFET pattern, keeps transcribed table", () => {
+    expect(
+      unofficialGateReason(
+        "A questão (49) refere-se ao seguinte mapa das migrações internas brasileiras. Os principais fluxos correspondem à década de",
+        ["1950.", "1970.", "1990.", "2000."],
+      ),
+    ).toBe("figure_reference");
+    expect(
+      unofficialGateReason("Assinale a fase da divisão celular observada na célula.", [
+        "Na figura, observam-se dois quiasmas no par 1.",
+        "Na figura, observam-se três quiasmas.",
+      ]),
+    ).toBe("figure_reference");
+    expect(
+      unofficialGateReason(
+        "A seguinte tabela mostra os preços: Produto A R$ 10,00, Produto B R$ 20,00, Produto C R$ 30,00, Produto D R$ 40,00. Qual é o mais caro?",
+        ["A", "B", "C", "D"],
+      ),
+    ).toBeNull();
+    expect(
+      unofficialGateReason("Qual opção melhor descreve a falácia da figura de linguagem?", [
+        "a",
+        "b",
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("label integrity (audit 2026-12-24)", () => {
+  it("OAB shuffled labels / string nullified are rejected", () => {
+    const row = {
+      id: "2023-01_12",
+      question_number: 12,
+      exam_id: "2023-01",
+      exam_year: "2023",
+      question_type: "DIREITO CIVIL",
+      nullified: false,
+      question:
+        "João celebrou contrato de compra e venda de imóvel com Maria. Considerando o Código Civil, assinale a opção correta.",
+      choices: { label: ["B", "A", "C", "D"], text: ["Um", "Dois", "Três", "Quatro"] },
+      answerKey: 2,
+    };
+    expect(evaluateOabRow(row, null)).toBeNull();
+    expect(
+      evaluateOabRow(
+        {
+          ...row,
+          choices: { label: ["A", "B", "C", "D"], text: row.choices.text },
+          nullified: "true",
+        },
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it("POSCOMP mislabeled alternative prefixes are rejected", () => {
+    expect(
+      evaluatePoscompRow({
+        question: "Sobre estruturas de dados, assinale a alternativa correta quanto à pilha.",
+        number: 56,
+        id: "POSCOMP_2023_56",
+        alternatives: ["B) Apenas I.", "A) Apenas II.", "C) I e II.", "D) Nenhuma.", "E) Todas."],
+        associated_images: [],
+        answer: "B",
+        has_associated_images: false,
+        alternatives_type: "string",
+        subject: ["data_structures"],
+      }),
+    ).toBeNull();
+  });
 });

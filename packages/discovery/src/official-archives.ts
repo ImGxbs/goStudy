@@ -248,13 +248,28 @@ export function parseOfficialGabarito(
   const subjects: (string | null)[] = new Array(expectedQuestions).fill(null);
   const annulled: number[] = [];
   const valid = new Set(alternatives.map((letter) => letter.toLowerCase()));
+  // Annulled sticks and conflicts exclude (audit 2026-12-24):
+  // "29 ANULADA" followed by a stray "29 D" pair (preliminary vs
+  // retificado tables in one text) must never resurrect the
+  // question, and two different letters for one number mean the
+  // gabarito is ambiguous — excluded, never first-wins guessed.
+  const excluded = new Set<number>();
   const setLetter = (numero: number, letter: string | null, subject?: string | null) => {
     if (numero < 1 || numero > expectedQuestions) return;
     if (letter === null) {
       letters[numero - 1] = null;
+      excluded.add(numero);
       if (!annulled.includes(numero)) annulled.push(numero);
-    } else if (valid.has(letter.toLowerCase())) {
-      letters[numero - 1] = letter.toLowerCase();
+    } else if (valid.has(letter.toLowerCase()) && !excluded.has(numero)) {
+      const next = letter.toLowerCase();
+      const current = letters[numero - 1];
+      if (current !== null && current !== next) {
+        letters[numero - 1] = null;
+        excluded.add(numero);
+        if (!annulled.includes(numero)) annulled.push(numero);
+      } else {
+        letters[numero - 1] = next;
+      }
     }
     if (subject) subjects[numero - 1] = subject;
   };
@@ -295,7 +310,7 @@ export function parseOfficialGabarito(
     const numero = Number(match[1]);
     // A pair is only trusted inside the expected range; stray
     // "2027 E" style matches fall outside it.
-    if (numero >= 1 && numero <= expectedQuestions && letters[numero - 1] === null) {
+    if (numero >= 1 && numero <= expectedQuestions) {
       setLetter(numero, match[2] ?? "");
     }
   }
@@ -316,7 +331,8 @@ export function parseCombinedGabaritoQuadro(
   const valid = new Set(alternatives.map((letter) => letter.toUpperCase()));
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const letters: (string | null)[] = new Array(expectedQuestions).fill(null);
-  let found = 0;
+  const annulled: number[] = [];
+  const covered = new Set<number>();
   for (let i = 0; i + 1 < lines.length; i++) {
     const numbers = (lines[i] ?? "").trim().split(/\s+/).map(Number);
     const rowLetters = (lines[i + 1] ?? "").trim().split(/\s+/);
@@ -332,16 +348,26 @@ export function parseCombinedGabaritoQuadro(
       rowLetters.every((letter) => valid.has(letter.toUpperCase()))
     ) {
       numbers.forEach((numero, index) => {
-        if (numero >= 1 && numero <= expectedQuestions) {
-          letters[numero - 1] = (rowLetters[index] ?? "").toLowerCase();
-          found++;
+        if (numero < 1 || numero > expectedQuestions || annulled.includes(numero)) return;
+        const next = (rowLetters[index] ?? "").toLowerCase();
+        const current = letters[numero - 1];
+        if (current !== null && current !== next) {
+          // Conflicting quadro rows: ambiguous, exclude.
+          letters[numero - 1] = null;
+          covered.delete(numero);
+          annulled.push(numero);
+          return;
         }
+        letters[numero - 1] = next;
+        covered.add(numero);
       });
       i++;
     }
   }
-  if (found < Math.ceil(expectedQuestions * 0.8)) return null;
-  return { letters, subjects: new Array(expectedQuestions).fill(null), annulled: [] };
+  // Distinct coverage only: a repeated row must not satisfy the
+  // threshold without covering distinct questions.
+  if (covered.size < Math.ceil(expectedQuestions * 0.8)) return null;
+  return { letters, subjects: new Array(expectedQuestions).fill(null), annulled };
 }
 
 /* Exam text parsing ----------------------------------------------------- */
@@ -973,7 +999,9 @@ export function splitOfficialExamBlocks(text: string, expectedQuestions?: number
         // responder às questões de 01 a 03. ..."): keep from the
         // last base-text instruction onward, drop cover/instructions.
         const joined = preamble.join("\n");
-        const marker = [...joined.matchAll(/(?:leia|observe|analise)[^\n]*quest[õo]es?[^\n]*/gi)].at(-1);
+        const marker = [
+          ...joined.matchAll(/(?:leia|observe|analise)[^\n]*quest[õo]es?[^\n]*/gi),
+        ].at(-1);
         if (marker?.index !== undefined) preambleBase = joined.slice(marker.index).trim();
         preamble.length = 0;
       }
@@ -1013,23 +1041,29 @@ function attachTrailingBaseTexts(blocks: QuestionBlock[]): QuestionBlock[] {
   // passage belongs to EVERY question in the range — attaching it
   // only to the next one starved the rest (base_text_missing was
   // ~80 ETEC rejections across 16 editions, 2026-12-24).
+  // Wrapped instructions ("Leia o trecho da canção Passaredo, de
+  // Chico Buarque de Hollanda\ne Francis Hime, para responder às
+  // questões de 21 a 24"), reversed order ("Para responder às
+  // questões 47 a 50, leia a fábula…") and enumerated ranges
+  // ("questões 4, 5 e 6", COTUCA) all occur in official booklets;
+  // a single-line regex starved every sibling after the first.
   const rangeInstruction =
-    /(?:leia|observe|analise|considere)[^\n]{0,90}?quest[õo]es?\s+(?:de\s+)?(?:n[úu]meros?\s+)?0*(\d{1,3})\s*(?:a|e|à|-)\s*0*(\d{1,3})\b/i;
+    /(?:leia|observe|analise|considere)[\s\S]{0,140}?quest[õo]es?\s+(?:de\s+)?(?:n[úu]meros?\s+)?0*(\d{1,3})(?:\s*,\s*0*\d{1,3})*\s*(?:a|e|à|-)\s*0*(\d{1,3})\b|para responder (?:a|à)s quest[õo]es?\s+(?:de\s+)?(?:n[úu]meros?\s+)?0*(\d{1,3})(?:\s*,\s*0*\d{1,3})*\s*(?:a|e|à|-)\s*0*(\d{1,3})\b/i;
   const pending: { from: number; to: number; text: string }[] = [];
   for (const block of out) {
     const match = block.text.match(rangeInstruction);
     if (!match || match.index === undefined) continue;
-    const from = Number(match[1]);
-    const to = Number(match[2]);
+    const from = Number(match[1] ?? match[3]);
+    const to = Number(match[2] ?? match[4]);
     if (!(from >= 1 && to >= from && to - from <= 12)) continue;
     const tail = block.text.slice(match.index).trim();
     const before = block.text.slice(0, match.index);
     if (block.numero < from) {
       // Passage sits in the previous block's tail: cut it there.
-      if (tail.length < 200 || !/\([a-eA-E]\)|\b[a-e]\)\s/.test(before)) continue;
+      if (tail.length < 150 || !/\([a-eA-E]\)|\b[a-eA-E]\)\s/.test(before)) continue;
       block.text = before.trimEnd();
       pending.push({ from, to, text: tail });
-    } else if (block.numero === from && tail.length >= 200) {
+    } else if (block.numero >= from && block.numero <= to && tail.length >= 150) {
       // Passage already heads the first block (preamble attach):
       // share it with the rest of the range.
       const headerAt = tail.search(/\nquest[aã]o\s*0*\d{1,3}\b/i);
@@ -1045,13 +1079,13 @@ function attachTrailingBaseTexts(blocks: QuestionBlock[]): QuestionBlock[] {
           passage = lines.slice(0, -1).join("\n").trim();
         }
       }
-      if (passage.length >= 200) pending.push({ from: from + 1, to, text: passage });
+      if (passage.length >= 120) pending.push({ from, to, text: passage });
     }
   }
   for (const base of pending) {
     for (const block of out) {
       if (block.numero < base.from || block.numero > base.to) continue;
-      if (block.text.includes(base.text.slice(0, 80))) continue;
+      if (block.text.includes(base.text.slice(80, 200)) && base.text.length > 200) continue;
       block.text = `${base.text}\n${block.text}`;
     }
   }
@@ -1076,7 +1110,12 @@ function attachTrailingBaseTexts(blocks: QuestionBlock[]): QuestionBlock[] {
   for (let i = 0; i + 1 < out.length; i++) {
     const block = out[i] as QuestionBlock;
     const next = out[i + 1] as QuestionBlock;
-    if (!/\b(texto|trecho|fragmento|poema)\b/i.test(next.text)) continue;
+    if (
+      !/\b(texto|trecho|fragmento|poema|conto|cr[ôo]nica|f[áa]bula|can[çc][aã]o|m[úu]sica|letra|narrativa|lenda|di[áa]logo|passagem|excerto|eu l[íi]rico|par[áa]grafo)\b/i.test(
+        next.text,
+      )
+    )
+      continue;
     const markers = [...block.text.matchAll(/(?:^|\n)[ \t]*\(?([a-eA-E])(?:\)|\.)[ \t]+/g)];
     const last = markers.at(-1);
     if (!last || last.index === undefined) continue;

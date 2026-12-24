@@ -666,10 +666,10 @@ function collectMarkers(text: string, pattern: RegExp): Marker[] {
 export function stripStatementPrefix(statement: string): string {
   return (
     statement
-      .replace(/^quest[aã]o\s*\d{1,3}\s*\n/i, "")
+      .replace(/^quest[aã]o\s*\(?\s*\d{1,3}\s*\)?\s*\n/i, "")
       // Base text attached before the header leaves the own header
       // mid-statement ("<texto-base>\nQuestão 09\nDe acordo...").
-      .replace(/\nquest[aã]o\s*\d{1,3}\s*\n/gi, "\n")
+      .replace(/\nquest[aã]o\s*\(?\s*\d{1,3}\s*\)?\s*\n/gi, "\n")
       .replace(/^\d{1,3}[ºªo°]?\s*quest[aã]o[^\n]*\n/i, "")
       .replace(/^\d{1,3}\s*\n/, "")
       .replace(/^\d{1,3}\s*[-–]\s+(?=[A-ZÀ-Þ])/, "")
@@ -686,10 +686,10 @@ function cleanLastOption(option: string): string {
   const cutMarkers = [
     /\nO texto a seguir servirá de base[\s\S]*$/i,
     /\nTexto\s*\d+\s*[-–][\s\S]*$/,
-    /\nQUEST[AÃ]O\s*\d+[\s\S]*$/i,
+    /\nQUEST[AÃ]O\s*\(?\s*\d+\s*\)?[\s\S]*$/i,
     // Next question swallowed after the last option: "6\nO ciclo..."
     /\n\d{1,3}\s*\n(?=[A-ZÀ-Þ])[\s\S]*$/,
-    /\nQuest[aã]o\s*\d+[\s\S]*$/i,
+    /\nQuest[aã]o\s*\(?\s*\d+\s*\)?[\s\S]*$/i,
     // Trailing section header: "\nMATEMÁTICA"
     /\n[A-ZÀ-Þ]{4,}(\s+[A-ZÀ-Þ]{2,})?\s*$/,
     /\n\d{1,3}\s*$/,
@@ -729,13 +729,10 @@ function endsTruncated(text: string): boolean {
 export function cleanExamExtractionArtifacts(text: string): string {
   let cleaned = text
     .replace(/\r\n?/g, "\n")
-    .replace(
-      /^[ \t]*\d{0,3}[ \t]*VESTIBULINHO[^\n]*(?:semestre|20\d\d)[^\n]*$/gim,
-      "",
-    )
+    .replace(/^[ \t]*\d{0,3}[ \t]*VESTIBULINHO[^\n]*(?:semestre|20\d\d)[^\n]*$/gim, "")
     .replace(/^[ \t]*o[ \t]+semestre[ \t]*\|[ \t]*20\d\d[^\n]*$/gim, "")
     .replace(/^[ \t]*o[ \t]*$/gim, "")
-    .replace(/\b(Quest[aã]o\s*0*\d{1,3})(?=[A-ZÀ-Þ])/gi, "$1\n");
+    .replace(/\b(Quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?)(?=[A-ZÀ-Þ])/gi, "$1\n");
   const spacingGlyphs = cleaned.match(/(?:^|[\s(])=(?=[A-Za-zÀ-ÿ(])/g) ?? [];
   if (spacingGlyphs.length >= 3) {
     cleaned = cleaned.replace(/(^|[\s(])=(?=[A-Za-zÀ-ÿ(])/g, "$1");
@@ -766,12 +763,15 @@ export function mergedQuestionReason(
   // already stripped, so ONE neighbour signal is enough (seed audit
   // 2026-12-24: a single swallowed header/block used to pass).
   const statement = prompt
-    .replace(/^\s*quest[aã]o\s*0*\d{1,3}\s*[-–—:.]?\s*/i, "")
+    // Own header, plain or CEFET parenthesized ("A questão (49)
+    // refere-se ao seguinte mapa" — the figure gate judges that,
+    // it is not a swallowed neighbour).
+    .replace(/^\s*(?:a\s+)?quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\s*[-–—:.]?\s*/i, "")
     // Base-text instructions legitimately name the question range.
     .replace(/para responder [àa]s quest[õo]es[^.\n]*/gi, "")
     .replace(/quest[õo]es de n[úu]meros?\s*\d+\s*(?:a|e)\s*\d+/gi, "");
-  if (/\bquest[aã]o\s*0*\d{1,3}\b/i.test(statement)) return "merged-questions";
-  if (opts.some((option) => /\bquest[aã]o\s*0*\d{1,3}\b/i.test(option)))
+  if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return "merged-questions";
+  if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option)))
     return "merged-questions";
   // One sequential alternatives run inside the statement, any marker
   // style: the own alternatives are never inside the statement.
@@ -932,18 +932,140 @@ export type ExpandedRejectReason =
 export const REJECT_FLAGS: readonly string[] = ["fim_cortado", "bloco_curto"];
 
 const FIGURE_WORDS =
-  "(figura|figuras|imagem|imagens|grafico|tabela|quadro|mapa|foto|fotografia|ilustracao|diagrama|esquema|charge|tirinha|tira|cartum|desenho|gravura|vinheta|quadrinho|quadrinhos)";
+  "(figuras?|imagens|imagem|graficos?|tabelas?|quadros?|mapas?|fotos?|fotografias?|ilustracoes|ilustracao|diagramas?|esquemas?|charges?|tirinhas?|cartuns?|cartum|desenhos?|gravuras?|vinhetas?|quadrinhos?|infograficos?|cartogramas?)";
+/** Data-bearing visuals: a deictic mention ("no mapa", "do gráfico")
+ * almost always means the data lives in the image, unlike geometry
+ * figures whose measurements are usually spelled out in the stem. */
+const FIGURE_DATA_WORDS =
+  "(mapas?|graficos?|charges?|tirinhas?|fotografias?|infograficos?|cartogramas?)";
 const FIGURE_REFERENCE = new RegExp(
-  `\\b${FIGURE_WORDS}\\b[^.]{0,60}\\b(abaixo|acima|ao lado|seguinte|a seguir|observ\\w*|representad\\w*|mostr\\w*|apresent\\w*|indicad\\w*|arriba|abajo)\\b|` +
-    `\\b(observ\\w*|analis\\w*|considere|veja|examine)\\b[^.]{0,40}\\b${FIGURE_WORDS}\\b|` +
-    `\\b(auxilio|ajuda)\\s+(do|da|de)\\s+${FIGURE_WORDS}\\b`,
+  // Positional, both orders: "mapa abaixo" and the inverted CEFET
+  // form "refere-se ao seguinte mapa" / "a seguir, o gráfico".
+  `\\b${FIGURE_WORDS}\\b[^.]{0,60}\\b(abaixo|acima|ao lado|seguintes?|a seguir|anterior|precedente|arriba|abajo)\\b|` +
+    `\\b(seguintes?|abaixo|acima|a seguir)\\b[^.]{0,40}\\b${FIGURE_WORDS}\\b|` +
+    `\\b(observando|observe|analisando|analise|considere|veja|examine|leia)\\b[^.]{0,40}\\b${FIGURE_WORDS}\\b|` +
+    `\\brefere[-\\s]se\\b[^.]{0,60}\\b${FIGURE_WORDS}\\b|` +
+    `\\b(no|na|nos|nas|ao|aos|do|da|dos|das|pelo|pela)\\s+(a\\s+|o\\s+)?${FIGURE_DATA_WORDS}\\b|` +
+    `\\b(de acordo com|com base n[ao]s?|a partir d[ao]s?|auxilio d[ao]s?|ajuda d[ao]s?)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_WORDS}\\b|` +
+    `\\b(figura|grafico|tabela|quadro|imagem|mapa)\\s+\\d+\\b|` +
+    `\\b${FIGURE_WORDS}\\b[^.]{0,40}\\b(observ\\w*|representad\\w*|mostr\\w*|apresent\\w*|indicad\\w*)\\b`,
 );
+
+/**
+ * Strip figure-word phrases that are not a missing image (seed
+ * figure audit 2026-12-24): "figura de linguagem", a generic
+ * "tabela periódica" mention (but not hypothetical elements placed
+ * in one), "desenho de experimentos", "quadro alérgico", a function
+ * graph, truth/contingency tables, bitmap images.
+ */
+function stripFigureFalsePositives(normalized: string): string {
+  let text = ` ${normalized} `;
+  text = text
+    .replace(/\bfiguras? de linguagem\b/g, " ")
+    .replace(/\bimagem (plurissensorial|simbolica)\b/g, " ")
+    .replace(/\bimagens bitmap\b/g, " ")
+    .replace(/\btabelas? de (verdade|contingencia)\b/g, " ")
+    .replace(/\bdesenhos? de experimentos?\b/g, " ")
+    .replace(/\besquemas? de (criptografia|simulacao)\b/g, " ")
+    .replace(/\besquema criminoso\b/g, " ")
+    .replace(/\bquadro (alergico|clinico|eletrico|negro|de avisos|permanente|geral)\b/g, " ")
+    .replace(/\bgraficos? (de|da|das|do) (funcao|funcoes|equacao)\b/g, " ")
+    .replace(/\bgrafico dessa funcao\b/g, " ")
+    .replace(/\bgraficos? dessas? funcoes?\b/g, " ")
+    .replace(/\bgrafico de f\b/g, " ")
+    .replace(/\bgrafico (original|resultante)\b/g, " ")
+    .replace(/\bfiguras? (historicas?|do seculo)\b/g, " ")
+    .replace(/\bqueimar o mapa\b/g, " ");
+  if (!/(hipotetic|representacao a seguir|parte superior da tabela)/.test(text)) {
+    text = text.replace(/\btabela periodica\b/g, " ");
+  }
+  return text;
+}
+
+/**
+ * The referenced visual's data is transcribed into the statement
+ * itself: an explicit "descrição da figura/infográfico" (ledor
+ * editions) or a data table/quadro with its values in the text.
+ * Axis labels alone do not count — a graph whose curve is missing
+ * stays rejected.
+ */
+export function hasTranscribedFigureData(statement: string): boolean {
+  const normalized = normalizeSearchText(statement);
+  if (
+    /\bdescricao d[ao]s?\s+(figura|grafico|infografico|fotografias?|quadro|imagem|mapa)\b/.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  const numbers = statement.match(/\d+(?:[.,]\d+)?/g) ?? [];
+  return /\b(tabelas?|quadros?)\b/.test(normalized) && numbers.length >= 4;
+}
 /** Comics are never in the texto config; any mention is missing context. */
 const COMIC_REFERENCE = /\b(tirinha|charge|vinheta|quadrinho|quadrinhos|cartum)\b/;
-const BASE_TEXT_REFERENCE =
-  /\b(texto|trecho|fragmento|poema|conto|cronica|artigo|noticia)\s+(a seguir|abaixo|acima|1|2|3|i{1,3}|iv)\b|\b(leia|observe|analise)\s+(o|a)\s+(texto|trecho|fragmento|poema)\b|\b(de acordo com|segundo|conforme)\s+o\s+(texto|trecho|autor)\b|\b(ideia central|tema central|autor do texto|narrador)\b/;
+/**
+ * Support-text (texto-base) reference, Gabriel 2026-12-24: a simulado
+ * stem reading only "De acordo com a fábula," reached the student
+ * with no fable attached. The old pattern knew neither the genre
+ * noun "fábula" nor the feminine article, so it sailed through.
+ * Genre nouns + deictic/positional references now count; a quoted
+ * passage actually present in the statement exempts the row.
+ */
+const BASE_NOUN =
+  "(texto|trecho|fragmento|poema|conto|cronica|fabula|artigo|noticia|reportagem|entrevista|cancao|musica|letra|narrativa|lenda|dialogo|carta|passagem|excerto|poesia|resenha|obra)";
+const BASE_TEXT_REFERENCE = new RegExp(
+  [
+    `\\b${BASE_NOUN}\\s+(a seguir|abaixo|acima|anterior|precedente|1|2|3|i{1,3}|iv)\\b`,
+    `\\b(leia|observe|analise|considere)\\s+(o|a|os|as)\\s+${BASE_NOUN}\\b`,
+    `\\b(de acordo com|segundo|conforme|com base n[ao]s?|a partir d[ao]s?)\\s+(o|a|os|as)\\s+${BASE_NOUN}\\b`,
+    `\\b(desse|deste|nesse|neste|dessa|desta|nessa|nesta)\\s+${BASE_NOUN}\\b`,
+    `\\b(aplica|aplique|refere|referem|relaciona|relacionam|interpreta|interpretem|analisa|analisem)\\w*\\s+(ao|a|o|do|da)\\s+${BASE_NOUN}\\b`,
+    `\\binterpretacao\\s+(do|da|de)\\s+${BASE_NOUN}\\b`,
+    `\\bsobre\\s+(o|a)\\s+${BASE_NOUN}\\b`,
+    `\\bautor(a)?\\s+(do|da)\\s+${BASE_NOUN}\\b`,
+    "\\bainda sobre\\b",
+    "\\beu lirico\\b",
+    "\\b(primeiro|segundo|terceiro|ultimo)\\s+(paragrafo|verso|estrofe)\\b",
+    "\\b(verso|linha|estrofe)\\s+\\d+\\b",
+    "\\b(ideia central|tema central|narrador|trecho lido)\\b",
+    // Full-seed classifier audit (2026-12-24): 817 rows pointed at a
+    // support text absent from the stem — foreign-language deictics,
+    // line/paragraph pointers, highlighted terms whose formatting
+    // (and base) was lost, and author/narrator references.
+    "\\baccording to the (text|passage|author|poem|story|excerpt)\\b",
+    "\\b(in|from|of) the (text|passage)\\b",
+    "\\bmentioned in the text\\b",
+    "\\blines?\\s+\\d+\\b",
+    "\\bparagraphs?\\s+\\d+\\b",
+    "\\bsegun el texto\\b",
+    "\\bde acuerdo con el texto\\b",
+    "\\ben el texto\\b",
+    "\\bdans le texte\\b",
+    "\\bselon le texte\\b",
+    "\\ble texte\\b",
+    "\\bel autor\\b",
+    "\\btextos?\\s+(acima|abaixo|desta prova|da prova)\\b",
+    "\\bqual dos textos\\b",
+    "\\b(palavras?|termos?|expressao|expressoes|trechos?|item|itens|vocabulos?)\\s+(destacad\\w+|sublinhad\\w+|grifad\\w+|em negrito)\\b",
+    "\\b(underlined|highlighted)\\s+(words?|expressions?|terms?)\\b",
+    "\\b(o|a)\\s+(autor|autora|narrador|narradora)\\b",
+    "\\bpersonagem (principal|central)\\b",
+    `\\b(titulo|tema|assunto)\\s+d[oa]\\s+${BASE_NOUN}\\b`,
+    `\\b${BASE_NOUN}\\s+(acima|abaixo)\\b`,
+  ].join("|"),
+);
 /** Below this, a referenced base text evidently was not included. */
-const BASE_TEXT_MIN_CHARS = 600;
+const BASE_TEXT_MIN_CHARS = 350;
+
+/** A quoted passage of this size in the stem is the base text. */
+export function hasQuotedBasePassage(statement: string): boolean {
+  let total = 0;
+  for (const match of statement.matchAll(/[“"]([^“”"]{40,})[”"]/g)) {
+    total += (match[1] ?? "").length;
+    if (total >= 60) return true;
+  }
+  return false;
+}
 
 /**
  * Conservative missing-context heuristics on the normalized
@@ -951,19 +1073,71 @@ const BASE_TEXT_MIN_CHARS = 600;
  * points at a figure/table (or at a base text that is not actually
  * in the statement) would be unanswerable and is rejected.
  */
+/** Renderable hosted figure attached to the statement (rescue crop
+ * at the goStudy repo root or any https raster): the figure is
+ * present, so a figure reference is not missing context. http/SVG
+ * never count — the device cannot render them. */
+export function hasRenderableFigure(statement: string): boolean {
+  return /https:\/\/[^\s"')\]]+\.(?:png|jpe?g|gif|webp|bmp)(?:[?#][^\s"')\]]*)?/i.test(statement);
+}
+
 export function missingContextReason(statement: string): ExpandedRejectReason | null {
   const normalized = normalizeSearchText(statement);
-  if (FIGURE_REFERENCE.test(normalized)) return "figure_reference";
-  if (COMIC_REFERENCE.test(normalized) && statement.length < BASE_TEXT_MIN_CHARS) {
+  // Figure windows are sentence-bounded, so keep the periods the
+  // search normalization strips ("montando figuras. Nas etapas
+  // seguintes..." is not a figure reference).
+  const figureText = stripFigureFalsePositives(
+    statement
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9.\s-]/g, " ")
+      .replace(/\s+/g, " "),
+  );
+  if (
+    FIGURE_REFERENCE.test(figureText) &&
+    !hasTranscribedFigureData(statement) &&
+    !hasRenderableFigure(statement)
+  ) {
     return "figure_reference";
   }
-  if (BASE_TEXT_REFERENCE.test(normalized) && statement.length < BASE_TEXT_MIN_CHARS) {
+  if (
+    COMIC_REFERENCE.test(figureText) &&
+    statement.length < BASE_TEXT_MIN_CHARS &&
+    !hasRenderableFigure(statement)
+  ) {
+    return "figure_reference";
+  }
+  // "Texto 1/II" cited with no texto-base block in the stem: the
+  // booklet texts were stripped at extraction, however long the
+  // assertion stem itself is. A heading line or a quoted passage
+  // means the base travelled with the question.
+  if (
+    /\btextos?\s+(\d+|i{1,3}|iv|v|vi{1,3})\b/.test(normalized) &&
+    !/^\s*texto\s+(\d+|i{1,3}|iv|v)\s*[:.-]?\s*$/im.test(statement) &&
+    !hasQuotedBasePassage(statement)
+  ) {
+    return "base_text_missing";
+  }
+  if (
+    BASE_TEXT_REFERENCE.test(normalized) &&
+    statement.length < BASE_TEXT_MIN_CHARS &&
+    !hasQuotedBasePassage(statement) &&
+    !/figura de linguagem/.test(normalized)
+  ) {
     return "base_text_missing";
   }
   // Short statements pointing at "the text" whose base text was not
   // extracted (common in FUVEST/UPE português): "justifica-se, no
   // texto, pelo fato de que o filme..." is unanswerable standalone.
-  if (statement.length < 400 && /\b(no|do|ao|o|esse|este|nesse|neste) texto\b/.test(normalized)) {
+  if (
+    statement.length < 400 &&
+    /\b(no|na|do|da|ao|esse|este|essa|esta|nesse|neste|nessa|nesta)\s+(texto|trecho|fragmento|poema|conto|cronica|fabula|cancao|musica|letra|passagem|excerto)\b/.test(
+      normalized,
+    ) &&
+    !hasQuotedBasePassage(statement) &&
+    !/figura de linguagem/.test(normalized)
+  ) {
     return "base_text_missing";
   }
   return null;
@@ -1092,17 +1266,20 @@ export function evaluateExpandedRow(
     return { reason: "duplicate" };
   }
   const confianca = asNumber(row.confianca_texto);
-  if (confianca === null || confianca < minConfidence) {
+  if (confianca === null || confianca < minConfidence || confianca > 100) {
     return { reason: "low_confidence" };
   }
   const ano = asNumber(row.ano);
-  if (ano === null || !Number.isInteger(ano)) return { reason: "missing_year" };
+  if (ano === null || !Number.isInteger(ano) || ano > 2100) return { reason: "missing_year" };
   if (ano < minYear) return { reason: "too_old" };
   if (options.year != null && ano !== options.year) return { reason: "too_old" };
   const flags = asStringList(row.flags).map((flag) => normalizeSearchText(flag).replace(/ /g, "_"));
   if (flags.some((flag) => REJECT_FLAGS.includes(flag))) return { reason: "flagged" };
 
   const banca = asString(row.banca)?.toLowerCase() ?? "";
+  // Official tier requires an identified banca; an anonymous row
+  // cannot carry official provenance.
+  if (!/^[a-z0-9_-]+$/.test(banca)) return { reason: "parse" };
   /* Short display name ("ETEC", "CEFET-MG"), NOT the dataset's long
      banca_nome ("Vestibulinho ETEC (Centro Paula Souza)"): the saved
      question's banca field feeds bancaPriority (own/similar/other)
@@ -1124,11 +1301,20 @@ export function evaluateExpandedRow(
   // again, covering questions saved before this fix.
   const texto = typeof row.texto === "string" ? normalizeMathGlyphs(row.texto) : "";
   if (!texto.trim()) return { reason: "parse" };
-  if (/https?:\/\//i.test(texto)) return { reason: "link" };
+  // A rescued hosted figure markdown is the one allowed link; any
+  // other URL in the extracted text is still a link rejection.
+  const textoSemFigura = texto.replace(
+    /!\[[^\]]*\]\(https:\/\/[^)\s]+\.(?:png|jpe?g|gif|webp|bmp)(?:[?#][^)\s]*)?\)/gi,
+    " ",
+  );
+  if (/https?:\/\//i.test(textoSemFigura)) return { reason: "link" };
   if (texto.includes("�")) return { reason: "parse" };
   // Discursive answer keys leaked into the extraction (UNICAMP 2nd
   // phase, COTUCA): the statement itself would reveal the answer.
-  if (/resposta esperada|expectativa de resposta|gabarito comentado/i.test(texto)) {
+  if (
+    /resposta esperada|expectativa de resposta|gabarito comentado/i.test(texto) ||
+    /(gabarito|resposta correta|alternativa correta)\s*[:-]\s*[a-e]\b/i.test(texto)
+  ) {
     return { reason: "parse" };
   }
   // Confidence-relaxed rows (70-79) get one extra gate the audit
@@ -1196,7 +1382,12 @@ export function evaluateExpandedRow(
   if (type === "multiple_choice" && "options" in payload) {
     const seenOptions = new Set<string>();
     for (const option of payload.options) {
-      const key = option.trim().toLowerCase().replace(/\s+/g, " ");
+      const key = option
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ");
       if (!key || seenOptions.has(key)) return { reason: "alternatives" };
       seenOptions.add(key);
     }
@@ -1221,8 +1412,10 @@ export function evaluateExpandedRow(
       category: materias[0] ?? area ?? nivel,
       attribution: `${bancaInfo(banca)?.nome ?? bancaNome} ${ano}`,
       license: EXPANDED_BANK_LICENSE,
-      sourceUrl: pdfUrl ?? EXPANDED_BANK_DATASET_URL,
-      hasImages: false,
+      // Only https source PDFs are linked; anything else falls
+      // back to the dataset page (never a cleartext/odd URL).
+      sourceUrl: pdfUrl && /^https:\/\/[^\s]+$/i.test(pdfUrl) ? pdfUrl : EXPANDED_BANK_DATASET_URL,
+      hasImages: hasRenderableFigure(statement),
       banca,
       bancaNome,
       year: ano,

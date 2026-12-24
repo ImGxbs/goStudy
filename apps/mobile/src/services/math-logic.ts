@@ -310,7 +310,13 @@ export function parseLatexMath(rawInput: string): MathNode[] {
   return mergeText(nodes);
 }
 
-const EXPLICIT_MATH = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+// Currency guard (seed audit 2026-12-24): 347 seed rows contain
+// "R$", 207 with two amounts in one field ("R$3,00 e R$4,00").
+// A "$" directly after a letter (R$, US$) is currency, never a math
+// delimiter, so the text between two amounts is not parsed as LaTeX.
+// Only the opening delimiter is guarded: "$R$" still parses.
+const EXPLICIT_MATH =
+  /(?<![A-Za-z])\$\$([\s\S]+?)\$\$|(?<![A-Za-z])\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
 
 interface PlainMatch {
   nodes: MathNode[];

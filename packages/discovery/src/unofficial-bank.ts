@@ -47,7 +47,11 @@ import {
   getJson,
   operationDeadline,
 } from "./http";
-import { mergedQuestionReason } from "./expanded-bank";
+import {
+  hasTranscribedFigureData,
+  mergedQuestionReason,
+  missingContextReason,
+} from "./expanded-bank";
 import { shuffleOptions } from "./opentdb";
 import {
   clampResultCount,
@@ -97,10 +101,19 @@ const MAX_BATCHES = 2;
 
 /* Shared quality gates ----------------------------------------------- */
 
-const FIGURE_REFERENCE =
-  /\b(figura|imagem|grafico|tabela|quadro|mapa|figure|image|graph|table|diagram)\b[^.]{0,60}\b(abaixo|acima|a seguir|seguinte|above|below|following)\b|\b(abaixo|acima|a seguir|above|below)\b[^.]{0,40}\b(figura|imagem|grafico|tabela|figure|image|graph|table)\b/;
+/** English figure references; pt-BR goes through the expanded
+ * bank's missing-context gate (inverted "seguinte mapa",
+ * "refere-se ao mapa", plurals, deictic "no gráfico", guards for
+ * "figura de linguagem"/generic "tabela periódica", transcribed
+ * table exemption). */
+const FIGURE_REFERENCE_EN =
+  /\b(figure|image|graph|table|diagram|chart|map)\b[^.]{0,60}\b(above|below|following)\b|\b(above|below|following)\b[^.]{0,40}\b(figure|image|graph|table|diagram|chart|map)\b/;
+/** Alternatives that describe a figure the row does not carry
+ * ("Na figura, observam-se dois quiasmas..."). */
+const OPTION_FIGURE_REFERENCE =
+  /\b(na|no|da|do|pela|pelo)\s+(a\s+|o\s+)?(figura|imagem|grafico|mapa|charge|tirinha|diagrama|esquema)\b/;
 const PASSAGE_REFERENCE =
-  /\b(texto|trecho|passagem|passage|excerpt)\s+(acima|abaixo|a seguir|above|below)\b|\b(de acordo com|segundo|conforme|according to)\s+(o|a|the)\s+(texto|trecho|passagem|passage|text|excerpt)\b|\b(tirinha|charge|quadrinhos)\b/;
+  /\b(texto|trecho|passagem|passage|excerpt|poema|conto|cronica|fabula|cancao|musica|letra|narrativa|lenda|dialogo|carta|fragmento|artigo|noticia|reportagem|entrevista|excerto)\s+(acima|abaixo|a seguir|above|below)\b|\b(de acordo com|segundo|conforme|according to)\s+(o|a|the)\s+(texto|trecho|passagem|passage|text|excerpt|poema|conto|cronica|fabula|cancao|musica|letra|narrativa|lenda|dialogo|carta|fragmento|artigo|noticia|reportagem|entrevista|excerto)\b|\b(tirinha|charge|quadrinhos)\b|\baccording to the (passage|text|excerpt|author)\b/;
 /** LaTeX the renderer cannot show as school notation. */
 const UNRENDERABLE_LATEX = /\\(begin|end|includegraphics|ref|label|hline|multicolumn)\b/;
 
@@ -114,7 +127,25 @@ export function unofficialGateReason(prompt: string, options: readonly string[])
   if (prompt.trim().length < 8) return "stem_too_short";
   if (prompt.length > 8_000) return "stem_too_long";
   if (prompt.includes("�") || /!\[/.test(prompt)) return "broken_text";
-  if (FIGURE_REFERENCE.test(normalized)) return "figure_reference";
+  const missingContext = missingContextReason(prompt);
+  if (missingContext) return missingContext;
+  if (FIGURE_REFERENCE_EN.test(normalized) && !hasTranscribedFigureData(prompt)) {
+    return "figure_reference";
+  }
+  const optionFigureMatches = options.filter((option) =>
+    OPTION_FIGURE_REFERENCE.test(normalizeSearchText(option)),
+  );
+  if (
+    (optionFigureMatches.length >= 2 ||
+      optionFigureMatches.some((option) =>
+        /^\s*(na|no|da|do|pela|pelo)\s+(a\s+|o\s+)?(figura|imagem|grafico|mapa|charge|tirinha|diagrama|esquema)\b/.test(
+          normalizeSearchText(option),
+        ),
+      )) &&
+    !hasTranscribedFigureData(prompt)
+  ) {
+    return "figure_reference";
+  }
   if (PASSAGE_REFERENCE.test(normalized) && prompt.length < 600) return "base_text_missing";
   const all = [prompt, ...options].join("\n");
   if (UNRENDERABLE_LATEX.test(all)) return "unrenderable_latex";
@@ -962,7 +993,8 @@ export function evaluateOabRow(
   row: Record<string, unknown>,
   wantedCatalog: string | null,
 ): QuestionCandidate | null {
-  if (row.nullified === true) return null;
+  // Annulled in any truthy shape (bool/string/number drift).
+  if (row.nullified === true || row.nullified === 1 || row.nullified === "true") return null;
   const catalogSubjectId = oabCatalogSubject(row);
   if (!catalogSubjectId) return null;
   if (wantedCatalog && catalogSubjectId !== wantedCatalog) return null;
@@ -971,6 +1003,10 @@ export function evaluateOabRow(
   const labels = asArray(choices?.label).map((entry) => asString(entry)?.toUpperCase() ?? "");
   const texts = asArray(choices?.text).map((entry) => cleanText(entry));
   if (!prompt || labels.length !== texts.length || labels.length < 4) return null;
+  // Numeric answerKey is only meaningful when labels are the
+  // exact A.. sequence (live-verified A-D); shuffled/mislabeled
+  // choices would silently point the gabarito at the wrong text.
+  if (labels.some((label, index) => label !== String.fromCharCode(65 + index))) return null;
   const answerRaw = row.answerKey;
   let correctIndex = -1;
   if (typeof answerRaw === "number" && Number.isInteger(answerRaw)) correctIndex = answerRaw;
@@ -1094,16 +1130,29 @@ export const oabProvider: QuestionDiscoveryProvider = {
  * Informática top-up only.
  */
 export function evaluatePoscompRow(row: Record<string, unknown>): QuestionCandidate | null {
-  if (row.has_associated_images === true) return null;
+  if (
+    row.has_associated_images === true ||
+    row.has_associated_images === 1 ||
+    row.has_associated_images === "true"
+  ) {
+    return null;
+  }
   if (asArray(row.associated_images).length > 0) return null;
   const prompt = cleanText(row.question);
   const answer = asString(row.answer)?.toUpperCase();
   const rawAlternatives = asArray(row.alternatives);
-  if (!prompt || !answer || !"ABCDE".includes(answer) || rawAlternatives.length < 4) return null;
-  const texts = rawAlternatives.map((entry) => {
+  if (!prompt || !answer || !/^[A-E]$/.test(answer) || rawAlternatives.length < 4) return null;
+  // Each alternative's declared prefix must match its position;
+  // a shuffled/mislabeled list would point the answer letter at
+  // the wrong text (audit 2026-12-24).
+  const texts = rawAlternatives.map((entry, index) => {
     const text = cleanText(entry);
-    return text ? text.replace(/^[A-E]\)\s*/, "").trim() || null : null;
+    if (!text) return null;
+    const prefix = text.match(/^([A-E])\)\s*/);
+    if (prefix && prefix[1] !== String.fromCharCode(65 + index)) return null;
+    return text.replace(/^[A-E]\)\s*/, "").trim() || null;
   });
+  if (texts.some((text) => text === null)) return null;
   const correctIndex = "ABCDE".indexOf(answer);
   const options = validOptions(prompt, texts, correctIndex);
   if (!options) return null;

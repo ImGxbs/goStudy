@@ -193,7 +193,7 @@ describe("enem discovery", () => {
     );
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("/exams/2023/questions");
-    expect(calls[0]).toContain("offset=135");
+    expect(calls[0]).toContain("offset=136");
     expect(result.candidates).toHaveLength(2);
     expect(result.candidates[0]).toMatchObject({
       type: "multiple_choice",
@@ -332,5 +332,52 @@ describe("http body timeout", () => {
         { apiKey: "k", fetchFn, timeoutMs: 20 },
       ),
     ).rejects.toMatchObject({ code: "timeout" });
+  });
+});
+
+describe("answer integrity (audit 2026-12-24)", () => {
+  it("ENEM gabarito/isCorrect conflict and dropped alternative are rejected", async () => {
+    const conflict = structuredClone(enemBody);
+    conflict.questions[0]!.alternatives[0]!.isCorrect = true;
+    const dropped = structuredClone(enemBody);
+    dropped.questions[0]!.alternatives[2]!.text = null as never;
+    for (const body of [conflict, dropped]) {
+      const { fetchFn } = mockFetch(() => ({ status: 200, body }));
+      const result = await enemProvider.searchQuestions(
+        { count: 10, year: 2023, discipline: "matematica" },
+        { fetchFn },
+      );
+      expect(result.candidates.map((c) => c.externalId)).toEqual(["enem-2023-137"]);
+    }
+  });
+
+  it("OpenTDB duplicate options and non-opposite boolean are rejected", async () => {
+    const body = {
+      response_code: 0,
+      results: [
+        {
+          type: "multiple",
+          difficulty: "easy",
+          category: "Science",
+          question: "What%20is%20H2O%3F",
+          correct_answer: "Water",
+          incorrect_answers: ["Water", "Earth", "Air"],
+        },
+        {
+          type: "boolean",
+          difficulty: "easy",
+          category: "History",
+          question: "True%3F",
+          correct_answer: "True",
+          incorrect_answers: ["True"],
+        },
+      ],
+    };
+    const { fetchFn } = mockFetch(() => ({ status: 200, body }));
+    const result = await openTdbProvider.searchQuestions(
+      { count: 10 },
+      { fetchFn, random: () => 0 },
+    );
+    expect(result.candidates).toEqual([]);
   });
 });

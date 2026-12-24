@@ -1,7 +1,9 @@
 # Light bank + images on demand
 
-Gabriel (2026-12-24): all question text in the app, at most 100
-preinstalled images, the rest downloaded on demand.
+Gabriel (2026-12-24): all question text in the app, figures hosted
+externally and downloaded on demand — **no preinstalled images**
+(supersedes the earlier at-most-100 preinstalled allowance; the
+embedded seed already ships zero).
 
 ## Sizes (measured/estimated)
 
@@ -89,3 +91,60 @@ Verification found two gaps: the seed fed only the bank screen
   22 → 56, Geografia 23 → 50, Geral 626 → 0 (total 1,162, all
   official). EPCAR: 183 total, Inglês 96 → 108, Matemática
   6 → 25, Português 27 → 34.
+
+## Render / cache / ENEM gate (2026-12-24)
+
+- **Reserved frame, no jump.** `RichImage` reserves aspect space
+  before load: declared size from `![alt|800x600](url)` (or the
+  markdown title `"800x600"`, parsed in `rich-text-logic.ts`), else
+  4:3, height capped (440dp full / 120dp preview). Once the
+  container width is known the frame height locks; a loaded aspect
+  within 15% of the reservation keeps it exactly, a far aspect
+  adjusts once so tall/wide figures stay legible.
+- **Cache once.** An uncached figure shows the reserved placeholder
+  while `ensureImageCached` downloads, then renders from that local
+  file. The remote URL is only a fallback when the cache download
+  fails — no parallel double download. A pack thumbnail renders
+  immediately and upgrades to full in the background (data-saver
+  permitting); a corrupt cached file is forgotten and re-downloaded.
+- **Data saver.** When Wi-Fi-only fills is on and the device is off
+  Wi-Fi (`isNetworkFillBlocked`), an uncached figure shows a
+  tap-to-load placeholder instead of auto-downloading. Explicit
+  tap/retry always downloads.
+- **Retry + zoom.** Failure is an in-question retry button (re-checks
+  cache, then re-downloads; never opens a browser). A loaded figure's
+  expand button (tap-to-zoom; the figure itself stays tappable for
+  answer selection/flashcard flip) opens a fullscreen Modal: pinch via ScrollView
+  `maximumZoomScale` (iOS), double-tap scale toggle (Android),
+  close button, pt-BR/en-US accessibility labels.
+- **Session prefetch.** `prefetchQuestionImages(texts, opts)` in
+  `image-cache-service.ts` downloads a session's figures (prompt +
+  explanation + alternatives, deduped, renderable-only, capped at
+  40, sequential). Proactive = stricter: skipped when data saver
+  blocks fills and, by default, only on Wi-Fi/Ethernet
+  (`allowMetered` is an explicit opt-in). Wired once in
+  `SessionView` (`practice-modes.tsx`) on session mount; on mobile
+  data figures still load on demand per question.
+- **ENEM gate.** `packages/discovery/src/enem.ts` strips `http://`
+  figure URLs, `.svg` references and `broken-image` placeholders
+  from context/files/alternatives. A candidate whose text references
+  a figure (figura/gráfico/imagem/…) and no usable figure survives
+  is dropped; an alternative that was only a stripped figure also
+  drops the candidate. `hasImages` reflects usable figures in the
+  final prompt/options only.
+
+## Figure audit fixes (2026-12-24)
+
+- Hosted goStudy root figures fall back to the jsDelivr root mirror
+  when raw.githubusercontent fails/rate-limits (429 observed live).
+- Downloads are validated by image magic bytes (PNG/JPEG/GIF/BMP/
+  WebP); an HTML error page can no longer poison the permanent
+  cache. Corrupt-cache auto-redownload is capped at one attempt.
+- Offline-pack prefetch now includes multiple-choice option images
+  (prompt + explanation + options), and skips a thumb when the full
+  image is already cached.
+- Fullscreen zoom lays the image out at scaled size inside nested
+  horizontal+vertical scroll views, so Android double-tap zoom can
+  pan instead of clipping at the edges (device test still pending).
+- Data saver unchanged in intent: uncached figures are tap-to-load
+  when fills are blocked; session prefetch stays unmetered-only.

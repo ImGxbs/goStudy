@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_IMAGE_ASPECT_RATIO,
+  frameAspectAfterLoad,
   hasRichImages,
   isImageUrl,
+  isRenderableImageUrl,
   limitPreviewImages,
+  parseDeclaredImageSize,
   parseRichText,
+  reservedImageAspectRatio,
+  reservedImageHeight,
   richTextImageMaxHeight,
   richTextPlain,
+  toggledZoomScale,
+  zoomedImageSize,
   RICH_TEXT_IMAGE_MAX_HEIGHT,
   RICH_TEXT_PREVIEW_IMAGE_MAX_HEIGHT,
 } from "./rich-text-logic";
@@ -84,5 +92,88 @@ describe("preview image caps", () => {
     const preview = limitPreviewImages(segments, true);
     expect(preview.filter((s) => s.kind === "image")).toHaveLength(1);
     expect(limitPreviewImages(segments, false)).toBe(segments);
+  });
+});
+
+describe("declared image dimensions + reserved frame", () => {
+  it("parses ![alt|800x600](url) and strips the size from the label", () => {
+    expect(parseRichText("Veja ![gráfico|800x600](https://x.com/g.png) fim")).toContainEqual({
+      kind: "image",
+      url: "https://x.com/g.png",
+      alt: "gráfico",
+      width: 800,
+      height: 600,
+    });
+    expect(parseDeclaredImageSize("|1024x768")).toEqual({
+      alt: null,
+      width: 1024,
+      height: 768,
+    });
+    expect(parseDeclaredImageSize("mapa | 640 x 480")).toEqual({
+      alt: "mapa",
+      width: 640,
+      height: 480,
+    });
+  });
+
+  it("parses dimensions from the markdown title", () => {
+    expect(parseRichText('![gráfico](https://x.com/g.png "800x600")')).toContainEqual({
+      kind: "image",
+      url: "https://x.com/g.png",
+      alt: "gráfico",
+      width: 800,
+      height: 600,
+    });
+  });
+
+  it("ignores invalid sizes and leaves alt untouched", () => {
+    expect(parseDeclaredImageSize("gráfico|0x600")).toEqual({ alt: "gráfico|0x600" });
+    expect(parseDeclaredImageSize("gráfico")).toEqual({ alt: "gráfico" });
+    expect(parseRichText("![gráfico](https://x.com/g.png)")).toContainEqual({
+      kind: "image",
+      url: "https://x.com/g.png",
+      alt: "gráfico",
+    });
+  });
+
+  it("reserves declared aspect, else 4:3, clamped", () => {
+    expect(reservedImageAspectRatio(800, 600)).toBeCloseTo(4 / 3);
+    expect(reservedImageAspectRatio(600, 800)).toBeCloseTo(0.75);
+    expect(reservedImageAspectRatio()).toBe(DEFAULT_IMAGE_ASPECT_RATIO);
+    expect(reservedImageAspectRatio(4000, 100)).toBe(2.5);
+    expect(reservedImageAspectRatio(100, 4000)).toBe(0.4);
+  });
+
+  it("keeps reserved height when loaded aspect is close (no jump)", () => {
+    // 4:3 reserved, real 820x600 (~2.5% off): frame does not move.
+    expect(frameAspectAfterLoad(4 / 3, 820, 600)).toBe(4 / 3);
+    expect(frameAspectAfterLoad(4 / 3, 800, 600)).toBe(4 / 3);
+    // Far aspect adopts the measured one once, clamped.
+    expect(frameAspectAfterLoad(4 / 3, 600, 1200)).toBe(0.5);
+    expect(frameAspectAfterLoad(4 / 3, 3000, 500)).toBe(2.5);
+    // Garbage measurements keep the reservation.
+    expect(frameAspectAfterLoad(4 / 3, 0, 0)).toBe(4 / 3);
+  });
+
+  it("reserved height follows width and the cap", () => {
+    expect(reservedImageHeight(360, 440, 4 / 3)).toBe(270);
+    expect(reservedImageHeight(360, 120, 4 / 3)).toBe(120);
+    expect(reservedImageHeight(0, 440, 4 / 3)).toBe(180);
+    expect(reservedImageHeight(0, 120, 4 / 3)).toBe(120);
+  });
+
+  it("only https raster figures are renderable on device", () => {
+    expect(isRenderableImageUrl("https://x.com/a.png")).toBe(true);
+    expect(isRenderableImageUrl("http://x.com/a.png")).toBe(false);
+    expect(isRenderableImageUrl("https://x.com/a.svg")).toBe(false);
+    expect(isRenderableImageUrl("https://x.com/broken-image.svg")).toBe(false);
+  });
+
+  it("double-tap zoom toggles between 1x and 2.5x", () => {
+    expect(toggledZoomScale(1)).toBe(2.5);
+    expect(toggledZoomScale(2.5)).toBe(1);
+    expect(zoomedImageSize(400, 800, 2.5)).toEqual({ width: 1000, height: 2000 });
+    expect(zoomedImageSize(400, 800, 1)).toEqual({ width: 400, height: 800 });
+    expect(zoomedImageSize(400, 800, Number.NaN)).toEqual({ width: 400, height: 800 });
   });
 });

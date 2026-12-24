@@ -11,6 +11,7 @@
  * so HTML entities never reach the UI.
  */
 import { DiscoveryError } from "./errors";
+import { missingContextReason } from "./expanded-bank";
 import { asArray, asNumber, asRecord, asString, getJson } from "./http";
 import {
   clampResultCount,
@@ -85,14 +86,37 @@ function parseQuestion(raw: unknown, random: () => number): QuestionCandidate | 
   const difficulty =
     difficultyRaw === "easy" || difficultyRaw === "hard" ? difficultyRaw : "medium";
   if (!prompt || !correct) return null;
-  const externalId = `opentdb-${prompt.slice(0, 80)}`;
+  // No passage/figure ever ships with an OpenTDB row: a stem pointing
+  // at one ("According to the passage…", "De acordo com a fábula…")
+  // is unanswerable standalone (Gabriel 2026-12-24).
+  if (
+    missingContextReason(prompt) ||
+    /\b(according to|in|from) the (passage|text|excerpt|poem|story)\b/i.test(prompt)
+  ) {
+    return null;
+  }
+  // Never slice a stem/option into a different question.
+  if (prompt.length > 10_000 || correct.length > 2000) return null;
+  // Hash the full prompt+answer: an 80-char prefix collides for
+  // shared stems and dedup-by-external-id would drop a distinct
+  // question (audit 2026-12-24).
+  let hash = 0x811c9dc5;
+  for (const ch of `${prompt}\u0000${correct}`) {
+    hash ^= ch.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const externalId = `opentdb-${(hash >>> 0).toString(16)}-${prompt.slice(0, 40)}`;
   if (item.type === "boolean") {
     if (correct !== "True" && correct !== "False") return null;
+    const incorrect = asArray(item.incorrect_answers).map((entry) => decode(entry));
+    if (incorrect.length !== 1 || incorrect[0] !== (correct === "True" ? "False" : "True")) {
+      return null;
+    }
     return {
       providerId: OPENTDB_PROVIDER_ID,
       externalId,
       type: "true_false",
-      prompt: prompt.slice(0, 10_000),
+      prompt,
       explanation: null,
       difficulty,
       payload: { correct: correct === "True" },
@@ -107,20 +131,31 @@ function parseQuestion(raw: unknown, random: () => number): QuestionCandidate | 
     };
   }
   if (item.type !== "multiple") return null;
-  const incorrect = asArray(item.incorrect_answers)
-    .map((entry) => decode(entry))
-    .filter((entry): entry is string => entry !== null);
-  if (incorrect.length < 1) return null;
+  const incorrectRaw = asArray(item.incorrect_answers).map((entry) => decode(entry));
+  if (incorrectRaw.some((entry) => entry === null)) return null;
+  const incorrect = incorrectRaw as string[];
+  if (incorrect.length < 1 || incorrect.length > 9) return null;
+  if (incorrect.some((entry) => entry.length > 2000)) return null;
+  // Duplicate options — above all a distractor equal to the
+  // correct answer — make grading arbitrary: reject whole.
+  const optionKeys = [correct, ...incorrect].map((entry) =>
+    entry
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, ""),
+  );
+  if (new Set(optionKeys).size !== optionKeys.length) return null;
   const shuffled = shuffleOptions([correct, ...incorrect], 0, random);
   return {
     providerId: OPENTDB_PROVIDER_ID,
     externalId,
     type: "multiple_choice",
-    prompt: prompt.slice(0, 10_000),
+    prompt,
     explanation: null,
     difficulty,
     payload: {
-      options: shuffled.options.map((option) => option.slice(0, 2000)),
+      options: shuffled.options,
       correctIndex: shuffled.correctIndex,
     },
     category,

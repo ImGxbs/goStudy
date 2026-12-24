@@ -245,6 +245,60 @@ export function validateQuestions(
       invalid.push({ index, reason: "missing_explanation", detail: "empty explanation" });
       return;
     }
+    // Core limits + leak/figure gates (audit 2026-12-24): an
+    // over-limit prompt/explanation used to throw at save time
+    // instead of rejecting the item; an answer stated in the
+    // prompt leaks pre-attempt; a figure reference with no
+    // renderable image (AI cannot supply one) is unanswerable.
+    if (prompt.length > 10_000 || explanation.length > 19_000) {
+      invalid.push({
+        index,
+        reason: "invalid_payload",
+        detail: "prompt/explanation over core limit",
+      });
+      return;
+    }
+    if (
+      /(gabarito|resposta correta|alternativa correta|correct answer)\s*[:-]?\s*[a-e]\b/i.test(
+        prompt,
+      ) ||
+      /\bhttp:\/\/[^\s<>"')\]]+\.(?:png|jpe?g|gif|webp|bmp|svg)\b/i.test(prompt) ||
+      /\bhttps?:\/\/[^\s<>"')\]]+\.svg\b/i.test(prompt)
+    ) {
+      invalid.push({
+        index,
+        reason: "invalid_payload",
+        detail: "answer leak or broken figure in prompt",
+      });
+      return;
+    }
+    if (
+      /\b(figura|imagem|gr[aá]fico|charge|tirinha|mapa)\s+(abaixo|acima|ao lado|a seguir)\b|conforme\s+(a\s+)?(figura|imagem|gr[aá]fico)\b|observe\s+(a\s+)?(figura|imagem|gr[aá]fico|charge|tirinha)\b/i.test(
+        prompt,
+      ) &&
+      !/https:\/\/[^\s"')\]]+\.(?:png|jpe?g|gif|webp|bmp)\b/i.test(prompt)
+    ) {
+      invalid.push({ index, reason: "invalid_payload", detail: "figure reference without image" });
+      return;
+    }
+    // Support-text gate (Gabriel 2026-12-24): a generated stem that
+    // points at a base text it does not embed ("De acordo com a
+    // fábula…", "no segundo parágrafo…") is unanswerable; the model
+    // must embed the passage in the prompt itself.
+    if (
+      prompt.length < 600 &&
+      /\b(de acordo com|segundo|conforme)\s+(o|a|os|as)\s+(texto|trecho|fragmento|poema|conto|cr[oô]nica|f[áa]bula|can[cç][aã]o|m[úu]sica|letra|narrativa|lenda|di[áa]logo|carta|passagem|excerto)\b|\b(desse|deste|nesse|neste|dessa|desta|nessa|nesta)\s+(texto|trecho|fragmento|poema|conto|cr[oô]nica|f[áa]bula|can[cç][aã]o|m[úu]sica|letra|narrativa|passagem|excerto)\b|\b(primeiro|segundo|terceiro|[úu]ltimo)\s+(par[áa]grafo|verso|estrofe)\b|\beu l[íi]rico\b/i.test(
+        prompt,
+      ) &&
+      !/[“"][^“”"]{160,}[”"]/.test(prompt)
+    ) {
+      invalid.push({
+        index,
+        reason: "invalid_payload",
+        detail: "support text reference without embedded base text",
+      });
+      return;
+    }
     let payload: QuestionPayload;
     try {
       payload = payloadFor(type, raw);
@@ -321,7 +375,10 @@ export function validateQuestions(
       ...(distractorQuality ? { distractorQuality } : {}),
     });
   });
-  return { valid, invalid };
+  // Never return more than requested: extras would bypass the
+  // caller's AI-share accounting.
+  const wanted = Math.max(1, Math.trunc(request.count) || 1);
+  return { valid: valid.slice(0, wanted), invalid };
 }
 
 const RawFlashcardItemSchema = z.object({

@@ -289,6 +289,20 @@ export type FillBlankQuestion = Extract<Question, { type: "fill_blank" }>;
  */
 export const OFFICIAL_QUESTION_PROVIDERS = ["expanded-bank", "enem", "official-archive"] as const;
 
+/**
+ * Providers that are third-party unofficial banks. They can never
+ * be relabeled official/own/AI by a stored or candidate-declared
+ * tier (audit 2026-12-24): the "Não oficial · {fonte}" marking and
+ * the official-wins dedup both key off this.
+ */
+export const UNOFFICIAL_QUESTION_PROVIDERS = [
+  "opentdb",
+  "mmmlu",
+  "oab",
+  "poscomp",
+  "trivia-api",
+] as const;
+
 /** Providers that are the student's own material, not a bank. */
 export const OWN_QUESTION_PROVIDERS = [
   "gostudy-starter",
@@ -306,27 +320,49 @@ export interface QuestionProvenanceLike {
 }
 
 /**
- * Effective provenance tier: the explicit stored tier wins; older
- * rows (null) derive from source/aiProvider. Derivation is
- * conservative about "official": only known official providers
- * (plus `official-pdf-*` banca imports) count. Any other imported
- * provider is an unofficial bank until it declares otherwise —
- * mislabeling an unofficial source as official is the failure
- * Gabriel ruled out, the reverse is merely honest caution.
+ * Effective provenance tier, reconciled against source/provider
+ * (audit 2026-12-24). The explicit stored tier is a claim, not
+ * proof: a known unofficial provider (OpenTDB/MMMLU/OAB/POSCOMP/
+ * Trivia) or an AI source can never be relabeled "official" by a
+ * stored/imported/candidate-declared tier, and "official" requires
+ * a known official provider (plus `official-pdf-*` banca imports).
+ * Downgrade claims are respected (explicit unofficial/own/AI on a
+ * manual or official-provider row stays as declared — honest
+ * caution), and unknown imported providers are unofficial banks.
+ * Mislabeling an unofficial source as official is the failure
+ * Gabriel ruled out; the reverse is merely honest caution.
  */
 export function questionProvenanceTier(question: QuestionProvenanceLike): ProvenanceTier {
-  if (question.provenanceTier) return question.provenanceTier;
   const provider = question.aiProvider ?? null;
+  const explicit = question.provenanceTier ?? null;
   if (provider === "gostudy-starter") return "own";
-  if (question.source === "ai") return "ai";
-  if (question.source === "manual" || provider === null) return "own";
   if (
-    (OFFICIAL_QUESTION_PROVIDERS as readonly string[]).includes(provider) ||
-    provider.startsWith("official-pdf-")
+    provider !== null &&
+    (UNOFFICIAL_QUESTION_PROVIDERS as readonly string[]).includes(provider)
   ) {
-    return "official";
+    return "unofficial";
   }
-  if ((OWN_QUESTION_PROVIDERS as readonly string[]).includes(provider)) return "own";
+  if (question.source === "ai") return "ai";
+  if (provider !== null && (OWN_QUESTION_PROVIDERS as readonly string[]).includes(provider)) {
+    return explicit === "unofficial" ? "unofficial" : "own";
+  }
+  if (
+    provider !== null &&
+    ((OFFICIAL_QUESTION_PROVIDERS as readonly string[]).includes(provider) ||
+      provider.startsWith("official-pdf-"))
+  ) {
+    return explicit === "unofficial" ? "unofficial" : "official";
+  }
+  if (question.source === "manual" || provider === null) {
+    // No provider to vouch for "official": a manual/provider-less
+    // row claiming official is the student's own material at best.
+    if (explicit === "unofficial" || explicit === "ai") return explicit;
+    return "own";
+  }
+  // Unknown imported provider: unofficial bank unless it declares
+  // own/AI; an "official" claim without a known official provider
+  // is not believed.
+  if (explicit === "own" || explicit === "ai") return explicit;
   return "unofficial";
 }
 

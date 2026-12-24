@@ -64,6 +64,18 @@ describe("parseMathText", () => {
     expect(find(parseMathText("\\(x^{2}\\)"), "sup")).toBeTruthy();
   });
 
+  it("never treats currency amounts as math delimiters (R$ audit)", () => {
+    // 207 seed rows carry two R$ amounts in one field; the text
+    // between them must stay prose, amounts intact.
+    const prices = "O livro custa R$3,00 e o caderno R$4,50 no total.";
+    expect(parseMathText(prices)).toEqual([{ kind: "text", text: prices }]);
+    expect(hasMath("de R$ 10,00 por R$ 8,00")).toBe(false);
+    expect(parseMathText("US$5 e US$6")).toEqual([{ kind: "text", text: "US$5 e US$6" }]);
+    // Real math next to currency still parses, and $R$ is a variable.
+    expect(find(parseMathText("custou R$9,00, ou seja $x^2$ reais"), "sup")).toBeTruthy();
+    expect(JSON.stringify(parseMathText("$R$"))).toContain("R");
+  });
+
   it("does not mangle prose, dates, URLs or identifiers", () => {
     const prose = "A prova será no dia 21/12/2026, na sala e/ou no auditório.";
     expect(parseMathText(prose)).toEqual([{ kind: "text", text: prose }]);

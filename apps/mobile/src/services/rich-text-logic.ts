@@ -9,7 +9,15 @@
  * without a data migration.
  */
 export type RichTextSegment =
-  { kind: "text"; text: string } | { kind: "image"; url: string; alt: string | null };
+  | { kind: "text"; text: string }
+  | {
+      kind: "image";
+      url: string;
+      alt: string | null;
+      /** Declared pixel size from `![alt|800x600](url)` / title, when present. */
+      width?: number;
+      height?: number;
+    };
 
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|bmp|svg)(?:[?#].*)?$/i;
 
@@ -18,8 +26,138 @@ export function isImageUrl(url: string): boolean {
   return /^https?:\/\//i.test(url) && IMAGE_EXTENSION.test(url.trim());
 }
 
+/**
+ * True when RN's Image can actually render this remote figure:
+ * https only (cleartext is blocked on device) and never SVG
+ * (RN core has no SVG decoder; ENEM import strips those upstream).
+ */
+export function isRenderableImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  return /^https:\/\//i.test(trimmed) && isImageUrl(trimmed) && !/\.svg(?:[?#].*)?$/i.test(trimmed);
+}
+
+/** Reserved frame aspect before the figure loads (no layout jump). */
+export const DEFAULT_IMAGE_ASPECT_RATIO = 4 / 3;
+export const MIN_IMAGE_ASPECT_RATIO = 0.4;
+export const MAX_IMAGE_ASPECT_RATIO = 2.5;
+/**
+ * Loaded aspect within this relative distance of the reserved frame
+ * keeps the reserved height exactly (zero jump); a figure far from
+ * the reservation adopts its real aspect once, for legibility.
+ */
+export const IMAGE_ASPECT_KEEP_TOLERANCE = 0.15;
+
+export function clampImageAspectRatio(ratio: number): number {
+  if (!Number.isFinite(ratio) || ratio <= 0) return DEFAULT_IMAGE_ASPECT_RATIO;
+  return Math.min(MAX_IMAGE_ASPECT_RATIO, Math.max(MIN_IMAGE_ASPECT_RATIO, ratio));
+}
+
+export interface DeclaredImageSize {
+  alt: string | null;
+  width?: number;
+  height?: number;
+}
+
+const ALT_SIZE_SUFFIX = /^(.*?)\s*\|\s*(\d{1,5})\s*[x×]\s*(\d{1,5})\s*$/i;
+const TITLE_SIZE = /(?:^|\s)(\d{1,5})\s*[x×]\s*(\d{1,5})\s*$/i;
+
+function validSize(width: number, height: number): boolean {
+  return width >= 8 && height >= 8 && width <= 20000 && height <= 20000;
+}
+
+/**
+ * Parse declared dimensions encoded in markdown alt/title:
+ * `![gráfico|800x600](url)`, `![|800x600](url)` or
+ * `![gráfico](url "800x600")`. The size suffix never leaks into the
+ * accessibility label; undeclared/invalid sizes leave alt untouched.
+ */
+export function parseDeclaredImageSize(
+  rawAlt: string,
+  rawTitle?: string | null,
+): DeclaredImageSize {
+  const alt = rawAlt.trim();
+  const fromAlt = ALT_SIZE_SUFFIX.exec(alt);
+  if (fromAlt) {
+    const width = Number(fromAlt[2]);
+    const height = Number(fromAlt[3]);
+    if (validSize(width, height)) {
+      const cleanAlt = (fromAlt[1] ?? "").trim();
+      return { alt: cleanAlt.length > 0 ? cleanAlt : null, width, height };
+    }
+  }
+  const fromTitle = rawTitle ? TITLE_SIZE.exec(rawTitle.trim()) : null;
+  if (fromTitle) {
+    const width = Number(fromTitle[1]);
+    const height = Number(fromTitle[2]);
+    if (validSize(width, height)) {
+      return { alt: alt.length > 0 ? alt : null, width, height };
+    }
+  }
+  return { alt: alt.length > 0 ? alt : null };
+}
+
+/** Aspect to reserve before load: declared size, else 4:3. */
+export function reservedImageAspectRatio(width?: number, height?: number): number {
+  if (width && height && validSize(width, height)) {
+    return clampImageAspectRatio(width / height);
+  }
+  return DEFAULT_IMAGE_ASPECT_RATIO;
+}
+
+/**
+ * Frame aspect once the real pixels are known. Close to the
+ * reservation -> keep it (height never moves); far -> adopt the
+ * measured aspect (clamped) in a single adjustment so tall/wide
+ * figures stay legible instead of letterboxed tiny.
+ */
+export function frameAspectAfterLoad(
+  reservedAspect: number,
+  measuredWidth: number,
+  measuredHeight: number,
+): number {
+  const reserved = clampImageAspectRatio(reservedAspect);
+  if (!(measuredWidth > 0) || !(measuredHeight > 0)) return reserved;
+  const measured = clampImageAspectRatio(measuredWidth / measuredHeight);
+  const relativeDiff = Math.abs(measured - reserved) / reserved;
+  return relativeDiff <= IMAGE_ASPECT_KEEP_TOLERANCE ? reserved : measured;
+}
+
+/** Reserved frame height for a container width (capped). */
+export function reservedImageHeight(
+  containerWidth: number,
+  maxHeight: number,
+  aspectRatio: number,
+): number {
+  const cap = Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : RICH_TEXT_IMAGE_MAX_HEIGHT;
+  if (!(containerWidth > 0)) return Math.min(180, cap);
+  return Math.min(containerWidth / clampImageAspectRatio(aspectRatio), cap);
+}
+
+/** Double-tap zoom toggle for the fullscreen viewer (Android). */
+export function toggledZoomScale(current: number): number {
+  return current > 1.05 ? 1 : 2.5;
+}
+
+/**
+ * Fullscreen image size at a zoom scale. The viewer lays the image
+ * out at this size inside nested scroll views so a zoomed figure
+ * can actually pan to its edges on Android (a transform scale
+ * alone clips with no way to reach the corners).
+ */
+export function zoomedImageSize(
+  windowWidth: number,
+  windowHeight: number,
+  scale: number,
+): { width: number; height: number } {
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return {
+    width: Math.max(0, windowWidth) * safeScale,
+    height: Math.max(0, windowHeight) * safeScale,
+  };
+}
+
 // Markdown image: ![alt](url) or ![alt](url "title")
-const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*<?(https?:\/\/[^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*<?(https?:\/\/[^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g;
 // Bare http(s) URL; trailing sentence punctuation is not part of it.
 const BARE_URL = /https?:\/\/[^\s<>"')\]]+/g;
 
@@ -56,8 +194,15 @@ export function parseRichText(input: string): RichTextSegment[] {
     if (!isImageUrl(url)) continue;
     const start = match.index ?? 0;
     pushTextWithBareImages(segments, input.slice(lastIndex, start));
-    const alt = (match[1] ?? "").trim();
-    segments.push({ kind: "image", url, alt: alt.length > 0 ? alt : null });
+    const declared = parseDeclaredImageSize(match[1] ?? "", match[3] ?? null);
+    segments.push({
+      kind: "image",
+      url,
+      alt: declared.alt,
+      ...(declared.width && declared.height
+        ? { width: declared.width, height: declared.height }
+        : null),
+    });
     lastIndex = start + match[0].length;
   }
   pushTextWithBareImages(segments, input.slice(lastIndex));
@@ -88,7 +233,9 @@ export function parseRichText(input: string): RichTextSegment[] {
 
 /** True when the text embeds at least one renderable image. */
 export function hasRichImages(input: string): boolean {
-  return parseRichText(input).some((segment) => segment.kind === "image");
+  return parseRichText(input).some(
+    (segment) => segment.kind === "image" && isRenderableImageUrl(segment.url),
+  );
 }
 
 /** Plain-text rendering with image references removed (for labels). */

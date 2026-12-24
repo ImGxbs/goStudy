@@ -12,6 +12,7 @@ import {
   materiaForCatalogSubject,
   mergedQuestionReason,
   materiasForCatalogSubject,
+  missingContextReason,
   parseEmbeddedAlternatives,
   selectExpandedCandidates,
   type FetchLike,
@@ -993,6 +994,170 @@ describe("mergedQuestionReason single-neighbour calibration (seed audit 2026-12-
         ["a tese central.", "outra tese."],
       ),
     ).toBeNull();
-    expect(mergedQuestionReason("Considere f(x) = 2x + 3. O valor de f(4) é", ["8", "9", "11"])).toBeNull();
+    expect(
+      mergedQuestionReason("Considere f(x) = 2x + 3. O valor de f(4) é", ["8", "9", "11"]),
+    ).toBeNull();
+  });
+
+  it("treats a parenthesized neighbour header as merged, own header as clean", () => {
+    expect(
+      mergedQuestionReason("Assinale a alternativa correta.", [
+        "seguia a mãe.",
+        "Questão (12) Um trem parte da estação central.",
+      ]),
+    ).toBe("merged-questions");
+    // CEFET own header: not merged — the figure gate judges it.
+    expect(
+      mergedQuestionReason(
+        "A questão (49) refere-se ao seguinte mapa das migrações internas brasileiras.",
+        ["1950.", "1970."],
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("missingContextReason figure detector (seed figure audit 2026-12-24)", () => {
+  it("rejects the inverted CEFET pattern and plural/deictic data references", () => {
+    // CEFET-MG 2011 Q49 / 2018 Q54 / 2008 Q54 shapes.
+    expect(
+      missingContextReason(
+        "A questão (49) refere-se ao seguinte mapa das migrações internas brasileiras. Os principais fluxos migratórios representados correspondem à década de",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "A questão (54) refere-se ao mapa de vetores logísticos do Brasil. Analisando-se o cartograma, é INCORRETO afirmar que o vetor logístico",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "Analise os mapas dos movimentos migratórios no Brasil, no período 1940–2000. Sobre esses movimentos, é correto afirmar que a região",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "Observe os gráficos. Com base nos gráficos, assinale a alternativa correta.",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason("De acordo com o infográfico, assinale a alternativa correta."),
+    ).toBe("figure_reference");
+  });
+
+  it("keeps a rescued figure row carrying a renderable hosted image", () => {
+    const sha = "b".repeat(64);
+    expect(
+      missingContextReason(
+        `Observe o gráfico a seguir. ![figura|800x600](https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp) Assinale a alternativa correta.`,
+      ),
+    ).toBeNull();
+    // http/SVG are not renderable on device and never exempt.
+    expect(
+      missingContextReason(
+        "Observe o gráfico a seguir. ![figura](http://example.org/g.png) Assinale.",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "Observe o gráfico a seguir. ![figura](https://example.org/g.svg) Assinale.",
+      ),
+    ).toBe("figure_reference");
+  });
+
+  it("keeps transcribed tables, figura de linguagem and generic tabela periódica", () => {
+    expect(
+      missingContextReason(
+        "A seguinte tabela mostra os preços: Produto A R$ 10,00, Produto B R$ 20,00, Produto C R$ 30,00, Produto D R$ 40,00. Qual é o produto mais caro?",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason(
+        "Observe, a seguir, a quantidade de porções (tabela 1) e o valor de cada item (tabela 2). Tabela 1: Pequeno 1 1 1 1, Médio 2 1 2 1, Grande 3 2 2 2. Qual é o preço da marmita média?",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason(
+        "No trecho, temos a presença da figura de linguagem denominada antítese. Assinale a alternativa que apresenta o termo complementar.",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason(
+        "Na Tabela Periódica, os elementos aparecem representados por um símbolo acompanhado do número atômico e do número de massa. Qual é o símbolo do ferro?",
+      ),
+    ).toBeNull();
+    // Hypothetical elements placed in the table: positions are the image.
+    expect(
+      missingContextReason(
+        "A representação a seguir corresponde à parte superior da tabela periódica, na qual as letras não correspondem aos verdadeiros símbolos dos elementos hipotéticos A, B e C.",
+      ),
+    ).toBe("figure_reference");
+  });
+});
+
+describe("missingContextReason support-text detector (Gabriel 2026-12-24)", () => {
+  it("rejects genre-noun stems whose base text is absent", () => {
+    // Simulado case: stem alone, fable never attached.
+    expect(missingContextReason("De acordo com a fábula,")).toBe("base_text_missing");
+    expect(missingContextReason("Escolha a alternativa que se aplica ao poema.")).toBe(
+      "base_text_missing",
+    );
+    expect(
+      missingContextReason("Ainda sobre o poema de Adélia Prado, assinale a afirmação CORRETA."),
+    ).toBe("base_text_missing");
+    expect(missingContextReason("Na letra dessa canção, ocorre")).toBe("base_text_missing");
+    expect(
+      missingContextReason("A palavra destacada no segundo parágrafo indica um efeito de"),
+    ).toBe("base_text_missing");
+    expect(missingContextReason("O eu lírico apresenta uma concepção de casamento")).toBe(
+      "base_text_missing",
+    );
+  });
+
+  it("keeps stems carrying the base text or a quoted passage", () => {
+    const fable = `Leia a resenha para responder às questões 49 e 50. ${"Ping adorava flores e tudo que plantava floria lindamente no reino. ".repeat(6)}De acordo com a fábula,`;
+    expect(missingContextReason(fable)).toBeNull();
+    expect(
+      missingContextReason(
+        "No trecho “Os bares estão cheios de almas tão vazias, a ganância vibra, a vaidade excita”, temos uma crítica social ao consumismo contemporâneo brasileiro.",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason(
+        "Na história evolutiva dos metazoários, o processo digestivo surgiu com a cavidade gastrovascular.",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("missingContextReason classifier-audit patterns (2026-12-24)", () => {
+  it("rejects foreign deictics, line pointers and highlighted terms", () => {
+    expect(missingContextReason("Mark the INCORRECT option according to the text.")).toBe(
+      "base_text_missing",
+    );
+    expect(missingContextReason("According to lines 7 and 8 people will")).toBe(
+      "base_text_missing",
+    );
+    expect(
+      missingContextReason("El autor del texto atesta en función de los descubrimientos"),
+    ).toBe("base_text_missing");
+    expect(missingContextReason("O uso dos termos destacados na canção")).toBe("base_text_missing");
+    expect(
+      missingContextReason(
+        "Assinale a alternativa em que o item sublinhado NÃO é pronome relativo.",
+      ),
+    ).toBe("base_text_missing");
+  });
+
+  it("rejects Texto N booklet references with no base block, any length", () => {
+    expect(
+      missingContextReason(
+        `Os textos I, II e III possuem como temática a questão da violência. ${"Sobre isso é correto afirmar que a violência urbana cresce nas grandes cidades brasileiras contemporâneas. ".repeat(6)}`,
+      ),
+    ).toBe("base_text_missing");
+    expect(
+      missingContextReason(
+        `TEXTO I\n${"A violência urbana cresce nas grandes cidades brasileiras e preocupa moradores de todas as regiões do país inteiro. ".repeat(4)}\nDe acordo com o texto I, a violência urbana`,
+      ),
+    ).toBeNull();
   });
 });

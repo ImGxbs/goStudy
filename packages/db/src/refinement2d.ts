@@ -68,6 +68,11 @@ export interface QuestionSearchHit {
   difficulty: string;
   banca: string | null;
   examYear: number | null;
+  /** Provenance for the "Não oficial · {fonte}" marking. */
+  source: string;
+  aiProvider: string | null;
+  provenanceTier: string | null;
+  sourceName: string | null;
 }
 
 export interface GlobalSearchResults {
@@ -155,7 +160,7 @@ export async function searchGlobal(
       run("task", rowToTask, limit, "AND series_id IS NULL"),
       run("flashcard", rowToFlashcard, limit * 4),
       db.query<Row>(
-        `SELECT id, prompt, subject_id, topic_id, difficulty, banca, exam_year
+        `SELECT id, prompt, subject_id, topic_id, difficulty, banca, exam_year, source, ai_provider, provenance_tier, source_name
          FROM question
          WHERE profile_id = ? AND deleted_at IS NULL AND quality_flagged_at IS NULL AND ${clause}
          ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
@@ -176,6 +181,10 @@ export async function searchGlobal(
     difficulty: r.difficulty as string,
     banca: (r.banca as string | null) ?? null,
     examYear: (r.exam_year as number | null) ?? null,
+    source: (r.source as string) ?? "manual",
+    aiProvider: (r.ai_provider as string | null) ?? null,
+    provenanceTier: (r.provenance_tier as string | null) ?? null,
+    sourceName: (r.source_name as string | null) ?? null,
   }));
 
   return {

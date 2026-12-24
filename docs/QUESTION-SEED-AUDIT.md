@@ -142,3 +142,122 @@ splicing, most caught by the detectors above; the rest needs
 column-aware re-extraction). Already-saved local rows are
 quarantined by the same hardened detector on draw/count/bank
 surfaces; in-progress exam snapshots are not rewritten.
+
+## Figure quarantine pass (2026-12-24, later)
+
+Gabriel: question images are hosted externally and download on
+demand, never preinstalled. The figure detectors (expanded bank
+`missingContextReason`, unofficial shared gate, this audit tool)
+were strengthened together: inverted positional pattern
+("seguinte mapa", "abaixo, o gráfico"), "refere-se ao mapa"
+(CEFET-MG 2011 Q49 / 2018 Q54 shape), plural figure words
+("analise os mapas" — CEFET-MG 2008 Q54), deictic data visuals
+("no mapa/gráfico/charge/infográfico"), strong "na figura",
+parenthesized `Questão (NN)` headers in the merged detector, and
+false-positive guards ("figura de linguagem", generic "tabela
+periódica" — hypothetical placed elements still reject —,
+"desenho de experimentos", "quadro alérgico", function graphs)
+plus a transcribed-data exemption (explicit "descrição da
+figura/infográfico", or a data table/quadro whose values are in
+the text; axis labels alone do not count).
+
+Every seed row flagged by the strengthened detector (392) was read
+and classified; the full export is `docs/FIGURE-QUARANTINE.md`:
+
+- Quarantined/removed: 186 (figure-reference-missing 177,
+  merged-questions 6, missing-context 3). By banca: FUVEST 41,
+  ENEM 26, OBMEP 23, ETEC 16, PAS UnB 13, UnB 13, CEFET-MG 12,
+  UPE 8, UNICAMP 7, COTUCA 5, OBF 5, AFA 3, COTIL 3, EsPCEx 3,
+  IME 3, EPCAR 2, EFOMM 1, ENCCEJA 1, IFES 1.
+- Kept as transcribed/answerable: 211 classified rows (166 still
+  match the detector and report as
+  `figure-reference-transcribed-kept`; zero unhandled
+  `figure-reference` remains).
+- Dead plain-http image citations stripped, rows kept:
+  `official:etec-2014-2014/2-q48-1cs3inu` (escolamaxima) and
+  `official:etec-2014-2014/2-q31-xtnvol` (sbcoaching).
+- Seed 18,436 → 18,250 (official 11,367 → 11,181, unofficial
+  7,069 unchanged, ETEC 899 → 883, vestibulinho pool
+  1,968 → 1,931).
+
+Reinstatement: when the figure-rescue pipeline produces
+`tools/figure-rescue-manifest.json` with hosted crops, the audit
+tool exempts listed rows from the figure quarantine (merged /
+missing-context rows stay out). The manifest did not exist at
+this pass, so the quarantine list was exported for the rescue
+pipeline instead.
+
+Known remaining gap: present-tense figure narration without a
+positional/deictic marker ("a figura ilustra/representa...") and
+deictic "na tabela/no quadro" were sampled but not added to the
+generic detector — most such rows are text-complete geometry or
+transcribed tables, and flagging them wholesale would quarantine
+answerable questions. Missing texto-base rows (e.g. UPE "Textos
+7 a 10") are a separate base-text gap, not a figure gap.
+
+## Support-text (texto-base) audit — 2026-12-24
+
+Gabriel's simulado showed a stem reading only "De acordo com a
+fábula," (ETEC 2022/2 Q49, Ping/O Pote Vazio) with no fable
+attached. That seed row actually carries the full resenha; the
+drawn copy had lost it upstream, and no gate anywhere could see
+the loss: the missing-context detector knew neither the genre
+noun "fábula" nor the feminine article.
+
+Fix, all layers:
+
+- Detector v2 (`missingContextReason`, audit tool mirror,
+  `hasMissingBaseText` draw quarantine): genre nouns (fábula,
+  poema, conto, crônica, canção, letra, narrativa, lenda,
+  diálogo, carta, passagem, excerto…), deictic forms ("desse
+  poema"), "aplica-se ao poema", "interpretação do conto",
+  "ainda sobre", eu lírico, paragraph/verse pointers. A quoted
+  passage ≥60 chars in the stem, or a stem ≥350 chars carrying
+  the passage, exempts the row; "figura de linguagem" and the
+  lyric metaphor "queimar o mapa" are guarded.
+- Range texto-base sharing in the seed audit: a head row with
+  "Leia … para responder às questões de 21 a 24" (wrapped
+  instruction included) shares its passage with every covered
+  sibling — 5 rows reattached (incl. ETEC 2026/1 Q23/Q24, whose
+  Passaredo lyrics only Q21/Q22 carried).
+- Official-exam rescue: 5 COTUCA rows got their base text
+  transcribed from the official exam PDFs
+  (`tools/base-text-rescue.json`): 2014 Q2/Q3 (Adélia Prado,
+  "Casamento"), 2014 Q7 ("A atualidade de Crusoé"), 2019 Q1/Q2
+  ("Triste, louca ou má" lyrics).
+- Quarantined unresolvable, first pass: 112 rows whose support
+  text is not in the seed, a sibling, or an accessible official
+  exam (PAS UnB 50, UnB 18, FUVEST 7, EsPCEx 5, ETEC 5,
+  CEFET-MG 5, COTUCA 4 remaining, others ≤3).
+- Full-seed classifier audit (same day): 3,531 candidate rows
+  classified — 817 truly missing their support text (4.5% of the
+  seed; PAS UnB 209, UPE 117, UnB 110, FUVEST 72, EsPCEx 62,
+  AFA 59, EPCAR 52), 1,953 base present, 454 self-contained,
+  307 uncertain. The detector grew the missing patterns
+  (foreign-language deictics "according to the text"/"el autor"/
+  "le texte", line/paragraph pointers, highlighted/underlined
+  terms whose formatting was lost, author/narrator references,
+  "Texto 1/II" booklet citations with no base block at any stem
+  length), and 434 implicit rows (booklet assertions) are
+  quarantined by explicit list in
+  `tools/base-text-quarantine.json`. Second pass quarantined
+  900 more rows (PAS UnB 207, UPE 123, UnB 108, EsPCEx 93,
+  FUVEST 80, AFA 65, EPCAR 61, ETEC 7, others ≤32), including
+  766 of the 777 classifier rows still present (11 kept with
+  the base demonstrably attached) plus 134 pattern-only rows
+  quarantined conservatively. Never drawable; reinstate only
+  with the base text attached from the official exam.
+- Runtime gates: expanded-bank and official-archives extraction
+  (wrapped/reversed/enumerated range instructions, genre-noun
+  unlabelled-base trigger), unofficial banks no longer discard
+  `base_text_missing`, ENEM rejects a dropped context, OpenTDB
+  and AI validation reject passage references without the
+  passage embedded. Saved local rows are quarantined at draw
+  time by `isDrawablePoolQuestion`.
+- Seed 18,278 → 17,266 (official 11,209 → 10,203, unofficial
+  7,069 → 7,063, ETEC-own 883 → 871, vestibulinho pool
+  1,935 → 1,855). Audit re-run is idempotent; zero
+  `missing-base-text` remains in the kept seed. Implicit
+  references with no keyword (foreign-language PAS/UnB
+  assertions) and the 307 uncertain rows remain a known
+  residual risk, sampled but not quarantined wholesale.

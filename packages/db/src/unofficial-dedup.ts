@@ -23,16 +23,23 @@ export const UNOFFICIAL_DEDUP_MIGRATION_SQL = `
 /**
  * SQL mirror of core questionProvenanceTier for rows whose tier
  * was never stored explicitly (pre-v10). Keep the two in sync:
- * explicit tier wins; only known official providers count as
- * official; any other imported provider is an unofficial bank.
+ * the tier is reconciled against source/provider — a known
+ * unofficial provider or AI source can never be relabeled
+ * official by the stored tier, and "official" requires a known
+ * official provider; any other imported provider is unofficial.
  */
 export const PROVENANCE_TIER_SQL = `CASE
-  WHEN provenance_tier IS NOT NULL THEN provenance_tier
   WHEN ai_provider = 'gostudy-starter' THEN 'own'
+  WHEN ai_provider IN ('opentdb','mmmlu','oab','poscomp','trivia-api')
+    THEN 'unofficial'
   WHEN source = 'ai' THEN 'ai'
-  WHEN source = 'manual' OR ai_provider IS NULL THEN 'own'
+  WHEN ai_provider IN ('own-material','anki','offline-pack')
+    THEN CASE WHEN provenance_tier = 'unofficial' THEN 'unofficial' ELSE 'own' END
   WHEN ai_provider IN ('expanded-bank','enem','official-archive')
-    OR ai_provider LIKE 'official-pdf-%' THEN 'official'
-  WHEN ai_provider IN ('own-material','anki','offline-pack') THEN 'own'
+    OR ai_provider LIKE 'official-pdf-%'
+    THEN CASE WHEN provenance_tier = 'unofficial' THEN 'unofficial' ELSE 'official' END
+  WHEN source = 'manual' OR ai_provider IS NULL
+    THEN CASE WHEN provenance_tier IN ('unofficial','ai') THEN provenance_tier ELSE 'own' END
+  WHEN provenance_tier IN ('own','ai') THEN provenance_tier
   ELSE 'unofficial'
 END`;

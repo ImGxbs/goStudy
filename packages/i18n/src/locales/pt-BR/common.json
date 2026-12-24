@@ -344,8 +344,13 @@
   },
   "common": {
     "imageAlt": "Imagem da questão",
-    "imageLoadFailed": "Não foi possível carregar a imagem. Toque para abrir o link.",
+    "imageLoadFailed": "Não foi possível carregar a imagem.",
     "imageLoading": "Carregando imagem…",
+    "imageRetry": "Tentar de novo",
+    "imageTapToLoad": "Imagem não baixada (economia de dados). Toque para carregar.",
+    "imageOpenFullscreen": "Ampliar imagem",
+    "imageCloseFullscreen": "Fechar imagem ampliada",
+    "imageZoomHint": "Toque duas vezes para ampliar ou reduzir.",
     "offlineFirst": "Offline-first",
     "stage": "Etapa {{number}}",
     "start": "Começar"
