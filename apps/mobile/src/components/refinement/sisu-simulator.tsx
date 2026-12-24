@@ -6,7 +6,11 @@
  * editable. The result explains every input it used.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import {
+  Alert,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import {

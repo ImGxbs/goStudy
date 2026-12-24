@@ -6,7 +6,11 @@
  * Flashcard backs stay hidden until the student taps to reveal.
  */
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import {

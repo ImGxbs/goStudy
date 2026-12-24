@@ -1,5 +1,12 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
+import { Text } from "./app-text";
 
 import { useTheme, useTypography } from "../theme-context";
 import { GlassSurface } from "./glass-surface";
@@ -100,6 +107,7 @@ export function TextField({
       flex: 1,
       minWidth: 0,
       color: theme.colors.onSurface,
+      fontFamily: typography.fontFamily,
       fontSize: typography.body,
       lineHeight,
       paddingVertical: theme.spacing.sm,

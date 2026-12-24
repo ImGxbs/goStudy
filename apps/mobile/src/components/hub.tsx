@@ -1,8 +1,15 @@
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
-import { Animated, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
+import { Text } from "./app-text";
 import { Children, isValidElement, useEffect } from "react";
 
-import { Entrance, usePressMotion, useReducedMotion } from "../motion";
+import { usePressMotion, useReducedMotion } from "../motion";
 import { sectionTransitionDirection } from "../motion-logic";
 import { BACK_PRIORITY } from "../navigation/back-registry";
 import { sectionStacks, sectionSwapParams, type SectionId } from "../navigation/section-stack";
@@ -263,14 +270,16 @@ export function SectionBack({ onBack, label }: { onBack: () => void; label?: str
  * half, and callers had started working around it by hand.
  */
 export function CardRow({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  const theme = useTheme();
   const items = Children.toArray(children).filter(isValidElement);
   return (
-    <View style={[{ flexDirection: "row", gap: theme.spacing.md, minWidth: 0 }, style]}>
+    <View style={[{ flexDirection: "row", gap: 13, minWidth: 0 }, style]}>
       {items.map((child) => (
-        <Entrance key={child.key} style={{ flex: 1, flexShrink: 1, minWidth: 0 }}>
+        // No entrance stagger per card: grids of animated wrappers
+        // replaying on every hub mount were a named lag source;
+        // the Screen surface transition carries the motion.
+        <View key={child.key} style={{ flex: 1, flexShrink: 1, minWidth: 0 }}>
           {child}
-        </Entrance>
+        </View>
       ))}
     </View>
   );

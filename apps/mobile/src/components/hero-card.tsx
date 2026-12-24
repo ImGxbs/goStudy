@@ -1,11 +1,18 @@
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useMemo } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 
 import { Entrance, FeedbackPulse, usePressMotion } from "../motion";
 
 import type { AreaTokens } from "@study-platform/theme";
 
 import { useTheme, useTypography } from "../theme-context";
-import { GlassSurface, shadowStyle } from "./glass-surface";
+import { GlassSurface } from "./glass-surface";
 import { GlassIconTile, GradientSurface, useEmphasisClaim } from "./gradient-surface";
 import { typeRoles } from "./ui-rhythm";
 import { Icon, type IconName } from "./icon";
@@ -36,7 +43,7 @@ interface HeroCardProps {
  * The whole card is one >=48dp button when onPress is given; the
  * pill is its visual call to action, not a nested target.
  */
-export function HeroCard({
+export const HeroCard = memo(function HeroCard({
   area,
   icon,
   eyebrow,
@@ -65,94 +72,102 @@ export function HeroCard({
   // (CTA/badge/progress); a title+subtitle hero at 248dp was mostly
   // empty gradient. Compact still grows past the floor if the
   // texts wrap (minHeight, not fixed height).
-  const heroMinHeight = ctaLabel || badgeLabel || progress ? 216 : 168;
-  const styles = StyleSheet.create({
-    pressable: { minHeight: heroMinHeight },
-    card: { minHeight: heroMinHeight },
-    content: {
-      flex: 1,
-      padding: 20,
-      justifyContent: "space-between",
-      gap: theme.spacing.md,
-    },
-    topRow: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      justifyContent: "space-between",
-      gap: theme.spacing.md,
-    },
-    badge: {
-      minHeight: 40,
-      flexShrink: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.md,
-      borderRadius: theme.shape.chip,
-      backgroundColor: vivid ? theme.colors.badgeSurface : theme.colors.surfaceContainerHighest,
-      overflow: "hidden" as const,
-      borderWidth: theme.effects.glassBorderWidth,
-      borderColor: area.glassBorder,
-    },
-    badgeText: {
-      color: vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface,
-      fontSize: roles.meta.fontSize,
-      lineHeight: roles.meta.lineHeight,
-      fontWeight: "800",
-      flexShrink: 1,
-      minWidth: 0,
-      textAlign: "center",
-    },
-    // Full width (was 88%): the cap starved long titles/subtitles
-    // while the decorative icon already bleeds behind the text.
-    texts: { gap: theme.spacing.sm, maxWidth: "100%", minWidth: 0, flexShrink: 1 },
-    eyebrow: {
-      flexShrink: 1,
-      minWidth: 0,
-      color: mutedColor,
-      fontSize: roles.meta.fontSize,
-      fontWeight: "800",
-      letterSpacing: 1,
-      textTransform: "uppercase",
-    },
-    title: {
-      flexShrink: 1,
-      minWidth: 0,
-      color: titleColor,
-      fontSize: roles.hero.fontSize,
-      lineHeight: roles.hero.lineHeight,
-      fontWeight: "800",
-    },
-    subtitle: {
-      flexShrink: 1,
-      minWidth: 0,
-      color: mutedColor,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "500",
-    },
-    cta: {
-      alignSelf: "flex-start",
-      maxWidth: "100%",
-      minHeight: 48,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.sm,
-      paddingHorizontal: 20,
-      borderRadius: theme.shape.button,
-      backgroundColor: vivid ? theme.colors.ctaSurface : theme.colors.filledButton,
-      ...shadowStyle(theme, theme.elevation.level2),
-    },
-    ctaText: {
-      color: vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "800",
-      flexShrink: 1,
-      minWidth: 0,
-    },
-  });
+  // Print hero heights: 430/400/380/360px = 193/179/170/161dp.
+  const heroMinHeight = ctaLabel || badgeLabel || progress ? 184 : 160;
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        pressable: { minHeight: heroMinHeight },
+        card: { minHeight: heroMinHeight },
+        content: {
+          flex: 1,
+          padding: 18,
+          justifyContent: "space-between",
+          gap: theme.spacing.md,
+        },
+        topRow: {
+          flexDirection: "row",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: theme.spacing.md,
+        },
+        badge: {
+          minHeight: 30,
+          flexShrink: 1,
+          minWidth: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.xs,
+          paddingHorizontal: 12,
+          borderRadius: theme.shape.chip,
+          backgroundColor: vivid ? theme.colors.badgeSurface : theme.colors.surfaceContainerHighest,
+          overflow: "hidden" as const,
+          borderWidth: theme.effects.glassBorderWidth,
+          // Print badge outline is the chip outline #707888.
+          borderColor: theme.colors.outline,
+        },
+        badgeText: {
+          color: vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface,
+          fontSize: typography.caption,
+          lineHeight: typography.caption * 1.2,
+          fontWeight: "800",
+          flexShrink: 1,
+          minWidth: 0,
+          textAlign: "center",
+        },
+        // Full width (was 88%): the cap starved long titles/subtitles
+        // while the decorative icon already bleeds behind the text.
+        texts: { gap: theme.spacing.sm, maxWidth: "100%", minWidth: 0, flexShrink: 1 },
+        eyebrow: {
+          flexShrink: 1,
+          minWidth: 0,
+          color: mutedColor,
+          fontSize: roles.meta.fontSize,
+          fontWeight: "800",
+          letterSpacing: 1,
+          textTransform: "uppercase",
+        },
+        title: {
+          flexShrink: 1,
+          minWidth: 0,
+          color: titleColor,
+          fontSize: roles.hero.fontSize,
+          lineHeight: roles.hero.lineHeight,
+          fontWeight: "800",
+        },
+        subtitle: {
+          flexShrink: 1,
+          minWidth: 0,
+          color: mutedColor,
+          // Print hero subtitle 31-32px = 14dp.
+          fontSize: typography.label,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "500",
+        },
+        cta: {
+          alignSelf: "flex-start",
+          maxWidth: "100%",
+          // Print white pill: 76px = 34dp tall, 36px = 16dp
+          // side padding; the whole card is the >=48dp target.
+          minHeight: 38,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.sm,
+          paddingHorizontal: 18,
+          borderRadius: theme.shape.button,
+          backgroundColor: vivid ? theme.colors.ctaSurface : theme.colors.filledButton,
+        },
+        ctaText: {
+          color: vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton,
+          fontSize: typography.label,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "800",
+          flexShrink: 1,
+          minWidth: 0,
+        },
+      }),
+    [theme, typography, roles, vivid, titleColor, mutedColor, heroMinHeight, area.glassBorder],
+  );
   const content = (
     <GradientSurface
       area={area}
@@ -164,14 +179,14 @@ export function HeroCard({
     >
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <GlassIconTile area={area} icon={icon} size={56} iconSize={30} />
+          <GlassIconTile area={area} icon={icon} />
           {badgeLabel ? (
             <FeedbackPulse signal="pop" signalKey={badgeLabel} haptic={false}>
               <GlassSurface style={styles.badge} intensityScale={0.7}>
                 {badgeIcon ? (
                   <Icon
                     name={badgeIcon}
-                    size={19}
+                    size={16}
                     color={vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface}
                   />
                 ) : null}
@@ -221,4 +236,4 @@ export function HeroCard({
       </Pressable>
     </Entrance>
   );
-}
+});

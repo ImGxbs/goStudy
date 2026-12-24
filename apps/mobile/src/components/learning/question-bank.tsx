@@ -21,7 +21,14 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 

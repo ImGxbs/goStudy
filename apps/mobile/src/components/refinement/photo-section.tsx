@@ -9,7 +9,12 @@
  */
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { PhotoSolutionDraft } from "@study-platform/ai";

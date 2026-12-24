@@ -8,7 +8,11 @@
  * the difficulty word is in the line and in the accessibility
  * label). Attribution/origin stays visible, as before.
  */
-import { StyleSheet, Text, View } from "react-native";
+import {
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 
 import { useTheme, useTypography } from "../theme-context";
 import {

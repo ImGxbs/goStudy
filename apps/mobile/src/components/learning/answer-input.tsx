@@ -9,8 +9,12 @@
  * sub-cards, and feedback/gabarito are icon + text containers —
  * never color alone.
  */
-import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useMemo, useRef } from "react";
+import {
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Question } from "@study-platform/core";
@@ -49,7 +53,7 @@ interface AnswerInputProps {
   feedback?: { isCorrect: boolean | null; signalKey?: string | number } | null | undefined;
 }
 
-export function AnswerInput({
+export const AnswerInput = memo(function AnswerInput({
   question,
   draft,
   onChange,
@@ -65,11 +69,24 @@ export function AnswerInput({
       question.type === "matching" ? shuffledOrder(question.payload.pairs.length, question.id) : [],
     [question],
   );
+  // Perf: stable select callbacks (refs carry the latest draft)
+  // so memoized alternative rows only re-render when their own
+  // selected/feedback state changes, not on every keystroke/tick.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const selectMc = useCallback((index: number) => {
+    onChangeRef.current({ ...draftRef.current, mcIndex: index });
+  }, []);
+  const selectTf = useCallback((value: boolean) => {
+    onChangeRef.current({ ...draftRef.current, tfValue: value });
+  }, []);
 
   switch (question.type) {
     case "multiple_choice":
       return (
-        <View style={styles.actions}>
+        <View style={altStyles.list}>
           {question.payload.options.map((option, index) => {
             const isCorrectOption = feedback !== null && index === question.payload.correctIndex;
             const isChosen = draft.mcIndex === index;
@@ -83,10 +100,10 @@ export function AnswerInput({
                     ? ("wrong" as const)
                     : null;
             return (
-              <OptionRow
+              <McOptionRow
                 key={index}
+                index={index}
                 label={option}
-                badge={String.fromCharCode(65 + index)}
                 selected={isChosen}
                 disabled={disabled || (disabledMcIndexes?.has(index) ?? false)}
                 feedback={state}
@@ -100,10 +117,7 @@ export function AnswerInput({
                         ? t("sessionViva.wrongSeal")
                         : undefined
                 }
-                onPress={() => {
-                  if (!disabled && !(disabledMcIndexes?.has(index) ?? false))
-                    onChange({ ...draft, mcIndex: index });
-                }}
+                onSelect={selectMc}
               />
             );
           })}
@@ -129,8 +143,9 @@ export function AnswerInput({
               ? t("sessionViva.wrongSeal")
               : undefined;
       return (
-        <View style={styles.actions}>
-          <OptionRow
+        <View style={altStyles.list}>
+          <TfOptionRow
+            value
             label={t("practice.trueLabel")}
             icon="check"
             feedback={tfState(true)}
@@ -138,11 +153,10 @@ export function AnswerInput({
             feedbackSeal={tfSeal(true)}
             selected={draft.tfValue === true}
             disabled={disabled || disabledTfValue === true}
-            onPress={() => {
-              if (!disabled && disabledTfValue !== true) onChange({ ...draft, tfValue: true });
-            }}
+            onSelect={selectTf}
           />
-          <OptionRow
+          <TfOptionRow
+            value={false}
             label={t("practice.falseLabel")}
             icon="close"
             feedback={tfState(false)}
@@ -150,9 +164,7 @@ export function AnswerInput({
             feedbackSeal={tfSeal(false)}
             selected={draft.tfValue === false}
             disabled={disabled || disabledTfValue === false}
-            onPress={() => {
-              if (!disabled && disabledTfValue !== false) onChange({ ...draft, tfValue: false });
-            }}
+            onSelect={selectTf}
           />
         </View>
       );
@@ -236,7 +248,84 @@ export function AnswerInput({
       );
     }
   }
-}
+});
+
+type OptionFeedback = "correct" | "wrong" | "reveal" | null;
+
+const McOptionRow = memo(function McOptionRow({
+  index,
+  label,
+  selected,
+  disabled,
+  feedback,
+  feedbackKey,
+  feedbackSeal,
+  onSelect,
+}: {
+  index: number;
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  feedback: OptionFeedback;
+  feedbackKey: string | number | undefined;
+  feedbackSeal: string | undefined;
+  onSelect: (index: number) => void;
+}) {
+  const onPress = useCallback(() => onSelect(index), [index, onSelect]);
+  return (
+    <OptionRow
+      label={label}
+      badge={String.fromCharCode(65 + index)}
+      selected={selected}
+      disabled={disabled}
+      feedback={feedback}
+      feedbackKey={feedbackKey}
+      feedbackSeal={feedbackSeal}
+      onPress={onPress}
+    />
+  );
+});
+
+const TfOptionRow = memo(function TfOptionRow({
+  value,
+  label,
+  icon,
+  selected,
+  disabled,
+  feedback,
+  feedbackKey,
+  feedbackSeal,
+  onSelect,
+}: {
+  value: boolean;
+  label: string;
+  icon: "check" | "close";
+  selected: boolean;
+  disabled: boolean;
+  feedback: OptionFeedback;
+  feedbackKey: string | number | undefined;
+  feedbackSeal: string | undefined;
+  onSelect: (value: boolean) => void;
+}) {
+  const onPress = useCallback(() => onSelect(value), [value, onSelect]);
+  return (
+    <OptionRow
+      label={label}
+      icon={icon}
+      selected={selected}
+      disabled={disabled}
+      feedback={feedback}
+      feedbackKey={feedbackKey}
+      feedbackSeal={feedbackSeal}
+      onPress={onPress}
+    />
+  );
+});
+
+/** Print alternative stack: 13dp between 59dp rows. */
+const altStyles = StyleSheet.create({
+  list: { gap: 13 },
+});
 
 /** The gabarito for a question, shown after answering. */
 export function AnswerKeyView({ question }: { question: Question }) {

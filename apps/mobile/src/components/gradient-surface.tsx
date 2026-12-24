@@ -16,7 +16,7 @@ import type { AreaTokens } from "@study-platform/theme";
 
 import { useLowEndMode, useTheme } from "../theme-context";
 import { claimIsVivid, type EmphasisClaim, type EmphasisClaimKind } from "./emphasis-logic";
-import { GlassSurface, shadowStyle } from "./glass-surface";
+import { GlassSurface } from "./glass-surface";
 import { Icon, type IconName } from "./icon";
 import { accentBadge } from "./ui-rhythm";
 
@@ -144,68 +144,84 @@ export function GradientSurface({
   // Slice 3 M9: decorative shapes/icons are pure cost on weak
   // hardware; the gradient itself (static, cheap) stays.
   const showDecoration = !lowEnd && effects.gradientEnabled && effects.decorativeShapeOpacity > 0;
-  const styles = StyleSheet.create({
-    surface: {
-      borderRadius: radius ?? theme.shape.card,
-      borderCurve: effects.cornerCurve,
-      overflow: "hidden",
-      backgroundColor: area.container,
-      ...(components.cardStyle === "flat"
-        ? { borderWidth: effects.cardBorderWidth, borderColor: theme.colors.divider }
-        : null),
-      ...shadowStyle(theme, theme.elevation.level1),
-    },
-    circleLarge: {
-      position: "absolute",
-      width: 180,
-      height: 180,
-      borderRadius: theme.shape.full,
-      right: -64,
-      bottom: -88,
-      backgroundColor: area.decorative,
-      opacity: effects.decorativeShapeOpacity,
-    },
-    circleSmall: {
-      position: "absolute",
-      width: 110,
-      height: 110,
-      borderRadius: theme.shape.full,
-      right: -18,
-      bottom: -62,
-      backgroundColor: area.decorative,
-      opacity: effects.decorativeShapeOpacity,
-    },
-    decorativeIcon: {
-      position: "absolute",
-      right: -26,
-      bottom: -30,
-      opacity: effects.decorativeIconOpacity,
-      transform: [{ rotate: "-8deg" }],
-    },
-    content: { flex: 1 },
-    // Demoted by the emphasis budget: neutral surface + area tint
-    // wash + accent hairline, no gradient/decoration. Text polarity
-    // still matches (onContainer is light on dark themes, dark on
-    // light ones — AA verified in the emphasis guard test), and
-    // the area context resets so nested rows use neutral tokens.
-    demoted: {
-      borderRadius: radius ?? theme.shape.card,
-      borderCurve: effects.cornerCurve,
-      overflow: "hidden" as const,
-      backgroundColor: theme.colors.surfaceContainerLow,
-      borderWidth: Math.max(1, effects.cardBorderWidth),
-      borderColor: accentBadge(theme, area.accent).borderColor,
-      ...shadowStyle(theme, theme.elevation.level1),
-    },
-    demotedTint: {
-      position: "absolute" as const,
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: accentBadge(theme, area.accent).backgroundColor,
-    },
-  });
+  const demotedBadge = accentBadge(theme, area.accent);
+  // Memoized: StyleSheet.create on every render of every card
+  // was measurable JS-thread work during scroll/navigation.
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        surface: {
+          borderRadius: radius ?? theme.shape.card,
+          borderCurve: effects.cornerCurve,
+          overflow: "hidden",
+          backgroundColor: area.container,
+          ...(components.cardStyle === "flat"
+            ? { borderWidth: effects.cardBorderWidth, borderColor: theme.colors.divider }
+            : null),
+        },
+        // Print decorative circles, bottom-right bleed: large
+        // 260px=117dp at white 10%, small 150px=67dp at white 8%
+        // (0.8x the theme's shape opacity), offsets -70px/-40px.
+        circleLarge: {
+          position: "absolute",
+          width: 117,
+          height: 117,
+          borderRadius: theme.shape.full,
+          right: -31,
+          bottom: -31,
+          backgroundColor: area.decorative,
+          opacity: effects.decorativeShapeOpacity,
+        },
+        circleSmall: {
+          position: "absolute",
+          width: 67,
+          height: 67,
+          borderRadius: theme.shape.full,
+          right: -18,
+          bottom: -18,
+          backgroundColor: area.decorative,
+          opacity: effects.decorativeShapeOpacity * 0.8,
+        },
+        decorativeIcon: {
+          position: "absolute",
+          right: -26,
+          bottom: -30,
+          opacity: effects.decorativeIconOpacity,
+          transform: [{ rotate: "-8deg" }],
+        },
+        content: { flex: 1 },
+        // Demoted by the emphasis budget: neutral surface + area tint
+        // wash + accent hairline, no gradient/decoration. Text polarity
+        // still matches (onContainer is light on dark themes, dark on
+        // light ones — AA verified in the emphasis guard test), and
+        // the area context resets so nested rows use neutral tokens.
+        demoted: {
+          borderRadius: radius ?? theme.shape.card,
+          borderCurve: effects.cornerCurve,
+          overflow: "hidden" as const,
+          backgroundColor: theme.colors.surfaceContainerLow,
+          borderWidth: Math.max(1, effects.cardBorderWidth),
+          borderColor: demotedBadge.borderColor,
+        },
+        demotedTint: {
+          position: "absolute" as const,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: demotedBadge.backgroundColor,
+        },
+      }),
+    [
+      theme,
+      area,
+      radius,
+      components.cardStyle,
+      effects,
+      demotedBadge.backgroundColor,
+      demotedBadge.borderColor,
+    ],
+  );
   const decorations = showDecoration ? (
     <>
       <View style={styles.circleLarge} pointerEvents="none" />
@@ -272,8 +288,10 @@ export function GradientSurface({
 export function GlassIconTile({
   area,
   icon,
-  size = 56,
-  iconSize = 30,
+  // Print glass tile: 92px = 42dp, glyph ~44px = 21dp, radius
+  // 28px = 13 (theme.shape.tile), white 18% / border 30%.
+  size = 42,
+  iconSize = 21,
 }: {
   area?: AreaTokens | undefined;
   icon: IconName;

@@ -21,30 +21,36 @@ import {
 } from "./ui-rhythm";
 
 describe("spacing hierarchy", () => {
-  it("neutral card 18, hero 20, section gap 24, header glued at 8", () => {
-    expect(RHYTHM.cardPadding).toBe(18);
-    expect(RHYTHM.heroPadding).toBe(20);
+  it("print geometry: margin 25, card 16, hero 18, row 75, island 60", () => {
+    expect(RHYTHM.screenMargin).toBe(25);
+    expect(RHYTHM.cardPadding).toBe(16);
+    expect(RHYTHM.heroPadding).toBe(18);
     expect(RHYTHM.sectionGap).toBe(24);
-    expect(RHYTHM.headerGap).toBe(8);
-    expect(RHYTHM.navRowHeight).toBeGreaterThanOrEqual(56);
+    expect(RHYTHM.headerGap).toBe(12);
+    expect(RHYTHM.navRowHeight).toBe(75);
+    expect(RHYTHM.tileSize).toBe(42);
+    expect(RHYTHM.islandHeight).toBe(60);
+    expect(RHYTHM.islandMargin).toBe(25);
+    expect(RHYTHM.islandInset).toBe(5);
   });
 
   it("matches the shared spacing tokens of every theme", () => {
     for (const theme of themes) {
-      expect(RHYTHM.cardPadding).toBeGreaterThanOrEqual(theme.spacing.md);
+      expect(RHYTHM.cardPadding).toBe(theme.spacing.md);
       expect(RHYTHM.heroPadding).toBeLessThanOrEqual(theme.spacing.lg);
       expect(RHYTHM.sectionGap).toBe(theme.spacing.lg);
-      expect(theme.spacing.sm).toBe(RHYTHM.headerGap);
     }
   });
 });
 
 describe("typographic roles", () => {
-  it("section 20/800, card title 17/700, meta 14/600 at default scale", () => {
+  it("print type roles at default scale: hero 21, section 18, card 17, meta 13, stat 23", () => {
     const roles = typeRoles(getTheme("initial-dark").typography);
-    expect(roles.section).toMatchObject({ fontSize: 20, fontWeight: "800" });
+    expect(roles.hero).toMatchObject({ fontSize: 21, fontWeight: "800" });
+    expect(roles.section).toMatchObject({ fontSize: 18, fontWeight: "800" });
     expect(roles.cardTitle).toMatchObject({ fontSize: 17, fontWeight: "700" });
-    expect(roles.meta).toMatchObject({ fontSize: 14, fontWeight: "600" });
+    expect(roles.meta).toMatchObject({ fontSize: 13, fontWeight: "600" });
+    expect(roles.statValue).toMatchObject({ fontSize: 23, fontWeight: "800" });
   });
 
   it("roles keep their order in every theme (section > card > meta)", () => {
@@ -106,8 +112,8 @@ describe("question meta caption line", () => {
 
 describe("static skeleton geometry", () => {
   it("matches the real surfaces it stands in for", () => {
-    expect(SKELETON_GEOMETRY.heroHeight).toBe(216);
-    expect(SKELETON_GEOMETRY.compactCardHeight).toBe(112);
+    expect(SKELETON_GEOMETRY.heroHeight).toBe(184);
+    expect(SKELETON_GEOMETRY.compactCardHeight).toBe(128);
     expect(SKELETON_GEOMETRY.navRowHeight).toBe(RHYTHM.navRowHeight);
   });
 });

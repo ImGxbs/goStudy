@@ -18,7 +18,14 @@
  */
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, StyleSheet, Text, Vibration, View } from "react-native";
+import {
+  Alert,
+  AppState,
+  StyleSheet,
+  Vibration,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -72,6 +79,7 @@ import {
   type PlanningData,
 } from "../../services/planning-service";
 import { loadPerformanceData, type PerformanceData } from "../../services/performance-service";
+import { getLearningStats } from "../../services/learning-service";
 import { AgendaPlanLine } from "../retention/retention-cards";
 import {
   expandTaskOccurrences,
@@ -84,7 +92,7 @@ import {
   saveOccurrenceEdit,
   setOccurrenceDone,
 } from "../../refinement/refinement2d-service";
-import { PerformanceSection } from "../performance/performance-section";
+import { PerformanceSection, ProgressPrintHub } from "../performance/performance-section";
 import { FocusEntryCard } from "../refinement/slice-c-cards";
 import { BackupReminderCard } from "../refinement/slice-d-cards";
 import { ExamGoalSection } from "../refinement/exam-goal";
@@ -96,7 +104,6 @@ import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
-import { HeroCard } from "../hero-card";
 import { NextModuleSuggestion } from "../catalog/suggestion-card";
 import { CardRow, useSectionParam } from "../hub";
 import { HubSkeleton } from "../skeleton";
@@ -171,6 +178,7 @@ export function PlanningScreen() {
   ] as const);
   const [data, setData] = useState<PlanningData | null>(null);
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
+  const [flashcardsReviewed, setFlashcardsReviewed] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const runningRef = useRef(false);
@@ -178,6 +186,7 @@ export function PlanningScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const nowMsRef = useRef(nowMs);
   const [permission, setPermission] = useState<ReminderPermission>("undetermined");
   const advancingRef = useRef(false);
   const [agendaView, setAgendaView] = useState<"day" | "week">("day");
@@ -227,6 +236,11 @@ export function PlanningScreen() {
   const reload = useCallback(async () => {
     void loadPerformanceData()
       .then(setPerformance)
+      .catch(() => undefined);
+    void getLearningStats()
+      .then((stats) =>
+        setFlashcardsReviewed(stats ? Math.max(0, stats.flashcards - stats.newFlashcards) : null),
+      )
       .catch(() => undefined);
     let result: PlanningData | null;
     try {
@@ -298,9 +312,16 @@ export function PlanningScreen() {
 
   useEffect(() => {
     if (!timerRunning || !timerState) return;
+    // Perf: setNowMs re-renders this whole screen, so only the
+    // timer section ticks state every second; the hub label state
+    // updates every 30s. The 1s callback itself still checks phase
+    // completion, so vibration/message/reload stay timely.
     const interval = setInterval(() => {
       const now = Date.now();
-      setNowMs(now);
+      if (section === "timer" || now - nowMsRef.current >= 30000) {
+        nowMsRef.current = now;
+        setNowMs(now);
+      }
       const remaining = timerRemainingMs(timerState, now);
       if (remaining !== null && remaining <= 0 && !advancingRef.current) {
         advancingRef.current = true;
@@ -316,7 +337,7 @@ export function PlanningScreen() {
       }
     }, 1000);
     return () => clearInterval(interval);
-  }, [timerRunning, timerState, reload, t]);
+  }, [timerRunning, timerState, reload, t, section]);
 
   const run = async (action: () => Promise<string | null>) => {
     if (runningRef.current) return;
@@ -1554,34 +1575,14 @@ export function PlanningScreen() {
 
         {section === null ? (
           <>
-            {/* Primary: Desempenho hero (level/XP badge), first. */}
-            <HeroCard
-              area={theme.areas.ai}
-              gradient={["#7B2FF7", "#5B21B6"]}
-              icon="chart-line"
-              title={t("declutter.progressPrimary")}
-              subtitle={t("declutter.progressPrimarySubtitle")}
-              badgeIcon="chart-line"
-              badgeLabel={
-                performance
-                  ? t("home.performanceLevel", {
-                      level: performance.level.level,
-                      xp: performance.xp.total,
-                    })
-                  : undefined
-              }
-              accessibilityLabel={
-                performance
-                  ? `${t("declutter.progressPrimary")}. ${t("home.performanceLevel", {
-                      level: performance.level.level,
-                      xp: performance.xp.total,
-                    })}`
-                  : t("declutter.progressPrimary")
-              }
-              onPress={() => open("performance")}
+            {/* Print fold: week hero + 2x2 stats + próximo marco. */}
+            <ProgressPrintHub
+              performance={performance}
+              flashcardsReviewed={flashcardsReviewed}
+              onOpenPerformance={() => open("performance")}
             />
-            {/* Secondary: at most four visible cards. */}
-            <>
+            {/* Below the print fold: the real hub rows. */}
+            <View style={{ gap: 13 }}>
               <FeatureCard
                 variant="row"
                 area={theme.areas.home}
@@ -1618,7 +1619,7 @@ export function PlanningScreen() {
                 meta={tasksMeta}
                 onPress={() => open("tasks")}
               />
-            </>
+            </View>
             {/* Everything else behind a discreet "Mais" toggle. */}
             <AppButton
               label={showMore ? t("ui.showLess") : t("declutter.more")}

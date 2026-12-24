@@ -11,7 +11,14 @@
  * hidden until reveal.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
 

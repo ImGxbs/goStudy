@@ -1,15 +1,22 @@
-import { Children, isValidElement, memo, type ReactNode } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 
-import { Entrance, usePressMotion } from "../motion";
+import { usePressMotion } from "../motion";
 
 import type { AreaTokens } from "@study-platform/theme";
 
-import { useTheme, useTypography } from "../theme-context";
-import { GlassSurface, shadowStyle } from "./glass-surface";
+import { useLowEndMode, useTheme, useTypography } from "../theme-context";
+import { GlassSurface } from "./glass-surface";
 import { useAreaSurface } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
-import { ICON_SIZES, registryIcon } from "./icon-registry";
+import { registryIcon } from "./icon-registry";
 import { RHYTHM, TABULAR_NUMBERS, accentBadge, typeRoles } from "./ui-rhythm";
 
 interface ListRowProps {
@@ -46,6 +53,7 @@ export const ListRow = memo(function ListRow({
 }: ListRowProps) {
   const theme = useTheme();
   const typography = useTypography();
+  const lowEnd = useLowEndMode();
   const surfaceArea = useAreaSurface();
   const area = areaProp ?? surfaceArea;
   const roles = typeRoles(typography);
@@ -54,93 +62,113 @@ export const ListRow = memo(function ListRow({
   // M6: on an area gradient, neutral muted fails AA — area tokens win.
   const labelColor = surfaceArea ? surfaceArea.onContainer : theme.colors.onSurface;
   const mutedColor = surfaceArea ? surfaceArea.onContainerMuted : theme.colors.onSurfaceMuted;
-  const styles = StyleSheet.create({
-    row: {
-      minHeight: RHYTHM.navRowHeight,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-      paddingVertical: theme.spacing.sm,
-    },
-    badge: {
-      width: 52,
-      height: 52,
-      borderRadius: 16,
-      borderCurve: theme.effects.cornerCurve,
-      borderWidth: badgeTint && !selected ? 1 : 0,
-      borderColor: badgeTint?.borderColor ?? "transparent",
-      backgroundColor: selected
-        ? theme.colors.chipSelectedSurface
-        : area && !surfaceArea
-          ? area.container
-          : (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    texts: { flex: 1, minWidth: 0, gap: 2 },
-    label: { color: labelColor, ...roles.cardTitle },
-    subtitle: { color: mutedColor, ...roles.meta, ...TABULAR_NUMBERS },
-    value: {
-      color: area && !surfaceArea ? area.accent : mutedColor,
-      ...roles.cardTitle,
-      ...TABULAR_NUMBERS,
-      // A long value (en-US) must not starve the label into
-      // syllable wraps; it wraps inside its own half instead.
-      flexShrink: 1,
-      minWidth: 0,
-      maxWidth: "45%",
-      textAlign: "right",
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        row: {
+          minHeight: RHYTHM.navRowHeight,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 14,
+          paddingVertical: 12,
+        },
+        badge: {
+          // Print row tile: 96px = 43dp, radius 28px = 13dp,
+          // filled with the area gradient (see render below).
+          width: 43,
+          height: 43,
+          borderRadius: theme.shape.tile,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth: badgeTint && !selected ? 1 : 0,
+          borderColor: badgeTint?.borderColor ?? "transparent",
+          backgroundColor: selected
+            ? theme.colors.chipSelectedSurface
+            : area && !surfaceArea
+              ? area.container
+              : (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        },
+        texts: { flex: 1, minWidth: 0, gap: 2 },
+        label: { color: labelColor, ...roles.cardTitle },
+        subtitle: { color: mutedColor, ...roles.meta, ...TABULAR_NUMBERS },
+        value: {
+          color: area && !surfaceArea ? area.accent : mutedColor,
+          ...roles.cardTitle,
+          ...TABULAR_NUMBERS,
+          // A long value (en-US) must not starve the label into
+          // syllable wraps; it wraps inside its own half instead.
+          flexShrink: 1,
+          minWidth: 0,
+          maxWidth: "45%",
+          textAlign: "right",
+        },
+      }),
+    [
+      theme,
+      roles,
+      badgeTint?.backgroundColor,
+      badgeTint?.borderColor,
+      selected,
+      area,
+      surfaceArea,
+      labelColor,
+      mutedColor,
+    ],
+  );
   const content = (
     <>
       {icon ? (
-        <View style={styles.badge}>
-          <Icon
-            name={selected ? registryIcon("check") : icon}
-            size={ICON_SIZES.row}
-            color={
-              selected
-                ? theme.colors.onChipSelectedSurface
-                : area && !surfaceArea
-                  ? area.onContainer
-                  : theme.colors.onSurfaceVariant
-            }
-          />
-        </View>
+        area && !surfaceArea && !selected && !lowEnd ? (
+          <LinearGradient
+            colors={[area.gradient[0], area.gradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.badge}
+          >
+            <Icon name={icon} size={21} color={area.onContainer} />
+          </LinearGradient>
+        ) : (
+          <View style={styles.badge}>
+            <Icon
+              name={selected ? registryIcon("check") : icon}
+              size={21}
+              color={
+                selected
+                  ? theme.colors.onChipSelectedSurface
+                  : area && !surfaceArea
+                    ? area.onContainer
+                    : theme.colors.onSurfaceVariant
+              }
+            />
+          </View>
+        )
       ) : null}
       <View style={styles.texts}>
         <Text style={styles.label}>{label}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {value ? <Text style={styles.value}>{value}</Text> : null}
-      {onPress ? (
-        <Icon name={registryIcon("chevron")} size={ICON_SIZES.row} color={mutedColor} />
-      ) : null}
+      {onPress ? <Icon name={registryIcon("chevron")} size={21} color={mutedColor} /> : null}
     </>
   );
+  // No per-row Entrance: a hub mounts dozens of rows and each
+  // Animated.View + timing competed with first scroll; the
+  // parent card/section cascade carries the entrance motion.
   if (!onPress) {
-    return (
-      <Entrance>
-        <View style={styles.row}>{content}</View>
-      </Entrance>
-    );
+    return <View style={styles.row}>{content}</View>;
   }
   return (
-    <Entrance>
-      <Pressable
-        {...press.handlers}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={
-          accessibilityLabel ?? [label, subtitle, value].filter(Boolean).join(": ")
-        }
-        accessibilityState={selected === undefined ? undefined : { selected }}
-      >
-        <Animated.View style={[styles.row, press.style]}>{content}</Animated.View>
-      </Pressable>
-    </Entrance>
+    <Pressable
+      {...press.handlers}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? [label, subtitle, value].filter(Boolean).join(": ")}
+      accessibilityState={selected === undefined ? undefined : { selected }}
+    >
+      <Animated.View style={[styles.row, press.style]}>{content}</Animated.View>
+    </Pressable>
   );
 });
 
@@ -162,7 +190,9 @@ export function NavGroup({ children }: { children: ReactNode }) {
         <GlassSurface
           key={child.key}
           style={{
-            borderRadius: 28,
+            // Print row card: radius 44px = 20dp, flat surface,
+            // 16dp side inset, row itself carries the 75dp floor.
+            borderRadius: theme.shape.card,
             borderCurve: theme.effects.cornerCurve,
             borderWidth: theme.effects.cardBorderWidth,
             borderColor: theme.effects.translucent
@@ -170,9 +200,7 @@ export function NavGroup({ children }: { children: ReactNode }) {
               : theme.colors.outlineVariant,
             backgroundColor: theme.colors.surfaceContainerLow,
             paddingHorizontal: 16,
-            paddingVertical: 6,
             overflow: "hidden",
-            ...shadowStyle(theme, theme.elevation.level1),
           }}
         >
           {child}

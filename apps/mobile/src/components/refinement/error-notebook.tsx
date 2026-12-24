@@ -6,7 +6,11 @@
  * their own (R1.3: right twice in a row).
  */
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Question } from "@study-platform/core";

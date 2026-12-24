@@ -1,12 +1,19 @@
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
-import type { AreaTokens } from "@study-platform/theme";
+import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 
 import { studyTimeParts, weekDotState, type HomeSubjectRow } from "../home/home-layout-logic";
-import { Entrance, usePressMotion } from "../motion";
+import { usePressMotion } from "../motion";
 import type { WeeklyConsistency } from "../retention/slice5-logic";
 import { useUiStore } from "../store/ui-store";
 import { useTheme, useTypography } from "../theme-context";
@@ -141,7 +148,7 @@ export function HomeStatCards({
 
   return (
     <View style={styles.row}>
-      <Entrance style={styles.card}>
+      <View style={styles.card}>
         <Card
           onPress={onOpenProgress}
           accessibilityLabel={[
@@ -196,8 +203,8 @@ export function HomeStatCards({
             </View>
           </View>
         </Card>
-      </Entrance>
-      <Entrance style={styles.card}>
+      </View>
+      <View style={styles.card}>
         <Card
           onPress={onOpenProgress}
           accessibilityLabel={[timeLabel, t("homeLayout.studyTimeLabel"), goalLabel].join(". ")}
@@ -220,7 +227,7 @@ export function HomeStatCards({
             <Text style={styles.meta}>{goalLabel}</Text>
           </View>
         </Card>
-      </Entrance>
+      </View>
     </View>
   );
 }
@@ -299,7 +306,7 @@ function ProgressRing({
   );
 }
 
-function ContinueRow({
+const ContinueRow = memo(function ContinueRow({
   row,
   area,
   onPress,
@@ -373,7 +380,7 @@ function ContinueRow({
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 export function ContinueLearningSection({
   rows,
@@ -386,24 +393,22 @@ export function ContinueLearningSection({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  if (rows.length === 0) return null;
   const areas = subjectAreas(theme);
-  return (
-    <View style={{ gap: theme.spacing.sm }}>
+  return rows.length === 0 ? null : (
+    <View style={{ gap: 13 }}>
       <SectionHeader
         title={t("homeLayout.continueLearning")}
         actionLabel={t("homeLayout.seeAll")}
         onAction={onSeeAll}
       />
-      <View style={{ gap: theme.spacing.sm }}>
-        {rows.map((row, index) => (
-          <Entrance key={row.subject.id}>
-            <ContinueRow
-              row={row}
-              area={areas[index % areas.length] ?? theme.areas.study}
-              onPress={() => onOpenSubject(row.subject.id)}
-            />
-          </Entrance>
+      <View style={{ gap: 13 }}>
+        {rows.slice(0, 3).map((row, index) => (
+          <ContinueRow
+            key={row.subject.id}
+            row={row}
+            area={areas[index % areas.length] ?? theme.areas.study}
+            onPress={() => onOpenSubject(row.subject.id)}
+          />
         ))}
       </View>
     </View>
@@ -414,7 +419,7 @@ export function ContinueLearningSection({
 /* Disciplinas                                                         */
 /* ------------------------------------------------------------------ */
 
-function SubjectTile({
+const SubjectTile = memo(function SubjectTile({
   row,
   area,
   onPress,
@@ -427,11 +432,14 @@ function SubjectTile({
   const theme = useTheme();
   const typography = useTypography();
   const locale = useUiStore((state) => state.locale);
-  const roles = typeRoles(typography);
   const press = usePressMotion({ haptic: "light" });
+  // Print tile (Estudar): "9 aulas · 62%" / "6 aulas · novo" — the
+  // percent only once something was watched, never a fake 0%.
   const meta =
     row.lessonsTotal > 0
-      ? `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${formatPercent(row.fraction, locale)}`
+      ? row.fraction > 0
+        ? `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${formatPercent(row.fraction, locale)}`
+        : `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${t("homeLayout.newSubject")}`
       : t("homeLayout.newSubject");
   return (
     <Pressable
@@ -448,73 +456,150 @@ function SubjectTile({
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
-            minHeight: 148,
+            // Print geometry (288px tall / 44px radius / 32px pad
+            // at 920px wide, ~2.23x to a 412dp phone).
+            minHeight: 129,
             justifyContent: "space-between",
-            gap: theme.spacing.md,
-            padding: 16,
-            borderRadius: 28,
+            gap: 13,
+            padding: 14,
+            borderRadius: theme.shape.card,
             overflow: "hidden",
           }}
         >
+          {/* Decorative translucent circles bleeding off the
+              lower-right corner, exactly as the print generator
+              draws them (white 10% + 8%). */}
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              position: "absolute",
+              width: 117,
+              height: 117,
+              borderRadius: 59,
+              right: -31,
+              bottom: -31,
+              backgroundColor: area.decorative,
+              opacity: 0.1,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              position: "absolute",
+              width: 67,
+              height: 67,
+              borderRadius: 34,
+              right: -18,
+              bottom: -18,
+              backgroundColor: area.decorative,
+              opacity: 0.08,
+            }}
+          />
           <View
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              backgroundColor: "rgba(255,255,255,0.22)",
+              width: 34,
+              height: 34,
+              borderRadius: theme.shape.tile,
+              backgroundColor: area.glassSurface,
+              borderWidth: theme.effects.glassBorderWidth,
+              borderColor: area.glassBorder,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "800" }}>
+            <Text
+              style={{
+                color: area.onContainer,
+                fontSize: typography.label + 3,
+                fontWeight: "800",
+              }}
+            >
               {row.subject.name.trim().charAt(0).toUpperCase()}
             </Text>
           </View>
           <View style={{ gap: 4 }}>
             <Text
               numberOfLines={2}
-              style={{ color: area.onContainer, ...roles.cardTitle, fontWeight: "800" }}
+              style={{
+                color: area.onContainer,
+                fontSize: typography.label + 2,
+                lineHeight: (typography.label + 2) * 1.2,
+                fontWeight: "800",
+              }}
             >
               {row.subject.name}
             </Text>
             <Text
               numberOfLines={1}
-              style={{ color: area.onContainerMuted, ...roles.meta, fontWeight: "500" }}
+              style={{ color: area.accent, fontSize: typography.caption, fontWeight: "500" }}
             >
               {meta}
             </Text>
-            <ProgressBar value={row.fraction} accessibilityLabel={meta} color={theme.colors.ctaSurface} />
+            {row.fraction > 0 ? (
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel={meta}
+                accessibilityValue={{ min: 0, max: 100, now: Math.round(row.fraction * 100) }}
+                style={{
+                  height: 8,
+                  borderRadius: theme.shape.full,
+                  backgroundColor: theme.colors.surfaceElevated,
+                  overflow: "hidden",
+                }}
+              >
+                <View
+                  style={{
+                    height: "100%",
+                    width: `${Math.min(100, Math.max(0, row.fraction * 100))}%`,
+                    minWidth: 8,
+                    borderRadius: theme.shape.full,
+                    backgroundColor: theme.colors.ctaSurface,
+                  }}
+                />
+              </View>
+            ) : null}
           </View>
         </LinearGradient>
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 export function SubjectTilesSection({
   rows,
   onOpenSubject,
   onSeeAll,
+  showSeeAll = true,
 }: {
   rows: HomeSubjectRow[];
   onOpenSubject: (subjectId: string) => void;
   onSeeAll: () => void;
+  /** Print hub (Estudar) has no "Ver todas" action; Home keeps it. */
+  showSeeAll?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
   if (rows.length === 0) return null;
   const areas = subjectAreas(theme);
+  // Print fold: exactly four tiles (2x2); the rest of the track
+  // stays one tap away in Matérias below the fold. Capping also
+  // bounds gradient surfaces mounted on the hub (lag).
+  const visible = rows.slice(0, 4);
   return (
-    <View style={{ gap: theme.spacing.sm }}>
+    <View style={{ gap: 13 }}>
       <SectionHeader
         title={t("homeLayout.subjects")}
-        actionLabel={t("homeLayout.seeAllSubjects")}
-        onAction={onSeeAll}
+        actionLabel={showSeeAll ? t("homeLayout.seeAllSubjects") : undefined}
+        onAction={showSeeAll ? onSeeAll : undefined}
       />
-      <View style={{ gap: 12 }}>
-        {Array.from({ length: Math.ceil(rows.length / 2) }, (_, rowIndex) => (
-          <View key={rowIndex} style={{ flexDirection: "row", gap: 12 }}>
-            {rows.slice(rowIndex * 2, rowIndex * 2 + 2).map((row, index) => (
+      <View style={{ gap: 13 }}>
+        {Array.from({ length: Math.ceil(visible.length / 2) }, (_, rowIndex) => (
+          <View key={rowIndex} style={{ flexDirection: "row", gap: 13 }}>
+            {visible.slice(rowIndex * 2, rowIndex * 2 + 2).map((row, index) => (
               <SubjectTile
                 key={row.subject.id}
                 row={row}
@@ -522,12 +607,140 @@ export function SubjectTilesSection({
                 onPress={() => onOpenSubject(row.subject.id)}
               />
             ))}
-            {rows.slice(rowIndex * 2, rowIndex * 2 + 2).length === 1 ? (
+            {visible.slice(rowIndex * 2, rowIndex * 2 + 2).length === 1 ? (
               <View style={{ flex: 1 }} />
             ) : null}
           </View>
         ))}
       </View>
     </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Print progress + Sequência card (Início)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Static gradient progress bar from the prints (g gradient on
+ * Início, S gradient on Progresso's próximo marco): no spring, no
+ * glow head, no layout state — one gradient fill, cheap to scroll.
+ */
+export function GradientProgressBar({
+  value,
+  colors,
+  height = 12,
+  accessibilityLabel,
+}: {
+  value: number;
+  colors: readonly [string, string];
+  height?: number;
+  accessibilityLabel: string;
+}) {
+  const theme = useTheme();
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      style={{
+        height,
+        borderRadius: theme.shape.full,
+        backgroundColor: theme.colors.surfaceElevated,
+        overflow: "hidden",
+      }}
+    >
+      {clamped > 0 ? (
+        <LinearGradient
+          colors={[colors[0], colors[1]]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={{
+            height: "100%",
+            width: `${clamped * 100}%`,
+            minWidth: height,
+            borderRadius: theme.shape.full,
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Início print card: "Sequência: 6 dias" + white spark, g-gradient
+ * week progress, "Meta da semana: 62%". Real streak + real weekly
+ * fraction; the card opens Progresso.
+ */
+export function StreakWeekCard({
+  streakDays,
+  weekFraction,
+  onPress,
+}: {
+  streakDays: number;
+  weekFraction: number;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const locale = useUiStore((state) => state.locale);
+  const press = usePressMotion({ haptic: "light" });
+  const title = t("declutter.streakCard", { count: streakDays });
+  const goal = t("declutter.weekGoal", { percent: formatPercent(weekFraction, locale) });
+  return (
+    <Pressable
+      {...press.handlers}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[title, goal].join(". ")}
+    >
+      <Animated.View
+        style={[
+          press.style,
+          {
+            minHeight: 90,
+            gap: 10,
+            padding: 18,
+            borderRadius: theme.shape.card,
+            borderCurve: theme.effects.cornerCurve,
+            backgroundColor: theme.colors.surface,
+            justifyContent: "center",
+          },
+        ]}
+      >
+        <View
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <Text
+            style={{
+              flex: 1,
+              minWidth: 0,
+              color: theme.colors.onSurface,
+              fontSize: typography.label + 2,
+              fontWeight: "800",
+            }}
+          >
+            {title}
+          </Text>
+          <Icon name="creation" size={24} color={theme.colors.onSurface} />
+        </View>
+        <GradientProgressBar
+          value={weekFraction}
+          colors={goStudyBrand.gGradient}
+          accessibilityLabel={goal}
+        />
+        <Text
+          style={{
+            color: theme.colors.onSurfaceMuted,
+            fontSize: typography.caption + 1,
+            fontWeight: "500",
+          }}
+        >
+          {goal}
+        </Text>
+      </Animated.View>
+    </Pressable>
   );
 }

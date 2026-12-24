@@ -14,7 +14,10 @@
  * commentary stay hidden pre-attempt.
  */
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import {
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Question } from "@study-platform/core";

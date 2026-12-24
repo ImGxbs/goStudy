@@ -9,7 +9,11 @@
  * with icon + text, and scannable history rows. Logic unchanged.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import {
+  Alert,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Question } from "@study-platform/core";
@@ -27,7 +31,6 @@ import type { AnswerDraft as DraftShape } from "../../services/learning-logic";
 import { questionAttemptHistory, solveQuestion } from "../../services/learning-service";
 import { useUiStore } from "../../store/ui-store";
 import { AppButton } from "../app-button";
-import { MorphingActionPill } from "../../session/session-viva";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { ListRow } from "../list-row";
@@ -43,8 +46,7 @@ import { SectionHeader } from "../section-header";
 import { QuestionAnnotationBar } from "./annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "./answer-input";
 import { TYPE_KEYS } from "./question-form";
-import { Notice, useLearningStyles } from "./shared";
-import { QuestionMeta } from "./shared";
+import { AnswerHiddenNote, AnswerPill, Notice, QuestionChips, useLearningStyles } from "./shared";
 
 interface SolvePanelProps {
   question: Question;
@@ -193,7 +195,7 @@ export function SolvePanel({
       <QuestionStemCard
         prompt={question.prompt}
         meta={
-          <QuestionMeta
+          <QuestionChips
             question={question}
             subject={subjectName}
             topic={topicName}
@@ -204,7 +206,7 @@ export function SolvePanel({
         <QuestionReadAloud question={question} />
       </QuestionStemCard>
 
-      <Card>
+      <View style={styles.actions}>
         <AnswerInput
           question={question}
           draft={draft}
@@ -212,16 +214,29 @@ export function SolvePanel({
           disabled={isDone}
           feedback={isDone && result ? { isCorrect: result.isCorrect, signalKey: result.id } : null}
         />
+        {needsAnswer ? (
+          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+        ) : null}
+
+        {isAnswering ? <AnswerHiddenNote /> : null}
+        {isAnswering || (isDone && result) ? (
+          <AnswerPill
+            label={
+              isDone
+                ? t("practice.modes.stay")
+                : t(isEssay ? "practice.essayReveal" : "practice.modes.answer")
+            }
+            busy={isDone ? false : busy}
+            onPress={isDone ? onClose : check}
+          />
+        ) : null}
+
         {/* R2.12: bookmark anytime; note only after answering. */}
         <QuestionAnnotationBar
           question={question}
           noteVisible={isDone || isEssayRevealed}
           onChanged={onRecorded}
         />
-        {needsAnswer ? (
-          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-        ) : null}
-
         {isAnswering ? <ConfidenceChips value={confidence} onChange={setConfidence} /> : null}
         {isAnswering ? (
           <HintPanel
@@ -233,21 +248,6 @@ export function SolvePanel({
             onHintLevel={setHintLevel}
           />
         ) : null}
-        {isAnswering || (isDone && result) ? (
-          <MorphingActionPill
-            morphKey={isDone ? "continue" : "verify"}
-            label={
-              isDone
-                ? t("practice.modes.stay")
-                : t(isEssay ? "practice.essayReveal" : "practice.checkAnswer")
-            }
-            icon={isDone ? "chevron-right" : isEssay ? "eye" : "check"}
-            variant="primary"
-            busy={isDone ? false : busy}
-            onPress={isDone ? onClose : check}
-          />
-        ) : null}
-
         {isEssayRevealed ? (
           <View style={styles.actions}>
             <AnswerKeyView question={question} />
@@ -315,7 +315,7 @@ export function SolvePanel({
         {showClose ? (
           <AppButton label={t("practice.close")} icon="close" variant="ghost" onPress={onClose} />
         ) : null}
-      </Card>
+      </View>
 
       <Card>
         <SectionHeader title={t("practice.historyTitle")} icon="history" />

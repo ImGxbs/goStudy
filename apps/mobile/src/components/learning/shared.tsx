@@ -10,8 +10,17 @@
  * (other sections import them); they now render through the shared
  * design-system components.
  */
-import { useEffect, useRef } from "react";
-import { Alert, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useEffect, useRef } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
@@ -21,10 +30,11 @@ import {
   questionSourceName,
   type Question,
 } from "@study-platform/core";
+import { goStudyBrand } from "@study-platform/theme";
 
 import { expandedOriginLabel, questionOriginKey } from "../../services/discovery-logic";
 
-import { FeedbackPulse, PressGlow, usePressMotion, useReducedMotion } from "../../motion";
+import { FeedbackPulse, usePressMotion, useReducedMotion } from "../../motion";
 import { resolveMotion } from "../../motion-logic";
 import { DrawnCheck, GlowSweep } from "../../session/session-viva";
 import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
@@ -44,6 +54,7 @@ export function useLearningStyles() {
   const typography = useTypography();
   return StyleSheet.create({
     sections: { gap: theme.spacing.md },
+    footerNote: { color: theme.colors.onSurfaceMuted, fontSize: 12, lineHeight: 17 },
     /** Hub stack: 32dp between sections (Direction A rhythm). */
     sectionStack: { gap: RHYTHM.sectionGap },
     body: {
@@ -377,14 +388,20 @@ interface OptionRowProps {
 }
 
 /**
- * Large selectable answer row (>=64dp): badge/icon, label, and a
- * check when selected — selection is never color alone. Sessão
- * viva: selecting springs with a subject/session gradient border
- * (border only, gradient budget intact; flat themes keep a solid
- * primary border) + selection haptic; post-attempt states celebrate
- * correct more than they punish error (see feedback prop).
+ * Answer alternative row, exact print geometry (generator
+ * screen_questao at PW920 / 2.23): 59dp tall, radius 20, padding
+ * 16, 32dp letter circle (ELEV outline, violet when selected),
+ * reading-type label (bold when selected) and the "selecionada"
+ * label on the selected row — selection is never color alone.
+ * Unselected sits on the surface card color; selected lifts to
+ * the ELEV tier with a 1dp violet outline. Post-attempt feedback
+ * states keep their seal + icon (never shown pre-attempt).
+ *
+ * Perf: memoized (callers pass stable onPress), geometry lives in
+ * a module StyleSheet, no gradient-border/PressGlow overlays per
+ * row; press/selection/feedback motion is native-driver only.
  */
-export function OptionRow({
+export const OptionRow = memo(function OptionRow({
   label,
   selected,
   onPress,
@@ -396,6 +413,7 @@ export function OptionRow({
   feedbackKey,
   feedbackSeal,
 }: OptionRowProps) {
+  const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
@@ -444,9 +462,6 @@ export function OptionRow({
       animation.start();
       return () => animation.stop();
     }
-    // correct bounce / reveal single pulse
-    // Repeated feedback stays subtle (frequency rule); the drawn
-    // check + glow sweep carry the celebration, not a big bounce.
     pop.setValue(
       feedback === "correct"
         ? 1 - resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).maxScaleDeviation
@@ -497,127 +512,267 @@ export function OptionRow({
             badgeFg: theme.colors.background,
           }
         : {
+            // Print: surface row, ELEV selected row + violet
+            // outline, ELEV letter circle, violet selected circle.
             bg: selected ? theme.colors.surfaceContainerHigh : theme.colors.surfaceContainerLow,
-            fg: selected
-              ? theme.colors.onSurface
-              : disabled
-                ? theme.colors.onSurfaceMuted
-                : theme.colors.onSurface,
+            fg: disabled && !selected ? theme.colors.onSurfaceMuted : theme.colors.onSurface,
             border: selected ? theme.colors.islandSelected : "transparent",
-            badgeBg: selected ? theme.colors.islandSelected : theme.colors.surfaceContainerHighest,
-            badgeFg: selected ? theme.colors.onIslandSelected : theme.colors.onSurfaceVariant,
+            badgeBg: selected ? theme.colors.islandSelected : theme.colors.surfaceContainerHigh,
+            badgeFg: selected ? theme.colors.onIslandSelected : theme.colors.onSurface,
           };
-  const gradientBorder = selected && !feedback && theme.effects.gradientEnabled && !lowEnd;
-  const styles = StyleSheet.create({
-    row: {
-      minHeight: 72,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: 28,
-      borderWidth: 2,
-      borderColor: gradientBorder ? "transparent" : palette.border,
-      backgroundColor: palette.bg,
-      overflow: "hidden",
-      ...(flex ? { flex: 1 } : null),
-    },
-    badge: {
-      width: 44,
-      height: 44,
-      borderRadius: theme.shape.full,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: palette.badgeBg,
-    },
-    badgeText: {
-      color: palette.badgeFg,
-      fontSize: typography.label,
-      fontWeight: "700",
-    },
-    label: {
-      flex: 1,
-      // M6: disabled answers keep AA text (muted on surfaceVariant,
-      // matrix-tested) instead of group opacity.
-      color: palette.fg,
-      fontSize: typography.questionAlternative,
-      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
-      fontWeight: selected || feedback ? "600" : "500",
-    },
-    seal: {
-      color: palette.fg,
-      fontSize: typography.caption,
-      fontWeight: "800",
-    },
-  });
-  const row = (
-    <Animated.View
-      style={[
-        styles.row,
-        press.style,
-        { transform: [...press.style.transform, { scale: pop }, { translateX: shakeX }] },
-      ]}
-    >
-      <PressGlow press={press} color={palette.fg} />
-      {feedback === "correct" ? (
-        <GlowSweep color={theme.colors.success} signalKey={feedbackKey} />
-      ) : null}
-      <View style={styles.badge}>
-        {icon ? (
-          <Icon name={icon} size={22} color={palette.badgeFg} />
-        ) : (
-          <Text style={styles.badgeText}>{badge ?? ""}</Text>
-        )}
-      </View>
-      <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-        <RichText text={label} style={styles.label} />
-        {feedback && feedbackSeal ? <Text style={styles.seal}>{feedbackSeal}</Text> : null}
-      </View>
-      {feedback === "correct" || feedback === "reveal" ? (
-        <DrawnCheck color={theme.colors.success} signalKey={feedbackKey} />
-      ) : feedback === "wrong" ? (
-        <Icon name="alert-circle-outline" size={26} color={theme.colors.warning} />
-      ) : (
-        <Icon
-          name={selected ? "check-circle" : "radiobox-blank"}
-          size={26}
-          color={selected ? theme.colors.primary : theme.colors.onSurfaceMuted}
-        />
-      )}
-    </Animated.View>
-  );
   const accessibilityLabel = [
     badge ? `${badge}) ${richTextPlain(label) || label}` : richTextPlain(label) || label,
     feedback && feedbackSeal ? feedbackSeal : null,
+    selected && !feedback ? t("practice.selectedLabel") : null,
   ]
     .filter(Boolean)
     .join(". ");
   return (
     <Pressable
       {...(disabled ? {} : press.handlers)}
-      style={flex ? { flex: 1, flexShrink: 1, minWidth: 0 } : undefined}
+      style={flex ? optionStyles.flex : undefined}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, disabled }}
     >
-      {gradientBorder ? (
-        <LinearGradient
-          colors={[...theme.areas.ai.gradient]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ borderRadius: 30, padding: 2 }}
+      <Animated.View
+        style={[
+          optionStyles.row,
+          {
+            backgroundColor: palette.bg,
+            borderColor: palette.border,
+            transform: [...press.style.transform, { scale: pop }, { translateX: shakeX }],
+            opacity: press.style.opacity,
+          },
+          flex ? optionStyles.flex : null,
+        ]}
+      >
+        {feedback === "correct" ? (
+          <GlowSweep color={theme.colors.success} signalKey={feedbackKey} />
+        ) : null}
+        <View
+          style={[
+            optionStyles.badge,
+            { backgroundColor: palette.badgeBg, borderColor: theme.colors.outline },
+          ]}
         >
-          {row}
-        </LinearGradient>
-      ) : (
-        row
-      )}
+          {icon ? (
+            <Icon name={icon} size={18} color={palette.badgeFg} />
+          ) : (
+            <Text style={[optionStyles.badgeText, { color: palette.badgeFg }]}>{badge ?? ""}</Text>
+          )}
+        </View>
+        <View style={optionStyles.labelWrap}>
+          <RichText
+            text={label}
+            style={{
+              color: palette.fg,
+              fontSize: typography.questionAlternative,
+              lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+              fontWeight: selected || feedback ? "700" : "400",
+            }}
+          />
+          {feedback && feedbackSeal ? (
+            <Text style={[optionStyles.seal, { color: palette.fg }]}>{feedbackSeal}</Text>
+          ) : null}
+        </View>
+        {feedback === "correct" || feedback === "reveal" ? (
+          <DrawnCheck color={theme.colors.success} signalKey={feedbackKey} />
+        ) : feedback === "wrong" ? (
+          <Icon name="alert-circle-outline" size={24} color={theme.colors.warning} />
+        ) : selected ? (
+          <Text style={[optionStyles.selectedLabel, { color: theme.areas.ai.accent }]}>
+            {t("practice.selectedLabel")}
+          </Text>
+        ) : null}
+      </Animated.View>
     </Pressable>
   );
+});
+
+const optionStyles = StyleSheet.create({
+  flex: { flex: 1, flexShrink: 1, minWidth: 0 },
+  row: {
+    minHeight: 59,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  badge: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: { fontSize: 15, fontWeight: "700" },
+  labelWrap: { flex: 1, flexShrink: 1, minWidth: 0, gap: 2 },
+  seal: { fontSize: 12, fontWeight: "800" },
+  selectedLabel: { fontSize: 12, fontWeight: "700" },
+});
+
+/**
+ * Print question chips (screen_questao): subject chip filled
+ * violet, topic + origin chips ELEV with outline — 27dp tall,
+ * 12sp bold, 8dp gap. Unofficial sources keep their distinct
+ * warning label instead of a plain origin chip (never quiet).
+ */
+export function QuestionChips({
+  question,
+  subject,
+  topic,
+  extra,
+}: {
+  question: Question;
+  subject?: string | null | undefined;
+  topic?: string | null | undefined;
+  extra?: string | null | undefined;
+}) {
+  const theme = useTheme();
+  const origin = useOriginLabel(question);
+  const unofficialLabel = useUnofficialLabel(question);
+  const chips: { label: string; selected: boolean }[] = [];
+  if (subject) chips.push({ label: subject, selected: true });
+  if (topic) chips.push({ label: topic, selected: false });
+  if (!unofficialLabel && origin) chips.push({ label: origin, selected: false });
+  if (extra) chips.push({ label: extra, selected: false });
+  if (chips.length === 0 && !unofficialLabel) return null;
+  return (
+    <View style={chipStyles.row}>
+      {chips.map((chip) => (
+        <View
+          key={chip.label}
+          style={[
+            chipStyles.chip,
+            chip.selected
+              ? { backgroundColor: theme.colors.islandSelected, borderColor: "transparent" }
+              : {
+                  backgroundColor: theme.colors.surfaceContainerHigh,
+                  borderColor: theme.colors.outline,
+                },
+          ]}
+        >
+          <Text
+            style={[
+              chipStyles.label,
+              { color: chip.selected ? theme.colors.onIslandSelected : theme.colors.onSurface },
+            ]}
+          >
+            {chip.label}
+          </Text>
+        </View>
+      ))}
+      {unofficialLabel ? <UnofficialBadge label={unofficialLabel} /> : null}
+    </View>
+  );
 }
+
+const chipStyles = StyleSheet.create({
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    minHeight: 27,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  label: { fontSize: 12, fontWeight: "700" },
+});
+
+/**
+ * Print "Responder" pill: full width, 52dp, g gradient
+ * (#FF2D96 → #913CFF) in gradient themes, filled-button token
+ * otherwise, 17sp bold centered label, no icon. One instance
+ * morphs label/action in place (verify → continue) so the next
+ * tap never waits for a remount.
+ */
+export const AnswerPill = memo(function AnswerPill({
+  label,
+  onPress,
+  busy = false,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  const press = usePressMotion({ kind: "pill", haptic: "light" });
+  const gradient = theme.effects.gradientEnabled && !disabled;
+  const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
+  return (
+    <Pressable
+      {...(disabled || busy ? {} : press.handlers)}
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+    >
+      <Animated.View
+        style={[
+          pillStyles.pill,
+          {
+            backgroundColor: disabled
+              ? theme.colors.surfaceContainerHighest
+              : theme.colors.filledButton,
+          },
+          press.style,
+        ]}
+      >
+        {gradient ? (
+          <LinearGradient
+            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        ) : null}
+        {busy ? <ActivityIndicator color={fg} size="small" /> : null}
+        <Text style={[pillStyles.label, { color: fg }]}>{label}</Text>
+      </Animated.View>
+    </Pressable>
+  );
+});
+
+const pillStyles = StyleSheet.create({
+  pill: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  label: { fontSize: 17, fontWeight: "700", textAlign: "center" },
+});
+
+/** Print note under the alternatives, pre-answer only. */
+export function AnswerHiddenNote() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return (
+    <Text style={[noteStyles.note, { color: theme.colors.onSurfaceMuted }]}>
+      {t("practice.answerHiddenNote")}
+    </Text>
+  );
+}
+
+const noteStyles = StyleSheet.create({
+  note: { fontSize: 13, lineHeight: 18 },
+});
 
 /**
  * Destructive-action confirmation: the existing handler only runs

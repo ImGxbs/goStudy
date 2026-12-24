@@ -10,22 +10,32 @@
  */
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { memo } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
+import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
+import { goStudyBrand } from "@study-platform/theme";
 
-import { FeedbackPulse } from "../../motion";
+import { FeedbackPulse, usePressMotion } from "../../motion";
 import type { AchievementId } from "../../services/performance-logic";
 import type { NamedGroup, PerformanceData } from "../../services/performance-service";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { Card } from "../card";
+import { GradientProgressBar } from "../home-layout-sections";
 import { MetaLine } from "../meta-line";
 import { StatTile, StatTileGrid } from "../stat-tile";
 import { EmptyState } from "../empty-state";
 import { GlassIconTile } from "../gradient-surface";
-import type { IconName } from "../icon";
+import { Icon, type IconName } from "../icon";
 import { useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
 import { ProgressBar } from "../progress-bar";
@@ -651,3 +661,311 @@ export function PerformanceSection({ data }: { data: PerformanceData }) {
     </View>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Progresso print hub                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Progresso print fold, exactly in print order: ai-violet week hero
+ * (DESEMPENHO DA SEMANA, % de acertos, 7 white day bars), 2x2 stat
+ * cards, Próximo marco with orange spark + S-gradient progress.
+ * Every number is real: week accuracy/bars from evolution[7],
+ * streak/study-time/module lessons from PerformanceData, reviewed
+ * flashcards from learning stats. No invented numbers — a week
+ * without questions says so and bars stay stubs.
+ */
+export const ProgressPrintHub = memo(function ProgressPrintHub({
+  performance,
+  flashcardsReviewed,
+  onOpenPerformance,
+}: {
+  performance: PerformanceData | null;
+  flashcardsReviewed: number | null;
+  onOpenPerformance: () => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const locale = useUiStore((state) => state.locale);
+  const press = usePressMotion({ haptic: "light" });
+  const area = theme.areas.ai;
+
+  const week = performance?.evolution[7] ?? [];
+  const weekAnswered = week.reduce((sum, bucket) => sum + bucket.answered, 0);
+  const weekGraded = week.reduce((sum, bucket) => sum + bucket.graded, 0);
+  const weekCorrect = week.reduce((sum, bucket) => sum + bucket.correct, 0);
+  const weekAccuracy = weekGraded > 0 ? weekCorrect / weekGraded : null;
+  const studyDays = performance?.retentionSummary.weekly.last7Active ?? 0;
+
+  const modules = (performance?.moduleProgress ?? []).filter((m) => m.lessonsTotal > 0);
+  const currentModule =
+    modules.find((m) => m.lessonsCompleted > 0 && m.lessonsCompleted < m.lessonsTotal) ??
+    modules.find((m) => m.lessonsCompleted < m.lessonsTotal) ??
+    modules[modules.length - 1] ??
+    null;
+  const nextModule = currentModule
+    ? (modules
+        .slice(modules.indexOf(currentModule) + 1)
+        .find((m) => m.subjectId === currentModule.subjectId) ?? null)
+    : null;
+  const moduleDone =
+    currentModule !== null && currentModule.lessonsCompleted >= currentModule.lessonsTotal;
+
+  const totalMinutes = performance?.totalStudyMinutes ?? 0;
+  const stats: { value: string; label: string }[] = [
+    {
+      value: t("declutter.statStreakValue", { count: performance?.dailyStreak ?? 0 }),
+      label: t("declutter.statStreakLabel"),
+    },
+    {
+      value: String(flashcardsReviewed ?? performance?.retention.reviews ?? 0),
+      label: t("declutter.statFlashcardsLabel"),
+    },
+    {
+      value:
+        totalMinutes >= 60
+          ? t("declutter.statStudyTimeHours", { hours: Math.floor(totalMinutes / 60) })
+          : t("declutter.statStudyTimeMinutes", { minutes: totalMinutes }),
+      label: t("declutter.statStudyTimeLabel"),
+    },
+    currentModule
+      ? {
+          value: t("declutter.statLessonsOf", {
+            completed: currentModule.lessonsCompleted,
+            total: currentModule.lessonsTotal,
+          }),
+          label: t("declutter.statModuleLessons", { module: currentModule.moduleName }),
+        }
+      : {
+          value: String(performance?.retentionSummary.lessonsCompletedTotal ?? 0),
+          label: t("declutter.statLessonsDone"),
+        },
+  ];
+
+  const milestoneText =
+    currentModule && !moduleDone
+      ? nextModule
+        ? t("declutter.milestoneFinishOpen", {
+            module: currentModule.moduleName,
+            next: nextModule.moduleName,
+          })
+        : t("declutter.milestoneFinish", { module: currentModule.moduleName })
+      : t("declutter.milestoneWeekGoal");
+  const milestoneFraction =
+    currentModule && !moduleDone
+      ? currentModule.lessonsCompleted / currentModule.lessonsTotal
+      : (performance?.retentionSummary.weekly.fraction ?? 0);
+
+  const heroTitle =
+    weekAccuracy !== null
+      ? t("declutter.accuracyHeadline", { percent: formatPercent(weekAccuracy, locale) })
+      : t("declutter.weekNoQuestions");
+  const heroSubtitle = [
+    t("declutter.weekQuestions", { count: weekAnswered }),
+    t("declutter.weekStudyDays", { count: studyDays }),
+  ].join(" · ");
+
+  return (
+    <View style={{ gap: 22 }}>
+      <Pressable
+        {...press.handlers}
+        onPress={onOpenPerformance}
+        accessibilityRole="button"
+        accessibilityLabel={[t("declutter.weekPerformance"), heroTitle, heroSubtitle].join(". ")}
+      >
+        <Animated.View style={press.style}>
+          <LinearGradient
+            colors={[area.gradient[0], area.gradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{
+              minHeight: 170,
+              justifyContent: "space-between",
+              gap: 13,
+              padding: 18,
+              borderRadius: theme.shape.hero,
+              borderCurve: theme.effects.cornerCurve,
+              overflow: "hidden",
+            }}
+          >
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                position: "absolute",
+                width: 117,
+                height: 117,
+                borderRadius: 59,
+                right: -31,
+                bottom: -31,
+                backgroundColor: area.decorative,
+                opacity: 0.1,
+              }}
+            />
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                position: "absolute",
+                width: 67,
+                height: 67,
+                borderRadius: 34,
+                right: -18,
+                bottom: -18,
+                backgroundColor: area.decorative,
+                opacity: 0.08,
+              }}
+            />
+            <View style={{ gap: 6 }}>
+              <Text
+                style={{
+                  color: area.accent,
+                  fontSize: typography.caption,
+                  fontWeight: "800",
+                  letterSpacing: 0.5,
+                }}
+              >
+                {t("declutter.weekPerformance")}
+              </Text>
+              <Text
+                style={{
+                  color: area.onContainer,
+                  fontSize: typography.title + 2,
+                  lineHeight: (typography.title + 2) * 1.15,
+                  fontWeight: "800",
+                }}
+              >
+                {heroTitle}
+              </Text>
+              <Text style={{ color: area.accent, fontSize: typography.label, fontWeight: "500" }}>
+                {heroSubtitle}
+              </Text>
+            </View>
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                flexDirection: "row",
+                alignItems: "flex-end",
+                justifyContent: "space-between",
+                paddingHorizontal: 6,
+                height: 47,
+              }}
+            >
+              {Array.from({ length: 7 }, (_, index) => {
+                const bucket = week[index];
+                const value = bucket?.accuracy ?? null;
+                return (
+                  <View
+                    key={bucket?.startKey ?? index}
+                    style={{
+                      width: 23,
+                      height: value !== null ? Math.max(14, Math.round(47 * value)) : 14,
+                      borderRadius: 7,
+                      backgroundColor: area.onContainer,
+                      opacity: index === 6 ? 0.92 : value !== null ? 0.47 : 0.25,
+                    }}
+                  />
+                );
+              })}
+            </View>
+          </LinearGradient>
+        </Animated.View>
+      </Pressable>
+
+      <View style={{ gap: 13 }}>
+        {[0, 2].map((start) => (
+          <View key={start} style={{ flexDirection: "row", gap: 13 }}>
+            {stats.slice(start, start + 2).map((stat) => (
+              <View
+                key={stat.label}
+                accessible
+                accessibilityLabel={[stat.value, stat.label].join(" ")}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 91,
+                  justifyContent: "center",
+                  gap: 6,
+                  padding: 16,
+                  borderRadius: theme.shape.card,
+                  borderCurve: theme.effects.cornerCurve,
+                  backgroundColor: theme.colors.surface,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{
+                    color: theme.colors.onSurface,
+                    fontSize: typography.heading + 6,
+                    fontWeight: "800",
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {stat.value}
+                </Text>
+                <Text
+                  style={{
+                    color: theme.colors.onSurfaceMuted,
+                    fontSize: typography.caption + 1,
+                    fontWeight: "500",
+                  }}
+                >
+                  {stat.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+
+      <View
+        accessible
+        accessibilityLabel={[t("declutter.nextMilestone"), milestoneText].join(". ")}
+        style={{
+          minHeight: 88,
+          justifyContent: "center",
+          gap: 10,
+          padding: 18,
+          borderRadius: theme.shape.card,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
+          <Icon name="creation" size={26} color={goStudyBrand.sGradient[0]} />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <Text
+              style={{
+                color: theme.colors.onSurface,
+                fontSize: typography.label + 2,
+                fontWeight: "800",
+              }}
+            >
+              {t("declutter.nextMilestone")}
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.onSurfaceMuted,
+                fontSize: typography.caption + 1,
+                fontWeight: "500",
+              }}
+            >
+              {milestoneText}
+            </Text>
+          </View>
+        </View>
+        <GradientProgressBar
+          value={milestoneFraction}
+          colors={goStudyBrand.sGradient}
+          height={11}
+          accessibilityLabel={milestoneText}
+        />
+      </View>
+    </View>
+  );
+});

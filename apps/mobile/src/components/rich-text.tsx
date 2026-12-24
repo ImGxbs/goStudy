@@ -17,11 +17,11 @@ import {
   Linking,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type TextStyle,
 } from "react-native";
+import { Text } from "./app-text";
 import { useTranslation } from "react-i18next";
 
 import {

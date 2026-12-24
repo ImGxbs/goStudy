@@ -7,7 +7,10 @@
  * excluded from mastery/estimates/Elo/error return.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import {
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Question, Subject, Topic } from "@study-platform/core";

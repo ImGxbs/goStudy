@@ -16,10 +16,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type ScrollViewInstance,
 } from "react-native";
+import { Text } from "./app-text";
 import { usePathname } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -204,6 +204,7 @@ export function Screen({
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
   const scrollYRef = useRef(0);
+  const lastSavedOffsetRef = useRef(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [pillVisible, setPillVisible] = useState(false);
   const [stickyVisible, setStickyVisible] = useState(false);
@@ -453,160 +454,165 @@ export function Screen({
   // the app background on every layer so no scroll/overscroll/
   // transition frame can reveal a default white surface underneath.
   const shellBackground = theme.effects.translucent ? "transparent" : theme.colors.background;
-  const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: theme.colors.background },
-    fill: { flex: 1, backgroundColor: shellBackground },
-    scroll: { backgroundColor: shellBackground },
-    content: {
-      backgroundColor: shellBackground,
-      // Direction A: 16dp screen margin + 16dp neutral-card
-      // padding (was 24+24); hero/gradient cards keep 24 inside.
-      paddingHorizontal: 20,
-      paddingTop: theme.spacing.lg,
-      paddingBottom: 120 + insets.bottom,
-    },
-    surface: { gap: 14 },
-    eyebrow: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      letterSpacing: typography.letterSpacingBody,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "600",
-    },
-    headerChip: {
-      minHeight: 48,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.xs,
-      paddingHorizontal: 20,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.islandSurface,
-      borderWidth: theme.components.navigationBorderWidth,
-      borderColor: theme.colors.islandBorder,
-      overflow: "hidden" as const,
-    },
-    headerChipLabel: {
-      color: theme.colors.onSurface,
-      fontSize: typography.body,
-      fontWeight: "800",
-      fontVariant: ["tabular-nums"],
-    },
-    subtitle: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      letterSpacing: typography.letterSpacingBody,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-    },
-    title: {
-      color: theme.colors.onSurface,
-      // Deep sections title at the title tier (section names are
-      // longer than hub names); hubs keep the display tier.
-      fontSize: backAction ? typography.title : typography.display,
-      fontWeight: "800",
-      letterSpacing: typography.letterSpacingDisplay,
-      lineHeight: (backAction ? typography.title : typography.display) * 1.12,
-    },
-    backButton: {
-      width: 48,
-      height: 48,
-      minWidth: 48,
-      minHeight: 48,
-      borderRadius: theme.shape.full,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.colors.islandSurface,
-      borderWidth: theme.components.navigationBorderWidth,
-      borderColor: theme.colors.islandBorder,
-      overflow: "hidden" as const,
-    },
-    titleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-    },
-    titleInRow: { flex: 1, minWidth: 0 },
-    headerAction: {
-      width: 52,
-      height: 52,
-      minWidth: 52,
-      minHeight: 52,
-      borderRadius: theme.shape.full,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.colors.islandSurface,
-      borderWidth: theme.components.navigationBorderWidth,
-      borderColor: theme.colors.islandBorder,
-      overflow: "hidden" as const,
-      ...shadowStyle(theme, theme.elevation.level3),
-    },
-    fabPosition: {
-      position: "absolute",
-      right: theme.spacing.md,
-      // Long en-US labels at font 1.3 wrap inside the pill
-      // instead of running off the left edge.
-      maxWidth: "88%",
-      bottom: 104 + insets.bottom,
-    },
-    fab: {
-      minHeight: 56,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.lg,
-      borderRadius: theme.shape.button,
-      backgroundColor: theme.colors.filledButton,
-      ...shadowStyle(theme, theme.elevation.level3),
-    },
-    fabLabel: {
-      color: theme.colors.onFilledButton,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "800",
-      flexShrink: 1,
-      minWidth: 0,
-    },
-    returnPillPosition: {
-      position: "absolute",
-      alignSelf: "center",
-      maxWidth: "92%",
-      bottom: 104 + insets.bottom,
-    },
-    returnPill: {
-      minHeight: 52,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.lg,
-      borderRadius: theme.shape.button,
-      backgroundColor: theme.colors.filledButton,
-      ...shadowStyle(theme, theme.elevation.level3),
-    },
-    returnPillLabel: {
-      color: theme.colors.onFilledButton,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "800",
-      flexShrink: 1,
-      minWidth: 0,
-    },
-    stickyBar: {
-      position: "absolute",
-      top: insets.top + theme.spacing.sm,
-      left: theme.spacing.md,
-      right: theme.spacing.md,
-      minHeight: 52,
-      justifyContent: "center",
-      paddingHorizontal: theme.spacing.lg,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: theme.shape.island,
-      borderCurve: theme.effects.cornerCurve,
-      backgroundColor: theme.colors.islandSurface,
-      borderWidth: theme.components.navigationBorderWidth,
-      borderColor: theme.colors.islandBorder,
-      overflow: "hidden" as const,
-      ...shadowStyle(theme, theme.elevation.level3),
-    },
-  });
+  const hasBackAction = backAction !== undefined;
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        safeArea: { flex: 1, backgroundColor: theme.colors.background },
+        fill: { flex: 1, backgroundColor: shellBackground },
+        scroll: { backgroundColor: shellBackground },
+        content: {
+          backgroundColor: shellBackground,
+          // Print margin 56px = 25dp; bottom clears the 60dp
+          // island at its 25dp margin plus breathing room.
+          paddingHorizontal: 25,
+          paddingTop: theme.spacing.lg,
+          paddingBottom: 104 + insets.bottom,
+        },
+        surface: { gap: 12 },
+        eyebrow: {
+          color: theme.colors.onSurfaceMuted,
+          fontSize: typography.label,
+          letterSpacing: typography.letterSpacingBody,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "600",
+        },
+        headerChip: {
+          minHeight: 48,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.xs,
+          paddingHorizontal: 20,
+          borderRadius: theme.shape.full,
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+        },
+        headerChipLabel: {
+          color: theme.colors.onSurface,
+          fontSize: typography.body,
+          fontWeight: "800",
+          fontVariant: ["tabular-nums"],
+        },
+        subtitle: {
+          color: theme.colors.onSurfaceMuted,
+          // Print screen subtitle 32px = 14dp, muted #B8BDC9.
+          fontSize: typography.label,
+          letterSpacing: typography.letterSpacingBody,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+        },
+        title: {
+          color: theme.colors.onSurface,
+          // Deep sections title at the title tier (section names are
+          // longer than hub names); hubs keep the display tier.
+          fontSize: hasBackAction ? typography.title : typography.display,
+          fontWeight: "800",
+          letterSpacing: typography.letterSpacingDisplay,
+          lineHeight: (hasBackAction ? typography.title : typography.display) * 1.12,
+        },
+        backButton: {
+          width: 48,
+          height: 48,
+          minWidth: 48,
+          minHeight: 48,
+          borderRadius: theme.shape.full,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+        },
+        titleRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.md,
+        },
+        titleInRow: { flex: 1, minWidth: 0 },
+        headerAction: {
+          width: 48,
+          height: 48,
+          minWidth: 48,
+          minHeight: 48,
+          borderRadius: theme.shape.full,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+        },
+        fabPosition: {
+          position: "absolute",
+          right: 25,
+          // Long en-US labels at font 1.3 wrap inside the pill
+          // instead of running off the left edge.
+          maxWidth: "88%",
+          bottom: 100 + insets.bottom,
+        },
+        fab: {
+          minHeight: 56,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
+          borderRadius: theme.shape.button,
+          backgroundColor: theme.colors.filledButton,
+          ...shadowStyle(theme, theme.elevation.level3),
+        },
+        fabLabel: {
+          color: theme.colors.onFilledButton,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "800",
+          flexShrink: 1,
+          minWidth: 0,
+        },
+        returnPillPosition: {
+          position: "absolute",
+          alignSelf: "center",
+          maxWidth: "92%",
+          bottom: 100 + insets.bottom,
+        },
+        returnPill: {
+          minHeight: 52,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
+          borderRadius: theme.shape.button,
+          backgroundColor: theme.colors.filledButton,
+          ...shadowStyle(theme, theme.elevation.level3),
+        },
+        returnPillLabel: {
+          color: theme.colors.onFilledButton,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "800",
+          flexShrink: 1,
+          minWidth: 0,
+        },
+        stickyBar: {
+          position: "absolute",
+          top: insets.top + theme.spacing.sm,
+          left: theme.spacing.md,
+          right: theme.spacing.md,
+          minHeight: 52,
+          justifyContent: "center",
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.sm,
+          borderRadius: theme.shape.island,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+          ...shadowStyle(theme, theme.elevation.level3),
+        },
+      }),
+    [theme, typography, shellBackground, hasBackAction, insets.bottom, insets.top],
+  );
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       {/* Ambient background lives inside a BlurTargetView SIBLING
@@ -636,8 +642,13 @@ export function Screen({
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={64}
             onLayout={(event) => {
-              viewportHeightRef.current = event.nativeEvent.layout.height;
-              setViewportHeight(event.nativeEvent.layout.height);
+              const height = event.nativeEvent.layout.height;
+              viewportHeightRef.current = height;
+              // Guard: layout fires on keyboard/rotation churn;
+              // only a real height change re-renders the shell.
+              setViewportHeight((previous) =>
+                Math.abs(previous - height) > 1 ? height : previous,
+              );
             }}
             onScroll={(event) => {
               const scrollY = event.nativeEvent.contentOffset.y;
@@ -648,6 +659,11 @@ export function Screen({
               // anchored surfaces never restore, so they never save.
               if (policy !== "restore") return;
               if (pendingRestore.current?.key === scrollStateKey) return;
+              // Perf: persisting the offset is a store write;
+              // 24dp granularity is plenty for restore and cuts
+              // writes during a fling by an order of magnitude.
+              if (Math.abs(scrollY - lastSavedOffsetRef.current) < 24) return;
+              lastSavedOffsetRef.current = scrollY;
               saveScrollOffset(scrollStateKey, scrollY);
             }}
             onContentSizeChange={(_width, height) => {

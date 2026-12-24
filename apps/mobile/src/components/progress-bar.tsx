@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, memo } from "react";
+import { useEffect, useRef, memo } from "react";
 import { Animated, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+
+import { goStudyBrand } from "@study-platform/theme";
 
 import { resolveMotion } from "../motion-logic";
 import { useReducedMotion } from "../motion";
@@ -13,13 +16,14 @@ interface ProgressBarProps {
 }
 
 /**
- * Token progress bar with progressbar role and value text for AT.
- * Sessão viva (micro progress layer): the fill springs to its new
- * value with a luminous head riding the leading edge, so answering
- * visibly moves the session forward. Native-driver transforms only
- * (sampled at the panel refresh rate), interruptible — a new value
- * retargets the spring. Reduced motion / low-end: short timing,
- * no glow head.
+ * Print progress bar: 26px = 12dp pill, elevated track
+ * (#21242D via surfaceVariant), brand g gradient fill
+ * (#FF2D96 -> #913CFF) unless a caller color wins (white on a
+ * vivid hero, area accent on neutral cards). The fill springs
+ * to its new value with native-driver transforms only, sampled
+ * at the panel refresh rate; no mount animation, no glow head
+ * (its animated elevation shadow was a per-frame raster cost),
+ * no layout state. Reduced motion / low-end: short timing.
  */
 export const ProgressBar = memo(function ProgressBar({
   value,
@@ -32,8 +36,10 @@ export const ProgressBar = memo(function ProgressBar({
   const reduced = reducedMotion || lowEnd;
   const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   const animated = useRef(new Animated.Value(clamped)).current;
-  const [trackWidth, setTrackWidth] = useState(0);
+  const settled = useRef(clamped);
   useEffect(() => {
+    if (settled.current === clamped) return;
+    settled.current = clamped;
     const animation = reduced
       ? Animated.timing(animated, {
           toValue: clamped,
@@ -48,71 +54,42 @@ export const ProgressBar = memo(function ProgressBar({
     animation.start();
     return () => animation.stop();
   }, [animated, clamped, reduced, theme]);
-  const fillColor = color ?? theme.colors.primary;
-  const styles = StyleSheet.create({
-    wrap: { justifyContent: "center" },
-    track: {
-      height: 12,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.surfaceVariant,
-      overflow: "hidden",
-    },
-    fill: {
-      height: "100%",
-      width: "100%",
-      borderRadius: theme.shape.full,
-      // Default fill is primary: islandSelected is the MD3 nav
-      // indicator container (secondaryContainer), which measured
-      // 1.0:1 against the track in Material — invisible progress.
-      backgroundColor: fillColor,
-      transformOrigin: "0% 50%",
-    },
-    head: {
-      position: "absolute",
-      left: -7,
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      backgroundColor: fillColor,
-      shadowColor: fillColor,
-      shadowOpacity: 0.9,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-      elevation: 4,
-    },
-  });
-  const showHead = !reduced && trackWidth > 0 && clamped > 0 && clamped < 1;
   return (
     <View
-      style={styles.wrap}
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
-      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+      style={[styles.track, { backgroundColor: theme.colors.surfaceVariant }]}
     >
-      <View style={styles.track}>
-        <Animated.View style={[styles.fill, { transform: [{ scaleX: animated }] }]} />
-      </View>
-      {showHead ? (
-        <Animated.View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.head,
-            {
-              transform: [
-                {
-                  translateX: animated.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, trackWidth],
-                  }),
-                },
-              ],
-            },
-          ]}
-        />
-      ) : null}
+      <Animated.View style={[styles.fill, { transform: [{ scaleX: animated }] }]}>
+        {color || !theme.effects.gradientEnabled ? (
+          <View
+            style={[StyleSheet.absoluteFill, { backgroundColor: color ?? theme.colors.primary }]}
+          />
+        ) : (
+          <LinearGradient
+            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+      </Animated.View>
     </View>
   );
+});
+
+const styles = StyleSheet.create({
+  track: {
+    height: 12,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  fill: {
+    height: "100%",
+    width: "100%",
+    borderRadius: 999,
+    overflow: "hidden",
+    transformOrigin: "0% 50%",
+  },
 });

@@ -26,16 +26,25 @@ import type { Theme, TypographyTokens } from "@study-platform/theme";
 
 /** Spacing hierarchy (dp). Values match theme.spacing md/xl/sm. */
 export const RHYTHM = {
-  /** Neutral Card / compact card inner padding. */
-  cardPadding: 18,
-  /** Hero and vivid gradient card inner padding. */
-  heroPadding: 20,
+  /** Print screen margin: 56px / 2.23. */
+  screenMargin: 25,
+  /** Neutral card inner padding (print row tile inset 36px). */
+  cardPadding: 16,
+  /** Hero inner padding (print hero text inset 40px). */
+  heroPadding: 18,
   /** Gap between two sections of a hub. */
   sectionGap: 24,
   /** Gap between a SectionHeader and the content it titles. */
-  headerGap: 8,
-  /** Navigation list-row floor (grouped rows, ≥48dp target). */
-  navRowHeight: 72,
+  headerGap: 12,
+  /** Print navigation row: 168px / 2.23 (≥48dp target). */
+  navRowHeight: 75,
+  /** Print row/hero icon tile: 92-96px / 2.23. */
+  tileSize: 42,
+  /** Print island: 134px tall, 56px side/bottom margin. */
+  islandHeight: 60,
+  islandMargin: 25,
+  /** Print island selected-segment inset: 10px / 2.23. */
+  islandInset: 5,
 } as const;
 
 /** Tabular figures for stats, timers and any compared numbers. */
@@ -44,33 +53,48 @@ export const TABULAR_NUMBERS: Pick<TextStyle, "fontVariant"> = {
 };
 
 export interface TypeRoles {
-  /** Hero title (the one vivid surface): theme title tier, 800. */
+  /** Hero title (print 46-50px = 21dp at default scale), 800. */
   hero: { fontSize: number; lineHeight: number; fontWeight: "800" };
-  /** SectionHeader title: 17/800 at default scale. */
+  /** SectionHeader title: print 40px = 18/800 at default scale. */
   section: { fontSize: number; lineHeight: number; fontWeight: "800" };
-  /** Compact card / list-row title: 15/700 at default scale. */
+  /** Compact card / list-row title: print 37px = 17/700. */
   cardTitle: { fontSize: number; lineHeight: number; fontWeight: "700" };
-  /** Meta / caption line: 12/600 at default scale. */
+  /** Meta / caption line: print 29-30px = 13/600. */
   meta: { fontSize: number; lineHeight: number; fontWeight: "600" };
-  /** Big stat number: heading tier, extra-bold, tabular. */
+  /** Big stat number: print 52px = 23, extra-bold, tabular. */
   statValue: { fontSize: number; lineHeight: number; fontWeight: "800" };
 }
 
 /**
- * Typographic roles derived from the active theme + font scale.
- * label is 14 and caption 12 in the base themes, so section lands
- * at 17 and cardTitle at 15 exactly as proposed; minimalist
- * (label 13) and Material keep their proportionally smaller voice.
+ * Typographic roles derived from the active theme + font scale,
+ * landing on the identity-print sizes in the default theme
+ * (heading 17 / label 14 / caption 12 -> hero 21, section 18,
+ * card title 17, meta 13, stat 23); the other themes keep their
+ * proportionally larger/smaller voice from their own tiers.
  */
+const typeRolesCache = new WeakMap<TypographyTokens, TypeRoles>();
+
 export function typeRoles(typography: TypographyTokens): TypeRoles {
-  const sectionSize = typography.label + 6;
+  // Perf: stable identity per typography object, so components
+  // can memoize StyleSheet.create on [roles] without it changing
+  // every render. useTypography already memoizes its object.
+  const cached = typeRolesCache.get(typography);
+  if (cached) return cached;
+  const roles = computeTypeRoles(typography);
+  typeRolesCache.set(typography, roles);
+  return roles;
+}
+
+function computeTypeRoles(typography: TypographyTokens): TypeRoles {
+  const heroSize = typography.heading + 4;
+  const sectionSize = typography.label + 4;
   const cardTitleSize = typography.label + 3;
-  const metaSize = typography.caption + 2;
-  const statSize = typography.heading + 9;
+  const metaSize = typography.caption + 1;
+  const statSize = typography.heading + 6;
   return {
     hero: {
-      fontSize: typography.title,
-      lineHeight: typography.title * 1.15,
+      fontSize: heroSize,
+      lineHeight: heroSize * 1.15,
       fontWeight: "800",
     },
     section: { fontSize: sectionSize, lineHeight: sectionSize * 1.2, fontWeight: "800" },
@@ -178,8 +202,8 @@ export function metaLineText(parts: readonly (string | null | undefined)[]): str
  * No shimmer/animation (weak devices, reduced motion, calm).
  */
 export const SKELETON_GEOMETRY = {
-  heroHeight: 216,
-  compactCardHeight: 112,
+  heroHeight: 184,
+  compactCardHeight: 128,
   navRowHeight: RHYTHM.navRowHeight,
   sectionHeaderHeight: 36,
 } as const;

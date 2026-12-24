@@ -12,7 +12,12 @@
  * Copy is invitation-only: no guilt, no loss threats, rest planned.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import { localDateKey, type Attempt } from "@study-platform/core";

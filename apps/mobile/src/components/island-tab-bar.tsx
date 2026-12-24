@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -57,7 +63,7 @@ interface IslandTabProps {
   onLongPress: () => void;
 }
 
-function IslandTab({
+const IslandTab = memo(function IslandTab({
   label,
   accessibilityLabel,
   focused,
@@ -104,30 +110,39 @@ function IslandTab({
   const pill = theme.components.navigationIndicator === "pill";
   const color = focused ? theme.colors.onIslandSelected : theme.colors.onSurfaceMuted;
   const labelColor = pill && focused ? theme.colors.onSurface : color;
-  const styles = StyleSheet.create({
-    tab: {
-      flex: 1,
-      minHeight: 60,
-      paddingVertical: 6,
-      borderRadius: theme.shape.full,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 2,
-      paddingHorizontal: 2,
-      overflow: "hidden",
-    },
-    // Fixed 32dp icon slot: when a label wraps to two lines at
-    // large font scales the icon must not drift off the MD3
-    // indicator pill (which is positioned for a 32dp slot).
-    iconSlot: { height: 32, alignItems: "center", justifyContent: "center" },
-    label: {
-      fontSize: Math.max(11, typography.caption),
-      lineHeight: Math.max(11, typography.caption) * 1.15,
-      fontWeight: "700",
-      textAlign: "center",
-      maxWidth: "100%",
-    },
-  });
+  // Print island tab: icon glyph 42px = 19dp, label 25px =
+  // 11dp (bold only when selected, muted otherwise). MD3 pill
+  // themes keep their 32dp icon slot + caption label.
+  const labelSize = pill ? Math.max(11, typography.caption) : Math.max(11, typography.caption - 1);
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        tab: {
+          flex: 1,
+          minHeight: 50,
+          paddingVertical: 4,
+          borderRadius: theme.shape.full,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 1,
+          paddingHorizontal: 2,
+          overflow: "hidden",
+        },
+        iconSlot: {
+          height: pill ? 32 : 24,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        label: {
+          fontSize: labelSize,
+          lineHeight: labelSize * 1.15,
+          fontWeight: focused ? "700" : "600",
+          textAlign: "center",
+          maxWidth: "100%",
+        },
+      }),
+    [theme, pill, labelSize, focused],
+  );
   return (
     <Pressable
       {...press.handlers}
@@ -155,7 +170,11 @@ function IslandTab({
           }}
         >
           <Animated.View style={[styles.iconSlot, { transform: [{ scale: pop }] }]}>
-            <Icon name={focused ? icons.activeIcon : icons.icon} size={23} color={color} />
+            <Icon
+              name={focused ? icons.activeIcon : icons.icon}
+              size={pill ? 23 : 19}
+              color={color}
+            />
           </Animated.View>
           {/* M11: no truncation at large font scales; the tab grows. */}
           <Text style={[styles.label, { color: labelColor }]}>{label}</Text>
@@ -163,7 +182,7 @@ function IslandTab({
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 /**
  * Sessão viva Now Bar: during a timed session (simulado/Desafie-se)
@@ -219,9 +238,9 @@ function NowBar() {
     <GlassSurface
       style={{
         position: "absolute",
-        left: theme.spacing.md,
-        right: theme.spacing.md,
-        bottom: Math.max(insets.bottom, theme.spacing.md),
+        left: 25,
+        right: 25,
+        bottom: Math.max(insets.bottom + 12, 25),
         backgroundColor: theme.colors.islandSurface,
         borderRadius: theme.shape.island,
         borderCurve: theme.effects.cornerCurve,
@@ -238,18 +257,20 @@ function NowBar() {
       intensityScale={1.35}
       accessibilityRole="tablist"
     >
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          backgroundColor: theme.areas.practice.accent,
-          opacity: tintOpacity,
-        }}
-      />
+      {theme.effects.translucent ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            backgroundColor: theme.areas.practice.accent,
+            opacity: tintOpacity,
+          }}
+        />
+      ) : null}
       <Animated.View
         pointerEvents="none"
         style={{
@@ -388,8 +409,8 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
     animation.start();
     return () => animation.stop();
   }, [indicator, reduced, state.index, theme]);
-  if (nowBar) return <NowBar />;
-  const padding = theme.spacing.xs;
+  // Print selected-segment inset: 10px = 5dp on every side.
+  const padding = 5;
   const tabWidth = barWidth > 0 ? (barWidth - padding * 2) / state.routes.length : 0;
   const pill = theme.components.navigationIndicator === "pill";
   // MD3 active indicator: 64x32 pill centered behind the icon.
@@ -412,42 +433,50 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
       jellyOutput.push(islandJellyScaleX(index + 0.5, reduced));
     }
   }
-  const styles = StyleSheet.create({
-    wrapper: {
-      position: "absolute",
-      left: 20,
-      right: 20,
-      bottom: Math.max(insets.bottom, theme.spacing.md),
-      backgroundColor: theme.colors.islandSurface,
-      borderRadius: theme.shape.island,
-      borderCurve: theme.effects.cornerCurve,
-      borderWidth: theme.components.navigationBorderWidth,
-      borderColor: theme.colors.islandBorder,
-      flexDirection: "row",
-      padding,
-      overflow: "hidden",
-      ...shadowStyle(theme, theme.elevation.level3),
-    },
-    indicator: pill
-      ? {
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        wrapper: {
           position: "absolute",
-          top: padding + 4,
-          height: 32,
-          left: padding + (tabWidth - pillWidth) / 2,
-          width: pillWidth,
-          borderRadius: theme.shape.full,
-          backgroundColor: theme.colors.islandSelected,
-        }
-      : {
-          position: "absolute",
-          top: padding,
-          bottom: padding,
-          left: padding,
-          width: tabWidth,
-          borderRadius: theme.shape.full,
-          backgroundColor: theme.colors.islandSelected,
+          // Print island: 56px = 25dp side/bottom margin,
+          // 134px = 60dp tall (50dp tab + 5dp inset x2).
+          left: 25,
+          right: 25,
+          minHeight: 60,
+          bottom: Math.max(insets.bottom + 12, 25),
+          backgroundColor: theme.colors.islandSurface,
+          borderRadius: theme.shape.island,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          flexDirection: "row",
+          padding,
+          overflow: "hidden",
+          ...shadowStyle(theme, theme.elevation.level3),
         },
-  });
+        indicator: pill
+          ? {
+              position: "absolute",
+              top: padding + 4,
+              height: 32,
+              left: padding + (tabWidth - pillWidth) / 2,
+              width: pillWidth,
+              borderRadius: theme.shape.full,
+              backgroundColor: theme.colors.islandSelected,
+            }
+          : {
+              position: "absolute",
+              top: padding,
+              bottom: padding,
+              left: padding,
+              width: tabWidth,
+              borderRadius: theme.shape.full,
+              backgroundColor: theme.colors.islandSelected,
+            },
+      }),
+    [theme, insets.bottom, padding, pill, tabWidth, pillWidth],
+  );
+  if (nowBar) return <NowBar />;
   return (
     <GlassSurface
       style={styles.wrapper}
@@ -458,18 +487,22 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
       {/* Adaptive tint behind the glass: current area accent at a
           whisper opacity so vivid cards passing underneath never
           fight the labels. The glass stays translucent. */}
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          backgroundColor: theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent,
-          opacity: tintOpacity,
-        }}
-      />
+      {/* Print island is solid #24262D: no tint overlay outside
+          the translucent glass theme (also one less layer). */}
+      {theme.effects.translucent ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            backgroundColor: theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent,
+            opacity: tintOpacity,
+          }}
+        />
+      ) : null}
       {tabWidth > 0 ? (
         <Animated.View
           pointerEvents="none"

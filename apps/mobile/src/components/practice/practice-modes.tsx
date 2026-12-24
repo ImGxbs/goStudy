@@ -13,11 +13,14 @@
  * result. Attempts persist through the Stage 5 machinery.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../app-text";
+import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Question } from "@study-platform/core";
 import { formatPercent } from "@study-platform/i18n";
+import { goStudyBrand } from "@study-platform/theme";
 
 import { catalogName } from "../../catalog/catalog-logic";
 import { institutionForTrack } from "../../catalog/vestibulinho-logic";
@@ -70,12 +73,20 @@ import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
 import { SectionBack } from "../hub";
-import type { IconName } from "../icon";
+import { Icon, type IconName } from "../icon";
 import { QuestionAnnotationBar } from "../learning/annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { QuestionStemCard } from "../learning/question-stem";
-import { ChipRow, Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
+import {
+  AnswerHiddenNote,
+  AnswerPill,
+  ChipRow,
+  Notice,
+  QuestionChips,
+  QuestionMeta,
+  useLearningStyles,
+} from "../learning/shared";
 import { ListRow } from "../list-row";
 import { ProgressBar } from "../progress-bar";
 import {
@@ -108,12 +119,7 @@ import {
   repairChoiceFromDraft,
 } from "../learning-loops/learning-loops";
 import { RichText } from "../rich-text";
-import {
-  DelayedSkeleton,
-  MilestoneBanner,
-  MorphingActionPill,
-  QuestionSwap,
-} from "../../session/session-viva";
+import { DelayedSkeleton, MilestoneBanner, QuestionSwap } from "../../session/session-viva";
 import {
   MASTERY_NAME_KEYS,
   isMilestoneSession,
@@ -128,15 +134,14 @@ import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-miles
 import { OfflinePackCard } from "./offline-pack-card";
 
 const MODE_ICONS: Record<PracticeMode, IconName> = {
-  daily: "fire",
+  daily: "target",
   fixation: "target",
-  review: "book-refresh-outline",
-  challenge: "lightning-bolt",
-  simulado: "clipboard-text-outline",
+  review: "target",
+  challenge: "target",
+  simulado: "target",
 };
 const TOOLS_ICON: IconName = "toolbox-outline";
 const STREAK_ICON: IconName = "fire";
-const DONE_ICON: IconName = "check-circle";
 const PAUSED_ICON: IconName = "pause-circle-outline";
 const STEM_ITEM_KEY = "stem";
 const ANSWERS_ITEM_KEY = "answers";
@@ -528,38 +533,20 @@ function ModesHome({
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
-  const { streak, dailyDoneToday } = modesData;
-  const badgeLabel = dailyDoneToday
-    ? t("practice.modes.dailyDone")
-    : streak > 0
-      ? t("practice.modes.streak", { count: streak })
-      : undefined;
+  const { dailyDoneToday } = modesData;
+  const badgeLabel = t("declutter.principalBadge");
   return (
     <View style={styles.sections}>
-      {simuladoResume ? (
-        <Card accessibilityLabel={t("retention.simuladoResumeTitle")}>
-          <ListRow
-            icon={MODE_ICONS.simulado}
-            label={t("retention.simuladoResumeTitle")}
-            subtitle={t("retention.simuladoResumeBody")}
-            value={t("retention.simuladoResumeMeta", simuladoResume)}
-            onPress={onResumeSimulado}
-          />
-        </Card>
-      ) : null}
       <HeroCard
         area={theme.areas.ai}
-        gradient={["#E91E8C", "#8B3DFF"]}
+        gradient={["#FF2D96", "#913CFF"]}
         icon={MODE_ICONS.daily}
         title={t("practice.modes.dailyTitle")}
         subtitle={t("practice.modes.dailySubtitle")}
         badgeLabel={badgeLabel}
-        badgeIcon={dailyDoneToday ? DONE_ICON : STREAK_ICON}
         ctaLabel={dailyDoneToday ? t("practice.modes.dailyAgain") : t("practice.modes.dailyStart")}
         onPress={() => onStart("daily")}
       />
-      {/* Theory slice 4: honest near milestone in the hero area. */}
-      {modesData.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
       <>
         <FeatureCard
           area={theme.areas.study}
@@ -575,11 +562,6 @@ function ModesHome({
           icon={MODE_ICONS.review}
           title={t("practice.modes.reviewTitle")}
           subtitle={t("practice.modes.reviewSubtitle")}
-          meta={
-            modesData.dueWrongCount > 0
-              ? t("refinement.reviewDueMeta", { count: modesData.dueWrongCount })
-              : t("practice.modes.reviewMeta", { count: modesData.seenSubjectIds.size })
-          }
           onPress={() => onStart("review")}
         />
         <FeatureCard
@@ -599,6 +581,19 @@ function ModesHome({
           onPress={() => onStart("simulado")}
         />
       </>
+      <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
+      {modesData.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
+      {simuladoResume ? (
+        <Card accessibilityLabel={t("retention.simuladoResumeTitle")}>
+          <ListRow
+            icon={MODE_ICONS.simulado}
+            label={t("retention.simuladoResumeTitle")}
+            subtitle={t("retention.simuladoResumeBody")}
+            value={t("retention.simuladoResumeMeta", simuladoResume)}
+            onPress={onResumeSimulado}
+          />
+        </Card>
+      ) : null}
       <Card accessibilityLabel={t("practice.modes.toolsTitle")}>
         <ListRow
           area={theme.areas.settings}
@@ -990,6 +985,127 @@ function PreparingView({
 
 /* Session ------------------------------------------------------------------- */
 
+/**
+ * Print question header (generator screen_questao, PW920 / 2.23):
+ * plain back chevron + 18sp bold mode title + "3 de 5" counter,
+ * then an 11dp g-gradient progress bar on the ELEV track.
+ * Fill springs on the native driver (scaleX, transform origin
+ * left); reduced motion / low-end set it instantly.
+ */
+function SessionHeader({
+  title,
+  counter,
+  progressLabel,
+  fraction,
+  timerLabel,
+  timerUrgent,
+  backLabel,
+  onBack,
+}: {
+  title: string;
+  counter: string;
+  progressLabel: string;
+  fraction: number;
+  timerLabel: string | null;
+  timerUrgent: boolean;
+  backLabel: string;
+  onBack: () => void;
+}) {
+  const theme = useTheme();
+  const clamped = Math.max(0, Math.min(1, fraction));
+  const animated = useRef(new Animated.Value(clamped)).current;
+  useEffect(() => {
+    const animation = Animated.spring(animated, {
+      toValue: clamped,
+      damping: 22,
+      stiffness: 260,
+      mass: 1,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [animated, clamped]);
+  return (
+    <View style={headerStyles.wrap}>
+      <View style={headerStyles.row}>
+        <Pressable
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          hitSlop={8}
+          style={headerStyles.back}
+        >
+          <Icon name="chevron-left" size={26} color={theme.colors.onSurface} />
+        </Pressable>
+        <Text
+          style={[headerStyles.title, { color: theme.colors.onSurface }]}
+          accessibilityRole="header"
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+        {timerLabel ? (
+          <Text
+            style={[
+              headerStyles.timer,
+              { color: timerUrgent ? theme.colors.error : theme.colors.warning },
+            ]}
+          >
+            {timerLabel}
+          </Text>
+        ) : null}
+        <Text style={[headerStyles.counter, { color: theme.colors.onSurfaceMuted }]}>
+          {counter}
+        </Text>
+      </View>
+      <View
+        style={[headerStyles.track, { backgroundColor: theme.colors.surfaceContainerHigh }]}
+        accessibilityRole="progressbar"
+        accessibilityLabel={progressLabel}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      >
+        <Animated.View
+          style={[headerStyles.fill, { transform: [{ scaleX: animated }] }]}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+const headerStyles = StyleSheet.create({
+  wrap: { gap: 18 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 32 },
+  back: {
+    width: 32,
+    height: 48,
+    marginVertical: -8,
+    alignItems: "flex-start",
+    justifyContent: "center",
+  },
+  title: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "700" },
+  timer: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  counter: { fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  track: { height: 11, borderRadius: 999, overflow: "hidden" },
+  fill: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 999,
+    overflow: "hidden",
+    transformOrigin: "0% 50%",
+  },
+});
+
 function SessionView({
   session,
   selection,
@@ -1187,7 +1303,9 @@ function SessionView({
     const deadline = startedAt.current + session.timeLimitSeconds * 1000;
     const tick = () => {
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setRemaining(left);
+      // Perf: 500ms tick for deadline accuracy, but state (and the
+      // whole session re-render) only changes once per second.
+      setRemaining((previous) => (previous === left ? previous : left));
       if (left <= 0) void finish();
     };
     tick();
@@ -1349,14 +1467,42 @@ function SessionView({
   const showFeedback = immediate && attempt !== null;
   const repairSession = repairSessions[question.id] ?? null;
   const repairFeedback = repairSession?.phase === "repair_feedback" ? repairSession.feedback : null;
-  const disabledChoices = repairSession ? disabledRepairChoices(repairSession) : [];
-  const disabledMcIndexes = new Set(
-    disabledChoices.flatMap((choice) =>
-      choice.type === "multiple_choice" ? [choice.selectedIndex] : [],
-    ),
+  // Perf: stable identities so memoized stem/alternatives skip
+  // re-renders on timer ticks and unrelated session state.
+  const disabledMcIndexes = useMemo(
+    () =>
+      new Set(
+        (repairSession ? disabledRepairChoices(repairSession) : []).flatMap((choice) =>
+          choice.type === "multiple_choice" ? [choice.selectedIndex] : [],
+        ),
+      ),
+    [repairSession],
   );
-  const disabledTfValue =
-    disabledChoices.find((choice) => choice.type === "true_false")?.value ?? null;
+  const disabledTfValue = useMemo(
+    () =>
+      (repairSession ? disabledRepairChoices(repairSession) : []).find(
+        (choice) => choice.type === "true_false",
+      )?.value ?? null,
+    [repairSession],
+  );
+  const answerFeedback = useMemo(
+    () =>
+      showFeedback && attempt ? { isCorrect: attempt.isCorrect, signalKey: attempt.id } : null,
+    [attempt, showFeedback],
+  );
+  const onDraftChange = useCallback(
+    (next: AnswerDraft) => setDrafts((previous) => ({ ...previous, [question.id]: next })),
+    [question.id],
+  );
+  const onConfidenceChange = useCallback(
+    (value: ConfidenceValue) =>
+      setConfidences((previous) => ({ ...previous, [question.id]: value })),
+    [question.id],
+  );
+  const onHintLevel = useCallback(
+    (level: number) => setHintLevels((previous) => ({ ...previous, [question.id]: level })),
+    [question.id],
+  );
   // Next/previous/map jumps land on the new stem, not wherever the
   // previous question's confirm button left the scroll position.
   const screenScroll = useScreenScroll();
@@ -1382,6 +1528,193 @@ function SessionView({
       }}
       style={styles.sections}
     >
+      <SessionHeader
+        title={t(`practice.modes.${session.mode}Title`)}
+        counter={t("practice.modes.progressShort", {
+          current: index + 1,
+          total: session.questions.length,
+        })}
+        progressLabel={t("practice.modes.progress", {
+          current: index + 1,
+          total: session.questions.length,
+        })}
+        fraction={(index + 1) / session.questions.length}
+        timerLabel={
+          remaining !== null ? t("practice.modes.timeLeft", { time: formatClock(remaining) }) : null
+        }
+        timerUrgent={remaining !== null && remaining <= 60}
+        backLabel={t("practice.modes.quitSession")}
+        onBack={quit}
+      />
+
+      {/* Sessão viva: stem + alternatives swap with exit rotation
+          and ≤4 stagger; progress bar above and the morphing
+          action pill below persist, so the next tap never waits. */}
+      <QuestionSwap
+        swapKey={question.id}
+        items={[
+          <QuestionStemCard
+            key={STEM_ITEM_KEY}
+            prompt={question.prompt}
+            meta={
+              <QuestionChips
+                question={question}
+                subject={subjectName(question.subjectId)}
+                topic={topicName(question.topicId)}
+              />
+            }
+          >
+            <QuestionReadAloud question={question} />
+          </QuestionStemCard>,
+          <View key={ANSWERS_ITEM_KEY} style={[styles.actions, { marginTop: 5 }]}>
+            <AnswerInput
+              question={question}
+              draft={draft}
+              disabled={showFeedback || repairFeedback !== null || paused}
+              disabledMcIndexes={disabledMcIndexes}
+              disabledTfValue={disabledTfValue}
+              feedback={answerFeedback}
+              onChange={onDraftChange}
+            />
+            {repairFeedback ? (
+              <RepairFeedbackPanel
+                feedback={repairFeedback}
+                busy={busy}
+                onRetry={() => {
+                  if (!repairSession) return;
+                  setRepairSessions((previous) => ({
+                    ...previous,
+                    [question.id]: beginRepairRetry(repairSession),
+                  }));
+                  setDrafts((previous) => ({
+                    ...previous,
+                    [question.id]: { ...draft, mcIndex: null, tfValue: null },
+                  }));
+                }}
+                onGiveUp={() => {
+                  if (!repairSession) return;
+                  setRepairSessions((previous) => ({
+                    ...previous,
+                    [question.id]: giveUpRepair(repairSession),
+                  }));
+                  void recordImmediate(
+                    undefined,
+                    undefined,
+                    Math.max(1, hintLevels[question.id] ?? 0),
+                  );
+                }}
+              />
+            ) : null}
+            {repairSession?.phase === "repair_attempt" && !attempt ? (
+              <Notice
+                tone="primary"
+                icon="refresh"
+                text={t("learningLoops.repairRetry.retryPrompt")}
+              />
+            ) : null}
+            {needsAnswer ? (
+              <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+            ) : null}
+            {paused ? (
+              <View style={styles.actions}>
+                <Notice
+                  tone="warning"
+                  icon={PAUSED_ICON}
+                  text={[t("sessionViva.pausedTitle"), t("sessionViva.pausedBody")].join(". ")}
+                />
+                <AppButton
+                  label={t("sessionViva.pausedResume")}
+                  icon="play"
+                  variant="primary"
+                  onPress={togglePause}
+                />
+              </View>
+            ) : null}
+            {showFeedback && attempt ? (
+              <View style={styles.actions}>
+                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+                {repairedIds.includes(question.id) ? (
+                  <Notice
+                    tone="success"
+                    icon="check-circle-outline"
+                    text={t("learningLoops.repairRetry.repaired")}
+                  />
+                ) : null}
+                <CalibrationFeedback question={question} attempt={attempt} />
+              </View>
+            ) : null}
+            {immediate && essayRevealed && !attempt ? (
+              <View style={styles.actions}>
+                <AnswerKeyView question={question} />
+                <Notice
+                  tone="primary"
+                  icon="information-outline"
+                  text={t("practice.essaySelfHint")}
+                />
+                <View style={styles.actions}>
+                  <View>
+                    <AppButton
+                      label={t("practice.essaySelfCorrect")}
+                      icon="check"
+                      variant="primary"
+                      busy={busy}
+                      onPress={() => void recordImmediate(true)}
+                    />
+                  </View>
+                  <View>
+                    <AppButton
+                      label={t("practice.essaySelfIncorrect")}
+                      icon="close"
+                      variant="danger"
+                      busy={busy}
+                      onPress={() => void recordImmediate(false)}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : null}
+          </View>,
+        ]}
+      />
+
+      {/* Print flow: note, then the full-width Responder pill.
+          Real extras (bookmark/confidence/hint) and session
+          notices live below it, never above the question. */}
+      {!showFeedback && !essayRevealed && !repairFeedback ? <AnswerHiddenNote /> : null}
+      {(showFeedback && attempt) || (!essayRevealed && !repairFeedback) ? (
+        <AnswerPill
+          label={
+            showFeedback
+              ? isLast
+                ? t("practice.modes.finishSession")
+                : t("practice.modes.nextQuestion")
+              : immediate && question.type === "essay"
+                ? t("practice.essayReveal")
+                : t("practice.modes.answer")
+          }
+          busy={showFeedback ? false : busy}
+          disabled={showFeedback ? false : paused}
+          onPress={() =>
+            showFeedback ? (isLast ? void finish() : goTo(index + 1)) : void confirm()
+          }
+        />
+      ) : null}
+
+      {/* R2.12: bookmark anytime (incl. simulado); note post-answer only. */}
+      <QuestionAnnotationBar question={question} noteVisible={showFeedback || essayRevealed} />
+      {!showFeedback && !essayRevealed && !repairFeedback ? (
+        <ConfidenceChips value={confidences[question.id] ?? null} onChange={onConfidenceChange} />
+      ) : null}
+      {immediate && !attempt && !essayRevealed && !repairFeedback ? (
+        <HintPanel
+          question={question}
+          attempt={null}
+          subjectName={subjectName(question.subjectId)}
+          topicName={topicName(question.topicId)}
+          hasAttemptDraft={hasDraftAttempt(draft)}
+          onHintLevel={onHintLevel}
+        />
+      ) : null}
       {session.essaySlot ? (
         <Notice
           tone="primary"
@@ -1463,229 +1796,6 @@ function SessionView({
           })}
         />
       ) : null}
-      <View style={styles.rowActions}>
-        <Chip
-          label={t("practice.modes.progress", {
-            current: index + 1,
-            total: session.questions.length,
-          })}
-          icon={MODE_ICONS[session.mode]}
-          tone="primary"
-        />
-        {remaining !== null ? (
-          <Chip
-            label={t("practice.modes.timeLeft", { time: formatClock(remaining) })}
-            icon="timer-outline"
-            tone={remaining <= 60 ? "error" : "warning"}
-          />
-        ) : null}
-        {!immediate ? (
-          <Chip
-            label={t("practice.modes.answeredCount", {
-              answered: answeredCount,
-              total: session.questions.length,
-            })}
-            icon="check-circle-outline"
-          />
-        ) : null}
-      </View>
-      <ProgressBar
-        value={(index + (showFeedback ? 1 : 0)) / session.questions.length}
-        accessibilityLabel={t("practice.modes.progress", {
-          current: index + 1,
-          total: session.questions.length,
-        })}
-      />
-
-      {/* Sessão viva: stem + alternatives swap with exit rotation
-          and ≤4 stagger; progress bar above and the morphing
-          action pill below persist, so the next tap never waits. */}
-      <QuestionSwap
-        swapKey={question.id}
-        items={[
-          <QuestionStemCard
-            key={STEM_ITEM_KEY}
-            prompt={question.prompt}
-            meta={
-              <QuestionMeta
-                question={question}
-                subject={subjectName(question.subjectId)}
-                topic={topicName(question.topicId)}
-                extra={
-                  session.discriminationIds?.includes(question.id)
-                    ? t("learningScience.discriminationChip")
-                    : null
-                }
-              />
-            }
-          >
-            <QuestionReadAloud question={question} />
-          </QuestionStemCard>,
-          <Card key={ANSWERS_ITEM_KEY}>
-            <AnswerInput
-              question={question}
-              draft={draft}
-              disabled={showFeedback || repairFeedback !== null || paused}
-              disabledMcIndexes={disabledMcIndexes}
-              disabledTfValue={disabledTfValue}
-              feedback={
-                showFeedback && attempt
-                  ? { isCorrect: attempt.isCorrect, signalKey: attempt.id }
-                  : null
-              }
-              onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
-            />
-            {repairFeedback ? (
-              <RepairFeedbackPanel
-                feedback={repairFeedback}
-                busy={busy}
-                onRetry={() => {
-                  if (!repairSession) return;
-                  setRepairSessions((previous) => ({
-                    ...previous,
-                    [question.id]: beginRepairRetry(repairSession),
-                  }));
-                  setDrafts((previous) => ({
-                    ...previous,
-                    [question.id]: { ...draft, mcIndex: null, tfValue: null },
-                  }));
-                }}
-                onGiveUp={() => {
-                  if (!repairSession) return;
-                  setRepairSessions((previous) => ({
-                    ...previous,
-                    [question.id]: giveUpRepair(repairSession),
-                  }));
-                  void recordImmediate(
-                    undefined,
-                    undefined,
-                    Math.max(1, hintLevels[question.id] ?? 0),
-                  );
-                }}
-              />
-            ) : null}
-            {repairSession?.phase === "repair_attempt" && !attempt ? (
-              <Notice
-                tone="primary"
-                icon="refresh"
-                text={t("learningLoops.repairRetry.retryPrompt")}
-              />
-            ) : null}
-            {needsAnswer ? (
-              <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-            ) : null}
-            {paused ? (
-              <View style={styles.actions}>
-                <Notice
-                  tone="warning"
-                  icon={PAUSED_ICON}
-                  text={[t("sessionViva.pausedTitle"), t("sessionViva.pausedBody")].join(". ")}
-                />
-                <AppButton
-                  label={t("sessionViva.pausedResume")}
-                  icon="play"
-                  variant="primary"
-                  onPress={togglePause}
-                />
-              </View>
-            ) : null}
-            {/* R2.12: bookmark anytime (incl. simulado); note post-answer only. */}
-            <QuestionAnnotationBar
-              question={question}
-              noteVisible={showFeedback || essayRevealed}
-            />
-            {!showFeedback && !essayRevealed && !repairFeedback ? (
-              <ConfidenceChips
-                value={confidences[question.id] ?? null}
-                onChange={(value) =>
-                  setConfidences((previous) => ({ ...previous, [question.id]: value }))
-                }
-              />
-            ) : null}
-            {immediate && !attempt && !essayRevealed && !repairFeedback ? (
-              <HintPanel
-                question={question}
-                attempt={null}
-                subjectName={subjectName(question.subjectId)}
-                topicName={topicName(question.topicId)}
-                hasAttemptDraft={hasDraftAttempt(draft)}
-                onHintLevel={(level) =>
-                  setHintLevels((previous) => ({ ...previous, [question.id]: level }))
-                }
-              />
-            ) : null}
-            {showFeedback && attempt ? (
-              <View style={styles.actions}>
-                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
-                {repairedIds.includes(question.id) ? (
-                  <Notice
-                    tone="success"
-                    icon="check-circle-outline"
-                    text={t("learningLoops.repairRetry.repaired")}
-                  />
-                ) : null}
-                <CalibrationFeedback question={question} attempt={attempt} />
-              </View>
-            ) : null}
-            {immediate && essayRevealed && !attempt ? (
-              <View style={styles.actions}>
-                <AnswerKeyView question={question} />
-                <Notice
-                  tone="primary"
-                  icon="information-outline"
-                  text={t("practice.essaySelfHint")}
-                />
-                <View style={styles.actions}>
-                  <View>
-                    <AppButton
-                      label={t("practice.essaySelfCorrect")}
-                      icon="check"
-                      variant="primary"
-                      busy={busy}
-                      onPress={() => void recordImmediate(true)}
-                    />
-                  </View>
-                  <View>
-                    <AppButton
-                      label={t("practice.essaySelfIncorrect")}
-                      icon="close"
-                      variant="danger"
-                      busy={busy}
-                      onPress={() => void recordImmediate(false)}
-                    />
-                  </View>
-                </View>
-              </View>
-            ) : null}
-          </Card>,
-        ]}
-      />
-
-      {/* Verify → Continue: ONE morphing pill instance whose
-          label/icon/action swap in place, pressable in the same
-          frame feedback lands. */}
-      {(showFeedback && attempt) || (!essayRevealed && !repairFeedback) ? (
-        <MorphingActionPill
-          morphKey={showFeedback ? `continue-${question.id}` : `verify-${question.id}`}
-          label={
-            showFeedback
-              ? isLast
-                ? t("practice.modes.finishSession")
-                : t("practice.modes.nextQuestion")
-              : immediate && question.type === "essay"
-                ? t("practice.essayReveal")
-                : t("practice.modes.confirmAnswer")
-          }
-          icon={showFeedback ? "chevron-right" : "check"}
-          variant="primary"
-          busy={showFeedback ? false : busy}
-          disabled={showFeedback ? false : paused}
-          onPress={() =>
-            showFeedback ? (isLast ? void finish() : goTo(index + 1)) : void confirm()
-          }
-        />
-      ) : null}
-
       {showFeedback && attempt ? (
         <Card>
           {question.type !== "essay" ? <AnswerKeyView question={question} /> : null}
@@ -1753,13 +1863,6 @@ function SessionView({
           />
         </View>
       ) : null}
-
-      <AppButton
-        label={t("practice.modes.quitSession")}
-        icon="close"
-        variant="ghost"
-        onPress={quit}
-      />
     </View>
   );
 }

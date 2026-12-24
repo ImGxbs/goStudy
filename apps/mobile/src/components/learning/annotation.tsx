@@ -12,7 +12,10 @@
  * stored note only in those same contexts.
  */
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import {
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Question, Tag, TagAssignment } from "@study-platform/core";

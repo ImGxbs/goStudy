@@ -6,7 +6,10 @@
  * errors get contrastive feedback (hypercorrection), lucky
  * guesses are told they return to confirm mastery.
  */
-import { Text, View } from "react-native";
+import {
+  View,
+} from "react-native";
+import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Question } from "@study-platform/core";

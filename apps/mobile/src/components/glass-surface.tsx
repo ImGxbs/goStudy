@@ -110,13 +110,25 @@ class GlassBlurBoundary extends Component<
   }
 }
 
-/** Soft-shadow style from theme tokens paired with an elevation dp. */
+/**
+ * Soft-shadow style from theme tokens paired with an elevation dp.
+ * Perf: the default goStudy theme is flat (elevation tokens 0,
+ * shadowOpacity 0 — exactly like the prints), so this returns a
+ * bare { elevation: 0 } and no card pays shadow rendering while
+ * scrolling. On Android the shadow* props are dropped entirely
+ * (elevation alone drives the native shadow; carrying both made
+ * HWUI rasterize a second blurred shadow per card) and elevation
+ * is capped at 4dp — deeper shadows on dozens of scrolling cards
+ * were a concrete lag cause, and 4dp still separates floaters.
+ */
 export function shadowStyle(theme: Theme, elevationDp: number): ViewStyle {
   if (theme.effects.shadowOpacity <= 0 || elevationDp <= 0) {
     return { elevation: 0 };
   }
+  if (Platform.OS === "android") {
+    return { elevation: Math.min(elevationDp, 4) };
+  }
   return {
-    elevation: elevationDp,
     shadowColor: theme.colors.shadow,
     shadowOpacity: theme.effects.shadowOpacity,
     shadowRadius: theme.effects.shadowRadius,
@@ -188,8 +200,12 @@ export function GlassSurface({
     const frame = requestAnimationFrame(() => setArmed(true));
     return () => cancelAnimationFrame(frame);
   }, [useBlur]);
+  // Perf: the specular gradient is one LinearGradient per glass
+  // surface; a hub mounts dozens. Only the static native-blur
+  // surfaces (header action, sticky bar) keep the light-catch
+  // line — scrolling cards keep their bright glass border.
   const specularLine =
-    effects.translucent && specular && !lowEnd ? (
+    effects.translucent && specular && nativeBlur && !lowEnd ? (
       <LinearGradient
         colors={["transparent", theme.colors.specular, "transparent"]}
         start={{ x: 0, y: 0 }}
@@ -261,28 +277,23 @@ export function AmbientBackground() {
         end={{ x: 1, y: 1 }}
         style={[StyleSheet.absoluteFill, { opacity: ambientOpacity * 0.55 }]}
       />
+      {/* One disc per blob (was three stacked discs each = 12
+          translucent layers under every glass screen). */}
       {blobs.map((blob, index) => (
-        <View key={index} pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {[1, 0.72, 0.46].map((scale) => (
-            <View
-              key={scale}
-              style={{
-                position: "absolute",
-                width: blob.size * scale,
-                height: blob.size * scale,
-                borderRadius: theme.shape.full,
-                backgroundColor: blob.color,
-                opacity: ambientOpacity * 0.16,
-                ...(blob.top !== undefined
-                  ? { top: blob.top + (blob.size * (1 - scale)) / 2 }
-                  : { bottom: (blob.bottom ?? 0) + (blob.size * (1 - scale)) / 2 }),
-                ...(blob.left !== undefined
-                  ? { left: blob.left + (blob.size * (1 - scale)) / 2 }
-                  : { right: (blob.right ?? 0) + (blob.size * (1 - scale)) / 2 }),
-              }}
-            />
-          ))}
-        </View>
+        <View
+          key={index}
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            width: blob.size,
+            height: blob.size,
+            borderRadius: theme.shape.full,
+            backgroundColor: blob.color,
+            opacity: ambientOpacity * 0.22,
+            ...(blob.top !== undefined ? { top: blob.top } : { bottom: blob.bottom ?? 0 }),
+            ...(blob.left !== undefined ? { left: blob.left } : { right: blob.right ?? 0 }),
+          }}
+        />
       ))}
     </View>
   );

@@ -1,5 +1,11 @@
-import type { ReactNode } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useMemo, type ReactNode } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./app-text";
 
 import { usePressMotion } from "../motion";
 
@@ -29,7 +35,7 @@ interface SectionHeaderProps {
  * >=48dp text action. The badge wash is area.accent at low alpha
  * (primary when no area), never a gradient.
  */
-export function SectionHeader({
+export const SectionHeader = memo(function SectionHeader({
   title,
   subtitle,
   actionLabel,
@@ -44,52 +50,56 @@ export function SectionHeader({
   const roles = typeRoles(typography);
   const accent = area ? area.accent : theme.colors.primary;
   const badge = accentBadge(theme, accent);
-  const styles = StyleSheet.create({
-    container: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
-    badge: {
-      width: 36,
-      height: 36,
-      borderRadius: theme.shape.tile,
-      borderCurve: theme.effects.cornerCurve,
-      borderWidth: 1,
-      // On a vivid area surface the wash would vanish into the
-      // gradient; the glass tile tokens carry it there instead.
-      borderColor: surfaceArea ? surfaceArea.glassBorder : badge.borderColor,
-      backgroundColor: surfaceArea ? surfaceArea.glassSurface : badge.backgroundColor,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    texts: { flex: 1, minWidth: 0, gap: 2 },
-    title: {
-      color: surfaceArea ? surfaceArea.onContainer : theme.colors.onSurface,
-      ...roles.section,
-    },
-    // Emphasis budget type tiers: subtitle/action are meta tier
-    // (weight carries the difference), so a hub screen stays in
-    // hero/content/meta sizes instead of adding a label size.
-    subtitle: {
-      color: surfaceArea ? surfaceArea.onContainerMuted : theme.colors.onSurfaceMuted,
-      ...roles.meta,
-      fontWeight: "500",
-    },
-    action: {
-      minHeight: 48,
-      justifyContent: "center",
-      paddingHorizontal: theme.spacing.sm,
-      // Long en-US action labels wrap in their own column instead
-      // of squeezing the title into mid-word breaks.
-      flexShrink: 1,
-      minWidth: 0,
-      maxWidth: "45%",
-    },
-    actionLabel: {
-      color: surfaceArea ? surfaceArea.onContainer : accent,
-      ...roles.meta,
-      fontWeight: "800",
-      textAlign: "right",
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+        badge: {
+          width: 36,
+          height: 36,
+          borderRadius: theme.shape.tile,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth: 1,
+          // On a vivid area surface the wash would vanish into the
+          // gradient; the glass tile tokens carry it there instead.
+          borderColor: surfaceArea ? surfaceArea.glassBorder : badge.borderColor,
+          backgroundColor: surfaceArea ? surfaceArea.glassSurface : badge.backgroundColor,
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        },
+        texts: { flex: 1, minWidth: 0, gap: 2 },
+        title: {
+          color: surfaceArea ? surfaceArea.onContainer : theme.colors.onSurface,
+          ...roles.section,
+        },
+        // Emphasis budget type tiers: subtitle/action are meta tier
+        // (weight carries the difference), so a hub screen stays in
+        // hero/content/meta sizes instead of adding a label size.
+        subtitle: {
+          color: surfaceArea ? surfaceArea.onContainerMuted : theme.colors.onSurfaceMuted,
+          ...roles.meta,
+          fontWeight: "500",
+        },
+        action: {
+          minHeight: 48,
+          justifyContent: "center",
+          paddingHorizontal: theme.spacing.sm,
+          // Long en-US action labels wrap in their own column instead
+          // of squeezing the title into mid-word breaks.
+          flexShrink: 1,
+          minWidth: 0,
+          maxWidth: "45%",
+        },
+        actionLabel: {
+          color: surfaceArea ? surfaceArea.onContainer : accent,
+          ...roles.meta,
+          fontWeight: "800",
+          textAlign: "right",
+        },
+      }),
+    [theme, roles, surfaceArea, accent, badge.backgroundColor, badge.borderColor],
+  );
   return (
     <View style={styles.container}>
       <View style={styles.texts}>
@@ -112,7 +122,7 @@ export function SectionHeader({
       ) : null}
     </View>
   );
-}
+});
 
 /**
  * A titled section: header glued to its content (8dp) so grouping
