@@ -1,0 +1,62 @@
+# Simulado starts a full session (counter + question navigator),
+# answering advances to question 2. No-repeat / no mega-question
+# dedup itself is proven by unit tests
+# (dedupSimuladoQuestions in practice-logic.test.ts): Maestro
+# cannot compare question stems across screens reliably, so this
+# flow proves the session surface + advance on a real device and
+# screenshots Q1/Q2 for eyeball comparison.
+# Prerequisite: profile with a goal/subjects.
+appId: app.gostudy
+tags:
+  - smoke
+  - simulado
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-practice"
+    timeout: 30000
+- tapOn:
+    id: "tab-practice"
+- scrollUntilVisible:
+    element:
+      id: "practice-mode-simulado"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "practice-mode-simulado"
+- extendedWaitUntil:
+    visible: "Escolha o curso ou vestibular"
+    timeout: 30000
+- tapOn:
+    id: "simulado-track-0"
+- scrollUntilVisible:
+    element:
+      id: "practice-mode-start"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "practice-mode-start"
+- extendedWaitUntil:
+    visible:
+      id: "question-option-0"
+    timeout: 180000
+# Total depends on the chosen track format (40-60 generic).
+- assertVisible: "1 de [0-9]+"
+- assertVisible:
+    id: "session-navigator"
+- assertVisible:
+    id: "answer-pill"
+    above:
+      id: "tab-practice"
+- takeScreenshot: simulado-q1
+- tapOn:
+    id: "question-option-0"
+- tapOn:
+    id: "answer-pill"
+# Simulado: gabarito only at the result; answering advances.
+- extendedWaitUntil:
+    visible: "2 de [0-9]+"
+    timeout: 30000
+- assertNotVisible: "Resposta correta"
+- takeScreenshot: simulado-q2

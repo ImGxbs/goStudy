@@ -1,0 +1,45 @@
+# Anki grade buttons (De novo/Difícil/Bom/Fácil) all visible
+# after flipping an expanded flashcard in a review session.
+# Conditional: only when a flashcard preview is on Home and the
+# expanded card is in grade mode; otherwise a no-op pass (same
+# adaptive pattern as flashcard-expand.yaml).
+appId: app.gostudy
+tags:
+  - smoke
+  - flashcard
+  - anki
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-index"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "flashcard-preview"
+    commands:
+      - tapOn:
+          id: "flashcard-preview"
+      - extendedWaitUntil:
+          visible:
+            id: "flashcard-expanded-card"
+          timeout: 15000
+      - tapOn:
+          id: "flashcard-flip"
+      - runFlow:
+          when:
+            visible:
+              id: "flashcard-grade-again"
+          commands:
+            - assertVisible:
+                id: "flashcard-grade-hard"
+            - assertVisible:
+                id: "flashcard-grade-good"
+            - assertVisible:
+                id: "flashcard-grade-easy"
+            - assertVisible: "De novo"
+            - takeScreenshot: anki-grades
+      - tapOn:
+          id: "flashcard-close"
+- takeScreenshot: anki-grades-done

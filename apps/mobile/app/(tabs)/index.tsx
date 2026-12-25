@@ -324,8 +324,44 @@ export default function HomeScreen() {
 
   // 1-tap budgets: Questões do dia starts the daily session;
   // flashcards review inline in the Home carousel. No hub between.
-  const openFlashcardsSection = () =>
-    router.navigate({ pathname: "/practice", params: { section: "flashcards" } });
+  const openFlashcardsSection = useCallback(
+    () => router.navigate({ pathname: "/practice", params: { section: "flashcards" } }),
+    [router],
+  );
+  // Flashcard carousel props memoized: inline filter/sort/slice +
+  // inline callbacks gave the (now memoized) carousel a new cards
+  // array and new functions on EVERY Home render, re-rendering all
+  // 12 cards. Due set only changes when refinement data reloads.
+  const dueFlashcards = useMemo(
+    () =>
+      (refinement?.flashcards ?? [])
+        .filter((card) => !card.deletedAt && card.dueAt <= new Date().toISOString())
+        .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+        .slice(0, HOME_CAROUSEL_LIMIT),
+    [refinement?.flashcards],
+  );
+  const flashcardSubjectName = useCallback(
+    (card: { subjectId: string }) =>
+      refinement?.subjects.find((subject) => subject.id === card.subjectId)?.name ??
+      t("declutter.flashcardsDueTitle"),
+    [refinement?.subjects, t],
+  );
+  const handleFlashcardsReviewed = useCallback(() => {
+    void Promise.allSettled([loadRefinementData(), getLearningStats()]).then(
+      ([nextRefinement, nextLearning]) => {
+        if (nextRefinement.status === "fulfilled") {
+          setRefinement(nextRefinement.value);
+        }
+        if (nextLearning.status === "fulfilled" && nextLearning.value) {
+          setLearning({
+            due: nextLearning.value.dueFlashcards,
+            total: nextLearning.value.flashcards,
+            reviewsTotal: nextLearning.value.reviewsTotal,
+          });
+        }
+      },
+    );
+  }, []);
   const openDaily = () => router.navigate({ pathname: "/practice", params: { section: "daily" } });
   const openPracticeHub = () =>
     router.navigate({ pathname: "/practice", params: { section: undefined } });
@@ -638,7 +674,11 @@ export default function HomeScreen() {
         return (
           <HeroCard
             area={theme.areas.practice}
-            icon={continueEntry.topic ? profileModuleIcon(continueEntry.subject.name, continueEntry.topic.name) : profileSubjectIcon(continueEntry.subject)}
+            icon={
+              continueEntry.topic
+                ? profileModuleIcon(continueEntry.subject.name, continueEntry.topic.name)
+                : profileSubjectIcon(continueEntry.subject)
+            }
             title={
               [continueEntry.subject.name, continueEntry.topic?.name].filter(Boolean).join(" · ") ||
               continueEntry.lesson.title
@@ -696,6 +736,7 @@ export default function HomeScreen() {
           : t("home.greetingNoProfile")
       }
       subtitle={t("declutter.homeSubtitle")}
+      showBrandIcon
       headerAction={{
         icon: "cog-outline",
         label: t("declutter.settingsOpen"),
@@ -790,32 +831,11 @@ export default function HomeScreen() {
                       Due cards come from the refinement load Home
                       already does — no extra query, no lag. */}
                   <HomeFlashcardCarousel
-                    cards={(refinement?.flashcards ?? [])
-                      .filter((card) => !card.deletedAt && card.dueAt <= new Date().toISOString())
-                      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-                      .slice(0, HOME_CAROUSEL_LIMIT)}
+                    cards={dueFlashcards}
                     totalFlashcards={learning?.total ?? 0}
-                    subjectName={(card) =>
-                      refinement?.subjects.find((subject) => subject.id === card.subjectId)?.name ??
-                      t("declutter.flashcardsDueTitle")
-                    }
+                    subjectName={flashcardSubjectName}
                     onOpenSection={openFlashcardsSection}
-                    onReviewed={() => {
-                      void Promise.allSettled([loadRefinementData(), getLearningStats()]).then(
-                        ([nextRefinement, nextLearning]) => {
-                          if (nextRefinement.status === "fulfilled") {
-                            setRefinement(nextRefinement.value);
-                          }
-                          if (nextLearning.status === "fulfilled" && nextLearning.value) {
-                            setLearning({
-                              due: nextLearning.value.dueFlashcards,
-                              total: nextLearning.value.flashcards,
-                              reviewsTotal: nextLearning.value.reviewsTotal,
-                            });
-                          }
-                        },
-                      );
-                    }}
+                    onReviewed={handleFlashcardsReviewed}
                   />
                   {nextSubjectRow ? (
                     <FeatureCard

@@ -1,0 +1,54 @@
+# Fixação fills its 10 questions (external-user regression,
+# 2026-12-23: Fixação stuck loading / sometimes <10) and the
+# Responder pill sits fixed ABOVE the floating island (Gabriel:
+# island stays exactly as is). Prerequisite: profile with a goal
+# and subjects (onboarding-goal.yaml first on a fresh install).
+appId: app.gostudy
+tags:
+  - smoke
+  - fixation
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-practice"
+    timeout: 30000
+- tapOn:
+    id: "tab-practice"
+- extendedWaitUntil:
+    visible:
+      id: "practice-mode-fixation"
+    timeout: 30000
+- tapOn:
+    id: "practice-mode-fixation"
+- extendedWaitUntil:
+    visible: "Escolha a matéria"
+    timeout: 30000
+- tapOn:
+    id: "fixation-subject-0"
+- scrollUntilVisible:
+    element:
+      id: "practice-mode-start"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "practice-mode-start"
+# Fill chain (bank first, then official sources) can take a while
+# on first use; a filled session shows question 1 of 10.
+- extendedWaitUntil:
+    visible:
+      id: "question-option-0"
+    timeout: 180000
+- assertVisible: "1 de 10"
+- assertVisible:
+    id: "session-counter"
+# Responder visible without scrolling, above the island tabs.
+- assertVisible:
+    id: "answer-pill"
+    above:
+      id: "tab-practice"
+- assertVisible: "Responder"
+- tapOn:
+    id: "question-option-0"
+- assertNotVisible: "Resposta correta"
+- takeScreenshot: fixation-fills-1-de-10

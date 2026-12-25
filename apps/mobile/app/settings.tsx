@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { memo, useCallback, useState } from "react";
 import Constants from "expo-constants";
-import { Image, Pressable, Share, StyleSheet, useColorScheme, View } from "react-native";
+import { Pressable, Share, StyleSheet, useColorScheme, View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +10,7 @@ import { SUPPORTED_LOCALES, type Locale } from "@study-platform/i18n";
 
 import { AiSettingsSection } from "../src/components/ai/ai-settings-section";
 import { YouTubeSettingsSection } from "../src/components/discovery/youtube-settings-section";
+import { AppBrandIcon } from "../src/components/app-brand-icon";
 import { AppButton } from "../src/components/app-button";
 import { Card } from "../src/components/card";
 import { DataSaverSettingsCard } from "../src/components/data-saver-card";
@@ -18,6 +19,7 @@ import { AccessibilityPresetsCard, WidgetCard } from "../src/components/product/
 import { useSectionParam } from "../src/components/hub";
 import { Icon } from "../src/components/icon";
 import { Notice } from "../src/components/learning/shared";
+import { ElasticSlider } from "../src/components/quick-motion";
 import { ListRow } from "../src/components/list-row";
 import { Screen } from "../src/components/screen";
 import { ThemePicker } from "../src/components/theme-picker";
@@ -296,23 +298,22 @@ export default function SettingsScreen() {
 
           {section === "font" ? (
             <Card backgroundColor={theme.areas.planning.container}>
-              <View style={styles.options}>
-                {FONT_SCALE_OPTIONS.map((option) => {
-                  const labelKey = FONT_SCALE_LABEL_KEYS[String(option)];
-                  return (
-                    <ListRow
-                      key={option}
-                      icon="format-size"
-                      label={labelKey ? t(labelKey) : String(option)}
-                      selected={option === nearestFontScale(fontScale)}
-                      onPress={() => {
-                        setFontScale(option);
-                        persist({ fontScale: option });
-                      }}
-                    />
-                  );
-                })}
-              </View>
+              <ElasticSlider
+                label={t("settings.fontScale")}
+                value={Math.max(
+                  0,
+                  FONT_SCALE_OPTIONS.indexOf(nearestFontScale(fontScale) as never),
+                )}
+                min={0}
+                max={FONT_SCALE_OPTIONS.length - 1}
+                step={1}
+                valueLabel={currentFontLabelKey ? t(currentFontLabelKey) : String(fontScale)}
+                onChange={(index) => {
+                  const option = FONT_SCALE_OPTIONS[Math.round(index)] ?? 1;
+                  setFontScale(option);
+                  persist({ fontScale: option });
+                }}
+              />
               <View style={styles.preview} accessibilityLabel={t("settings.fontScaleNote")}>
                 <Text style={styles.previewHeading}>{t("settings.fontScale")}</Text>
                 <Text style={styles.previewText}>{t("settings.fontScaleNote")}</Text>
@@ -485,15 +486,7 @@ export default function SettingsScreen() {
           <View
             style={[hubStyles.profileCard, { backgroundColor: theme.colors.surfaceContainerLow }]}
           >
-            <Image
-              source={
-                // eslint-disable-next-line @typescript-eslint/no-require-imports
-                require("../assets/icon.png")
-              }
-              style={hubStyles.profileIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
+            <AppBrandIcon size={47} />
             <View style={hubStyles.profileTexts}>
               <Text
                 style={[hubStyles.profileName, { color: theme.colors.onSurface }]}

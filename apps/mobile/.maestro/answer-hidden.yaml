@@ -28,6 +28,11 @@ tags:
     timeout: 120000
 - assertVisible:
     id: "answer-hidden-note"
+# Responder pinned above the floating island, no scrolling.
+- assertVisible:
+    id: "answer-pill"
+    above:
+      id: "tab-practice"
 - assertNotVisible: "Resposta correta"
 - assertNotVisible: "É esta aqui"
 # Selecting is not attempting: still hidden.

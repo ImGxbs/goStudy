@@ -30,6 +30,7 @@ import { Card } from "../card";
 import { Chip } from "../chip";
 import { ListRow } from "../list-row";
 import { ProgressBar } from "../progress-bar";
+import { SpringCheck, Stepper } from "../quick-motion";
 import {
   conceptConsolidations,
   enrichAttempts,
@@ -48,6 +49,7 @@ import { SummaryPanel } from "../refinement/ai-tools";
 import { SectionHeader } from "../section-header";
 import { ShareModuleButton } from "../refinement/slice-d-cards";
 import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
+import { OpenResourcesPanel } from "./open-resources-panel";
 
 export interface ModuleHomeProps {
   subject: Subject;
@@ -339,6 +341,16 @@ export function ModuleHome({
             {isModuleExpanded(entry.topic.id) ? (
               <>
                 <SectionHeader title={t("catalog.learningPath")} icon="play-box-multiple" />
+                {entry.lessons.length > 0 ? (
+                  <Stepper
+                    accessibilityLabel={t("catalog.learningPath")}
+                    current={(() => {
+                      const next = entry.lessons.findIndex((lesson) => !lesson.completedAt);
+                      return next === -1 ? entry.lessons.length - 1 : next;
+                    })()}
+                    steps={entry.lessons.map((lesson) => ({ id: lesson.id, label: lesson.title }))}
+                  />
+                ) : null}
                 {entry.lessons.length === 0 ? (
                   <Text style={styles.body}>{t("catalog.noLessonsYet")}</Text>
                 ) : (
@@ -400,6 +412,11 @@ export function ModuleHome({
                           </View>
                         ) : null}
                         <View style={styles.rowActions}>
+                          <SpringCheck
+                            checked={lesson.completedAt !== null}
+                            label={lesson.title}
+                            onPress={() => onToggleLesson(lesson)}
+                          />
                           <Chip
                             label={
                               lesson.completedAt
@@ -433,6 +450,7 @@ export function ModuleHome({
                   ]}
                   onSaved={onChanged}
                 />
+                <OpenResourcesPanel subjectName={subject.name} moduleName={entry.topic.name} />
               </>
             ) : null}
             <View style={styles.rowActions}>

@@ -22,6 +22,7 @@ import {
   retryDatabaseOpen,
 } from "../services/profile-service";
 import { useTheme, useTypography } from "../theme-context";
+import { AppBrandIcon } from "./app-brand-icon";
 import { AppButton } from "./app-button";
 import { Card } from "./card";
 import { SectionHeader } from "./section-header";
@@ -153,6 +154,7 @@ export function DatabaseRecoveryScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
+        <AppBrandIcon size={64} />
         <Text style={styles.title} accessibilityRole="header">
           {t("recovery.title")}
         </Text>

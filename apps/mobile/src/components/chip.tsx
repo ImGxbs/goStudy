@@ -170,7 +170,20 @@ export const Chip = memo(function Chip({
   if (!onPress) {
     return (
       <Animated.View
-        style={{ alignSelf: "flex-start", maxWidth: "100%", transform: [{ scale: pop }] }}
+        style={{
+          alignSelf: "flex-start",
+          maxWidth: "100%",
+          transform: [
+            {
+              scaleX: pop.interpolate({
+                inputRange: [0.9, 1],
+                outputRange: [1.06, 1],
+                extrapolate: "clamp",
+              }),
+            },
+            { scaleY: pop },
+          ],
+        }}
       >
         <GlassSurface style={styles.chip} intensityScale={0.8}>
           {content}
@@ -180,7 +193,20 @@ export const Chip = memo(function Chip({
   }
   return (
     <Animated.View
-      style={{ alignSelf: "flex-start", maxWidth: "100%", transform: [{ scale: pop }] }}
+      style={{
+        alignSelf: "flex-start",
+        maxWidth: "100%",
+        transform: [
+          {
+            scaleX: pop.interpolate({
+              inputRange: [0.9, 1],
+              outputRange: [1.06, 1],
+              extrapolate: "clamp",
+            }),
+          },
+          { scaleY: pop },
+        ],
+      }}
     >
       <Pressable
         onPressIn={(event) => {

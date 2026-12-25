@@ -2,6 +2,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@expo/vector-icons": "^15.0.2",
+    "@shopify/flash-list": "~2.3.2",
     "@study-platform/ai": "workspace:*",
     "@study-platform/core": "workspace:*",
     "@study-platform/db": "workspace:*",
@@ -31,6 +32,7 @@
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "fflate": "^0.8.4",
     "i18next": "^25.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

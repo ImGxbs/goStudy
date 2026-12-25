@@ -41,6 +41,8 @@ import {
   type ContinueWatching,
 } from "../../src/catalog/auto-track-service";
 import { trackById } from "../../src/catalog/catalog-logic";
+import { addCatalogSelection } from "../../src/catalog/catalog-service";
+import { CATALOG_SUBJECTS } from "../../src/catalog/catalog-data";
 import { stripPathMeta } from "../../src/catalog/lesson-path-logic";
 import {
   loadModulePrepStatuses,
@@ -354,8 +356,36 @@ export default function StudyScreen() {
       .catch(() => setAssembling(isAssembling()));
   };
 
+  const [focusModuleName, setFocusModuleName] = useState<string | null>(null);
+  /** Teia handoff: catalog subject/module -> materialize into the
+   * profile when outside the chosen track (the old path silently
+   * did nothing), refresh, then open that subject's lessons with
+   * the exact module expanded. */
+  const openCatalogSubjectLessons = async (
+    catalogSubjectId: string,
+    catalogModuleId: string | null,
+  ) => {
+    try {
+      const outcome = await addCatalogSelection(
+        new Map([[catalogSubjectId, catalogModuleId ? new Set([catalogModuleId]) : "all"]]),
+        locale,
+      );
+      const profileSubjectId = outcome.subjectIds.get(catalogSubjectId);
+      if (!profileSubjectId) throw new Error("subject unresolved");
+      const catalogModule = CATALOG_SUBJECTS.find(
+        (entry) => entry.id === catalogSubjectId,
+      )?.modules.find((entry) => entry.id === catalogModuleId);
+      setFocusModuleName(catalogModule ? catalogModule.name[locale] : null);
+      await refresh();
+      openSubjectLessons(profileSubjectId);
+    } catch {
+      setInlineError(t("practice.errorGeneric"));
+    }
+  };
+
   const closeSubjectLessons = () => {
     setHeroSubjectId(null);
+    setFocusModuleName(null);
     setHighlightLessonId(null);
     setSubjectAnchor(null);
     router.setParams({ subjectId: undefined, lessonId: undefined });
@@ -764,7 +794,12 @@ export default function StudyScreen() {
     return (
       <Card key={subject.id} backgroundColor={cardArea.container}>
         <View style={styles.headerRow}>
-          <SubjectBadge subjectName={subject.name} storedIcon={subject.icon} track={chosenTrack} size={44} />
+          <SubjectBadge
+            subjectName={subject.name}
+            storedIcon={subject.icon}
+            track={chosenTrack}
+            size={44}
+          />
           <View style={styles.headerTexts}>
             <Text style={[styles.heroTitle, { color: cardArea.onContainer }]}>{subject.name}</Text>
             <Text style={[styles.heroSubtitle, { color: cardArea.onContainerMuted }]}>
@@ -901,7 +936,11 @@ export default function StudyScreen() {
         key={subject.id}
         variant={entry.id === vividSubjectId ? "vivid" : "compact"}
         area={subjectAreas[entry.order % subjectAreas.length] ?? area}
-        icon={progress.currentModule ? profileModuleIcon(subject.name, progress.currentModule.name, chosenTrack) : profileSubjectIcon(subject, chosenTrack)}
+        icon={
+          progress.currentModule
+            ? profileModuleIcon(subject.name, progress.currentModule.name, chosenTrack)
+            : profileSubjectIcon(subject, chosenTrack)
+        }
         title={subject.name}
         subtitle={subtitle}
         meta={t("ux.lessonsProgress", {
@@ -1110,6 +1149,8 @@ export default function StudyScreen() {
         ) : null}
         {heroSubject ? (
           <SubjectLessons
+            key={heroSubject.id + (focusModuleName ?? "")}
+            focusModuleName={focusModuleName}
             subject={heroSubject}
             topics={data.topics}
             lessons={data.lessons}
@@ -1221,6 +1262,7 @@ export default function StudyScreen() {
                     variant="row"
                     area={theme.areas.study}
                     icon="sitemap-outline"
+                    testID="study-knowledge-web"
                     title={t("knowledgeWeb.title")}
                     subtitle={t("knowledgeWeb.subtitle")}
                     onPress={() => open("knowledge")}
@@ -1380,7 +1422,15 @@ export default function StudyScreen() {
                         ? t("declutter.reviewModule", { module: reviewTarget.topic.name })
                         : t("declutter.quickReview")
                     }
-                    icon={reviewTarget.topic ? profileModuleIcon(reviewTarget.subject.name, reviewTarget.topic.name, chosenTrack) : profileSubjectIcon(reviewTarget.subject, chosenTrack)}
+                    icon={
+                      reviewTarget.topic
+                        ? profileModuleIcon(
+                            reviewTarget.subject.name,
+                            reviewTarget.topic.name,
+                            chosenTrack,
+                          )
+                        : profileSubjectIcon(reviewTarget.subject, chosenTrack)
+                    }
                     subtitle={reviewTarget.subject.name}
                   />
                   <View style={styles.rowActions}>
@@ -1433,7 +1483,9 @@ export default function StudyScreen() {
             {section === "knowledge" ? (
               <KnowledgeWebSection
                 subjects={data.subjects}
-                onOpenSubject={(id) => openSubjectLessons(id)}
+                onOpenSubject={(catalogSubjectId, catalogModuleId) =>
+                  void openCatalogSubjectLessons(catalogSubjectId, catalogModuleId)
+                }
               />
             ) : null}
             {section === "search" ? <GlobalSearchSection /> : null}
@@ -1602,7 +1654,11 @@ export default function StudyScreen() {
                           >
                             <ListRow
                               label={topic.name}
-                              icon={depth > 0 ? "subdirectory-arrow-right" : profileModuleIcon(selectedSubject.name, topic.name, chosenTrack)}
+                              icon={
+                                depth > 0
+                                  ? "subdirectory-arrow-right"
+                                  : profileModuleIcon(selectedSubject.name, topic.name, chosenTrack)
+                              }
                               selected={parentTopicId === topic.id}
                             />
                             <View style={styles.rowActions}>
@@ -1646,7 +1702,11 @@ export default function StudyScreen() {
                           <View style={styles.rowActions}>
                             <Chip
                               label={parentTopic.name}
-                              icon={profileModuleIcon(selectedSubject.name, parentTopic.name, chosenTrack)}
+                              icon={profileModuleIcon(
+                                selectedSubject.name,
+                                parentTopic.name,
+                                chosenTrack,
+                              )}
                               tone="primary"
                               selected
                               onPress={() => setParentTopicId(null)}
@@ -1733,7 +1793,20 @@ export default function StudyScreen() {
                           />
                         ) : null}
                         {parentTopic ? (
-                          <Chip label={parentTopic.name} icon={selectedSubject ? profileModuleIcon(selectedSubject.name, parentTopic.name, chosenTrack) : "file-tree"} tone="primary" selected />
+                          <Chip
+                            label={parentTopic.name}
+                            icon={
+                              selectedSubject
+                                ? profileModuleIcon(
+                                    selectedSubject.name,
+                                    parentTopic.name,
+                                    chosenTrack,
+                                  )
+                                : "file-tree"
+                            }
+                            tone="primary"
+                            selected
+                          />
                         ) : null}
                       </View>
                     ) : null}
@@ -1972,10 +2045,19 @@ export default function StudyScreen() {
                       <Card key={note.id}>
                         <View style={styles.headerRow}>
                           {noteSubject ? (
-                            <SubjectBadge subjectName={noteSubject.name} storedIcon={noteSubject.icon} track={chosenTrack} size={40} />
+                            <SubjectBadge
+                              subjectName={noteSubject.name}
+                              storedIcon={noteSubject.icon}
+                              track={chosenTrack}
+                              size={40}
+                            />
                           ) : (
                             <View style={styles.badge}>
-                              <Icon name="note-text-outline" size={24} color={theme.colors.onPrimaryContainer} />
+                              <Icon
+                                name="note-text-outline"
+                                size={24}
+                                color={theme.colors.onPrimaryContainer}
+                              />
                             </View>
                           )}
                           <View style={styles.headerTexts}>

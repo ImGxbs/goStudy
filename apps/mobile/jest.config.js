@@ -9,6 +9,6 @@ module.exports = {
   // pnpm layout (.pnpm/<pkg>@<ver>/node_modules/<pkg>) defeats the
   // preset pattern, so match the package name anywhere in the path.
   transformIgnorePatterns: [
-    "/node_modules/(?!.*((jest-)?react-native|@react-native|expo|@expo|react-navigation|@react-navigation|@study-platform|@testing-library|test-renderer|standard-navigation|@noble))",
+    "/node_modules/(?!.*((jest-)?react-native|@react-native|expo|@expo|react-navigation|@react-navigation|@study-platform|@testing-library|test-renderer|standard-navigation|@noble|@shopify))",
   ],
 };

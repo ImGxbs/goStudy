@@ -66,6 +66,8 @@ export interface SubjectLessonsProps {
   assembling: boolean;
   /** Lesson to highlight (Home continue-watching deep link). */
   highlightLessonId?: string | null;
+  /** Teia handoff: expand exactly this module on arrival. */
+  focusModuleName?: string | null;
   onOpenLesson: (lesson: Lesson) => void;
   onToggleLesson: (lesson: Lesson) => void;
   /** Measured current-lesson anchor for the shell pill/sticky. */
@@ -328,6 +330,7 @@ export function SubjectLessons({
   statuses,
   assembling,
   highlightLessonId = null,
+  focusModuleName = null,
   onOpenLesson,
   onToggleLesson,
   onAnchorChange,
@@ -365,24 +368,30 @@ export function SubjectLessons({
     return map;
   }, [progress, currentTopicId]);
 
+  const focusTopicId = focusModuleName
+    ? (progress.modules.find((entry) => entry.topic.name === focusModuleName)?.topic.id ?? null)
+    : null;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() =>
-    defaultExpandedModuleIds(
-      progress.modules.map((entry) => ({
-        topicId: entry.topic.id,
-        state:
-          entry.topic.id === currentTopicId && progress.nextLesson !== null
-            ? ("current" as const)
-            : ("future" as const),
-      })),
-    ),
+    focusTopicId
+      ? new Set([focusTopicId])
+      : defaultExpandedModuleIds(
+          progress.modules.map((entry) => ({
+            topicId: entry.topic.id,
+            state:
+              entry.topic.id === currentTopicId && progress.nextLesson !== null
+                ? ("current" as const)
+                : ("future" as const),
+          })),
+        ),
   );
   // Advancing to a new current module collapses the finished one.
   const previousCurrentRef = useRef(currentTopicId);
   useEffect(() => {
+    if (focusTopicId) return;
     if (previousCurrentRef.current === currentTopicId) return;
     previousCurrentRef.current = currentTopicId;
     setExpanded(new Set(currentTopicId ? [currentTopicId] : []));
-  }, [currentTopicId]);
+  }, [currentTopicId, focusTopicId]);
 
   const [reviewTopics, setReviewTopics] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {

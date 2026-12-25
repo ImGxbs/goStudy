@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
@@ -9,6 +9,7 @@ import { useTheme, useTypography } from "../theme-context";
 import { GlassSurface } from "./glass-surface";
 import { goStudyBrand } from "@study-platform/theme";
 import { Icon, type IconName } from "./icon";
+import { LOADING_STATUS, StatusMark } from "./quick-motion";
 
 export type ButtonVariant = "primary" | "cta" | "secondary" | "tonal" | "danger" | "ghost";
 
@@ -242,7 +243,7 @@ export const AppButton = memo(function AppButton({
           <PressGlow press={press} color={effectivePalette.fg} />
           <View style={styles.row}>
             {busy ? (
-              <ActivityIndicator color={effectivePalette.fg} size="small" />
+              <StatusMark status={LOADING_STATUS} label={label} size={22} />
             ) : icon ? (
               <Icon name={icon} size={narrow ? 16 : 20} color={effectivePalette.fg} />
             ) : null}

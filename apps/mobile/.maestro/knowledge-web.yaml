@@ -1,0 +1,26 @@
+# Teia do Conhecimento opens from Estudar (card below the fold:
+# scrollUntilVisible proves reachability, not just existence).
+appId: app.gostudy
+tags:
+  - smoke
+  - knowledge-web
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-study"
+    timeout: 30000
+- tapOn:
+    id: "tab-study"
+- scrollUntilVisible:
+    element:
+      id: "study-knowledge-web"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "study-knowledge-web"
+- extendedWaitUntil:
+    visible: "Teia do Conhecimento"
+    timeout: 30000
+- assertVisible: "Toque numa matéria para revelar seus módulos"
+- takeScreenshot: knowledge-web

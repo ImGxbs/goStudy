@@ -17,7 +17,7 @@ jest.mock("expo-haptics", () => ({
 jest.mock("expo-blur", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require("react-native");
-  return { BlurView: View };
+  return { BlurView: View, BlurTargetView: View };
 });
 jest.mock("expo-glass-effect", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports

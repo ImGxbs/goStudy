@@ -1,0 +1,56 @@
+# Banco de questões (FlashList): Ferramentas -> Banco, search
+# mounts the virtualized result rows and the list scrolls with
+# results still rendered (no blank window over the ~18k bank).
+# Prerequisite: profile with subjects/bank seeded.
+appId: app.gostudy
+tags:
+  - smoke
+  - question-bank
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-practice"
+    timeout: 30000
+- tapOn:
+    id: "tab-practice"
+- scrollUntilVisible:
+    element:
+      id: "practice-tools"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "practice-tools"
+- scrollUntilVisible:
+    element:
+      id: "tools-question-bank"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "tools-question-bank"
+- extendedWaitUntil:
+    visible: "Banco de questões"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "bank-search"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "bank-search"
+- inputText: "a"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "bank-results-count"
+    timeout: 30000
+- assertVisible: "Resolver"
+- swipe:
+    direction: UP
+    duration: 400
+- swipe:
+    direction: UP
+    duration: 400
+# Still rendering rows after scrolling the FlashList window.
+- assertVisible: "Resolver"
+- takeScreenshot: question-bank-scroll

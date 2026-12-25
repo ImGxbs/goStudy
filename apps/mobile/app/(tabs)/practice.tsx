@@ -1,8 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import {
-  View,
-} from "react-native";
+import { View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -63,6 +61,7 @@ const RESUME_PARAM = "1";
 const PRACTICE_SECTIONS = [
   "daily",
   "fixation",
+  "knowledge",
   "tools",
   "flashcards",
   "bank",
@@ -95,6 +94,7 @@ const PRACTICE_SECTIONS = [
 const PRACTICE_SECTION_TITLES: Record<(typeof PRACTICE_SECTIONS)[number], string> = {
   daily: "practice.modes.dailyTitle",
   fixation: "practice.modes.fixationTitle",
+  knowledge: "knowledgeWeb.practice",
   tools: "practice.modes.toolsTitle",
   flashcards: "practice.flashcardsTitle",
   bank: "practice.bankTitle",
@@ -146,6 +146,7 @@ export default function PracticeScreen() {
     moduleSubjectId?: string;
     moduleTopicId?: string;
     questionId?: string;
+    keyword?: string;
     resume?: string;
     start?: string;
     kind?: string;
@@ -233,12 +234,28 @@ export default function PracticeScreen() {
     );
   }
   if (!data) {
+    // Cold hub paints instantly: mode cards need neither the
+    // 13-table PracticeData load nor seed decode. Sections that
+    // render real local data still skeleton until it lands.
+    if (section === null) {
+      return (
+        <Screen transitionKey={section ?? "hub"} title={t("practice.title")} subtitle={t("practice.body")}>
+          <PracticeModes
+            data={null}
+            onChanged={onChanged}
+            onOpenTools={() => open("tools")}
+            onGoStudy={() =>
+              router.navigate({ pathname: "/study", params: { section: "catalog" } })
+            }
+          />
+        </Screen>
+      );
+    }
     return (
       <Screen
-        transitionKey={section ?? "hub"}
-        title={section ? t(PRACTICE_SECTION_TITLES[section]) : t("practice.title")}
-        subtitle={section ? undefined : t("practice.body")}
-        backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
+        transitionKey={section}
+        title={t(PRACTICE_SECTION_TITLES[section])}
+        backAction={{ label: t("hub.backToHub"), onPress: close }}
       >
         <HubSkeleton />
       </Screen>
@@ -279,8 +296,18 @@ export default function PracticeScreen() {
         transitionKey={section ?? "hub"}
         title={t(PRACTICE_SECTION_TITLES[section])}
         backAction={{ label: t("hub.backToHub"), onPress: close }}
+        // Long-list sections own scrolling through FlashList
+        // (virtualized rows); every other section keeps the shell
+        // ScrollView. Title/margins/island stay identical via the
+        // list chrome Screen hands over.
+        scrollMode={section === "bank" || section === "flashcards" ? "child" : "screen"}
       >
-        <View style={styles.sectionStack}>
+        <View
+          style={[
+            styles.sectionStack,
+            section === "bank" || section === "flashcards" ? { flex: 1 } : null,
+          ]}
+        >
           {loadFailed || runFailed ? (
             <Notice
               tone="error"
@@ -312,6 +339,7 @@ export default function PracticeScreen() {
                       variant="compact"
                       area={theme.areas.practice}
                       icon="cards"
+                      testID="tools-flashcards"
                       title={t("practice.flashcardsTitle")}
                       subtitle={
                         stats.dueFlashcards > 0
@@ -357,6 +385,7 @@ export default function PracticeScreen() {
                       variant="compact"
                       area={theme.areas.study}
                       icon="help-circle-outline"
+                      testID="tools-question-bank"
                       title={t("practice.bankTitle")}
                       subtitle={t("practice.newQuestion")}
                       meta={bankValueLabel}
@@ -556,6 +585,25 @@ export default function PracticeScreen() {
                 router.navigate({ pathname: "/study", params: { section: "catalog" } })
               }
               autoStartFixationSubjectId={moduleParams.moduleSubjectId ?? null}
+            />
+          ) : null}
+          {section === "knowledge" ? (
+            <PracticeModes
+              data={data}
+              onChanged={onChanged}
+              onOpenTools={() => open("tools")}
+              onGoStudy={() =>
+                router.navigate({ pathname: "/study", params: { section: "knowledge" } })
+              }
+              autoStartKnowledge={
+                moduleParams.moduleSubjectId
+                  ? {
+                      subjectId: moduleParams.moduleSubjectId,
+                      topicId: moduleParams.moduleTopicId ?? null,
+                      keyword: moduleParams.keyword ?? null,
+                    }
+                  : null
+              }
             />
           ) : null}
           {section === "flashcards" ? (

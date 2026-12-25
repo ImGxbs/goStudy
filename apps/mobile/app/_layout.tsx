@@ -23,7 +23,7 @@ import {
   logBestEffortFailure,
 } from "../src/services/diagnostics-service";
 import type { DatabaseRecoveryState } from "../src/services/db-recovery-logic";
-import { applyDeviceProfile } from "../src/services/device-profile-service";
+import { applyDeviceProfile, isLowEndModeActive } from "../src/services/device-profile-service";
 import { ensureDatabaseReady, subscribeDatabaseRecovery } from "../src/services/profile-service";
 import { applyStoredSettings } from "../src/services/settings-service";
 import {
@@ -67,15 +67,17 @@ function RootNavigator() {
     installGlobalDiagnosticsHandler();
     const unsubscribe = subscribeDatabaseRecovery(setRecovery);
     void ensureDatabaseReady().then(setRecovery);
-    // Warm the embedded question seed in idle time (perf, Gabriel
-    // 2026-12-24): decoding 18k questions on first Praticar/bank
-    // entry froze the UI; sliced decode in background makes the
-    // first entry instant. Failure is silent — entry retries.
+    // Warm the embedded question seed right after first
+    // interactions (perf, Gabriel 2026-12-25): the Praticar hub no
+    // longer waits for decode (precomputed counts), but the first
+    // session/bank still benefits. Starting at 2.5s arrived too
+    // late for a direct tap; sliced decode runs beside Home, with
+    // smaller slices on low-end phones. Failure is silent.
     const warm = setTimeout(() => {
       void import("../src/practice/question-seed-logic")
-        .then((module) => module.loadQuestionSeedCandidates())
+        .then((module) => module.warmQuestionSeedCandidates(isLowEndModeActive()))
         .catch(() => undefined);
-    }, 2500);
+    }, 350);
     return () => {
       unsubscribe();
       clearTimeout(warm);
