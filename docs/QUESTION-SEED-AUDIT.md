@@ -261,3 +261,16 @@ Fix, all layers:
   references with no keyword (foreign-language PAS/UnB
   assertions) and the 307 uncertain rows remain a known
   residual risk, sampled but not quarantined wholesale.
+
+## Figure-dependency audit (2026-12-25)
+
+Full-seed semantic audit (docs/QUESTION-FIGURE-AUDIT-2026-12-25.md):
+3,130 candidates classified — attached 150, missing-required 436,
+uncertain 70, visual-transcribed 419, visual-optional 248,
+no-visual 1,807; 13,911 rows matched no visual pattern (300-row
+residual sample read). Rescue: 47/506 missing/uncertain rows got a
+QA-passed official figure; 459 quarantined by exact list
+(tools/figure-quarantine-2026-12-25.json), saved copies blocked at
+draw time by figure-quarantine-ids.ts. Seed 17,041 → 16,582
+(official 9,521, unofficial 7,061; 197 imaged rows, 217 refs, 214
+unique figures). New figures prepared locally, not hosted/pushed.

@@ -932,23 +932,42 @@ export type ExpandedRejectReason =
 export const REJECT_FLAGS: readonly string[] = ["fim_cortado", "bloco_curto"];
 
 const FIGURE_WORDS =
-  "(figuras?|imagens|imagem|graficos?|tabelas?|quadros?|mapas?|fotos?|fotografias?|ilustracoes|ilustracao|diagramas?|esquemas?|charges?|tirinhas?|cartuns?|cartum|desenhos?|gravuras?|vinhetas?|quadrinhos?|infograficos?|cartogramas?)";
-/** Data-bearing visuals: a deictic mention ("no mapa", "do gráfico")
- * almost always means the data lives in the image, unlike geometry
- * figures whose measurements are usually spelled out in the stem. */
+  "(figuras?|imagens|imagem|graficos?|tabelas?|quadros?|mapas?|fotos?|fotografias?|ilustracoes|ilustracao|diagramas?|esquemas?|charges?|tirinhas?|cartuns?|cartum|desenhos?|gravuras?|vinhetas?|quadrinhos?|infograficos?|cartogramas?|histogramas?|heredogramas?|cladogramas?|circuitos?|anuncios?|propagandas?|cartazes|cartaz|posteres|poster|paineis|painel|capas?|telas?|capturas?|logotipos?|simbolos?|icones?|bandeiras?|brasoes|brasao|moedas?|cedulas?|selos?|pinturas?|esculturas?|fachadas?|paisagens?|retratos?|caricaturas?|memes?|partituras?|climogramas?|anamorfoses?|plantas?|croquis?|fluxogramas?|organogramas?|pictogramas?|rotulos?|etiquetas?|embalagens?|tweets?|postagens?|tabuleiros?|balancas?|termometros?|alvos?|dardos?)";
+/** Data-bearing visuals: a deictic mention ("no mapa", "do gráfico",
+ * "nessa figura", "nas imagens") almost always means the data lives
+ * in the image, unlike a generic geometry mention whose measurements
+ * are spelled out in the stem. Full-seed semantic audit 2026-12-25:
+ * the old list caught only 18/436 truly-missing rows; histograma,
+ * heredograma, cladograma, circuito, anúncio, rótulo and the
+ * conforme/como/considerando forms were the systematic misses. */
 const FIGURE_DATA_WORDS =
-  "(mapas?|graficos?|charges?|tirinhas?|fotografias?|infograficos?|cartogramas?)";
+  "(mapas?|graficos?|charges?|tirinhas?|fotografias?|fotos?|infograficos?|cartogramas?|figuras?|imagens|imagem|esquemas?|diagramas?|desenhos?|ilustracoes|ilustracao|histogramas?|heredogramas?|cladogramas?|circuitos?|anuncios?|tabelas?|quadros?|partituras?|rotulos?)";
 const FIGURE_REFERENCE = new RegExp(
   // Positional, both orders: "mapa abaixo" and the inverted CEFET
   // form "refere-se ao seguinte mapa" / "a seguir, o gráfico".
   `\\b${FIGURE_WORDS}\\b[^.]{0,60}\\b(abaixo|acima|ao lado|seguintes?|a seguir|anterior|precedente|arriba|abajo)\\b|` +
     `\\b(seguintes?|abaixo|acima|a seguir)\\b[^.]{0,40}\\b${FIGURE_WORDS}\\b|` +
-    `\\b(observando|observe|analisando|analise|considere|veja|examine|leia)\\b[^.]{0,40}\\b${FIGURE_WORDS}\\b|` +
+    `\\b(observando|observe|analisando|analise|considere|considerando|veja|examine|examinando|leia|olhe)\\b[^.]{0,50}\\b${FIGURE_WORDS}\\b|` +
     `\\brefere[-\\s]se\\b[^.]{0,60}\\b${FIGURE_WORDS}\\b|` +
-    `\\b(no|na|nos|nas|ao|aos|do|da|dos|das|pelo|pela)\\s+(a\\s+|o\\s+)?${FIGURE_DATA_WORDS}\\b|` +
-    `\\b(de acordo com|com base n[ao]s?|a partir d[ao]s?|auxilio d[ao]s?|ajuda d[ao]s?)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_WORDS}\\b|` +
-    `\\b(figura|grafico|tabela|quadro|imagem|mapa)\\s+\\d+\\b|` +
-    `\\b${FIGURE_WORDS}\\b[^.]{0,40}\\b(observ\\w*|representad\\w*|mostr\\w*|apresent\\w*|indicad\\w*)\\b`,
+    `\\b(no|na|nos|nas|ao|aos|do|da|dos|das|pelo|pela|nesse|neste|nessa|nesta|desse|deste|dessa|desta)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_DATA_WORDS}\\b|` +
+    `\\b(de acordo com|com base n[ao]s?|a partir d[ao]s?|auxilio d[ao]s?|ajuda d[ao]s?|conforme|como|segundo)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_WORDS}\\b|` +
+    `\\b(figura|grafico|tabela|quadro|imagem|mapa|diagrama|esquema|histograma|heredograma|cladograma|circuito)\\s+(?:\\d+|i{1,3}|iv|v)\\b|` +
+    `\\b${FIGURE_WORDS}\\b[^.]{0,50}\\b(observ\\w*|representad\\w*|mostr\\w*|apresent\\w*|indicad\\w*|ilustr\\w*|registr\\w*|retrat\\w*|esquematizad\\w*)\\b|` +
+    `\\b(representad\\w*|mostrad\\w*|indicad\\w*|ilustrad\\w*|esquematizad\\w*)\\s+(n[ao]s?|pela|pelo|pelas|pelos)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_WORDS}\\b|` +
+    `\\bcomo\\s+(mostra|indica|representa|ilustra|apresenta)\\s+(a\\s+|o\\s+|as\\s+|os\\s+)?${FIGURE_WORDS}\\b|` +
+    // Implicit diagrams/data with no visual noun (audit 2026-12-25):
+    // malha, plano cartesiano, fórmula estrutural, shaded region,
+    // positional informações/dados/expressão, tweets acima, curva B,
+    // diagonais traçadas, exame de sangue, positional estrutura/
+    // arranjo/disposição/configuração/montagem/mecanismo/aparelho/
+    // dispositivo/experimento/situação/vista/corte/seção/projeção/
+    // perfil/planta baixa.
+    `\\b(malha quadriculada|plano cartesiano|reta numerica|formula estrutural|formulas estruturais|estrutura apresentada|estruturas apresentadas|regiao (sombreada|colorida|hachurada|destacada)|area (sombreada|colorida|hachurada|destacada)|parte (sombreada|colorida|hachurada|destacada))\\b[^.]{0,80}\\b(abaixo|acima|a seguir|seguinte|apresentad\\w*|mostrad\\w*|indicad\\w*|destacad\\w*)\\b|` +
+    `\\b(informacoes|dados|valores|expressao|expressoes|equacoes|afirmativas|resultados)\\b[^.]{0,40}\\b(abaixo|acima|a seguir|seguintes?)\\b|` +
+    `\\b(seguintes?|abaixo|acima|a seguir)\\b[^.]{0,40}\\b(informacoes|dados|valores|expressao|expressoes|equacoes|afirmativas|resultados)\\b|` +
+    `\\b(tweets?|postagens?)\\s+(acima|abaixo)\\b|` +
+    `\\b(formato da curva|curva [a-z]\\b|diagonais tracadas|analise do exame|resultado do exame|resultados do exame|exame de sangue)\\b|` +
+    `\\b(estrutura|arranjo|disposicao|configuracao|montagem|mecanismo|aparelho|dispositivo|experimento|situacao|vista|corte|secao|projecao|perfil|planta baixa)\\b[^.]{0,50}\\b(abaixo|acima|a seguir|seguinte|representad\\w*|mostrad\\w*|indicad\\w*|ilustrad\\w*)\\b`,
 );
 
 /**
@@ -975,7 +994,17 @@ function stripFigureFalsePositives(normalized: string): string {
     .replace(/\bgrafico de f\b/g, " ")
     .replace(/\bgrafico (original|resultante)\b/g, " ")
     .replace(/\bfiguras? (historicas?|do seculo)\b/g, " ")
-    .replace(/\bqueimar o mapa\b/g, " ");
+    .replace(/\bqueimar o mapa\b/g, " ")
+    // Audit 2026-12-25 false friends for the widened noun list.
+    .replace(/\bestrutura (social|economica|politica|narrativa|textual|do texto|da frase)\b/g, " ")
+    .replace(/\bsituacao (economica|politica|social|atual)\b/g, " ")
+    .replace(
+      /\baparelho (digestorio|respiratorio|circulatorio|reprodutor|urinario|locomotor)\b/g,
+      " ",
+    )
+    .replace(/\bplanta (industrial|de producao|ornamental|medicinal)\b/g, " ")
+    .replace(/\btela (de protecao|do celular|do computador)\b/g, " ")
+    .replace(/\bcapa (de revista|do livro|de chuva)\b/g, " ");
   if (!/(hipotetic|representacao a seguir|parte superior da tabela)/.test(text)) {
     text = text.replace(/\btabela periodica\b/g, " ");
   }
@@ -992,7 +1021,7 @@ function stripFigureFalsePositives(normalized: string): string {
 export function hasTranscribedFigureData(statement: string): boolean {
   const normalized = normalizeSearchText(statement);
   if (
-    /\bdescricao d[ao]s?\s+(figura|grafico|infografico|fotografias?|quadro|imagem|mapa)\b/.test(
+    /\bdescricao d[ao]s?\s+(figura|grafico|infografico|fotografias?|quadro|imagem|mapa|diagrama|esquema|histograma|heredograma|cladograma|circuito|charge|tirinha|anuncio)\b/.test(
       normalized,
     )
   ) {

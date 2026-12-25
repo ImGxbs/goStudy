@@ -739,7 +739,7 @@ export function typedAnswerExpected(card: Pick<Flashcard, "front" | "back">): st
 }
 
 /* ------------------------------------------------------------------ */
-/* Anki txt/csv import + export (scoped; .apkg documented separately)  */
+/* Anki txt/csv import + export (.apkg lives in src/anki)              */
 /* ------------------------------------------------------------------ */
 
 export interface AnkiCard {

@@ -594,6 +594,14 @@ export const META_KEYS = {
   // questions are never pack-cleared. Key suffixed per profile:
   // `${META_KEYS.offlinePackPrefix}${profileId}`.
   offlinePackPrefix: "offline_pack_",
+  // Repetition fix (Gabriel, 2026-12-25): device-local mirror of
+  // the portable `questionExposureState` preference, per profile.
+  // The preference is the copy that travels in .studyprofile; this
+  // mirror only guards against an older-backup import rolling the
+  // registry back (load merges both, max count/last-seen wins).
+  // schema_meta is never exported. Key suffixed per profile:
+  // `${META_KEYS.questionExposurePrefix}${profileId}`.
+  questionExposurePrefix: "question_exposure_",
 } as const;
 
 /**

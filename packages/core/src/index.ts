@@ -516,6 +516,13 @@ export const PREFERENCE_KEYS = {
   // (catalog IDs, filters, history, preferences, unresolved refs).
   // The global knowledge package is never stored in a profile.
   knowledgeWebState: "knowledgeWebState",
+  // Repetition fix (Gabriel, 2026-12-25): persistent question
+  // exposure registry (which questions were already shown, how many
+  // times, last shown) so draws stop repeating across sessions and
+  // devices. Portable per-profile JSON preference, capped/pruned by
+  // question-exposure-logic; additive key, older files lack it and
+  // the registry simply starts empty. No schema migration.
+  questionExposureState: "questionExposureState",
 } as const;
 
 /* ------------------------------------------------------------------ */

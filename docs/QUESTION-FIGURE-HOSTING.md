@@ -276,3 +276,19 @@ copy, decodes it, validates magic bytes and caches the real WebP
 (`hostedFigureB64Urls` in image-cache-logic.ts). The 29 root .webp
 figures keep loading directly. Code change is local, unpushed,
 awaiting Gabriel's device test.
+
+## Update 2026-12-25 — full-seed figure audit, 51 new figures prepared
+
+Semantic audit of 3,130 candidates (docs/QUESTION-FIGURE-AUDIT-2026-12-25.md):
+436 missing-required + 70 uncertain; 47 rescued with QA-passed
+official crops (ENEM 26 via api.enem.dev, UPE 8, COTIL 3, ETEC 3,
+UNICAMP 2, COTUCA/IFSC/OBF/OBMEP/UERJ 1 each), 459 quarantined by
+exact list. Manifest is now 219 figures in `figures/` +
+`tools/figure-rescue-manifest.json`; seed references 214 unique
+figures (197 imaged rows, 217 refs). The 51 new figures are
+**prepared locally, not hosted**: root zip
+`~/workspace/gostudy-figures-2026-12-25-root.zip` (214 referenced
+WebP + manifest) and base64 text copies in
+`~/workspace/gostudy-figures-2026-12-25-b64/`. No push/upload
+without Gabriel's explicit permission; until then rescued
+questions show the reserved placeholder/retry on device.

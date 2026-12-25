@@ -17,6 +17,7 @@
  * review history (grade + intervals + ease) is exactly the input an
  * FSRS migration/optimizer would consume.
  */
+import { FSRSAlgorithm, generatorParameters } from "ts-fsrs";
 import { z } from "zod";
 
 const isoDateTime = z.string().datetime({ offset: true });
@@ -976,17 +977,25 @@ export function previewSchedule(
 /* ------------------------------------------------------------------ */
 
 /**
- * FSRS-5 default parameters (the published w vector; no per-user
- * optimization — histories here are small, and the defaults are the
- * honest choice until an optimizer exists). Grades map
+ * FSRS-5 default parameters (the published w vector). Grades map
  * again=1, hard=2, good=3, easy=4.
+ *
+ * The memory-state formulas are delegated to ts-fsrs 5.4.2 (MIT,
+ * pinned exact in packages/core; pure JS, no native/WASI optimizer
+ * binding — see docs/TS-FSRS-SPIKE.md). Only `FSRSAlgorithm` (the
+ * formula engine) is used, configured with these 19 FSRS-5
+ * parameters, so stored stability/difficulty and fitted parameter
+ * vectors keep their exact FSRS-5 meaning: no card migration, due
+ * dates untouched until the next review. goStudy keeps owning the
+ * state machine below (again → 10-minute (re)learning, passes →
+ * review), the SM-2 ease bookkeeping, migration replay and the
+ * on-device optimizer; ts-fsrs' own learning-steps scheduler,
+ * fuzz and FSRS-6 defaults are deliberately not used.
  */
 export const FSRS_DEFAULT_PARAMETERS: readonly number[] = [
   0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
   1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621,
 ];
-const FSRS_DECAY = -0.5;
-const FSRS_FACTOR = 19 / 81;
 export const FSRS_DEFAULT_RETENTION = 0.9;
 export const FSRS_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95] as const;
 
@@ -1005,39 +1014,93 @@ export const clampRetention = (value: unknown): number =>
     ? Math.min(0.97, Math.max(0.7, value))
     : FSRS_DEFAULT_RETENTION;
 
-const FSRS_GRADE: Record<FlashcardGrade, number> = { again: 1, hard: 2, good: 3, easy: 4 };
+type FsrsGrade = 1 | 2 | 3 | 4;
+const FSRS_GRADE: Record<FlashcardGrade, FsrsGrade> = { again: 1, hard: 2, good: 3, easy: 4 };
 const clampDifficulty = (d: number) => Math.min(10, Math.max(1, d));
 const clampStability = (s: number) => Math.min(36_500, Math.max(0.01, s));
 
+export function validFsrsParameters(
+  parameters: readonly number[] | null | undefined,
+): readonly number[] {
+  if (
+    !parameters ||
+    parameters.length !== FSRS_DEFAULT_PARAMETERS.length ||
+    parameters.some((value) => !Number.isFinite(value) || value < 0 || value > 100)
+  ) {
+    return FSRS_DEFAULT_PARAMETERS;
+  }
+  return parameters;
+}
+
+/**
+ * ts-fsrs algorithm instances, cached per parameter-vector identity
+ * (the optimizer replays whole histories per candidate vector, and
+ * previews schedule all four grades with one vector).
+ */
+const fsrsAlgorithmCache = new WeakMap<readonly number[], Map<number, FSRSAlgorithm>>();
+
+function fsrsAlgorithm(
+  w: readonly number[],
+  retention: number = FSRS_DEFAULT_RETENTION,
+): FSRSAlgorithm {
+  const parameters = validFsrsParameters(w);
+  const clampedRetention = clampRetention(retention);
+  let byRetention = fsrsAlgorithmCache.get(parameters);
+  if (!byRetention) {
+    byRetention = new Map();
+    fsrsAlgorithmCache.set(parameters, byRetention);
+  }
+  let algorithm = byRetention.get(clampedRetention);
+  if (!algorithm) {
+    algorithm = new FSRSAlgorithm(
+      generatorParameters({
+        // ts-fsrs 5.x runs the FSRS-6 engine; appending the FSRS-6
+        // slots w19=0 / w20=0.5 (decay -0.5) makes it compute exact
+        // FSRS-5 with our 19 parameters — the same values upstream
+        // migrateParameters fills in, passed explicitly so it does
+        // not log its migration notice. Upstream also clips each
+        // parameter to its published FSRS bounds, so an extreme
+        // imported fitted vector is tamed instead of trusted raw.
+        w: [...parameters, 0, 0.5],
+        request_retention: clampedRetention,
+        maximum_interval: 36_500,
+        enable_fuzz: false,
+        // goStudy owns the (re)learning steps and state machine;
+        // same-day stability is applied explicitly in fsrsNextState.
+        // (With short-term on, upstream would also force w19 >= 0.01
+        // and cap post-lapse stability, drifting from FSRS-5.)
+        enable_short_term: false,
+      }),
+    );
+    byRetention.set(clampedRetention, algorithm);
+  }
+  return algorithm;
+}
+
 /** Retrievability after `elapsedDays` at stability `s`. */
 export function fsrsRetrievability(elapsedDays: number, stability: number): number {
-  if (stability <= 0) return 0;
-  return Math.pow(1 + (FSRS_FACTOR * Math.max(0, elapsedDays)) / stability, FSRS_DECAY);
+  if (!(stability > 0)) return 0;
+  return fsrsAlgorithm(FSRS_DEFAULT_PARAMETERS).forgetting_curve(
+    Math.max(0, elapsedDays),
+    stability,
+  );
 }
 
 /** Interval (whole days, ≥1) at which retrievability hits `retention`. */
 export function fsrsIntervalDays(stability: number, retention: number): number {
-  const raw = (stability / FSRS_FACTOR) * (Math.pow(clampRetention(retention), 1 / FSRS_DECAY) - 1);
-  return Math.min(36_500, Math.max(1, Math.round(raw)));
-}
-
-function fsrsInitialStability(grade: number, w: readonly number[]): number {
-  return clampStability(w[grade - 1] ?? 1);
-}
-function fsrsInitialDifficulty(grade: number, w: readonly number[]): number {
-  return clampDifficulty((w[4] ?? 7) - Math.exp((w[5] ?? 0.5) * (grade - 1)) + 1);
-}
-function fsrsNextDifficulty(difficulty: number, grade: number, w: readonly number[]): number {
-  const delta = -(w[6] ?? 1.46) * (grade - 3);
-  const damped = difficulty + (delta * (10 - difficulty)) / 9;
-  const reverted = (w[7] ?? 0.0046) * fsrsInitialDifficulty(4, w) + (1 - (w[7] ?? 0.0046)) * damped;
-  return clampDifficulty(reverted);
+  return fsrsAlgorithm(FSRS_DEFAULT_PARAMETERS, retention).next_interval(stability, 0);
 }
 
 /**
  * One FSRS memory-state step. `elapsedDays` is time since the last
  * review (fractional ok). Same-day reviews (<1 day on a card that
- * already has stability) use the FSRS-5 short-term formula.
+ * already has stability) use the short-term formula. Parity with
+ * the previous in-repo FSRS-5 implementation is exact for new
+ * cards and elapsed >= 1 day; the one deliberate difference is
+ * same-day `hard`: ts-fsrs floors the short-term multiplier at 1
+ * for hard-or-better, so a recalled card no longer loses stability
+ * for being graded hard within the day (interval unchanged in the
+ * representative cases — see test/fsrs-parity.test.ts).
  */
 export function fsrsNextState(
   state: { stability: number; difficulty: number } | null,
@@ -1046,40 +1109,30 @@ export function fsrsNextState(
   w: readonly number[] = FSRS_DEFAULT_PARAMETERS,
 ): { stability: number; difficulty: number } {
   const g = FSRS_GRADE[grade];
+  const algorithm = fsrsAlgorithm(w);
   if (!state) {
+    const next = algorithm.next_state(null, 0, g);
     return {
-      stability: fsrsInitialStability(g, w),
-      difficulty: fsrsInitialDifficulty(g, w),
+      stability: clampStability(next.stability),
+      difficulty: clampDifficulty(next.difficulty),
     };
   }
-  const { stability: s, difficulty: d } = state;
-  const difficulty = fsrsNextDifficulty(d, g, w);
-  let stability: number;
+  // Clamp into the valid memory-state box first: ts-fsrs throws on
+  // stability < 0.001 or difficulty < 1, and a legacy/imported card
+  // must stay schedulable instead of crashing the review session.
+  const s = clampStability(state.stability);
+  const d = clampDifficulty(state.difficulty);
   if (elapsedDays < 1) {
-    stability = s * Math.exp((w[17] ?? 0.51655) * (g - 3 + (w[18] ?? 0.6621)));
-  } else if (g === 1) {
-    const r = fsrsRetrievability(elapsedDays, s);
-    const forget =
-      (w[11] ?? 1.9395) *
-      Math.pow(d, -(w[12] ?? 0.11)) *
-      (Math.pow(s + 1, w[13] ?? 0.29605) - 1) *
-      Math.exp((w[14] ?? 2.2698) * (1 - r));
-    stability = Math.min(forget, s);
-  } else {
-    const r = fsrsRetrievability(elapsedDays, s);
-    const hardPenalty = g === 2 ? (w[15] ?? 0.2315) : 1;
-    const easyBonus = g === 4 ? (w[16] ?? 2.9898) : 1;
-    stability =
-      s *
-      (Math.exp(w[8] ?? 1.54575) *
-        (11 - d) *
-        Math.pow(s, -(w[9] ?? 0.1192)) *
-        (Math.exp((w[10] ?? 1.01925) * (1 - r)) - 1) *
-        hardPenalty *
-        easyBonus +
-        1);
+    return {
+      stability: clampStability(algorithm.next_short_term_stability(s, g)),
+      difficulty: clampDifficulty(algorithm.next_difficulty(d, g)),
+    };
   }
-  return { stability: clampStability(stability), difficulty };
+  const next = algorithm.next_state({ stability: s, difficulty: d }, elapsedDays, g);
+  return {
+    stability: clampStability(next.stability),
+    difficulty: clampDifficulty(next.difficulty),
+  };
 }
 
 /**
@@ -1275,19 +1328,6 @@ export function validateFsrsMigration(
 export const FSRS_OPTIMIZER_MIN_REVIEWS = 300;
 export const FSRS_OPTIMIZER_MIN_CARDS = 20;
 export const FSRS_SHRINKAGE_PRIOR_WEIGHT = 1000;
-
-export function validFsrsParameters(
-  parameters: readonly number[] | null | undefined,
-): readonly number[] {
-  if (
-    !parameters ||
-    parameters.length !== FSRS_DEFAULT_PARAMETERS.length ||
-    parameters.some((value) => !Number.isFinite(value) || value < 0 || value > 100)
-  ) {
-    return FSRS_DEFAULT_PARAMETERS;
-  }
-  return parameters;
-}
 
 export interface FsrsReviewPoint {
   grade: FlashcardGrade;

@@ -66,13 +66,28 @@ release tasks abort with a clear error when any `GOSTUDY_*`
 property is missing or the keystore file does not exist — a
 release build never falls back to the debug key. CI
 (`.github/workflows/ci.yml`) runs typecheck/lint/tests only: no
-APK, no signing, no secrets. Install: copy the APK to the phone and open
+APK, no signing, no secrets. A separate manual workflow
+(`.github/workflows/build-apk.yml`, `workflow_dispatch` only) can
+build the APK on GitHub Actions from Gabriel's phone — signed
+release only from GitHub secrets (fail-closed), or a no-secrets
+debug test APK; see
+[GITHUB-ACTIONS-APK.md](GITHUB-ACTIONS-APK.md) (pt-BR). It is
+local-only until a push with `workflow` permission is approved,
+and has not been executed yet. Install: copy the APK to the phone and open
 it; updates install over the previous version, keeping data, as long
 as the same keystore signs them.
 
 `expo prebuild` output (`android/`) is generated; whether to commit it
 is decided when Git use is authorized. Re-running prebuild with
 `--clean` regenerates it from `app.json`.
+
+**Stale-icon trap (bit APK 0.2):** Gradle packages the mipmaps already
+inside `android/`, not `assets/icon.png`. If the icon/splash assets in
+`app.json` change after prebuild, the APK silently keeps the old icon.
+Before every local APK build, either re-run prebuild or run
+`python3 tools/sync-android-icons.py` from the repo root, which
+regenerates launcher/foreground/monochrome mipmaps, notification and
+splash drawables, and the generated colors from the current assets.
 
 ## Signing — read before the first release build
 

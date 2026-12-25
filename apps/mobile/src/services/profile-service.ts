@@ -72,7 +72,8 @@ import {
  * fall back to the legacy base64 read, which accepts file:// and
  * content:// URIs. The fallback error is the one that propagates.
  */
-async function readFileBytes(uri: string): Promise<Uint8Array> {
+/** Shared with the Anki .apkg importer (same picker URI shapes). */
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
   try {
     return await new File(uri).bytes();
   } catch (primaryError) {

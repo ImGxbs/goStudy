@@ -575,14 +575,16 @@ export const MMMLU_SUBJECTS: readonly MmmluSubjectInfo[] = [
   {
     subject: "high_school_microeconomics",
     label: "Microeconomia (MMMLU)",
-    catalogSubjectId: "administracao",
+    // Economia is its own label: Administração's catalog modules
+    // contain no economics (subject audit, Gabriel 2026-12-24).
+    catalogSubjectId: "economia",
     difficulty: "medium",
     approx: 238,
   },
   {
     subject: "high_school_macroeconomics",
     label: "Macroeconomia (MMMLU)",
-    catalogSubjectId: "administracao",
+    catalogSubjectId: "economia",
     difficulty: "medium",
     approx: 390,
   },

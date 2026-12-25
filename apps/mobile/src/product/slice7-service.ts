@@ -141,7 +141,7 @@ export async function loadSlice7Data(): Promise<Slice7Data | null> {
   return { profileId, subjects, topics, lessons, notes, questions, attempts, flashcards, settings };
 }
 
-/* Anki import (txt/csv; .apkg is documented, not parsed — see docs) ------- */
+/* Anki import (txt/csv here; .apkg in src/anki/anki-service) ------------- */
 
 export async function importAnkiCards(input: {
   cards: readonly AnkiCard[];
