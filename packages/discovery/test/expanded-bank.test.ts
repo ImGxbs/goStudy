@@ -1094,6 +1094,67 @@ describe("missingContextReason figure detector (seed figure audit 2026-12-24)", 
   });
 });
 
+describe("missingContextReason figure detector (full-seed audit 2026-12-25)", () => {
+  it("rejects systematic misses: histograma, heredograma, circuito, anúncio, rótulo", () => {
+    expect(
+      missingContextReason(
+        "As despesas feitas por esses alunos estão representadas no histograma abaixo. Com base nessas informações, é correto afirmar que",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "O heredograma abaixo mostra homens afetados por uma doença causada por um gene mutado.",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "Suponha que o circuito elétrico mostrado seja alimentado por uma fonte de tensão U. Qual é o máximo valor da tensão?",
+      ),
+    ).toBe("figure_reference");
+    expect(missingContextReason("Examine o anúncio. No contexto do anúncio, a frase")).toBe(
+      "figure_reference",
+    );
+    expect(
+      missingContextReason(
+        "As informações nutricionais contidas nos rótulos desses produtos estão indicadas nas imagens.",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason(
+        "Considere que cada um dos quadradinhos que formam a malha quadriculada abaixo tem área igual a 1. Qual é a área do pentágono em destaque?",
+      ),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason("A figura ilustra o projeto visual para confecção de uma medalha."),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason("Considerando a figura, a faixa do microespectro em que a alga"),
+    ).toBe("figure_reference");
+    expect(
+      missingContextReason("Dois objetos são colocados para flutuar, conforme ilustração. I II"),
+    ).toBe("figure_reference");
+  });
+
+  it("keeps transcribed data and widened-list false friends", () => {
+    expect(
+      missingContextReason(
+        "A seguinte tabela mostra os preços: Produto A R$ 10,00, Produto B R$ 20,00, Produto C R$ 30,00, Produto D R$ 40,00.",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason(
+        "Descrição da figura: um triângulo retângulo de catetos 3 e 4 e hipotenusa 5. Qual é a área?",
+      ),
+    ).toBeNull();
+    expect(
+      missingContextReason("A estrutura social brasileira mudou ao longo do século XX."),
+    ).toBeNull();
+    expect(
+      missingContextReason("O aparelho digestório humano é formado por órgãos e glândulas."),
+    ).toBeNull();
+  });
+});
+
 describe("missingContextReason support-text detector (Gabriel 2026-12-24)", () => {
   it("rejects genre-noun stems whose base text is absent", () => {
     // Simulado case: stem alone, fable never attached.

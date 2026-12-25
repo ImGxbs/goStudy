@@ -820,21 +820,51 @@ def load_existing_figures():
     return {}
 
 
+def load_ids_file(path):
+    """Exact external IDs from a JSON list or audit objects.
+
+    The 2026-12-25 full-seed semantic audit classifies rows that a
+    keyword detector cannot safely decide (transcribed data versus a
+    truly missing visual). Extraction must follow that reviewed list,
+    not rediscover a different pool with regexes.
+    """
+    if not path:
+        return None
+    data = json.loads(Path(path).read_text())
+    if isinstance(data, dict):
+        data = data.get("ids") or data.get("questions") or []
+    ids = set()
+    for item in data:
+        if isinstance(item, str):
+            ids.add(item)
+        elif isinstance(item, dict):
+            value = item.get("id") or item.get("externalId")
+            if value:
+                ids.add(value)
+    return ids
+
+
 def cmd_extract(args):
     rows = decode_seed()
-    bancas = None if args.all else [b.strip() for b in args.bancas.split(",")]
+    exact_ids = load_ids_file(args.ids_file)
+    bancas = None if args.all or exact_ids is not None else [
+        b.strip() for b in args.bancas.split(",")]
     # --all: every strong figure-reference seed row without an image,
     # any banca (Gabriel: extract rather than quarantine). The
     # priority-banca mode keeps the old broad pool for ETEC/COTUCA/
     # COTIL/CEFET-MG. Already-imaged rows are never re-extracted.
+    # --ids-file: only the semantically audited missing/uncertain IDs.
     pool = [r for r in rows
             if (bancas is None or r[P_BANCA] in bancas)
-            and is_candidate(r[P_PROMPT], broad=bancas is not None)
+            and (exact_ids is None or r[P_ID] in exact_ids)
+            and (exact_ids is not None
+                 or is_candidate(r[P_PROMPT], broad=bancas is not None))
             and not IMAGE_MARKUP.search(r[P_PROMPT])]
     if args.include_quarantine:
         seed_ids = {r[P_ID] for r in rows}
         pool += [r for r in quarantine_rows()
                  if r[P_ID] not in seed_ids
+                 and (exact_ids is None or r[P_ID] in exact_ids)
                  and (bancas is None or r[P_BANCA] in bancas)]
     figures = load_existing_figures() if args.merge else {}
     done_ids = {q["externalId"] for f in figures.values()
@@ -930,7 +960,7 @@ def cmd_extract(args):
     return manifest
 
 
-def cmd_enem_api(_args):
+def cmd_enem_api(args):
     """ENEM figures from api.enem.dev when INEP PDFs are unreachable.
 
     download.inep.gov.br closes the connection from this network
@@ -945,12 +975,15 @@ def cmd_enem_api(_args):
     import io
     import urllib.request
     rows = decode_seed()
+    exact_ids = load_ids_file(args.ids_file)
     pool = [r for r in rows if r[P_BANCA] == "ENEM"
-            and is_candidate(r[P_PROMPT])
+            and (exact_ids is None or r[P_ID] in exact_ids)
+            and (exact_ids is not None or is_candidate(r[P_PROMPT]))
             and not IMAGE_MARKUP.search(r[P_PROMPT])]
     seed_ids = {r[P_ID] for r in rows}
-    pool += [r for r in quarantine_rows()
-             if r[P_BANCA] == "ENEM" and r[P_ID] not in seed_ids]
+    if exact_ids is None:
+        pool += [r for r in quarantine_rows()
+                 if r[P_BANCA] == "ENEM" and r[P_ID] not in seed_ids]
     figures = load_existing_figures()
     done_ids = {q["externalId"] for f in figures.values()
                 for q in f.get("questions", [])}
@@ -1169,9 +1202,13 @@ if __name__ == "__main__":
     ex.add_argument("--merge", action="store_true",
                     help="merge into the existing manifest, skip done ids")
     ex.add_argument("--limit", type=int, default=0)
+    ex.add_argument("--ids-file",
+                    help="JSON list/audit objects with exact external IDs")
     sub.add_parser("contact-sheet")
     sub.add_parser("zip")
-    sub.add_parser("enem-api")
+    enem = sub.add_parser("enem-api")
+    enem.add_argument("--ids-file",
+                      help="JSON list/audit objects with exact external IDs")
     sub.add_parser("prune")
     args = ap.parse_args()
     {"candidates": cmd_candidates, "extract": cmd_extract,

@@ -1,0 +1,10 @@
+# Internal build-time tooling ONLY (tools/extract-exam-pdf.py).
+# Never add these to the app/APK bundle or to package.json.
+#   Docling  -- MIT, layout/reading-order/tables/formulas/OCR (heavy:
+#               pulls ML models; install in a venv on the build machine)
+#   PyMuPDF  -- AGPL-3.0, figure cropping only; AGPL is confined to
+#               this local tool because it is never shipped/distributed.
+# Install:  python3 -m venv .venv-pdf && .venv-pdf/bin/pip install -r tools/requirements-pdf-pipeline.txt
+# Lightweight alternative (no Docling): pip install "pymupdf>=1.24"
+docling>=2.0
+pymupdf>=1.24

@@ -55,7 +55,13 @@ describe("MMMLU provider", () => {
     expect(mmmluSubjectsForCatalog("informatica").map((s) => s.subject)).toContain(
       "computer_security",
     );
-    expect(mmmluSubjectsForCatalog("administracao").length).toBeGreaterThanOrEqual(5);
+    // Subject audit 2026-12-24: economics is its own label, never
+    // Administração (whose catalog modules contain no economics).
+    expect(catalogForMmmluSubject("high_school_macroeconomics")).toBe("economia");
+    expect(catalogForMmmluSubject("high_school_microeconomics")).toBe("economia");
+    expect(mmmluSubjectsForCatalog("administracao").map((s) => s.subject)).not.toContain(
+      "high_school_macroeconomics",
+    );
     expect(mmmluSubjectsForCatalog("portugues")).toEqual([]);
     expect(evaluateMmmluRow({ ...mmmluRow, Subject: "professional_law" }, 1)).toBeNull();
   });
