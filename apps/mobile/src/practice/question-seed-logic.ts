@@ -66,6 +66,43 @@
  * ETEC-own 871, vestibulinho pool 1,855). Saved local rows are
  * quarantined at draw time by hasMissingBaseText in
  * practice-logic.
+ *
+ * Subject audit (Gabriel, 2026-12-24): manual stratified sample
+ * found ~9.1% clearly wrong subjects. MMMLU macro/microeconomics
+ * (618) moved Administracao -> Economia; 177 rows reclassified by
+ * a calibrated logistic model (tools/reclassify-question-seed.py,
+ * docs/QUESTION-SUBJECT-AUDIT.md); 225 ambiguous auto-classified
+ * rows quarantined (tools/subject-quarantine.json) — seed is now
+ * 17,041 (official 9,978, unofficial 7,063).
+ *
+ * Figure-dependency audit (Gabriel, 2026-12-25): broad + hidden +
+ * residual keyword/context passes classified 3,130 candidates
+ * semantically (attached 150, missing-required 436, uncertain 70,
+ * visual-transcribed 419, visual-optional 248, no-visual 1,807;
+ * docs/QUESTION-FIGURE-AUDIT-2026-12-25.md). Official-figure
+ * rescue (exact sourceUrl crops + ENEM API fallback, every new
+ * crop visually QA'd) rescued 47 of the 506 missing/uncertain
+ * rows; the other 459 were quarantined out of the seed by exact
+ * list. Same evening Gabriel authorized a one-by-one rescue +
+ * hosting: 458 returned (official figure crops / exact prompt
+ * repairs, every crop QA'd; tools/apply-figure-rescue-2026-12-25.py)
+ * and 1 stays out, officially annulled by IFES. Gabriel then asked
+ * for the same rescue on the other no-image discards from earlier
+ * audits: the 151 FIGURE_QUARANTINE rows still absent (186 listed
+ * 2026-12-24, 35 reinstated that day) all returned 2026-12-25
+ * (149 QA'd official figures + text repairs; hosting authorized;
+ * tools/apply-figure-rescue-prior-audits.py). Seed is now 17,191
+ * (official 10,128, unofficial 7,063; 684 imaged rows, 732 prompt
+ * figure refs; figures hosted in the public repo, downloaded on
+ * demand with permanent cache).
+ *
+ * Subject package (Gabriel approved 2026-12-25): deterministic
+ * allowed sets per board, principal+secondary (tuple field 18),
+ * abstention quarantine (tools/subject-quarantine-2026-12-25.json,
+ * 2,050 rows: OAB outside the 4 catalog subjects 399, FUVEST
+ * simulado 50, low-confidence interdisciplinary/ETEC/Ciencias),
+ * 1,089 relabeled. Seed is now 15,141 (official 8,477,
+ * unofficial 6,664; ETEC-own 380 high-confidence).
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -78,9 +115,9 @@ import { decodeBase64 } from "../services/base64";
 import { primePromptHaystack } from "../refinement/refinement2a-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 17_266;
-export const QUESTION_SEED_OFFICIAL_COUNT = 10_203;
-export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_063;
+export const QUESTION_SEED_COUNT = 15_141;
+export const QUESTION_SEED_OFFICIAL_COUNT = 8_477;
+export const QUESTION_SEED_UNOFFICIAL_COUNT = 6_664;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
 /** Compact seed row (candidate minus repeated explanation text). */
@@ -139,6 +176,7 @@ export const SEED_SUBJECT_NAMES: Record<string, string> = {
   artes: "Artes",
   informatica: "Informática",
   administracao: "Administração",
+  economia: "Economia",
   contabilidade: "Contabilidade",
   "direito-constitucional": "Direito Constitucional",
   "direito-administrativo": "Direito Administrativo",
@@ -194,6 +232,7 @@ type SeedTuple = [
   sourceName: string | null,
   catalogSubjectId: string | null,
   provenanceNote: string | null,
+  secondarySubject?: string | null,
 ];
 
 /**
@@ -235,6 +274,10 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
     if (typeof tuple[5] !== "boolean") return null;
     payload = { correct: tuple[5] };
   }
+  // Subject gate (audit 2026-12-24): unknown subject/catalog labels
+  // are quarantined at decode, never masked as "Geral".
+  if (!(tuple[11] in SEED_SUBJECT_NAMES) || tuple[11] === "geral") return null;
+  if (tuple[15] !== null && !(tuple[15] in SEED_SUBJECT_NAMES)) return null;
   if (
     tuple[10] !== null &&
     (!Number.isInteger(tuple[10]) || tuple[10] < 1900 || tuple[10] > 2100)
@@ -259,7 +302,10 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
     sourceUrl: tuple[8],
     bancaNome: tuple[9],
     year: tuple[10],
-    subjects: [tuple[11]],
+    subjects:
+      tuple[17] && tuple[17] in SEED_SUBJECT_NAMES && tuple[17] !== tuple[11]
+        ? [tuple[11], tuple[17]]
+        : [tuple[11]],
     area: tuple[12],
     provenanceTier: officialProvider ? "official" : "unofficial",
     sourceName: tuple[14],
@@ -306,18 +352,29 @@ const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
  * Parts decode one at a time with a yield between them so the
  * bank screen stays responsive while the full bank materializes.
  */
-export async function loadQuestionSeedCandidates(): Promise<SeedCandidate[]> {
+export async function loadQuestionSeedCandidates(options?: {
+  /** Rows parsed between UI yields; low-end warmup uses fewer. */
+  sliceSize?: number;
+}): Promise<SeedCandidate[]> {
   if (cachedCandidates) return cachedCandidates;
-  // Praticar counts and the bank can ask at the same time; one
-  // shared decode, never two 18k parses racing on the JS thread.
-  cachedLoad ??= loadQuestionSeedCandidatesOnce().catch((error) => {
+  // Bank/session/warmup can ask at the same time; one shared
+  // decode, never two full-bank parses racing on the JS thread.
+  // The first caller sets the slice size, so low-end warmup starts
+  // early with small slices instead of freezing in large ones.
+  cachedLoad ??= loadQuestionSeedCandidatesOnce(options?.sliceSize).catch((error) => {
     cachedLoad = null;
     throw error;
   });
   return cachedLoad;
 }
 
-async function loadQuestionSeedCandidatesOnce(): Promise<SeedCandidate[]> {
+/** Background warmup for session/bank; never blocks the hub. */
+export function warmQuestionSeedCandidates(lowEnd = false): void {
+  void loadQuestionSeedCandidates({ sliceSize: lowEnd ? 100 : 250 }).catch(() => undefined);
+}
+
+async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCandidate[]> {
+  const rowsPerSlice = Math.max(50, Math.min(400, Math.floor(sliceSize) || 250));
   const loaders = [
     () => import("./question-seed/chunk-0"),
     () => import("./question-seed/chunk-1"),
@@ -336,9 +393,10 @@ async function loadQuestionSeedCandidatesOnce(): Promise<SeedCandidate[]> {
     const lines = decodeSeedPartLines(Object.values(module)[0] as string);
     // Parse + index in slices with yields: one chunk is ~2.3k rows
     // of JSON.parse/normalize/regex, which used to freeze the UI
-    // (and the island animation) for the whole chunk.
-    for (let start = 0; start < lines.length; start += 400) {
-      for (const line of lines.slice(start, start + 400)) {
+    // (and the island animation) for the whole chunk. Low-end
+    // warmup uses 100-row slices so a weak phone stays responsive.
+    for (let start = 0; start < lines.length; start += rowsPerSlice) {
+      for (const line of lines.slice(start, start + rowsPerSlice)) {
         if (line) {
           const candidate = parseSeedLine(line);
           if (candidate) candidates.push(candidate);

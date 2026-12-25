@@ -24,6 +24,19 @@
  * history and most-missed keep working. Daily plan/completion/streak
  * live device-locally in schema_meta (never exported; no schema or
  * .studyprofile format change).
+ *
+ * Repetition (Gabriel, 2026-12-25, part A): draw history for ALL
+ * modes is attempts ∪ exposure registry ∪ planned daily sets.
+ * The exposure registry (one schema_meta JSON value per profile,
+ * same device-local pattern as the daily records) records every
+ * prepared session's questions at hand-off, so shown-but-
+ * unanswered questions stop repeating as if fresh. A drawn repeat
+ * without an intentional reason (due wrong return, discrimination/
+ * priority set, today's planned daily set) triggers the same
+ * official-first, track-restricted fill chain as a shortfall, in
+ * every mode — previously only Simulado did. Seen questions are
+ * never excluded: they refill oldest-first when fresh sources
+ * cannot replace them.
  */
 import {
   normalizeSearchText,
@@ -83,6 +96,7 @@ import {
 import {
   assertProfileTokenCurrent,
   captureProfileToken,
+  isProfileTokenCurrent,
   resolveProfileContext,
   type ProfileToken,
 } from "../services/profile-guard";
@@ -142,6 +156,7 @@ import {
   adjacentCatalogSubjects,
   assignExpandedCandidates,
   bankFirstReport,
+  groupNoveltyReplacements,
   type BankFirstReport,
   planCertoErradoQuery,
   planExpandedQueries,
@@ -173,11 +188,18 @@ import {
   dedupPool,
   fixationTopUpAvailable,
   topUpFixation,
+  exposureLastSeenAtById,
   isAiQuestion,
   isCertoErradoQuestion,
   isDrawablePoolQuestion,
   isUnofficialQuestion,
+  mergeLastSeenAt,
+  noveltyRepeats,
+  parseQuestionExposureRegistry,
+  questionStemExposureHash,
+  recordQuestionExposures,
   trimAiShare,
+  type QuestionExposureRegistry,
   officialSubRank,
   provenanceRank,
   weakAiDistractorTier,
@@ -201,6 +223,9 @@ import {
 } from "@study-platform/discovery";
 
 import { loadQuestionSeedCandidates, seedCandidateToCandidate } from "./question-seed-logic";
+import { adjustedSeedCountBuckets, type SeedCountBucket } from "./seed-count-logic";
+import { deviceRegistryFromExposureState } from "./question-exposure-logic";
+import { loadQuestionExposureState, recordShownQuestions } from "./question-exposure-service";
 
 export type { PracticeMode };
 
@@ -220,78 +245,45 @@ async function loadSeedFillCandidates() {
 }
 
 /**
- * Seed counts aggregate (perf, Gabriel 2026-12-24 "travando
- * muito"): setup counts used to re-normalize + merged-check all
- * ~18k seed prompts and then filter the whole seed once per
- * subject and once per track on EVERY Praticar load. Now the
- * usable seed is folded once into a few hundred aggregate buckets
- * (tier/type/banca/materias/catalog subject), cached against the
- * local bank signature; subject/track counts sum buckets.
+ * Seed setup counts (perf, Gabriel 2026-12-25): precomputed at
+ * build time in question-seed-counts.ts and adjusted for locally
+ * saved duplicates through a compact hash index. The Praticar hub
+ * no longer decodes all embedded questions just to show counts —
+ * decisive on low-end phones (A04 class), where the cold decode
+ * dominated first entry. Full decode is reserved for bank/session
+ * fill and background warmup. Regenerate after seed changes with
+ * node tools/build-question-seed-counts.mjs.
  */
-interface SeedCountBucket {
-  tier: string | null | undefined;
-  type: string;
-  banca: string | null | undefined;
-  materias: readonly string[];
-  catalogSubjectId: string | null | undefined;
-  count: number;
-}
 let seedCountBucketsCache: { key: string; buckets: SeedCountBucket[] } | null = null;
+let seedCountIndexLoad: Promise<typeof import("./question-seed-counts")> | null = null;
 
 async function loadSeedCountBuckets(
   localQuestions: readonly Question[],
 ): Promise<SeedCountBucket[]> {
   const key = localQuestions.map((q) => `${q.id}@${q.updatedAt}`).join("|");
   if (seedCountBucketsCache?.key === key) return seedCountBucketsCache.buckets;
-  let seedCandidates: ReturnType<typeof seedCandidateToCandidate>[] = [];
+  // The generated index is a separate lazy module: importing it in
+  // parallel with the profile/database loads keeps its parse off
+  // the Praticar module-evaluation path.
+  seedCountIndexLoad ??= import("./question-seed-counts");
   try {
-    seedCandidates = await loadSeedFillCandidates();
+    const module = await seedCountIndexLoad;
+    const buckets = adjustedSeedCountBuckets(
+      {
+        buckets: module.QUESTION_SEED_COUNT_BUCKETS,
+        rowBuckets: module.QUESTION_SEED_ROW_BUCKETS,
+        externalIndex: module.QUESTION_SEED_EXTERNAL_COUNT_INDEX,
+        promptIndex: module.QUESTION_SEED_PROMPT_COUNT_INDEX,
+      },
+      localQuestions,
+    );
+    seedCountBucketsCache = { key, buckets };
+    return buckets;
   } catch (error) {
+    seedCountIndexLoad = null;
     logBestEffortFailure("practice_seed_counts_failed", error);
+    return [];
   }
-  const localExternalIds = existingExternalIds([...localQuestions]);
-  const localPrompts = new Set(
-    localQuestions.map((question) => normalizeSearchText(question.prompt)),
-  );
-  const byKey = new Map<string, SeedCountBucket>();
-  for (const candidate of seedCandidates) {
-    if (localExternalIds.has(candidate.externalId)) continue;
-    if (localPrompts.has(candidate.promptKey ?? normalizeSearchText(candidate.prompt))) continue;
-    if (
-      candidate.merged ??
-      isMergedQuestion(
-        candidate.prompt,
-        candidate.type === "multiple_choice"
-          ? (candidate.payload as { options: string[] }).options
-          : undefined,
-      )
-    ) {
-      continue;
-    }
-    const materias = candidate.subjects ?? [];
-    const bucketKey = [
-      candidate.provenanceTier ?? "",
-      candidate.type,
-      candidate.banca ?? "",
-      materias.join(","),
-      candidate.catalogSubjectId ?? "",
-    ].join("|");
-    const bucket = byKey.get(bucketKey);
-    if (bucket) bucket.count += 1;
-    else {
-      byKey.set(bucketKey, {
-        tier: candidate.provenanceTier,
-        type: candidate.type,
-        banca: candidate.banca,
-        materias,
-        catalogSubjectId: candidate.catalogSubjectId,
-        count: 1,
-      });
-    }
-  }
-  const buckets = [...byKey.values()];
-  seedCountBucketsCache = { key, buckets };
-  return buckets;
 }
 
 /* Loaded state ---------------------------------------------------------- */
@@ -330,10 +322,17 @@ export interface PracticeModesData {
    * questions with graded attempts appear; Simulado ignores it.
    */
   empiricalDifficultyByQuestionId: ReadonlyMap<string, EmpiricalDifficulty>;
-  /** Attempt history: question id -> last answered-at (epoch ms).
-   * Simulado draws unseen questions first and refills with
-   * oldest-seen ones only when the fresh pool is too thin. */
+  /**
+   * Unified draw history: question id -> last seen-at (epoch ms),
+   * expanded by stem so duplicate copies share history. Union of
+   * attempt history (all attempts, not a capped window), the
+   * exposure registry (shown-but-unanswered) and planned daily
+   * sets. Every mode draws unseen first inside a provenance tier
+   * and refills oldest-seen only when the fresh pool is too thin.
+   */
   lastSeenAtByQuestionId: ReadonlyMap<string, number>;
+  /** Raw exposure registry (seed-candidate novelty filtering). */
+  exposureRegistry: QuestionExposureRegistry;
   modules: ModuleOption[];
   tracks: TrackOption[];
   /**
@@ -438,6 +437,111 @@ async function saveDailyRecords(
   await ctx.meta.set(ctx.key, JSON.stringify(trimmed));
 }
 
+/**
+ * Exposure registry key in the existing device-local schema_meta
+ * table, suffixed per profile like the daily records
+ * (`practice_daily_<profileId>`). Kept as a service-local constant
+ * so part A needs no DB schema or profile-format change; writes
+ * go through the profile-guarded driver resolved from the
+ * caller's token, and the key always carries that profile's id.
+ */
+const EXPOSURE_META_PREFIX = "practice_exposure_";
+
+/**
+ * Stem-key cache (id@updatedAt -> normalized stem): expanding
+ * history by stem must not re-normalize the whole local bank on
+ * every Praticar focus (lag audit, Gabriel 2026-12-24).
+ */
+const stemKeyCache = new Map<string, string>();
+function cachedStemKey(question: Question): string {
+  const cacheKey = `${question.id}@${question.updatedAt}`;
+  const cached = stemKeyCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  if (stemKeyCache.size > 30_000) stemKeyCache.clear();
+  const stemKey = questionStemKey(question.prompt);
+  stemKeyCache.set(cacheKey, stemKey);
+  return stemKey;
+}
+
+function mergeExposureRegistries(
+  a: QuestionExposureRegistry,
+  b: QuestionExposureRegistry,
+): QuestionExposureRegistry {
+  const mergeMap = (
+    left: Record<string, number>,
+    right: Record<string, number>,
+  ): Record<string, number> => {
+    const out = { ...left };
+    for (const [key, seenAt] of Object.entries(right)) {
+      out[key] = Math.max(out[key] ?? 0, seenAt);
+    }
+    return out;
+  };
+  return {
+    version: 1,
+    byQuestionId: mergeMap(a.byQuestionId, b.byQuestionId),
+    byStemHash: mergeMap(a.byStemHash, b.byStemHash),
+  };
+}
+
+async function loadExposureRegistry(
+  driver: Awaited<ReturnType<typeof getAppDatabase>>,
+  profileId: string,
+  token?: ProfileToken,
+): Promise<QuestionExposureRegistry> {
+  try {
+    const raw = await new MetaRepository(driver).get(`${EXPOSURE_META_PREFIX}${profileId}`);
+    const deviceRegistry = parseQuestionExposureRegistry(raw);
+    /* Part C portable registry (preference + schema_meta mirror,
+       question-exposure-service.ts): exposures recorded on
+       another device / imported with the profile count here too,
+       converted to this shape (stem hashes convert 1:1). The
+       portable loader captures the CURRENT profile token, so it
+       only runs when the caller's token is current — a stale
+       load must never pull another profile's registry in. */
+    if (token && !isProfileTokenCurrent(token)) return deviceRegistry;
+    const portable = deviceRegistryFromExposureState(await loadQuestionExposureState());
+    return mergeExposureRegistries(deviceRegistry, portable);
+  } catch (error) {
+    logBestEffortFailure("practice_exposure_read_failed", error);
+    return parseQuestionExposureRegistry(null);
+  }
+}
+
+/**
+ * Record a prepared session's questions as exposed (all modes).
+ * Best-effort: a registry write failure must never block the
+ * session the student asked for; attempt history still covers
+ * answered questions. Read-merge-write just before saving keeps
+ * concurrent preparations from clobbering each other.
+ */
+async function recordSessionExposure(
+  questions: readonly Question[],
+  token: ProfileToken,
+): Promise<void> {
+  if (questions.length === 0) return;
+  try {
+    const ctx = await resolveProfileContext(getAppDatabase, token);
+    if (!ctx) return;
+    const meta = new MetaRepository(ctx.driver);
+    const key = `${EXPOSURE_META_PREFIX}${ctx.profileId}`;
+    const current = parseQuestionExposureRegistry(await meta.get(key));
+    const next = recordQuestionExposures(current, questions, Date.now());
+    assertProfileTokenCurrent(token);
+    await meta.set(key, JSON.stringify(next));
+    /* Part C portable registry: same showing, recorded under
+       external-id + stem keys so it follows the profile across
+       devices. Guarded by the same token check (its service
+       captures the current token, so only record while ours is
+       still current); best-effort inside that service too. */
+    if (isProfileTokenCurrent(token)) {
+      await recordShownQuestions(questions);
+    }
+  } catch (error) {
+    logBestEffortFailure("practice_exposure_write_failed", error);
+  }
+}
+
 /** Everything the Praticar home + mode setups render. */
 export async function loadPracticeModesData(
   locale: Locale,
@@ -446,15 +550,27 @@ export async function loadPracticeModesData(
 ): Promise<PracticeModesData | null> {
   // Perf: the Praticar screen already loaded PracticeData for its
   // hub; reloading all 13 tables here doubled every focus cycle.
+  // Cold-start parallelism: counts index, goal track and
+  // predictions do not depend on the derivations below, so they
+  // run beside the database loads instead of after them. When the
+  // hub already supplied PracticeData, counts start immediately.
+  const seedBucketsPromise = options?.practice
+    ? loadSeedCountBuckets(options.practice.questions)
+    : null;
+  const goalTrackPromise = loadGoalTrackId(token);
+  const predictionsPromise = loadPredictions(token);
   const [practice, study] = await Promise.all([
     options?.practice ?? loadPracticeData(),
     loadStudyData(),
   ]);
   if (!practice) return null;
+  const countsPromise = seedBucketsPromise ?? loadSeedCountBuckets(practice.questions);
   const driver = await getAppDatabase();
-  const attempts = await new AttemptRepository(driver).history(practice.profileId, {
-    limit: 5000,
-  });
+  const [attempts, dailyRecords, exposureRegistry] = await Promise.all([
+    new AttemptRepository(driver).history(practice.profileId, { limit: 5000 }),
+    loadDailyRecords(token),
+    loadExposureRegistry(driver, practice.profileId, token),
+  ]);
 
   const questionById = new Map(practice.questions.map((q) => [q.id, q]));
   const seen = new Set<string>();
@@ -465,25 +581,73 @@ export async function loadPracticeModesData(
   for (const lesson of study?.lessons ?? []) {
     if (lesson.subjectId && lesson.completedAt) seen.add(lesson.subjectId);
   }
-  const recent = new Set<string>();
-  const latestByQuestion = new Map<string, (typeof attempts)[number]>();
   for (const attempt of attempts) {
     const question = questionById.get(attempt.questionId);
     if (question) seen.add(question.subjectId);
-    if (!latestByQuestion.has(attempt.questionId)) {
-      latestByQuestion.set(attempt.questionId, attempt);
-    }
   }
-  const recentCutoff = Date.now() - 7 * 86_400_000;
-  for (const [questionId, attempt] of latestByQuestion) {
-    if (Date.parse(attempt.answeredAt) >= recentCutoff) recent.add(questionId);
-  }
-  const lastSeenAtByQuestionId = new Map<string, number>();
-  for (const attempt of attempts) {
+  /* Unified draw history (repetition fix, part A): attempts ∪
+     exposure registry ∪ planned daily sets, expanded by stem.
+     Attempts come from the full practice.attempts list already in
+     memory (the 5,000-row history window above feeds the Slice 4
+     derivations; novelty must not forget older answers). */
+  const attemptSeenAt = new Map<string, number>();
+  for (const attempt of [...attempts, ...practice.attempts]) {
     const answeredAt = Date.parse(attempt.answeredAt);
     if (!Number.isFinite(answeredAt)) continue;
-    const previous = lastSeenAtByQuestionId.get(attempt.questionId) ?? 0;
-    if (answeredAt > previous) lastSeenAtByQuestionId.set(attempt.questionId, answeredAt);
+    if (answeredAt > (attemptSeenAt.get(attempt.questionId) ?? 0)) {
+      attemptSeenAt.set(attempt.questionId, answeredAt);
+    }
+  }
+  const dailySeenAt = new Map<string, number>();
+  for (const record of Object.values(dailyRecords)) {
+    // Planned-set exposure at UTC noon of its date key; a
+    // completed set's real timestamp wins when present.
+    const plannedAt = Date.parse(`${record.dateKey}T12:00:00.000Z`);
+    const completedAt = record.completedAt ? Date.parse(record.completedAt) : NaN;
+    const seenAt = Math.max(
+      Number.isFinite(plannedAt) ? plannedAt : 0,
+      Number.isFinite(completedAt) ? completedAt : 0,
+    );
+    if (seenAt <= 0) continue;
+    for (const questionId of record.questionIds) {
+      if (seenAt > (dailySeenAt.get(questionId) ?? 0)) dailySeenAt.set(questionId, seenAt);
+    }
+  }
+  const baseSeenAt = mergeLastSeenAt(
+    attemptSeenAt,
+    dailySeenAt,
+    exposureLastSeenAtById(exposureRegistry, practice.questions, (question) => {
+      const full = questionById.get(question.id);
+      return full ? cachedStemKey(full) : null;
+    }),
+  );
+  // Stem expansion: answering/exposing one banked copy marks
+  // every copy of that stem as seen (newest timestamp wins), so
+  // dedup keeping a different copy cannot resurrect a repeat.
+  const seenAtByStem = new Map<string, number>();
+  for (const question of practice.questions) {
+    const seenAt = baseSeenAt.get(question.id);
+    if (seenAt === undefined) continue;
+    const stemKey = cachedStemKey(question);
+    if (stemKey && seenAt > (seenAtByStem.get(stemKey) ?? 0)) {
+      seenAtByStem.set(stemKey, seenAt);
+    }
+  }
+  const lastSeenAtByQuestionId = new Map(baseSeenAt);
+  if (seenAtByStem.size > 0) {
+    for (const question of practice.questions) {
+      const stemSeenAt = seenAtByStem.get(cachedStemKey(question));
+      if (stemSeenAt !== undefined && stemSeenAt > (lastSeenAtByQuestionId.get(question.id) ?? 0)) {
+        lastSeenAtByQuestionId.set(question.id, stemSeenAt);
+      }
+    }
+  }
+  // Recent = seen (answered OR merely exposed) within 7 days:
+  // Revisar deprioritizes it, discrimination sets exclude it.
+  const recentCutoff = Date.now() - 7 * 86_400_000;
+  const recent = new Set<string>();
+  for (const [questionId, seenAt] of lastSeenAtByQuestionId) {
+    if (seenAt >= recentCutoff) recent.add(questionId);
   }
   // Slice 4: enriched facts drive successive-relearning
   // retirement, hypercorrection ordering, guess confirmation,
@@ -540,7 +704,7 @@ export async function loadPracticeModesData(
   // Learning loops calibration: confident-but-weak areas steer the
   // next Revisar queue (capped, interleaved) via priority ids; the
   // simulado draw is never touched by calibration.
-  const predictions = await loadPredictions(token);
+  const predictions = await predictionsPromise;
   const reviewPool = practice.questions.filter(
     (q) => seen.has(q.subjectId) && !isStarterContent(q),
   );
@@ -585,10 +749,7 @@ export async function loadPracticeModesData(
     }
   }
 
-  const goalTrackId = await loadGoalTrackId(token);
-  // Embedded seed pool for setup counts (local + seed, deduped),
-  // aggregated once and cached (see loadSeedCountBuckets).
-  const seedBuckets = await loadSeedCountBuckets(practice.questions);
+  const [goalTrackId, seedBuckets] = await Promise.all([goalTrackPromise, countsPromise]);
   const localUsable = practice.questions.filter(
     (question) =>
       !isMergedQuestion(
@@ -681,7 +842,6 @@ export async function loadPracticeModesData(
     };
   });
 
-  const dailyRecords = await loadDailyRecords(token);
   // Theory slice 4: honest near milestone for the Praticar hero
   // area, from the same mastery evidence as refinement-service.
   const masteryOverrides: Record<string, MasteryOverride> = {};
@@ -720,6 +880,7 @@ export async function loadPracticeModesData(
     dueWrongCount: Math.min(dueWrong.length, WRONG_RETURN_SESSION_CAP),
     recentIds: recent,
     lastSeenAtByQuestionId,
+    exposureRegistry,
     modules,
     tracks,
     subjectQuestionCounts,
@@ -755,6 +916,8 @@ export interface ModeSelection {
   topicId?: string;
   trackId?: string;
   count?: number;
+  /** Teia concept practice: targeted fill keyword (module/subtopic). */
+  keyword?: string;
   /** Slice 6: língua estrangeira choice (ENEM inglês/espanhol). */
   language?: ForeignLanguage | null;
   /** Slice 6: include the essay slot in a generic simulado. */
@@ -908,8 +1071,13 @@ function drawForMode(
       // assignment already ordered candidates that way; the
       // redraw used to shuffle it away).
       const institution = institutionForTrack(selection.trackId ?? data.goalTrackId);
+      const scopedPool = selection.topicId
+        ? pool.filter((q) =>
+            moduleTopicIds(data.practice.topics, selection.topicId!).has(q.topicId ?? ""),
+          )
+        : pool;
       const questions = expandDrawToGroups(
-        drawFixation(pool, selection.subjectId, seed, {
+        drawFixation(scopedPool, selection.subjectId, seed, {
           ...calibration,
           discriminationIds,
           priorityOf: institution
@@ -917,7 +1085,7 @@ function drawForMode(
             : undefined,
           lastSeenAtById: data.lastSeenAtByQuestionId,
         }),
-        pool,
+        scopedPool,
         targetCountFor(mode),
       );
       return {
@@ -938,6 +1106,9 @@ function drawForMode(
             priorityIds: data.priorityIds,
             discriminationIds: data.discriminationIds,
             ...calibration,
+            // Unified history: unseen before seen-not-recent,
+            // due wrong returns still lead (intentional return).
+            lastSeenAtById: data.lastSeenAtByQuestionId,
           },
           seed,
         ),
@@ -955,13 +1126,10 @@ function drawForMode(
       if (!selection.topicId) return { questions: [], discriminationIds: [] };
       const topicIds = moduleTopicIds(data.practice.topics, selection.topicId);
       return {
-        questions: drawChallenge(
-          pool,
-          topicIds,
-          targetCountFor(mode, selection.count),
-          seed,
-          calibration,
-        ),
+        questions: drawChallenge(pool, topicIds, targetCountFor(mode, selection.count), seed, {
+          ...calibration,
+          lastSeenAtById: data.lastSeenAtByQuestionId,
+        }),
         discriminationIds: [],
       };
     }
@@ -1028,7 +1196,13 @@ function drawForMode(
           ? data.seenSubjectIds
           : new Set(data.practice.subjects.map((subject) => subject.id));
       return {
-        questions: drawDaily(pool, subjectIds, data.todayKey, data.practice.profileId, calibration),
+        questions: drawDaily(pool, subjectIds, data.todayKey, data.practice.profileId, {
+          ...calibration,
+          // Yesterday's five (and any older exposure) draw after
+          // unseen questions; today's planned set is served
+          // unchanged by the caller, never redrawn against itself.
+          lastSeenAtById: data.lastSeenAtByQuestionId,
+        }),
         discriminationIds: [],
       };
     }
@@ -1063,29 +1237,38 @@ function needFor(
 }
 
 /**
- * Drawn simulado questions the student has already answered (by id
- * or by a banked copy of the same stem). Non-zero means the fresh
- * local pool could not fill the format: preparation fetches new
- * questions instead of reshuffling repeats, and only refills with
- * seen ones when sources cannot supply fresh ones.
+ * Questions the student has already seen (answered, exposed in a
+ * prepared session, or in a planned daily set; stem-expanded at
+ * load time, so duplicate copies share history). A drawn repeat
+ * means the fresh local pool could not fill the mode: preparation
+ * fetches new questions instead of reshuffling repeats, and only
+ * refills with seen ones when sources cannot supply fresh ones.
  */
 function seenQuestionIds(data: PracticeModesData): ReadonlySet<string> {
-  const seenStems = new Set<string>();
-  for (const question of data.practice.questions) {
-    if (data.lastSeenAtByQuestionId.has(question.id)) {
-      seenStems.add(questionStemKey(question.prompt));
-    }
+  return new Set(data.lastSeenAtByQuestionId.keys());
+}
+
+/**
+ * Intentional returns exempt from novelty replacement: due wrong
+ * answers and the Slice 4 discrimination/priority sets in
+ * Revisar (spaced return is their purpose), and the
+ * discrimination items swapped into Fixação. Today's planned
+ * Questões do dia never reaches the fill trigger (served
+ * unchanged), so daily needs no exemption here.
+ */
+function noveltyExemptIds(
+  data: PracticeModesData,
+  mode: PracticeMode,
+  discriminationIds: readonly string[],
+): ReadonlySet<string> {
+  switch (mode) {
+    case "review":
+      return new Set([...data.wrongBeforeIds, ...data.priorityIds, ...data.discriminationIds]);
+    case "fixation":
+      return new Set(discriminationIds);
+    default:
+      return new Set();
   }
-  const seen = new Set<string>();
-  for (const question of data.practice.questions) {
-    if (
-      data.lastSeenAtByQuestionId.has(question.id) ||
-      seenStems.has(questionStemKey(question.prompt))
-    ) {
-      seen.add(question.id);
-    }
-  }
-  return seen;
 }
 
 /**
@@ -1108,39 +1291,75 @@ function adjacentProfileSubjectIds(data: PracticeModesData, subjectId: string): 
     .map((entry) => entry.id);
 }
 
-/** What is missing, expressed as fill needs per subject/difficulty. */
+/**
+ * What is missing, expressed as fill needs per subject/difficulty.
+ * Novelty (part A): only fresh-or-exempt drawn questions count as
+ * "have" in every mode, so a full-but-repeating session asks the
+ * sources for replacements exactly like a short session asks for
+ * completions. Needs then flow through the unchanged official-
+ * first, track-restricted fill chain.
+ */
 function fillNeeds(
   data: PracticeModesData,
   mode: PracticeMode,
   selection: ModeSelection,
   drawn: Question[],
+  exemptIds: ReadonlySet<string> = new Set(),
 ): FillNeed[] {
   const needs: FillNeed[] = [];
   const push = (need: FillNeed | null) => {
     if (need) needs.push(need);
   };
+  const seenIds = seenQuestionIds(data);
+  const repeats = noveltyRepeats(drawn, seenIds, exemptIds);
+  const repeatIds = new Set(repeats.map((q) => q.id));
+  const fresh = drawn.filter((q) => !repeatIds.has(q.id));
   switch (mode) {
     case "fixation": {
       if (!selection.subjectId) break;
       // Needs are capped at the open slots (quota deficit alone
       // overstates them after easy substitution) and the hard slot
       // relaxes to medium for vestibulinho goals, whose official
-      // pool is easy-tier and can never satisfy 5/4/1.
+      // pool is easy-tier and can never satisfy 5/4/1. Planning
+      // from the fresh subset makes repeats open replacement
+      // slots on top of any shortfall.
       const relaxHard = isVestibulinhoTrack(selection.trackId ?? data.goalTrackId);
-      for (const planned of planFixationNeeds(drawn, { relaxHard })) {
-        push(needFor(data, selection.subjectId, planned.difficulty, planned.count));
+      for (const planned of planFixationNeeds(fresh, { relaxHard })) {
+        push(
+          needFor(
+            data,
+            selection.subjectId,
+            planned.difficulty,
+            planned.count,
+            selection.topicId ?? null,
+            selection.keyword ?? null,
+          ),
+        );
       }
       break;
     }
     case "daily": {
-      const deficit = quotaDeficit(drawn, DAILY_QUOTA);
+      // Fresh-only deficit: a repeat opens a replacement slot in
+      // its own subject/difficulty (variety shape preserved);
+      // pure shortfall rotates across seen subjects as before.
+      const deficit = quotaDeficit(fresh, DAILY_QUOTA);
       const subjects = [...data.seenSubjectIds];
       const fallback = data.practice.subjects.map((subject) => subject.id);
       const rotation = subjects.length > 0 ? subjects : fallback;
+      const repeatSubjectsByDifficulty: Record<Difficulty, string[]> = {
+        easy: [],
+        medium: [],
+        hard: [],
+      };
+      for (const repeat of repeats) {
+        repeatSubjectsByDifficulty[repeat.difficulty].push(repeat.subjectId);
+      }
       let index = 0;
       for (const difficulty of ["easy", "medium"] as Difficulty[]) {
         for (let i = 0; i < deficit[difficulty] && rotation.length > 0; i++) {
-          push(needFor(data, rotation[index % rotation.length]!, difficulty, 1));
+          const subjectId =
+            repeatSubjectsByDifficulty[difficulty].shift() ?? rotation[index % rotation.length]!;
+          push(needFor(data, subjectId, difficulty, 1));
           index += 1;
         }
       }
@@ -1149,17 +1368,28 @@ function fillNeeds(
     case "challenge": {
       const module = data.modules.find((entry) => entry.topicId === selection.topicId);
       if (!module) break;
-      const missing = targetCountFor(mode, selection.count) - drawn.length;
+      // Fresh-only count: repeats open replacement slots inside
+      // the same module (topic restriction unchanged).
+      const missing = targetCountFor(mode, selection.count) - fresh.length;
       push(needFor(data, module.subjectId, "hard", missing, module.topicId, module.topicName));
       break;
     }
     case "review": {
-      const missing = REVIEW_MAX - drawn.length;
       const subjects = [...data.seenSubjectIds];
-      if (missing <= 0 || subjects.length === 0) break;
-      const perSubject = Math.ceil(missing / subjects.length);
-      for (const subjectId of subjects) {
-        push(needFor(data, subjectId, "any", perSubject));
+      if (subjects.length === 0) break;
+      // Replacement needs match each repeat's subject/difficulty;
+      // a genuinely short draw (below the 15-question floor the
+      // session accepts as-is) adds the usual distributed
+      // shortfall needs on top.
+      for (const group of groupNoveltyReplacements(repeats)) {
+        push(needFor(data, group.subjectId, group.difficulty, group.count));
+      }
+      const shortfall = drawn.length >= 15 ? 0 : REVIEW_MAX - drawn.length;
+      if (shortfall > 0) {
+        const perSubject = Math.ceil(shortfall / subjects.length);
+        for (const subjectId of subjects) {
+          push(needFor(data, subjectId, "any", perSubject));
+        }
       }
       break;
     }
@@ -1171,7 +1401,7 @@ function fillNeeds(
         ? institution.format.questions
         : targetCountFor(mode, selection.count);
       const quota = simuladoQuota(count);
-      const deficit = quotaDeficit(drawn, quota);
+      const deficit = quotaDeficit(fresh, quota);
       // Largest difficulty deficit drives AI; ENEM fills "any/medium".
       const subjects = track.profileSubjectIds;
       if (subjects.length === 0) break;
@@ -1180,7 +1410,6 @@ function fillNeeds(
       // "have", so a full-but-repeating simulado still asks the
       // sources for new questions per subject (own banca first,
       // similar pool labeled in the composition counts).
-      const seenIds = seenQuestionIds(data);
       for (const subjectId of subjects) {
         const have = drawn.filter((q) => q.subjectId === subjectId && !seenIds.has(q.id)).length;
         // Slice 8: fill needs follow the institution distribution
@@ -1321,6 +1550,11 @@ async function prepareSessionWithinBudget(
       target,
     );
     if (plannedQuestions.length >= Math.min(5, planned.length) && planned.length > 0) {
+      // Same five all day is intentional, never a novelty-fill
+      // trigger; still record the exposure so tomorrow's draw
+      // treats them as seen yesterday.
+      await recordSessionExposure(plannedQuestions, token);
+      throwIfCancelled();
       return {
         mode,
         questions: plannedQuestions,
@@ -1366,7 +1600,13 @@ async function prepareSessionWithinBudget(
         eligiblePool(data, mode, selection).filter((q) => q.subjectId === fixationSubjectId),
       ).pool
     : [];
-  const bankMissing = fixationSubjectId ? Math.max(0, target - drawn.length) : 0;
+  // Missing counts novelty replacement slots too: a full session
+  // of repeats still extracts the fresh questions it lacks.
+  const exemptIds = noveltyExemptIds(data, mode, drawResult.discriminationIds);
+  const drawnRepeats = noveltyRepeats(drawn, seenQuestionIds(data), exemptIds);
+  const bankMissing = fixationSubjectId
+    ? Math.max(0, target - (drawn.length - drawnRepeats.length))
+    : 0;
   const bankAdded: { banca: string | null }[] = [];
   const recordCreated = (questions: readonly Question[], replaced: number) => {
     // Replaced copies keep a banked id: they are not new. Which
@@ -1384,13 +1624,15 @@ async function prepareSessionWithinBudget(
   // the embedded-seed leg below still fills offline (Gabriel,
   // 2026-12-24: the bank ships in the app, Praticar must see it).
   const fillBlocked = await isNetworkFillBlocked();
-  // A full simulado built from already-answered questions is not
-  // "ready": fetch fresh ones (expanded bank excludes everything
-  // banked, so arrivals are unseen) and redraw. Seen questions
-  // refill only if the sources cannot supply fresh ones, and
-  // offline/data-saver starts from the local oldest-seen refill.
-  const seenIds = mode === "simulado" ? seenQuestionIds(data) : null;
-  const simuladoRepeats = seenIds ? drawn.filter((q) => seenIds.has(q.id)).length : 0;
+  // Novelty fill trigger, every mode (part A; previously
+  // simulado-only): a session built from already-seen questions
+  // is not "ready" — fetch fresh ones (seed/expanded sources
+  // exclude everything banked, so arrivals are unseen) and
+  // redraw. Intentional returns are exempt (exemptIds above).
+  // Seen questions refill oldest-first only if the sources cannot
+  // supply fresh ones, and offline/data-saver starts from the
+  // local oldest-seen refill after the embedded-seed leg.
+  const noveltyRepeatCount = drawnRepeats.length;
   /* AI share cap: banked AI beyond the cap also triggers the
      official fill (replacement needs below), even when the quota
      is already full — otherwise a full AI-heavy local bank would
@@ -1402,10 +1644,10 @@ async function prepareSessionWithinBudget(
   if (
     drawn.length < effectiveTarget ||
     replacementQueue.length > 0 ||
-    simuladoRepeats > 0 ||
+    noveltyRepeatCount > 0 ||
     aiExcess > 0
   ) {
-    const needs = fillNeeds(data, mode, selection, drawn);
+    const needs = fillNeeds(data, mode, selection, drawn, exemptIds);
     if (aiExcess > 0) {
       const excessAi = drawn.filter((q) => isAiQuestion(q)).slice(-aiExcess);
       for (const question of excessAi) {
@@ -1501,6 +1743,18 @@ async function prepareSessionWithinBudget(
       }
     };
 
+    /* Novelty: a seed candidate whose stem was already exposed
+       (e.g. practiced, then deleted from the bank) is not fresh
+       and must not close a replacement need as if new. Banked
+       copies are already excluded by external id/prompt above. */
+    const exposedStemHashes = new Set(Object.keys(data.exposureRegistry.byStemHash));
+    const dropExposedCandidates = <T extends { prompt: string }>(candidates: T[]): T[] =>
+      exposedStemHashes.size === 0
+        ? candidates
+        : candidates.filter(
+            (candidate) => !exposedStemHashes.has(questionStemExposureHash(candidate.prompt)),
+          );
+
     /* Embedded-seed leg (Gabriel, 2026-12-24): the gated bank
        ships in the app, so official seed questions fill BEFORE
        any network leg — same plan (banca pool, materia, formato),
@@ -1511,11 +1765,13 @@ async function prepareSessionWithinBudget(
       throwIfCancelled();
       onProgress?.({ phase: "expanded", have: drawn.length + filledCount, target });
       try {
-        const candidates = selectSeedCandidates(await loadSeedFillCandidates(), needs, plan, {
-          excludeExternalIds: bankedExternalIds,
-          excludePrompts: existingPrompts,
-          normalizePrompt: normalizeSearchText,
-        });
+        const candidates = dropExposedCandidates(
+          selectSeedCandidates(await loadSeedFillCandidates(), needs, plan, {
+            excludeExternalIds: bankedExternalIds,
+            excludePrompts: existingPrompts,
+            normalizePrompt: normalizeSearchText,
+          }),
+        );
         if (candidates.length === 0) return;
         await saveAssignment(assignExpandedCandidates(candidates, needs, plan), false);
       } catch (error) {
@@ -1738,12 +1994,14 @@ async function prepareSessionWithinBudget(
       throwIfCancelled();
       onProgress?.({ phase: "unofficial", have: drawn.length + filledCount, target });
       try {
-        const seedPicked = selectUnofficialSeedCandidates(await loadSeedFillCandidates(), plan, {
-          excludeExternalIds: bankedExternalIds,
-          excludePrompts: existingPrompts,
-          normalizePrompt: normalizeSearchText,
-          seed,
-        });
+        const seedPicked = dropExposedCandidates(
+          selectUnofficialSeedCandidates(await loadSeedFillCandidates(), plan, {
+            excludeExternalIds: bankedExternalIds,
+            excludePrompts: existingPrompts,
+            normalizePrompt: normalizeSearchText,
+            seed,
+          }),
+        );
         const rankedSeed = [...seedPicked].sort((a, b) => {
           const rank = (candidate: (typeof seedPicked)[number]) =>
             planNeeds.some(
@@ -1959,7 +2217,22 @@ async function prepareSessionWithinBudget(
       mode === "fixation" &&
       (localTopUpCompletes ||
         shouldSkipFixationAi(Math.min(target, drawn.length + filledCount), aiAllowance));
-    if (!fillBlocked && aiNeeds.length > 0 && !fixationAiSkip && aiAllowance > 0) {
+    /* Novelty-only fill of an already-full session never burns
+       the AI chain: AI is the last resort for COMPLETING a
+       session, not a novelty substitute for a seen official
+       question (official-first ordering would keep the seen
+       official question ahead of a fresh AI one anyway). The
+       seed/official/unofficial legs above already hunted fresh
+       replacements; repeats refill oldest-first. */
+    const noveltyOnlyFill =
+      drawn.length >= effectiveTarget && replacementQueue.length === 0 && aiExcess === 0;
+    if (
+      !fillBlocked &&
+      aiNeeds.length > 0 &&
+      !fixationAiSkip &&
+      !noveltyOnlyFill &&
+      aiAllowance > 0
+    ) {
       const settings = await loadAiSettings();
       throwIfCancelled();
       const providerId = settings.providerId;
@@ -2054,11 +2327,16 @@ async function prepareSessionWithinBudget(
   if (mode === "fixation" && fixationSubjectId) {
     if (drawn.length < target) {
       const institution = institutionForTrack(effectiveTrackId);
+      const topUpPool = selection.topicId
+        ? eligiblePool(data, mode, selection).filter((q) =>
+            moduleTopicIds(data.practice.topics, selection.topicId!).has(q.topicId ?? ""),
+          )
+        : eligiblePool(data, mode, selection);
       const topUp = topUpFixation(
         drawn,
-        eligiblePool(data, mode, selection),
+        topUpPool,
         fixationSubjectId,
-        adjacentProfileSubjectIds(data, fixationSubjectId),
+        selection.topicId ? [] : adjacentProfileSubjectIds(data, fixationSubjectId),
         seed,
         {
           priorityOf: institution
@@ -2111,6 +2389,14 @@ async function prepareSessionWithinBudget(
   }
 
   assertProfileTokenCurrent(token);
+  /* Exposure registry (part A): record the exact session being
+     handed to the UI, all modes, so shown-but-unanswered
+     questions count as seen in the next draw. Best-effort inside;
+     cancellation after this point still throws and starts
+     nothing, at the cost of deprioritizing a set the student may
+     not have seen — never a repeat. */
+  await recordSessionExposure(drawn, token);
+  throwIfCancelled();
   const discriminationInSession = drawResult.discriminationIds;
   // Slice 8: institutions with redação always carry the essay
   // slot (theme drawn, writing in the Redação section); its time

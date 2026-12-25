@@ -24,6 +24,17 @@
  * - Questões do dia: 4 easy + 1 medium, deterministic per calendar
  *   day (same five all day, new set next day), streak persisted.
  *
+ * Repetition (Gabriel, 2026-12-25, part A): every mode draws
+ * unseen questions before seen ones inside a provenance tier
+ * (official-first is never traded for novelty), and seen refill
+ * is oldest-first. "Seen" is the union of attempt history and
+ * the exposure registry below — a question shown in a prepared
+ * session counts even when the student left without answering,
+ * which attempt history alone never recorded. Intentional
+ * returns (due wrong answers, discrimination/priority sets in
+ * Revisar, today's planned Questões do dia) are exempt from
+ * novelty replacement; the service owns that exemption list.
+ *
  * Difficulty comes from the pool entry the service feeds: stored
  * difficulty re-tiered by the student's real attempts (empirical
  * local difficulty — ENEM banked as "medium" stops being
@@ -46,6 +57,9 @@ import {
 } from "@study-platform/core";
 
 import { STARTER_AI_PROVIDER } from "../first-win/first-win-content";
+
+import { FIGURE_QUARANTINE_IDS } from "./figure-quarantine-ids";
+import { SUBJECT_QUARANTINE_IDS } from "./subject-quarantine-ids";
 
 export type PracticeMode = "daily" | "fixation" | "review" | "challenge" | "simulado";
 
@@ -291,6 +305,25 @@ export function hasMissingBaseText(prompt: string): boolean {
 export function isDrawablePoolQuestion(question: PoolQuestion): boolean {
   if (question.prompt !== undefined && question.prompt.trim().length === 0) return false;
   if (question.prompt && hasMissingBaseText(question.prompt)) return false;
+  // Exact figure quarantine (full-seed audit 2026-12-25): a saved
+  // copy of a row whose required figure could not be rescued never
+  // draws, even though the seed no longer ships it. The external id
+  // travels in the saved explanation as `ref:<externalId>` (and in
+  // virtual seed ids as `seed:<externalId>`). A renderable hosted
+  // figure in the prompt exempts a later rescued copy.
+  const externalId =
+    question.explanation?.match(/(?:^|\n)ref:([^\n]+)/)?.[1]?.trim() ??
+    (question.id.startsWith("seed:") ? question.id.slice("seed:".length) : null);
+  if (externalId && SUBJECT_QUARANTINE_IDS.has(externalId)) return false;
+  if (
+    externalId &&
+    FIGURE_QUARANTINE_IDS.has(externalId) &&
+    !/https:\/\/[^\s"')\]]+\.(?:png|jpe?g|gif|webp|bmp)(?:[?#][^\s"')\]]*)?/i.test(
+      question.prompt ?? "",
+    )
+  ) {
+    return false;
+  }
   const texts: string[] = question.prompt ? [question.prompt] : [];
   if (question.type === "multiple_choice" && question.payload) {
     const payload = question.payload as { options?: unknown; correctIndex?: unknown };
@@ -522,18 +555,39 @@ function orderByBand<T extends PoolQuestion>(
         const priority = priorityOf(a.question) - priorityOf(b.question);
         if (priority !== 0) return priority;
       }
+      // Seen refill is oldest-first, never a reshuffle of the
+      // most recent session — age beats band calibration here:
+      // repeating yesterday's question at the perfect difficulty
+      // is still repeating yesterday's question.
+      if (seenA !== null && seenB !== null && seenA !== seenB) return seenA - seenB;
       const weakTier = weakAiDistractorTier(a.question) - weakAiDistractorTier(b.question);
       if (weakTier !== 0) return weakTier;
       if (score && center !== undefined) {
         const band = Math.abs(score(a.question) - center) - Math.abs(score(b.question) - center);
         if (band !== 0) return band;
       }
-      // Seen refill is oldest-first, never a reshuffle of the
-      // most recent session.
-      if (seenA !== null && seenB !== null && seenA !== seenB) return seenA - seenB;
       return a.index - b.index;
     })
     .map((entry) => entry.question);
+}
+
+/**
+ * Re-key attempt/exposure history through dedupPool's id remap:
+ * history recorded against a removed duplicate copy applies to
+ * the kept copy, so dedup can never resurrect a seen question as
+ * "fresh" under its surviving id. Newest timestamp wins.
+ */
+function remapLastSeenAt(
+  idRemap: ReadonlyMap<string, string>,
+  lastSeenAtById: ReadonlyMap<string, number> | undefined,
+): ReadonlyMap<string, number> | undefined {
+  if (!lastSeenAtById || idRemap.size === 0) return lastSeenAtById;
+  const remapped = new Map<string, number>();
+  for (const [id, seenAt] of lastSeenAtById) {
+    const keptId = idRemap.get(id) ?? id;
+    remapped.set(keptId, Math.max(remapped.get(keptId) ?? 0, seenAt));
+  }
+  return remapped;
 }
 
 function takeQuota<T extends PoolQuestion>(
@@ -606,8 +660,12 @@ export function drawFixation<T extends PoolQuestion>(
   seed: string,
   options: FixationDrawOptions<T> = {},
 ): T[] {
-  const scoped = dedupPool(pool.filter((q) => q.subjectId === subjectId)).pool;
-  const picks = takeQuota(scoped, FIXATION_QUOTA, seed, 1, options);
+  const deduped = dedupPool(pool.filter((q) => q.subjectId === subjectId));
+  const scoped = deduped.pool;
+  const picks = takeQuota(scoped, FIXATION_QUOTA, seed, 1, {
+    ...options,
+    lastSeenAtById: remapLastSeenAt(deduped.idRemap, options.lastSeenAtById),
+  });
   const discrimination = (options.discriminationIds ?? [])
     .map((id) => scoped.find((q) => q.id === id))
     .filter((q): q is T => Boolean(q));
@@ -692,11 +750,13 @@ export function topUpFixation<T extends PoolQuestion>(
   // remain here in practice (the quota draw substitutes easy/
   // medium freely), but take any difficulty the draw left behind
   // (e.g. group-expansion trimming) before reaching adjacency.
-  const sameSubject = dedupPool(pool.filter((q) => q.subjectId === subjectId)).pool.filter(
-    (q) => !isTaken(q),
-  );
+  const sameDeduped = dedupPool(pool.filter((q) => q.subjectId === subjectId));
+  const sameSubject = sameDeduped.pool.filter((q) => !isTaken(q));
   const hardAlready = questions.filter((q) => q.difficulty === "hard").length;
-  for (const question of orderByBand(sameSubject, `${seed}:topup-subject`, options)) {
+  for (const question of orderByBand(sameSubject, `${seed}:topup-subject`, {
+    ...options,
+    lastSeenAtById: remapLastSeenAt(sameDeduped.idRemap, options.lastSeenAtById),
+  })) {
     if (questions.length >= FIXATION_COUNT) break;
     if (question.difficulty === "hard" && hardAlready + difficultyRelaxedCount >= 1) {
       difficultyRelaxedCount += 1;
@@ -709,12 +769,19 @@ export function topUpFixation<T extends PoolQuestion>(
   for (const adjacentId of adjacentSubjectIds) {
     if (questions.length >= FIXATION_COUNT) break;
     if (adjacentId === subjectId) continue;
-    const adjacent = dedupPool(pool.filter((q) => q.subjectId === adjacentId)).pool.filter(
-      (q) => !isTaken(q),
-    );
-    const ordered = orderByBand(adjacent, `${seed}:topup-${adjacentId}`, options).sort(
-      (a, b) => DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty],
-    );
+    const adjacentDeduped = dedupPool(pool.filter((q) => q.subjectId === adjacentId));
+    const adjacent = adjacentDeduped.pool.filter((q) => !isTaken(q));
+    const adjacentSeen = remapLastSeenAt(adjacentDeduped.idRemap, options.lastSeenAtById);
+    // Unseen adjacent questions before seen ones (oldest-seen
+    // refill), easier difficulties first inside each group so the
+    // ladder shape survives; the final sort re-ladders anyway.
+    const ordered = orderByBand(adjacent, `${seed}:topup-${adjacentId}`, {
+      ...options,
+      lastSeenAtById: adjacentSeen,
+    }).sort((a, b) => {
+      const seenGroup = (adjacentSeen?.has(a.id) ? 1 : 0) - (adjacentSeen?.has(b.id) ? 1 : 0);
+      return seenGroup || DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty];
+    });
     let usedHere = 0;
     for (const question of ordered) {
       if (questions.length >= FIXATION_COUNT) break;
@@ -775,9 +842,12 @@ export interface ReviewDrawOptions<
 
 /**
  * Revisar conteúdos: only seen subjects, at most `cap` (20), varied
- * across subjects (round-robin), wrong-before first inside each
- * subject, recent answers last. Difficulty mix comes from rotating
- * subjects whose pools are pre-sorted easy/medium/hard interleaved.
+ * across subjects (round-robin). Inside each subject the tiers
+ * are: due wrong returns (intentional spaced return), unseen
+ * questions, seen-but-not-recent (oldest first), recent last.
+ * Difficulty mix comes from interleaving easy/medium/hard inside
+ * each tier, so a seen easy question never jumps ahead of an
+ * unseen medium one just to keep the interleave shape.
  */
 export function drawReview<T extends PoolQuestion>(
   pool: readonly T[],
@@ -791,31 +861,36 @@ export function drawReview<T extends PoolQuestion>(
   const wrong = remapIds(options.wrongBeforeIds);
   const recent = remapIds(options.recentIds);
   const scoped = deduped.pool;
-  const priority = (q: T): number => (wrong.has(q.id) ? 0 : recent.has(q.id) ? 2 : 1);
+  const lastSeenAtById = remapLastSeenAt(deduped.idRemap, options.lastSeenAtById);
+  // Due wrong returns lead (spaced return is the point of the
+  // mode); then unseen; then seen oldest-first; recent last.
+  const priority = (q: T): number =>
+    wrong.has(q.id) ? 0 : recent.has(q.id) ? 3 : lastSeenAtById?.has(q.id) ? 2 : 1;
 
   const bySubject = new Map<string, T[]>();
-  for (const question of orderByBand(scoped, seed, options)) {
+  for (const question of orderByBand(scoped, seed, { ...options, lastSeenAtById })) {
     const list = bySubject.get(question.subjectId) ?? [];
     list.push(question);
     bySubject.set(question.subjectId, list);
   }
-  // Inside a subject: wrong-before first, then fresh, then recent;
-  // difficulty interleaved so a subject does not dump only hards.
+  // Inside a subject: tier by tier, difficulty interleaved within
+  // each tier so a subject does not dump only hards — and a seen
+  // question never enters while an unseen one waits in the same
+  // subject list.
   for (const [subjectId, list] of bySubject) {
-    const sorted = [...list].sort(
-      (a, b) =>
-        priority(a) - priority(b) || DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty],
-    );
     const interleaved: T[] = [];
-    const buckets = byDifficulty(sorted);
-    let added = true;
-    while (added) {
-      added = false;
-      for (const difficulty of ["easy", "medium", "hard"] as Difficulty[]) {
-        const next = buckets[difficulty].shift();
-        if (next) {
-          interleaved.push(next);
-          added = true;
+    for (const tier of [0, 1, 2, 3]) {
+      const tierItems = list.filter((q) => priority(q) === tier);
+      const buckets = byDifficulty(tierItems);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const difficulty of ["easy", "medium", "hard"] as Difficulty[]) {
+          const next = buckets[difficulty].shift();
+          if (next) {
+            interleaved.push(next);
+            added = true;
+          }
         }
       }
     }
@@ -876,7 +951,7 @@ export function drawChallenge<T extends PoolQuestion>(
   seed: string,
   calibration: DrawCalibration<T> = {},
 ): T[] {
-  const scoped = dedupPool(
+  const deduped = dedupPool(
     pool.filter(
       (q) =>
         q.difficulty === "hard" &&
@@ -884,8 +959,11 @@ export function drawChallenge<T extends PoolQuestion>(
         topicIds.has(q.topicId) &&
         q.aiProvider !== STARTER_AI_PROVIDER,
     ),
-  ).pool;
-  return orderByBand(scoped, seed, calibration).slice(0, count);
+  );
+  return orderByBand(deduped.pool, seed, {
+    ...calibration,
+    lastSeenAtById: remapLastSeenAt(deduped.idRemap, calibration.lastSeenAtById),
+  }).slice(0, count);
 }
 
 /** Exam-like difficulty quota for a simulado of `count` questions. */
@@ -1179,9 +1257,12 @@ export function drawDaily<T extends PoolQuestion>(
   profileSeed: string,
   calibration: DrawCalibration<T> = {},
 ): T[] {
-  const scoped = dedupPool(pool.filter((q) => subjectIds.has(q.subjectId))).pool;
+  const deduped = dedupPool(pool.filter((q) => subjectIds.has(q.subjectId)));
   const seed = `daily:${profileSeed}:${dateKey}`;
-  const shuffled = orderByBand(scoped, seed, calibration);
+  const shuffled = orderByBand(deduped.pool, seed, {
+    ...calibration,
+    lastSeenAtById: remapLastSeenAt(deduped.idRemap, calibration.lastSeenAtById),
+  });
   // Prefer subject variety: stable-sort by how many already picked
   // from that subject is complex; instead bucket-shuffle then take
   // quota with a variety pass first.
@@ -1246,6 +1327,201 @@ export function completeDaily(
     },
   };
   return { records: next, streak: currentStreak(next, input.dateKey), alreadyDone };
+}
+
+/* Exposure registry (repetition fix, part A) ------------------------------
+ * Attempt history only records questions the student ANSWERED.
+ * A prepared session the student opened and left (or a simulado
+ * abandoned mid-way) left no trace, so the next draw could serve
+ * the same questions again as if fresh. The exposure registry
+ * closes that hole: the service records every prepared session's
+ * questions (all five modes) at hand-off time, and the draw
+ * history is attempts ∪ exposures ∪ planned daily sets.
+ *
+ * Storage (service-owned): one JSON value per profile in the
+ * existing device-local `schema_meta` table — no DB schema or
+ * .studyprofile format change, never exported. Answered history
+ * already travels in the profile as attempt entities, so an
+ * imported profile keeps its answered-question novelty; only
+ * shown-but-unanswered exposure is device-local, like the daily
+ * streak records beside it.
+ *
+ * Entries are keyed by question id AND by a hash of the
+ * normalized stem, so a duplicate copy banked later under a new
+ * id (or the same seed question re-saved after deletion) is
+ * still recognized as seen. A hash collision can only
+ * deprioritize a fresh question into the oldest-first refill —
+ * it can never exclude a question or leak an answer. */
+
+export interface QuestionExposureRegistry {
+  version: 1;
+  /** Question id -> last exposed-at (epoch ms). */
+  byQuestionId: Record<string, number>;
+  /** Stem hash -> last exposed-at (epoch ms). */
+  byStemHash: Record<string, number>;
+}
+
+export const EMPTY_EXPOSURE_REGISTRY: QuestionExposureRegistry = {
+  version: 1,
+  byQuestionId: {},
+  byStemHash: {},
+};
+
+/**
+ * Cap per map. Answered questions stay covered forever by attempt
+ * history, so the registry only needs to remember recent
+ * shown-but-unanswered exposure; oldest entries drop first.
+ */
+export const EXPOSURE_REGISTRY_CAP = 4000;
+
+/** cyrb53-style double hash of an already-normalized stem key. */
+export function stemExposureHash(stemKey: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < stemKey.length; i++) {
+    const ch = stemKey.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(36)}.${(h1 >>> 0).toString(36)}`;
+}
+
+/** Exposure hash for a raw prompt (normalized stem identity). */
+export function questionStemExposureHash(prompt: string): string {
+  return stemExposureHash(questionStemKey(prompt));
+}
+
+function validExposureMap(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (key && typeof entry === "number" && Number.isFinite(entry) && entry > 0) {
+      out[key] = entry;
+    }
+  }
+  return out;
+}
+
+/** Parse a stored registry (JSON string or object); junk -> empty. */
+export function parseQuestionExposureRegistry(raw: unknown): QuestionExposureRegistry {
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    if (!raw.trim()) return { ...EMPTY_EXPOSURE_REGISTRY };
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch {
+      return { ...EMPTY_EXPOSURE_REGISTRY };
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ...EMPTY_EXPOSURE_REGISTRY };
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    version: 1,
+    byQuestionId: validExposureMap(record.byQuestionId),
+    byStemHash: validExposureMap(record.byStemHash),
+  };
+}
+
+function trimExposureMap(map: Record<string, number>, cap: number): Record<string, number> {
+  const entries = Object.entries(map);
+  if (entries.length <= cap) return map;
+  entries.sort((a, b) => b[1] - a[1]);
+  return Object.fromEntries(entries.slice(0, Math.max(0, cap)));
+}
+
+/**
+ * Record one prepared session's questions as exposed at
+ * `exposedAtMs`. Pure: returns a new registry, input untouched.
+ * Re-exposure refreshes the timestamp (the question was seen
+ * again, so it refills last, not first).
+ */
+export function recordQuestionExposures(
+  registry: QuestionExposureRegistry,
+  questions: readonly { id: string; prompt?: string }[],
+  exposedAtMs: number,
+  cap: number = EXPOSURE_REGISTRY_CAP,
+): QuestionExposureRegistry {
+  if (!Number.isFinite(exposedAtMs) || exposedAtMs <= 0 || questions.length === 0) {
+    return registry;
+  }
+  const byQuestionId = { ...registry.byQuestionId };
+  const byStemHash = { ...registry.byStemHash };
+  for (const question of questions) {
+    if (!question.id) continue;
+    byQuestionId[question.id] = Math.max(byQuestionId[question.id] ?? 0, exposedAtMs);
+    if (question.prompt) {
+      const hash = questionStemExposureHash(question.prompt);
+      byStemHash[hash] = Math.max(byStemHash[hash] ?? 0, exposedAtMs);
+    }
+  }
+  return {
+    version: 1,
+    byQuestionId: trimExposureMap(byQuestionId, cap),
+    byStemHash: trimExposureMap(byStemHash, cap),
+  };
+}
+
+/**
+ * Last-seen map for a pool from the registry alone: a question
+ * counts as seen when its id was exposed OR any exposed stem
+ * matches its normalized stem (duplicate copy under a new id).
+ * `stemKeyOf` lets the service cache stem normalization across
+ * loads instead of re-normalizing the whole bank every focus.
+ */
+export function exposureLastSeenAtById(
+  registry: QuestionExposureRegistry,
+  questions: readonly { id: string; prompt?: string }[],
+  stemKeyOf: (question: { id: string; prompt?: string }) => string | null = (question) =>
+    question.prompt ? questionStemKey(question.prompt) : null,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const hasStemEntries = Object.keys(registry.byStemHash).length > 0;
+  for (const question of questions) {
+    let seenAt = registry.byQuestionId[question.id] ?? 0;
+    if (hasStemEntries) {
+      const stemKey = stemKeyOf(question);
+      if (stemKey) {
+        seenAt = Math.max(seenAt, registry.byStemHash[stemExposureHash(stemKey)] ?? 0);
+      }
+    }
+    if (seenAt > 0) out.set(question.id, seenAt);
+  }
+  return out;
+}
+
+/** Union of last-seen sources; newest timestamp per question wins. */
+export function mergeLastSeenAt(
+  ...sources: readonly ReadonlyMap<string, number>[]
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const source of sources) {
+    for (const [id, seenAt] of source) {
+      if (Number.isFinite(seenAt) && seenAt > (out.get(id) ?? 0)) out.set(id, seenAt);
+    }
+  }
+  return out;
+}
+
+/**
+ * Drawn questions that repeat history without an intentional
+ * reason: seen (answered or exposed) and not in `exemptIds`
+ * (due wrong returns, discrimination/priority sets). A non-empty
+ * result is the novelty fill trigger — the fill chain hunts
+ * fresh replacements through the same official-first,
+ * track-restricted sources as a shortfall fill, and the seen
+ * questions remain the oldest-first refill when no fresh source
+ * can replace them.
+ */
+export function noveltyRepeats<T extends { id: string }>(
+  drawn: readonly T[],
+  seenIds: ReadonlySet<string>,
+  exemptIds: ReadonlySet<string> = new Set(),
+): T[] {
+  return drawn.filter((question) => seenIds.has(question.id) && !exemptIds.has(question.id));
 }
 
 /* Answer hiding / session feedback --------------------------------------- */

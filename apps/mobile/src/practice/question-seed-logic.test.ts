@@ -14,6 +14,7 @@ import {
   QUESTION_SEED_UNOFFICIAL_COUNT,
   seedBancaCode,
   seedCandidateToCandidate,
+  SEED_SUBJECT_NAMES,
   type SeedCandidate,
 } from "./question-seed-logic";
 
@@ -84,6 +85,37 @@ describe("decodeQuestionSeedPart", () => {
   });
 });
 
+describe("seed chunk gzip integrity", () => {
+  // Regression (2026-12-25): chunk-0 shipped truncated — its gzip
+  // trailer (CRC32 + ISIZE) and the deflate stream tail were cut,
+  // so a strict gunzip failed with "unexpected end of file" while
+  // the runtime inflateRaw (trailer-blind) masked it. Every chunk
+  // must survive a full gunzip, trailer included.
+  it("every chunk gunzips whole, trailer included", { timeout: 30_000 }, async () => {
+    const { gunzipSync } = await import("node:zlib");
+    const loaders = [
+      () => import("./question-seed/chunk-0"),
+      () => import("./question-seed/chunk-1"),
+      () => import("./question-seed/chunk-2"),
+      () => import("./question-seed/chunk-3"),
+      () => import("./question-seed/chunk-4"),
+      () => import("./question-seed/chunk-5"),
+      () => import("./question-seed/chunk-6"),
+      () => import("./question-seed/chunk-7"),
+      () => import("./question-seed/chunk-8"),
+    ];
+    let totalRows = 0;
+    for (const load of loaders) {
+      const chunk = Object.values(await load())[0] as string;
+      const raw = gunzipSync(Buffer.from(chunk, "base64")).toString("utf8");
+      const rows = raw.split("\n").filter(Boolean);
+      for (const row of rows) JSON.parse(row);
+      totalRows += rows.length;
+    }
+    expect(totalRows).toBe(QUESTION_SEED_COUNT);
+  });
+});
+
 describe("embedded seed", () => {
   it("ships the full gated bank in-app", { timeout: 30_000 }, async () => {
     const candidates = await loadQuestionSeedCandidates();
@@ -117,8 +149,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(166);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(163);
+    expect(imageRefs).toHaveLength(632);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(603);
     expect(
       imageRefs.every(
         (u) =>
@@ -128,7 +160,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(150);
+    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(589);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -183,10 +215,12 @@ describe("embedded seed", () => {
       // 2,096 before the 2026-12-24 formatting audit quarantine;
       // +4 figure-rescue reinstatements (COTUCA 3, COTIL 1) same day;
       // -19 support-text quarantine (112 seed-wide), then -61 more
-      // from the full-seed classifier audit (900 seed-wide).
-      expect(pool).toHaveLength(1855);
-      // ETEC-own after audit quarantine (966 before).
-      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(871);
+      // from the full-seed classifier audit (900 seed-wide);
+      // -64 figure-dependency quarantine 2026-12-25 (459 seed-wide),
+      // then +63 rescued back the same evening (IFES annulled stays out).
+      expect(pool).toHaveLength(1334);
+      // ETEC-own: 853, +16 prior-audit figure rescue = 869.
+      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(380);
       expect(pool.every((c) => c.provenanceTier === "official")).toBe(true);
       const bySubject = new Map<string, number>();
       for (const entry of pool) {
@@ -198,11 +232,25 @@ describe("embedded seed", () => {
               : entry.subjects[0]!;
         bySubject.set(key, (bySubject.get(key) ?? 0) + 1);
       }
+      // Subject audit 2026-12-24 gates: every shipped subject is a
+      // known label, and MMMLU economics never files under
+      // Administração again (618 rows moved to Economia).
+      const known = new Set(Object.keys(SEED_SUBJECT_NAMES));
+      const all = await loadQuestionSeedCandidates();
+      expect(all.every((c) => known.has(c.subjects[0]!))).toBe(true);
+      expect(all.filter((c) => c.subjects[0] === "economia")).toHaveLength(618);
+      expect(
+        all.filter(
+          (c) =>
+            c.subjects[0] === "administracao" &&
+            /macroeconomics|microeconomics/.test(c.externalId),
+        ),
+      ).toHaveLength(0);
       // Every simulado/Fixação subject has a real pool now (História
       // and Geografia were 22/23 classified before classification).
-      expect(bySubject.get("portugues") ?? 0).toBeGreaterThan(250);
+      expect(bySubject.get("portugues") ?? 0).toBeGreaterThan(200);
       expect(bySubject.get("matematica") ?? 0).toBeGreaterThan(350);
-      expect(bySubject.get("ciencias") ?? 0).toBeGreaterThan(250);
+      expect(bySubject.get("ciencias") ?? 0).toBeGreaterThan(400);
       expect(bySubject.get("historia") ?? 0).toBeGreaterThan(40);
       expect(bySubject.get("geografia") ?? 0).toBeGreaterThan(40);
     },
