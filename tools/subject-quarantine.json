@@ -1,0 +1,1577 @@
+[
+ {
+  "externalId": "expanded:cefetmg-2008-q044",
+  "banca": "CEFET-MG",
+  "was": "ciencias",
+  "predicted": "geografia",
+  "prob": 0.133
+ },
+ {
+  "externalId": "expanded:cefetmg-2009-q015",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.123
+ },
+ {
+  "externalId": "expanded:cefetmg-2010-q013",
+  "banca": "CEFET-MG",
+  "was": "ciencias",
+  "predicted": "literatura",
+  "prob": 0.121
+ },
+ {
+  "externalId": "expanded:cefetmg-2011-q010",
+  "banca": "CEFET-MG",
+  "was": "historia",
+  "predicted": "informatica",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:cefetmg-2011-q011",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:cefetmg-2012-q046",
+  "banca": "CEFET-MG",
+  "was": "ciencias",
+  "predicted": "biologia",
+  "prob": 0.14
+ },
+ {
+  "externalId": "expanded:cefetmg-2014-q004",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.139
+ },
+ {
+  "externalId": "expanded:cefetmg-2014-q012",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:cefetmg-2014-q013",
+  "banca": "CEFET-MG",
+  "was": "historia",
+  "predicted": "administracao",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:cefetmg-2014-q046",
+  "banca": "CEFET-MG",
+  "was": "ciencias",
+  "predicted": "administracao",
+  "prob": 0.121
+ },
+ {
+  "externalId": "expanded:cefetmg-2016-q003",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "literatura",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:cefetmg-2018-q006",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "sociologia",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:cefetmg-2018-q007",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:cefetmg-2018-q010",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.089
+ },
+ {
+  "externalId": "expanded:cefetmg-2019-q008",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:cefetmg-2019-q009",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.147
+ },
+ {
+  "externalId": "expanded:cefetmg-2019-q041",
+  "banca": "CEFET-MG",
+  "was": "portugues",
+  "predicted": "quimica",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:cefetmg-2023-q003",
+  "banca": "CEFET-MG",
+  "was": "historia",
+  "predicted": "matematica",
+  "prob": 0.124
+ },
+ {
+  "externalId": "expanded:cotil-2016-q009",
+  "banca": "COTIL",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.133
+ },
+ {
+  "externalId": "expanded:cotil-2017-q050",
+  "banca": "COTIL",
+  "was": "ciencias",
+  "predicted": "administracao",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:cotuca-2011-q005b",
+  "banca": "COTUCA",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.13
+ },
+ {
+  "externalId": "expanded:cotuca-2015-q030",
+  "banca": "COTUCA",
+  "was": "matematica",
+  "predicted": "ciencias",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:cotuca-2018-q011",
+  "banca": "COTUCA",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.13
+ },
+ {
+  "externalId": "expanded:cotuca-2019-q034",
+  "banca": "COTUCA",
+  "was": "ciencias",
+  "predicted": "geografia",
+  "prob": 0.147
+ },
+ {
+  "externalId": "expanded:encceja-2007-ef-ciencias-exterior-q022",
+  "banca": "ENCCEJA",
+  "was": "biologia",
+  "predicted": "quimica",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:encceja-2007-em-ciencias-exterior-q009",
+  "banca": "ENCCEJA",
+  "was": "geografia",
+  "predicted": "historia",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:encceja-2020-em-ciencias-ppl-q024",
+  "banca": "ENCCEJA",
+  "was": "portugues",
+  "predicted": "fisica",
+  "prob": 0.146
+ },
+ {
+  "externalId": "expanded:epcar-2023-q028",
+  "banca": "EPCAR",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.11
+ },
+ {
+  "externalId": "expanded:escola-naval-2025-dia2-q024",
+  "banca": "Escola Naval",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.144
+ },
+ {
+  "externalId": "expanded:espcex-2005-fisica-quimica-idioma-q037",
+  "banca": "EsPCEx",
+  "was": "espanhol",
+  "predicted": "matematica",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:espcex-2005-fisica-quimica-idioma-q039",
+  "banca": "EsPCEx",
+  "was": "espanhol",
+  "predicted": "administracao",
+  "prob": 0.139
+ },
+ {
+  "externalId": "expanded:espcex-2005-fisica-quimica-idioma-q040",
+  "banca": "EsPCEx",
+  "was": "espanhol",
+  "predicted": "filosofia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:espcex-2008-fisica-quimica-geografia-historia-q028",
+  "banca": "EsPCEx",
+  "was": "biologia",
+  "predicted": "matematica",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:espcex-2008-matematica-portugues-redacao-q026",
+  "banca": "EsPCEx",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.105
+ },
+ {
+  "externalId": "expanded:espcex-2016-1dia-q014",
+  "banca": "EsPCEx",
+  "was": "matematica",
+  "predicted": "fisica",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:espcex-2017-1dia-q002",
+  "banca": "EsPCEx",
+  "was": "sociologia",
+  "predicted": "literatura",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:espcex-2018-1dia-q009",
+  "banca": "EsPCEx",
+  "was": "geografia",
+  "predicted": "portugues",
+  "prob": 0.145
+ },
+ {
+  "externalId": "expanded:espcex-2018-2dia-q054",
+  "banca": "EsPCEx",
+  "was": "ingles",
+  "predicted": "administracao",
+  "prob": 0.117
+ },
+ {
+  "externalId": "expanded:espcex-2019-1dia-q013",
+  "banca": "EsPCEx",
+  "was": "quimica",
+  "predicted": "matematica",
+  "prob": 0.111
+ },
+ {
+  "externalId": "expanded:espcex-2021-1dia-q004",
+  "banca": "EsPCEx",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:espcex-2024-1dia-q013",
+  "banca": "EsPCEx",
+  "was": "portugues",
+  "predicted": "biologia",
+  "prob": 0.14
+ },
+ {
+  "externalId": "expanded:espcex-2025-2dia-q039",
+  "banca": "EsPCEx",
+  "was": "historia",
+  "predicted": "fisica",
+  "prob": 0.124
+ },
+ {
+  "externalId": "expanded:etec-2024-1s-q044",
+  "banca": "ETEC",
+  "was": "ciencias",
+  "predicted": "quimica",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:fempar-2024-q005",
+  "banca": "FEMPAR",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.112
+ },
+ {
+  "externalId": "expanded:fuvest-2008-1fase-prova-v-q054",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.129
+ },
+ {
+  "externalId": "expanded:fuvest-2010-1fase-prova-v-q006",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "fisica",
+  "prob": 0.15
+ },
+ {
+  "externalId": "expanded:fuvest-2013-1fase-prova-v-q048",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.137
+ },
+ {
+  "externalId": "expanded:fuvest-2013-1fase-prova-v-q080",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.145
+ },
+ {
+  "externalId": "expanded:fuvest-2014-1fase-prova-v-q086",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.111
+ },
+ {
+  "externalId": "expanded:fuvest-2018-1fase-prova-v-q082",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "biologia",
+  "prob": 0.117
+ },
+ {
+  "externalId": "expanded:fuvest-2018-1fase-prova-v-q085",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:fuvest-2020-primeira-fase-prova-v-q035",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.109
+ },
+ {
+  "externalId": "expanded:fuvest-2024-primeira-fase-prova-k-q019",
+  "banca": "FUVEST",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.108
+ },
+ {
+  "externalId": "expanded:fuvest-2024-primeira-fase-prova-q-q054",
+  "banca": "FUVEST",
+  "was": "sociologia",
+  "predicted": "matematica",
+  "prob": 0.114
+ },
+ {
+  "externalId": "expanded:fuvest-2026-simulado-fase1-prova-s1-q034",
+  "banca": "FUVEST",
+  "was": "fisica",
+  "predicted": "historia",
+  "prob": 0.113
+ },
+ {
+  "externalId": "expanded:ita-2023-q026",
+  "banca": "ITA",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa1-q017",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "administracao",
+  "prob": 0.149
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa1-q021",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa1-q029",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.116
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa1-q064",
+  "banca": "PAS UnB",
+  "was": "biologia",
+  "predicted": "geografia",
+  "prob": 0.126
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa2-q017",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "portugues",
+  "prob": 0.12
+ },
+ {
+  "externalId": "expanded:pas-unb-2017-etapa2-q032",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "filosofia",
+  "prob": 0.137
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa1-q026",
+  "banca": "PAS UnB",
+  "was": "fisica",
+  "predicted": "administracao",
+  "prob": 0.13
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa1-q028",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.139
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa1-q029",
+  "banca": "PAS UnB",
+  "was": "literatura",
+  "predicted": "portugues",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa2-q027",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "geografia",
+  "prob": 0.138
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa2-q079",
+  "banca": "PAS UnB",
+  "was": "fisica",
+  "predicted": "geografia",
+  "prob": 0.144
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa2-q101",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.099
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa3-q018",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.12
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa3-q050",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:pas-unb-2018-etapa3-q064",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "administracao",
+  "prob": 0.104
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa1-q011",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.139
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa1-q031",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "biologia",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa2-q012",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.123
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa2-q033",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "quimica",
+  "prob": 0.116
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa2-q040",
+  "banca": "PAS UnB",
+  "was": "literatura",
+  "predicted": "historia",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa3-q011",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "quimica",
+  "prob": 0.096
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa3-q019",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa3-q048",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:pas-unb-2019-etapa3-q112",
+  "banca": "PAS UnB",
+  "was": "matematica",
+  "predicted": "fisica",
+  "prob": 0.147
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa1-parte2-q013",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.112
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa1-parte2-q036",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "literatura",
+  "prob": 0.14
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa1-parte2-q064",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "biologia",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa2-parte2-q013",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa2-parte2-q016",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.114
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa2-parte2-q030",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa2-parte2-q072",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "fisica",
+  "prob": 0.127
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa3-parte2-q011",
+  "banca": "PAS UnB",
+  "was": "literatura",
+  "predicted": "filosofia",
+  "prob": 0.096
+ },
+ {
+  "externalId": "expanded:pas-unb-2020-etapa3-parte2-q031",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "biologia",
+  "prob": 0.129
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa1-parte2-q067",
+  "banca": "PAS UnB",
+  "was": "biologia",
+  "predicted": "geografia",
+  "prob": 0.112
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa1-parte2-q076",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "biologia",
+  "prob": 0.13
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa1-parte2-q085",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "historia",
+  "prob": 0.12
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa2-parte2-q028",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "administracao",
+  "prob": 0.103
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa2-parte2-q077",
+  "banca": "PAS UnB",
+  "was": "biologia",
+  "predicted": "quimica",
+  "prob": 0.149
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa3-parte2-q020",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "matematica",
+  "prob": 0.096
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa3-parte2-q042",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.131
+ },
+ {
+  "externalId": "expanded:pas-unb-2021-etapa3-parte2-q067",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "historia",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q032",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "administracao",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q036",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q046",
+  "banca": "PAS UnB",
+  "was": "literatura",
+  "predicted": "historia",
+  "prob": 0.123
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa1-parte1e2-q070",
+  "banca": "PAS UnB",
+  "was": "quimica",
+  "predicted": "biologia",
+  "prob": 0.127
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q026",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "quimica",
+  "prob": 0.105
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q038",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "matematica",
+  "prob": 0.146
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q044",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q047",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "geografia",
+  "prob": 0.112
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa2-parte1e2-q071",
+  "banca": "PAS UnB",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:pas-unb-2022-etapa3-parte1e2-q045",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "matematica",
+  "prob": 0.142
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q022",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.127
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q031",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "sociologia",
+  "prob": 0.117
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q042",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.107
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q055",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "administracao",
+  "prob": 0.148
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q062",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "geografia",
+  "prob": 0.108
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa1-q067",
+  "banca": "PAS UnB",
+  "was": "fisica",
+  "predicted": "filosofia",
+  "prob": 0.115
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa2-q024",
+  "banca": "PAS UnB",
+  "was": "fisica",
+  "predicted": "matematica",
+  "prob": 0.12
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q021",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.148
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q023",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "direito-constitucional",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q033",
+  "banca": "PAS UnB",
+  "was": "biologia",
+  "predicted": "matematica",
+  "prob": 0.124
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q039",
+  "banca": "PAS UnB",
+  "was": "filosofia",
+  "predicted": "matematica",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q045",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "matematica",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q050",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "filosofia",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:pas-unb-2023-etapa3-q075",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "matematica",
+  "prob": 0.111
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa1-q012",
+  "banca": "PAS UnB",
+  "was": "literatura",
+  "predicted": "historia",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa2-q034",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "direito-constitucional",
+  "prob": 0.144
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa2-q037",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "biologia",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q024",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "matematica",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q034",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "filosofia",
+  "prob": 0.12
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q042",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "biologia",
+  "prob": 0.116
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q054",
+  "banca": "PAS UnB",
+  "was": "quimica",
+  "predicted": "matematica",
+  "prob": 0.106
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q103",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "biologia",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:pas-unb-2024-etapa3-parte1e2-q118",
+  "banca": "PAS UnB",
+  "was": "fisica",
+  "predicted": "filosofia",
+  "prob": 0.145
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q021",
+  "banca": "PAS UnB",
+  "was": "filosofia",
+  "predicted": "historia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q036",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "biologia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q056",
+  "banca": "PAS UnB",
+  "was": "quimica",
+  "predicted": "biologia",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q059",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "administracao",
+  "prob": 0.127
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q069",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "administracao",
+  "prob": 0.148
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q088",
+  "banca": "PAS UnB",
+  "was": "geografia",
+  "predicted": "administracao",
+  "prob": 0.11
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa1-parte2-q099",
+  "banca": "PAS UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa2-parte2-q030",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "artes",
+  "prob": 0.107
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa2-parte2-q031",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa2-parte2-q041",
+  "banca": "PAS UnB",
+  "was": "quimica",
+  "predicted": "biologia",
+  "prob": 0.131
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q011",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "geografia",
+  "prob": 0.146
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q012",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "quimica",
+  "prob": 0.142
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q095",
+  "banca": "PAS UnB",
+  "was": "ciencias",
+  "predicted": "fisica",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q105",
+  "banca": "PAS UnB",
+  "was": "sociologia",
+  "predicted": "historia",
+  "prob": 0.125
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q108",
+  "banca": "PAS UnB",
+  "was": "historia",
+  "predicted": "matematica",
+  "prob": 0.15
+ },
+ {
+  "externalId": "expanded:pas-unb-2025-etapa3-q115",
+  "banca": "PAS UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.129
+ },
+ {
+  "externalId": "expanded:unb-2016-conhecimentos1e2-q084",
+  "banca": "UnB",
+  "was": "historia",
+  "predicted": "administracao",
+  "prob": 0.142
+ },
+ {
+  "externalId": "expanded:unb-2016-conhecimentos1e2-q099",
+  "banca": "UnB",
+  "was": "historia",
+  "predicted": "geografia",
+  "prob": 0.114
+ },
+ {
+  "externalId": "expanded:unb-2016-conhecimentos1e2-q109",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:unb-2016-conhecimentos3-q132",
+  "banca": "UnB",
+  "was": "fisica",
+  "predicted": "direito-constitucional",
+  "prob": 0.101
+ },
+ {
+  "externalId": "expanded:unb-2017-dia2-q118",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "matematica",
+  "prob": 0.149
+ },
+ {
+  "externalId": "expanded:unb-2017-dia2-q125",
+  "banca": "UnB",
+  "was": "fisica",
+  "predicted": "administracao",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:unb-2017-dia2-q126",
+  "banca": "UnB",
+  "was": "fisica",
+  "predicted": "geografia",
+  "prob": 0.145
+ },
+ {
+  "externalId": "expanded:unb-2018-dia1-q087",
+  "banca": "UnB",
+  "was": "literatura",
+  "predicted": "matematica",
+  "prob": 0.122
+ },
+ {
+  "externalId": "expanded:unb-2018-dia2-q002",
+  "banca": "UnB",
+  "was": "filosofia",
+  "predicted": "matematica",
+  "prob": 0.116
+ },
+ {
+  "externalId": "expanded:unb-2018-dia2-q133",
+  "banca": "UnB",
+  "was": "matematica",
+  "predicted": "geografia",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:unb-2019-dia1-q056",
+  "banca": "UnB",
+  "was": "literatura",
+  "predicted": "portugues",
+  "prob": 0.132
+ },
+ {
+  "externalId": "expanded:unb-2019-dia1-q103",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "filosofia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:unb-2019-dia2-q043",
+  "banca": "UnB",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.139
+ },
+ {
+  "externalId": "expanded:unb-2022-conhecimentos2-q021",
+  "banca": "UnB",
+  "was": "geografia",
+  "predicted": "administracao",
+  "prob": 0.15
+ },
+ {
+  "externalId": "expanded:unb-2022-conhecimentos2-q027",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "biologia",
+  "prob": 0.138
+ },
+ {
+  "externalId": "expanded:unb-2022-conhecimentos2-q098",
+  "banca": "UnB",
+  "was": "historia",
+  "predicted": "geografia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "expanded:unb-2022-conhecimentos2-q105",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.127
+ },
+ {
+  "externalId": "expanded:unb-2022-conhecimentos3-q004",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.137
+ },
+ {
+  "externalId": "expanded:unb-2023-dia1-q034",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.093
+ },
+ {
+  "externalId": "expanded:unb-2023-dia1-q061",
+  "banca": "UnB",
+  "was": "filosofia",
+  "predicted": "fisica",
+  "prob": 0.146
+ },
+ {
+  "externalId": "expanded:unb-2023-dia1-q103",
+  "banca": "UnB",
+  "was": "geografia",
+  "predicted": "administracao",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:unb-2023-dia2-q055",
+  "banca": "UnB",
+  "was": "ciencias",
+  "predicted": "biologia",
+  "prob": 0.144
+ },
+ {
+  "externalId": "expanded:unb-2023-dia2-q146",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "matematica",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q004",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "biologia",
+  "prob": 0.138
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q012",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "fisica",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q088",
+  "banca": "UnB",
+  "was": "sociologia",
+  "predicted": "matematica",
+  "prob": 0.109
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q115",
+  "banca": "UnB",
+  "was": "geografia",
+  "predicted": "filosofia",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q116",
+  "banca": "UnB",
+  "was": "ciencias",
+  "predicted": "fisica",
+  "prob": 0.1
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q117",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "sociologia",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos2-q118",
+  "banca": "UnB",
+  "was": "historia",
+  "predicted": "filosofia",
+  "prob": 0.144
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos3-q069",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "sociologia",
+  "prob": 0.15
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos3-q088",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "geografia",
+  "prob": 0.136
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos3-q116",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "filosofia",
+  "prob": 0.13
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos3-q147",
+  "banca": "UnB",
+  "was": "fisica",
+  "predicted": "biologia",
+  "prob": 0.141
+ },
+ {
+  "externalId": "expanded:unb-2024-conhecimentos3-q149",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "administracao",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q013",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "matematica",
+  "prob": 0.149
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q017",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "filosofia",
+  "prob": 0.145
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q026",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.088
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q033",
+  "banca": "UnB",
+  "was": "sociologia",
+  "predicted": "administracao",
+  "prob": 0.123
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q050",
+  "banca": "UnB",
+  "was": "geografia",
+  "predicted": "filosofia",
+  "prob": 0.142
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q063",
+  "banca": "UnB",
+  "was": "literatura",
+  "predicted": "biologia",
+  "prob": 0.118
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q092",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "administracao",
+  "prob": 0.106
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q108",
+  "banca": "UnB",
+  "was": "sociologia",
+  "predicted": "matematica",
+  "prob": 0.119
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q109",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "administracao",
+  "prob": 0.123
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos2-q110",
+  "banca": "UnB",
+  "was": "sociologia",
+  "predicted": "historia",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos3-q024",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "matematica",
+  "prob": 0.113
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos3-q095",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "administracao",
+  "prob": 0.092
+ },
+ {
+  "externalId": "expanded:unb-2025-conhecimentos3-q143",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "informatica",
+  "prob": 0.117
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q027",
+  "banca": "UnB",
+  "was": "sociologia",
+  "predicted": "administracao",
+  "prob": 0.112
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q043",
+  "banca": "UnB",
+  "was": "literatura",
+  "predicted": "matematica",
+  "prob": 0.148
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q066",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "historia",
+  "prob": 0.134
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q083",
+  "banca": "UnB",
+  "was": "artes",
+  "predicted": "historia",
+  "prob": 0.091
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q084",
+  "banca": "UnB",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.115
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos2-q101",
+  "banca": "UnB",
+  "was": "biologia",
+  "predicted": "sociologia",
+  "prob": 0.091
+ },
+ {
+  "externalId": "expanded:unb-2026-conhecimentos3-q072",
+  "banca": "UnB",
+  "was": "quimica",
+  "predicted": "filosofia",
+  "prob": 0.135
+ },
+ {
+  "externalId": "expanded:unicamp-2014-f12014qx-q028",
+  "banca": "UNICAMP",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.125
+ },
+ {
+  "externalId": "expanded:unicamp-2014-f12014rw-q028",
+  "banca": "UNICAMP",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.129
+ },
+ {
+  "externalId": "expanded:unicamp-2014-f12014sz-q028",
+  "banca": "UNICAMP",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.131
+ },
+ {
+  "externalId": "expanded:unicamp-2016-f12016qz-q036",
+  "banca": "UNICAMP",
+  "was": "matematica",
+  "predicted": "filosofia",
+  "prob": 0.138
+ },
+ {
+  "externalId": "expanded:unicamp-2017-f12017qy-q008",
+  "banca": "UNICAMP",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.131
+ },
+ {
+  "externalId": "expanded:unicamp-2017-f12017qy-q042",
+  "banca": "UNICAMP",
+  "was": "biologia",
+  "predicted": "historia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "expanded:unicamp-2017-f12017qy-q043",
+  "banca": "UNICAMP",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.137
+ },
+ {
+  "externalId": "official:etec-2024-2024/2-q30-ykyuv8",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "biologia",
+  "prob": 0.128
+ },
+ {
+  "externalId": "official:etec-2024-2024/1-q17-12zktw0",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "fisica",
+  "prob": 0.148
+ },
+ {
+  "externalId": "official:etec-2023-2023/2-q36-ajawxv",
+  "banca": "ETEC",
+  "was": "ciencias",
+  "predicted": "biologia",
+  "prob": 0.133
+ },
+ {
+  "externalId": "official:etec-2023-2023/1-q34-1ah2qac",
+  "banca": "ETEC",
+  "was": "geografia",
+  "predicted": "sociologia",
+  "prob": 0.146
+ },
+ {
+  "externalId": "official:etec-2022-2022/2-q48-1rcaubt",
+  "banca": "ETEC",
+  "was": "historia",
+  "predicted": "geografia",
+  "prob": 0.146
+ },
+ {
+  "externalId": "official:etec-2022-2022/2-q43-n04cq2",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "sociologia",
+  "prob": 0.143
+ },
+ {
+  "externalId": "official:etec-2020-2020/1-q5-1ufee08",
+  "banca": "ETEC",
+  "was": "matematica",
+  "predicted": "sociologia",
+  "prob": 0.129
+ },
+ {
+  "externalId": "official:etec-2016-2016/1-q35-1nc443k",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "fisica",
+  "prob": 0.143
+ },
+ {
+  "externalId": "official:etec-2015-2015/2-q48-jryv5t",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "matematica",
+  "prob": 0.123
+ },
+ {
+  "externalId": "official:etec-2015-2015/2-q47-1nbn39",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.147
+ },
+ {
+  "externalId": "official:etec-2015-2015/1-q46-18mo4fp",
+  "banca": "ETEC",
+  "was": "historia",
+  "predicted": "sociologia",
+  "prob": 0.141
+ },
+ {
+  "externalId": "official:etec-2015-2015/1-q11-15sc4ks",
+  "banca": "ETEC",
+  "was": "matematica",
+  "predicted": "historia",
+  "prob": 0.112
+ },
+ {
+  "externalId": "official:etec-2014-2014/2-q31-xtnvol",
+  "banca": "ETEC",
+  "was": "matematica",
+  "predicted": "sociologia",
+  "prob": 0.123
+ },
+ {
+  "externalId": "official:etec-2014-2014/1-q14-1223921",
+  "banca": "ETEC",
+  "was": "portugues",
+  "predicted": "geografia",
+  "prob": 0.146
+ },
+ {
+  "externalId": "official:etec-2013-2013/2-q22-6twfun",
+  "banca": "ETEC",
+  "was": "ciencias",
+  "predicted": "matematica",
+  "prob": 0.137
+ },
+ {
+  "externalId": "official:etec-2026-2026/1-q22-w1cwn3",
+  "banca": "ETEC",
+  "was": "geografia",
+  "predicted": "matematica",
+  "prob": 0.14
+ },
+ {
+  "externalId": "official:etec-2022-2022/2-q49-dtm4dj",
+  "banca": "ETEC",
+  "was": "geografia",
+  "predicted": "filosofia",
+  "prob": 0.144
+ }
+]
