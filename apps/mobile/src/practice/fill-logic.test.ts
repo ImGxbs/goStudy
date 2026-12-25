@@ -9,6 +9,7 @@ import {
   FIXATION_EXPANDED_CAP_MS,
   FIXATION_PREPARE_BUDGET_MS,
   assignExpandedCandidates,
+  groupNoveltyReplacements,
   planExpandedQueries,
   planFixationNeeds,
   planUnofficialFill,
@@ -854,5 +855,49 @@ describe("embedded seed leg selection", () => {
     expect(selected.map((entry) => entry.externalId)).toEqual(["seed:mmmlu-info"]);
     // Track guard stays: no unofficial plan at all for vestibulinho.
     expect(planUnofficialFill("fixation", needs, { trackId: "vestibulinho-etec" })).toEqual([]);
+  });
+});
+
+describe("novelty replacement grouping (repetition fix, part A)", () => {
+  it("groups repeats by subject+difficulty, first-seen order preserved", () => {
+    expect(
+      groupNoveltyReplacements([
+        { subjectId: "mat", difficulty: "easy" },
+        { subjectId: "fis", difficulty: "medium" },
+        { subjectId: "mat", difficulty: "easy" },
+        { subjectId: "mat", difficulty: "hard" },
+        { subjectId: "fis", difficulty: "medium" },
+      ]),
+    ).toEqual([
+      { subjectId: "mat", difficulty: "easy", count: 2 },
+      { subjectId: "fis", difficulty: "medium", count: 2 },
+      { subjectId: "mat", difficulty: "hard", count: 1 },
+    ]);
+    expect(groupNoveltyReplacements([])).toEqual([]);
+  });
+
+  it("novelty needs stay inside the vestibulinho pool (no level leak)", () => {
+    // A vestibulinho Fixação novelty need plans exactly like a
+    // shortfall need: ingresso-técnico bancas only, own first.
+    const needs = [
+      need({
+        subjectId: "s-mat-ef",
+        subjectName: "Matemática",
+        catalogSubjectId: "matematica-ef",
+        difficulty: "easy",
+        count: 3,
+      }),
+    ];
+    const plans = planExpandedQueries("fixation", needs, {
+      trackId: "vestibulinho-etec",
+      seed: "novelty",
+    });
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) {
+      expect(plan.bancas).not.toContain("enem");
+      expect(plan.preferredBancas?.[0]).toBe("etec");
+    }
+    // Unofficial novelty fill is likewise blocked for vestibulinho.
+    expect(planUnofficialFill("review", needs, { trackId: "vestibulinho-etec" })).toEqual([]);
   });
 });

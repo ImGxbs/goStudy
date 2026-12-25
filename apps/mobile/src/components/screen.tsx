@@ -17,7 +17,11 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewInstance,
+  type ViewStyle,
 } from "react-native";
 import { Text } from "./app-text";
 import { usePathname } from "expo-router";
@@ -41,6 +45,7 @@ import {
   scrollStateKey as makeScrollStateKey,
 } from "../ux/ux-logic";
 import { AnswerPill } from "./answer-pill";
+import { AppBrandIcon } from "./app-brand-icon";
 import { AmbientBlurTarget, GlassSurface, shadowStyle } from "./glass-surface";
 import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
@@ -100,6 +105,32 @@ export function useScreenScroll(): ScreenScrollApi | null {
   return useContext(ScreenScrollContext);
 }
 
+/**
+ * Chrome handed to a section that owns scrolling through a
+ * virtualized list (FlashList) instead of the shell ScrollView
+ * (`scrollMode="child"`). The section renders `header` as its
+ * ListHeaderComponent so the title scrolls away exactly as in
+ * shell mode, applies `contentContainerStyle` so margins/island
+ * clearance stay identical, and forwards scroll/layout events so
+ * restore, sticky bar and return pill keep working. It registers
+ * its scroller so scrollToField/scrollToTop reach the list.
+ */
+export interface ScreenListChrome {
+  header: ReactNode;
+  contentContainerStyle: ViewStyle;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onContentSizeChange: (width: number, height: number) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+  registerScroller: (scroller: ((y: number, animated: boolean) => void) | null) => void;
+}
+
+const ScreenListChromeContext = createContext<ScreenListChrome | null>(null);
+
+/** List chrome in `scrollMode="child"`; null in shell-scroll mode. */
+export function useScreenListChrome(): ScreenListChrome | null {
+  return useContext(ScreenListChromeContext);
+}
+
 interface ScreenProps {
   title: string;
   /** Small greeting line above the title (Home reference layout). */
@@ -107,6 +138,8 @@ interface ScreenProps {
   subtitle?: string | undefined;
   /** Non-interactive status chip beside the header action (streak). */
   headerChip?: { icon: IconName; label: string } | undefined;
+  /** Show definitive gS icon before title (Home brand header). */
+  showBrandIcon?: boolean | undefined;
   children: ReactNode;
   /**
    * Optional circular glass/island icon button at the top-right of
@@ -140,6 +173,16 @@ interface ScreenProps {
   returnPill?: { label: string; icon: IconName } | null | undefined;
   /** Sticky overlay bar shown once scrolled past `showAfterY`. */
   stickyHeader?: { content: ReactNode; showAfterY: number } | null | undefined;
+  /**
+   * "screen" (default): shell ScrollView owns scrolling.
+   * "child": the child owns scrolling through a virtualized list
+   * (FlashList) fed by useScreenListChrome — a same-direction list
+   * nested in the shell ScrollView would render every row, so the
+   * long-list sections (question bank, flashcards) opt in here.
+   * Visual identity, island/Responder overlays and scroll
+   * restore/anchoring semantics are preserved by the chrome.
+   */
+  scrollMode?: "screen" | "child" | undefined;
 }
 
 /**
@@ -161,6 +204,7 @@ export function Screen({
   eyebrow,
   subtitle,
   headerChip,
+  showBrandIcon = false,
   children,
   fab,
   transitionKey,
@@ -170,7 +214,9 @@ export function Screen({
   anchor = null,
   returnPill = null,
   stickyHeader = null,
+  scrollMode = "screen",
 }: ScreenProps) {
+  const childScroll = scrollMode === "child";
   const theme = useTheme();
   const typography = useTypography();
   const insets = useSafeAreaInsets();
@@ -218,6 +264,14 @@ export function Screen({
   // their offset. Restore keys include the entity via transitionKey
   // (e.g. subject-lessons:<id>) — never one shared key per kind.
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // Child-scroll mode: the section's virtualized list registers
+  // its scroller here; every shell scroll (restore, anchor,
+  // scroll-to-field, return pill) dispatches through it.
+  const childScrollerRef = useRef<((y: number, animated: boolean) => void) | null>(null);
+  const scrollToOffsetY = useCallback((y: number, animated: boolean) => {
+    if (childScrollerRef.current) childScrollerRef.current(y, animated);
+    else scrollRef.current?.scrollTo({ y, animated });
+  }, []);
   const surfaceRef = useRef<MeasurableNode | null>(null);
   const scrollStateKey = makeScrollStateKey(pathname, transitionKey);
   const policy = scrollPolicy({ transitionKey, hasAnchor: anchored });
@@ -238,21 +292,21 @@ export function Screen({
     setStickyVisible(false);
     if (policy !== "restore") {
       pendingRestore.current = null;
-      if (policy === "top") scrollRef.current?.scrollTo({ y: 0, animated: false });
+      if (policy === "top") scrollToOffsetY(0, false);
       return;
     }
     const offset = loadScrollOffset(scrollStateKey);
     pendingRestore.current = offset > 0 ? { key: scrollStateKey, offset } : null;
     if (offset === 0) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      scrollToOffsetY(0, false);
     }
-  }, [scrollStateKey, policy]);
+  }, [scrollStateKey, policy, scrollToOffsetY]);
   const restoreScroll = (contentHeight: number) => {
     const pending = pendingRestore.current;
     if (!pending || pending.key !== scrollStateKey) return;
     if (contentHeight <= pending.offset) return; // content still loading
     pendingRestore.current = null;
-    scrollRef.current?.scrollTo({ y: pending.offset, animated: false });
+    scrollToOffsetY(pending.offset, false);
   };
 
   // Anchor landing: once per anchor identity, place the current
@@ -267,17 +321,17 @@ export function Screen({
     const timer = setTimeout(() => {
       const current = anchorRef.current;
       if (!current || current.nonce !== anchor.nonce) return;
-      scrollRef.current?.scrollTo({
-        y: anchorScrollY({
+      scrollToOffsetY(
+        anchorScrollY({
           anchorY: current.y,
           viewportHeight: viewportHeightRef.current,
           contentHeight: contentHeightRef.current,
         }),
-        animated: false,
-      });
+        false,
+      );
     }, 60);
     return () => clearTimeout(timer);
-  }, [anchor]);
+  }, [anchor, scrollToOffsetY]);
 
   const measureAnchor = useCallback(
     (node: MeasurableNode | null): Promise<ScreenAnchor | null> =>
@@ -290,15 +344,20 @@ export function Screen({
         surface.measure((_sx, _sy, _sw, _sh, _spx, surfacePageY) => {
           node.measure((_x, _y, _w, height, _px, pageY) => {
             resolve({
-              // Surface sits below the content paddingTop.
-              y: pageY - surfacePageY + theme.spacing.lg,
+              // Shell mode: surface sits below the content
+              // paddingTop inside the scroll content. Child mode:
+              // surface is the viewport, so content Y is the
+              // current offset plus the on-screen position.
+              y: childScroll
+                ? scrollYRef.current + pageY - surfacePageY
+                : pageY - surfacePageY + theme.spacing.lg,
               height,
               nonce: "",
             });
           });
         });
       }),
-    [theme.spacing.lg],
+    [theme.spacing.lg, childScroll],
   );
   const scrollToField = useCallback(
     (node: MeasurableNode | null) => {
@@ -317,18 +376,18 @@ export function Screen({
             contentHeight: contentHeightRef.current,
           });
           if (target !== null) {
-            scrollRef.current?.scrollTo({ y: target, animated: !reduced });
+            scrollToOffsetY(target, !reduced);
           }
         });
       }, 280);
     },
-    [measureAnchor, reduced],
+    [measureAnchor, reduced, scrollToOffsetY],
   );
   const scrollToTop = useCallback(
     (animated = true) => {
-      scrollRef.current?.scrollTo({ y: 0, animated: animated && !reduced });
+      scrollToOffsetY(0, animated && !reduced);
     },
-    [reduced],
+    [reduced, scrollToOffsetY],
   );
   const scrollApi = useMemo<ScreenScrollApi>(
     () => ({ measureAnchor, viewportHeight, scrollToField, scrollToTop }),
@@ -657,6 +716,114 @@ export function Screen({
       islandHeight,
     ],
   );
+  // Shared by the shell ScrollView and a child virtualized list
+  // (scrollMode="child" forwards its events through the chrome).
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const height = event.nativeEvent.layout.height;
+    viewportHeightRef.current = height;
+    // Guard: layout fires on keyboard/rotation churn;
+    // only a real height change re-renders the shell.
+    setViewportHeight((previous) => (Math.abs(previous - height) > 1 ? height : previous));
+  };
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const scrollY = event.nativeEvent.contentOffset.y;
+    scrollYRef.current = scrollY;
+    updateOverlays(scrollY);
+    // Ignore scroll events fired by the restore itself while
+    // a restore for this section is still pending. Hubs and
+    // anchored surfaces never restore, so they never save.
+    if (policy !== "restore") return;
+    if (pendingRestore.current?.key === scrollStateKey) return;
+    // Perf: persisting the offset is a store write;
+    // 24dp granularity is plenty for restore and cuts
+    // writes during a fling by an order of magnitude.
+    if (Math.abs(scrollY - lastSavedOffsetRef.current) < 24) return;
+    lastSavedOffsetRef.current = scrollY;
+    saveScrollOffset(scrollStateKey, scrollY);
+  };
+  const handleContentSizeChange = (_width: number, height: number) => {
+    contentHeightRef.current = height;
+    restoreScroll(height);
+  };
+  const registerScroller = useCallback(
+    (scroller: ((y: number, animated: boolean) => void) | null) => {
+      childScrollerRef.current = scroller;
+    },
+    [],
+  );
+
+  // Title block shared by both scroll modes: rendered directly in
+  // shell mode, handed to the child's list header in child mode so
+  // it scrolls away identically.
+  const headerNode = (
+    <>
+      {hideHeader ? null : eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+      {hideHeader ? null : headerAction || backAction || headerChip || showBrandIcon ? (
+        <View style={styles.titleRow}>
+          {backAction ? (
+            <Pressable
+              {...backPress.handlers}
+              onPress={backAction.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={backAction.label}
+              hitSlop={4}
+            >
+              <Animated.View style={backPress.style}>
+                <GlassSurface style={styles.backButton} intensityScale={1.2} nativeBlur>
+                  <Icon
+                    name={registryIcon("back")}
+                    size={ICON_SIZES.row}
+                    color={theme.colors.onSurface}
+                  />
+                </GlassSurface>
+              </Animated.View>
+            </Pressable>
+          ) : null}
+          {showBrandIcon ? <AppBrandIcon size={48} /> : null}
+          <Text style={[styles.title, styles.titleInRow]} accessibilityRole="header">
+            {title}
+          </Text>
+          {headerChip ? (
+            <View accessible accessibilityLabel={headerChip.label}>
+              <GlassSurface style={styles.headerChip} intensityScale={1.2} nativeBlur>
+                <Icon name={headerChip.icon} size={20} color={theme.colors.warning} />
+                <Text style={styles.headerChipLabel}>{headerChip.label}</Text>
+              </GlassSurface>
+            </View>
+          ) : null}
+          {headerAction ? (
+            <Pressable
+              {...headerPress.handlers}
+              onPress={headerAction.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={headerAction.label}
+              hitSlop={4}
+            >
+              <Animated.View style={headerPress.style}>
+                <GlassSurface style={styles.headerAction} intensityScale={1.2} nativeBlur>
+                  <Icon name={headerAction.icon} size={24} color={theme.colors.onSurface} />
+                </GlassSurface>
+              </Animated.View>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+      )}
+      {!hideHeader && subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    </>
+  );
+  const listChrome: ScreenListChrome = {
+    header: headerNode,
+    contentContainerStyle: styles.content,
+    onScroll: handleScroll,
+    onContentSizeChange: handleContentSizeChange,
+    onLayout: handleLayout,
+    registerScroller,
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       {/* Ambient background lives inside a BlurTargetView SIBLING
@@ -678,118 +845,55 @@ export function Screen({
           style={styles.fill}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <ScrollView
-            ref={scrollRef}
-            style={styles.scroll}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={64}
-            onLayout={(event) => {
-              const height = event.nativeEvent.layout.height;
-              viewportHeightRef.current = height;
-              // Guard: layout fires on keyboard/rotation churn;
-              // only a real height change re-renders the shell.
-              setViewportHeight((previous) =>
-                Math.abs(previous - height) > 1 ? height : previous,
-              );
-            }}
-            onScroll={(event) => {
-              const scrollY = event.nativeEvent.contentOffset.y;
-              scrollYRef.current = scrollY;
-              updateOverlays(scrollY);
-              // Ignore scroll events fired by the restore itself while
-              // a restore for this section is still pending. Hubs and
-              // anchored surfaces never restore, so they never save.
-              if (policy !== "restore") return;
-              if (pendingRestore.current?.key === scrollStateKey) return;
-              // Perf: persisting the offset is a store write;
-              // 24dp granularity is plenty for restore and cuts
-              // writes during a fling by an order of magnitude.
-              if (Math.abs(scrollY - lastSavedOffsetRef.current) < 24) return;
-              lastSavedOffsetRef.current = scrollY;
-              saveScrollOffset(scrollStateKey, scrollY);
-            }}
-            onContentSizeChange={(_width, height) => {
-              contentHeightRef.current = height;
-              restoreScroll(height);
-            }}
-          >
+          {childScroll ? (
             <Animated.View
               ref={(node) => {
                 surfaceRef.current = node as unknown as MeasurableNode | null;
               }}
-              style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+              style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
             >
-              {hideHeader ? null : eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-              {hideHeader ? null : headerAction || backAction || headerChip ? (
-                <View style={styles.titleRow}>
-                  {backAction ? (
-                    <Pressable
-                      {...backPress.handlers}
-                      onPress={backAction.onPress}
-                      accessibilityRole="button"
-                      accessibilityLabel={backAction.label}
-                      hitSlop={4}
-                    >
-                      <Animated.View style={backPress.style}>
-                        <GlassSurface style={styles.backButton} intensityScale={1.2} nativeBlur>
-                          <Icon
-                            name={registryIcon("back")}
-                            size={ICON_SIZES.row}
-                            color={theme.colors.onSurface}
-                          />
-                        </GlassSurface>
-                      </Animated.View>
-                    </Pressable>
-                  ) : null}
-                  <Text style={[styles.title, styles.titleInRow]} accessibilityRole="header">
-                    {title}
-                  </Text>
-                  {headerChip ? (
-                    <View accessible accessibilityLabel={headerChip.label}>
-                      <GlassSurface style={styles.headerChip} intensityScale={1.2} nativeBlur>
-                        <Icon name={headerChip.icon} size={20} color={theme.colors.warning} />
-                        <Text style={styles.headerChipLabel}>{headerChip.label}</Text>
-                      </GlassSurface>
-                    </View>
-                  ) : null}
-                  {headerAction ? (
-                    <Pressable
-                      {...headerPress.handlers}
-                      onPress={headerAction.onPress}
-                      accessibilityRole="button"
-                      accessibilityLabel={headerAction.label}
-                      hitSlop={4}
-                    >
-                      <Animated.View style={headerPress.style}>
-                        <GlassSurface style={styles.headerAction} intensityScale={1.2} nativeBlur>
-                          <Icon name={headerAction.icon} size={24} color={theme.colors.onSurface} />
-                        </GlassSurface>
-                      </Animated.View>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : (
-                <Text style={styles.title} accessibilityRole="header">
-                  {title}
-                </Text>
-              )}
-              {!hideHeader && subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
               <EntranceCascadeProvider suppressed={suppressCascade}>
                 <ScreenScrollContext.Provider value={scrollApi}>
-                  {/* Emphasis budget (theory item 1): one vivid
-                      gradient hero per screen surface; section
-                      swaps remount children, so claims follow the
-                      visible section. Island stays outside — its
-                      transparency is intended, never budgeted. */}
-                  <EmphasisBudgetProvider>
-                    <View style={styles.surface}>{children}</View>
-                  </EmphasisBudgetProvider>
+                  <ScreenListChromeContext.Provider value={listChrome}>
+                    <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
+                  </ScreenListChromeContext.Provider>
                 </ScreenScrollContext.Provider>
               </EntranceCascadeProvider>
             </Animated.View>
-          </ScrollView>
+          ) : (
+            <ScrollView
+              ref={scrollRef}
+              style={styles.scroll}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={64}
+              onLayout={handleLayout}
+              onScroll={handleScroll}
+              onContentSizeChange={handleContentSizeChange}
+            >
+              <Animated.View
+                ref={(node) => {
+                  surfaceRef.current = node as unknown as MeasurableNode | null;
+                }}
+                style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+              >
+                {headerNode}
+                <EntranceCascadeProvider suppressed={suppressCascade}>
+                  <ScreenScrollContext.Provider value={scrollApi}>
+                    {/* Emphasis budget (theory item 1): one vivid
+                        gradient hero per screen surface; section
+                        swaps remount children, so claims follow the
+                        visible section. Island stays outside — its
+                        transparency is intended, never budgeted. */}
+                    <EmphasisBudgetProvider>
+                      <View style={styles.surface}>{children}</View>
+                    </EmphasisBudgetProvider>
+                  </ScreenScrollContext.Provider>
+                </EntranceCascadeProvider>
+              </Animated.View>
+            </ScrollView>
+          )}
         </KeyboardAvoidingView>
         {stickyHeader && stickyVisible ? (
           <GlassSurface
@@ -806,14 +910,14 @@ export function Screen({
             {...pillPress.handlers}
             style={styles.returnPillPosition}
             onPress={() =>
-              scrollRef.current?.scrollTo({
-                y: anchorScrollY({
+              scrollToOffsetY(
+                anchorScrollY({
                   anchorY: anchor.y,
                   viewportHeight: viewportHeightRef.current,
                   contentHeight: contentHeightRef.current,
                 }),
-                animated: !reduced,
-              })
+                !reduced,
+              )
             }
             accessibilityRole="button"
             accessibilityLabel={returnPill.label}

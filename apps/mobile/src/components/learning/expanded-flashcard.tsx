@@ -19,7 +19,7 @@
  * throw and hands control back to the finger. Reduced motion:
  * every transition is an instant swap, no drag travel.
  */
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -54,6 +54,7 @@ import {
   stackPeekCount,
   stackReleaseAction,
   stackRiseProgress,
+  stackThrowDistance,
   STACK_VERTICAL_FOLLOW,
 } from "./card-stack-logic";
 import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
@@ -85,7 +86,14 @@ export interface ExpandedFlashcardProps {
   primaryAction?: { label: string; onPress: () => void } | undefined;
 }
 
-export function ExpandedFlashcard({
+/**
+ * Memoized: parents (flashcards section / Home carousel) re-render
+ * for state behind the modal; with stable callbacks the pile
+ * (3 large gradient surfaces + RichText + shadow) no longer
+ * re-renders with them. Internal index/revealed/transitioning
+ * state still drives the card itself.
+ */
+export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   visible,
   cards,
   initialIndex,
@@ -116,6 +124,11 @@ export function ExpandedFlashcard({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [index, setIndex] = useState(initialIndex);
   const [revealed, setRevealed] = useState(initialRevealed);
+  // One stack transition at a time for buttons/flip: rapid taps
+  // used to restart throws from stale indexes, making counters
+  // jump back and forth (Gabriel's 2026-12-25 video). Grabbing
+  // the card itself still interrupts, via the pan handler.
+  const [transitioning, setTransitioning] = useState(false);
   const flip = useRef(new Animated.Value(0)).current;
   const entrance = useRef(new Animated.Value(0)).current;
   const dragX = useRef(new Animated.Value(0)).current;
@@ -150,6 +163,7 @@ export function ExpandedFlashcard({
     if (!visible) return;
     stopStackAnimations();
     resetStack();
+    setTransitioning(false);
     setIndex(Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0)));
     setRevealed(initialRevealed);
     flip.setValue(0);
@@ -189,9 +203,10 @@ export function ExpandedFlashcard({
     theme.spacing.md -
     controlsReserve;
   const cardHeight = Math.max(220, Math.min(cardWidth * 1.35, availableHeight, 640));
-  const throwDistance = windowWidth * 0.92;
+  const throwDistance = stackThrowDistance(windowWidth, cardWidth);
 
   const settleOn = (nextIndex: number) => {
+    setTransitioning(false);
     setIndex(nextIndex);
     setRevealed(false);
     flip.setValue(0);
@@ -220,6 +235,7 @@ export function ExpandedFlashcard({
       return;
     }
     stopStackAnimations();
+    setTransitioning(true);
     const gen = generation.current;
     haptics("selection");
     const thrown = new Promise<void>((resolve) => {
@@ -251,6 +267,7 @@ export function ExpandedFlashcard({
         // instead of vanishing ungraded.
         if (generation.current === gen) {
           grading.current = false;
+          setTransitioning(false);
           springBack();
         }
         return;
@@ -261,7 +278,7 @@ export function ExpandedFlashcard({
   };
 
   const goNext = (direction: -1 | 1 = -1) => {
-    if (grading.current || index >= cards.length - 1) return;
+    if (grading.current || transitioning || index >= cards.length - 1) return;
     const target = index + 1;
     throwOff(direction, () => settleOn(target));
   };
@@ -272,13 +289,14 @@ export function ExpandedFlashcard({
    * card it covers sinks back into the stack.
    */
   const goPrevious = (fromX?: number) => {
-    if (grading.current || index <= 0) return;
+    if (grading.current || transitioning || index <= 0) return;
     const target = index - 1;
     if (reduced) {
       settleOn(target);
       return;
     }
     stopStackAnimations();
+    setTransitioning(true);
     const gen = generation.current;
     haptics("selection");
     setIndex(target);
@@ -307,7 +325,10 @@ export function ExpandedFlashcard({
         useNativeDriver: true,
       }),
     ]).start(() => {
-      if (generation.current === gen) resetStack();
+      if (generation.current === gen) {
+        resetStack();
+        setTransitioning(false);
+      }
     });
   };
 
@@ -317,18 +338,22 @@ export function ExpandedFlashcard({
       return;
     }
     stopStackAnimations();
+    setTransitioning(true);
     const gen = generation.current;
     Animated.parallel([
       Animated.spring(dragX, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
       Animated.spring(dragY, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
       Animated.spring(lift, { toValue: 0, ...cardMotion.spring, useNativeDriver: true }),
     ]).start(() => {
-      if (generation.current === gen) resetStack();
+      if (generation.current === gen) {
+        resetStack();
+        setTransitioning(false);
+      }
     });
   };
 
   const toggleFlip = () => {
-    if (flipping.current || grading.current) return;
+    if (flipping.current || grading.current || transitioning) return;
     if (Math.abs(dragCurrent.current.x) > 24) return;
     const next = !revealed;
     flipping.current = true;
@@ -368,6 +393,7 @@ export function ExpandedFlashcard({
       // Grabbing mid-throw/return interrupts it: the finger takes
       // over from exactly where the card is.
       stopStackAnimations();
+      setTransitioning(false);
       dragX.stopAnimation((value) => {
         dragBase.current.x = value;
       });
@@ -413,8 +439,141 @@ export function ExpandedFlashcard({
   ).current;
 
   const card = cards[index];
-  if (!visible || !card) return null;
   const area = theme.areas.practice;
+  // Grade labels computed once per card/reveal: gradeLabel runs
+  // previewSchedule (4 schedule computations) per call and was
+  // invoked for all 4 buttons on every render.
+  const gradeLabels = useMemo(
+    () => (card && revealed && gradeLabel ? GRADES.map((grade) => gradeLabel(card, grade)) : null),
+    [card, gradeLabel, revealed],
+  );
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)" },
+        backdropPress: {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+        },
+        // Scrollable centering as the last resort on very short
+        // windows: controls stay reachable instead of clipped.
+        scrollContent: {
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingHorizontal: theme.spacing.md,
+          paddingTop: theme.spacing.lg + insets.top,
+          paddingBottom: theme.spacing.lg + insets.bottom,
+          gap: theme.spacing.md,
+        },
+        stackWrap: { width: cardWidth, height: cardHeight },
+        stackLayer: {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: cardWidth,
+          height: cardHeight,
+        },
+        topCard: {
+          width: cardWidth,
+          height: cardHeight,
+          borderRadius: theme.shape.card,
+          // Depth shadow so the top card reads as lifted off the pile.
+          shadowColor: "#000000",
+          shadowOpacity: 0.38,
+          shadowRadius: 24,
+          shadowOffset: { width: 0, height: 14 },
+          elevation: 14,
+        },
+        surface: { width: cardWidth, height: cardHeight },
+        content: { flex: 1, padding: theme.spacing.lg, gap: theme.spacing.md },
+        topRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: theme.spacing.md,
+        },
+        deckLabel: {
+          flex: 1,
+          minWidth: 0,
+          color: area.onContainerMuted,
+          fontSize: typography.label,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "700",
+        },
+        badge: {
+          flexShrink: 0,
+          minHeight: 36,
+          justifyContent: "center",
+          paddingHorizontal: theme.spacing.md,
+          borderRadius: theme.shape.full,
+          backgroundColor: theme.colors.badgeSurface,
+          borderWidth: theme.effects.glassBorderWidth,
+          borderColor: area.glassBorder,
+        },
+        badgeText: {
+          color: theme.colors.onBadgeSurface,
+          fontSize: typography.label,
+          fontWeight: "800",
+        },
+        closeButton: {
+          width: 48,
+          height: 48,
+          borderRadius: theme.shape.full,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.badgeSurface,
+        },
+        closeSpacer: { width: 48, height: 48 },
+        textScroll: { flex: 1 },
+        textContent: { flexGrow: 1, justifyContent: "center", paddingVertical: theme.spacing.md },
+        front: {
+          textAlign: "center",
+          color: area.onContainer,
+          fontSize: typography.questionStem + 3,
+          lineHeight: (typography.questionStem + 3) * typography.readingLineHeightMultiplier,
+          fontWeight: "600",
+        },
+        back: {
+          textAlign: "center",
+          color: area.onContainer,
+          fontSize: typography.questionAlternative + 2,
+          lineHeight: (typography.questionAlternative + 2) * typography.readingLineHeightMultiplier,
+          fontWeight: "600",
+        },
+        hintRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: theme.spacing.xs,
+        },
+        hint: {
+          flexShrink: 1,
+          textAlign: "center",
+          color: area.onContainerMuted,
+          fontSize: typography.label,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "700",
+        },
+        controls: { width: cardWidth, gap: theme.spacing.sm },
+        navRow: { flexDirection: "row", gap: theme.spacing.sm, width: cardWidth },
+        navPrevious: { flex: FLASHCARD_NAV_FLEX.previous, minWidth: 0 },
+        navFlip: { flex: FLASHCARD_NAV_FLEX.flip, minWidth: 0 },
+        navNext: { flex: FLASHCARD_NAV_FLEX.next, minWidth: 0 },
+        gradeGrid: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: theme.spacing.sm,
+          width: cardWidth,
+        },
+        gradeItem: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
+      }),
+    [area, cardHeight, cardWidth, insets.bottom, insets.top, theme, typography],
+  );
+  if (!visible || !card) return null;
   // Low-end tier: one peeking card instead of two (frame budget).
   const peekCount = Math.min(stackPeekCount(cards.length - 1 - index), lowEnd ? 1 : 2);
 
@@ -436,124 +595,6 @@ export function ExpandedFlashcard({
     extrapolate: "clamp",
   });
 
-  const styles = StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)" },
-    backdropPress: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-    },
-    // Scrollable centering as the last resort on very short
-    // windows: controls stay reachable instead of clipped.
-    scrollContent: {
-      flexGrow: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: theme.spacing.md,
-      paddingTop: theme.spacing.lg + insets.top,
-      paddingBottom: theme.spacing.lg + insets.bottom,
-      gap: theme.spacing.md,
-    },
-    stackWrap: { width: cardWidth, height: cardHeight },
-    stackLayer: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      width: cardWidth,
-      height: cardHeight,
-    },
-    topCard: {
-      width: cardWidth,
-      height: cardHeight,
-      borderRadius: theme.shape.card,
-      // Depth shadow so the top card reads as lifted off the pile.
-      shadowColor: "#000000",
-      shadowOpacity: 0.38,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 14 },
-      elevation: 14,
-    },
-    surface: { width: cardWidth, height: cardHeight },
-    content: { flex: 1, padding: theme.spacing.lg, gap: theme.spacing.md },
-    topRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: theme.spacing.md,
-    },
-    deckLabel: {
-      flex: 1,
-      minWidth: 0,
-      color: area.onContainerMuted,
-      fontSize: typography.label,
-      lineHeight: typography.label * typography.lineHeightMultiplier,
-      fontWeight: "700",
-    },
-    badge: {
-      flexShrink: 0,
-      minHeight: 36,
-      justifyContent: "center",
-      paddingHorizontal: theme.spacing.md,
-      borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.badgeSurface,
-      borderWidth: theme.effects.glassBorderWidth,
-      borderColor: area.glassBorder,
-    },
-    badgeText: {
-      color: theme.colors.onBadgeSurface,
-      fontSize: typography.label,
-      fontWeight: "800",
-    },
-    closeButton: {
-      width: 48,
-      height: 48,
-      borderRadius: theme.shape.full,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.colors.badgeSurface,
-    },
-    closeSpacer: { width: 48, height: 48 },
-    textScroll: { flex: 1 },
-    textContent: { flexGrow: 1, justifyContent: "center", paddingVertical: theme.spacing.md },
-    front: {
-      textAlign: "center",
-      color: area.onContainer,
-      fontSize: typography.questionStem + 3,
-      lineHeight: (typography.questionStem + 3) * typography.readingLineHeightMultiplier,
-      fontWeight: "600",
-    },
-    back: {
-      textAlign: "center",
-      color: area.onContainer,
-      fontSize: typography.questionAlternative + 2,
-      lineHeight: (typography.questionAlternative + 2) * typography.readingLineHeightMultiplier,
-      fontWeight: "600",
-    },
-    hintRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: theme.spacing.xs,
-    },
-    hint: {
-      flexShrink: 1,
-      textAlign: "center",
-      color: area.onContainerMuted,
-      fontSize: typography.label,
-      lineHeight: typography.label * typography.lineHeightMultiplier,
-      fontWeight: "700",
-    },
-    controls: { width: cardWidth, gap: theme.spacing.sm },
-    navRow: { flexDirection: "row", gap: theme.spacing.sm, width: cardWidth },
-    navPrevious: { flex: FLASHCARD_NAV_FLEX.previous, minWidth: 0 },
-    navFlip: { flex: FLASHCARD_NAV_FLEX.flip, minWidth: 0 },
-    navNext: { flex: FLASHCARD_NAV_FLEX.next, minWidth: 0 },
-    gradeGrid: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm, width: cardWidth },
-    gradeItem: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
-  });
-
   /**
    * A card peeking from the pile. Front only (cloze blanked) —
    * never an answer — and hidden from TalkBack: it is the next
@@ -566,6 +607,7 @@ export function ExpandedFlashcard({
     const from = stackLayer(depth);
     const to = depth === 1 ? { scale: 1, translateY: 0, rotateDeg: 0, opacity: 1 } : stackLayer(1);
     const layerFront = parseCloze(layerCard.front)?.blankedText ?? layerCard.front;
+    const layerSubject = subjectName(layerCard);
     return (
       <Animated.View
         key={["stack", depth, layerCard.id].join("-")}
@@ -606,13 +648,37 @@ export function ExpandedFlashcard({
           area={area}
           decorativeIcon="cards-outline"
           style={styles.surface}
-          emphasis="supporting"
+          // The card directly underneath must already carry the
+          // top card's vivid surface: as a neutral "supporting"
+          // surface it showed gray during the throw and popped
+          // to the subject color on settle (video, 2026-12-25).
+          // Depth still reads from scale/rotation/opacity.
+          emphasis={depth === 1 ? undefined : "supporting"}
+          vivid={depth === 1 ? true : undefined}
         >
-          <View style={styles.content}>
+          {/* Content fades in only as this card becomes the top
+              one (lift -> 1): rendering subject/counter/front at
+              full opacity underneath duplicated the top card's
+              text and counter throughout the transition. For
+              Anterior the same curve fades the covered card out. */}
+          <Animated.View
+            style={[
+              styles.content,
+              {
+                opacity:
+                  depth === 1
+                    ? lift.interpolate({
+                        inputRange: [0, 0.82, 1],
+                        outputRange: [0, 0, 1],
+                      })
+                    : 0,
+              },
+            ]}
+          >
             <View style={styles.topRow}>
-              <SubjectBadge subjectName={subjectName(layerCard)} size={28} />
+              <SubjectBadge subjectName={layerSubject} size={28} />
               <Text style={styles.deckLabel} numberOfLines={2}>
-                {subjectName(layerCard)}
+                {layerSubject}
               </Text>
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>
@@ -628,7 +694,7 @@ export function ExpandedFlashcard({
               <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />
               <Text style={styles.hint}>{t("declutter.flashcardTapHint")}</Text>
             </View>
-          </View>
+          </Animated.View>
         </GradientSurface>
       </Animated.View>
     );
@@ -737,10 +803,11 @@ export function ExpandedFlashcard({
             <View style={styles.controls}>
               {onGrade && revealed ? (
                 <View style={styles.gradeGrid}>
-                  {GRADES.map((grade) => (
+                  {GRADES.map((grade, gradeIndex) => (
                     <View key={grade} style={styles.gradeItem}>
                       <AppButton
-                        label={gradeLabel ? gradeLabel(card, grade) : t(GRADE_KEYS[grade])}
+                        testID={"flashcard-grade-" + grade}
+                        label={gradeLabels?.[gradeIndex] ?? t(GRADE_KEYS[grade])}
                         variant={
                           grade === "easy" ? "primary" : grade === "again" ? "danger" : "tonal"
                         }
@@ -784,7 +851,7 @@ export function ExpandedFlashcard({
                     icon="chevron-left"
                     variant="secondary"
                     compact
-                    disabled={index === 0}
+                    disabled={index === 0 || transitioning}
                     onPress={() => goPrevious()}
                   />
                 </View>
@@ -796,6 +863,7 @@ export function ExpandedFlashcard({
                     icon="swap-horizontal"
                     variant="tonal"
                     compact
+                    disabled={transitioning}
                     onPress={toggleFlip}
                   />
                 </View>
@@ -806,7 +874,7 @@ export function ExpandedFlashcard({
                     icon="chevron-right"
                     variant="secondary"
                     compact
-                    disabled={index >= cards.length - 1}
+                    disabled={index >= cards.length - 1 || transitioning}
                     onPress={() => goNext(-1)}
                   />
                 </View>
@@ -817,4 +885,4 @@ export function ExpandedFlashcard({
       </EmphasisBudgetProvider>
     </Modal>
   );
-}
+});

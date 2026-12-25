@@ -29,6 +29,7 @@ interface ListRowProps {
    */
   toggle?: boolean | undefined;
   accessibilityLabel?: string | undefined;
+  testID?: string | undefined;
   /**
    * Direction A: tint badge/icon/value with this area's accent on
    * neutral surfaces (no gradient). Inside an area card the
@@ -52,6 +53,7 @@ export const ListRow = memo(function ListRow({
   selected,
   toggle = false,
   accessibilityLabel,
+  testID,
   area: areaProp,
 }: ListRowProps) {
   const theme = useTheme();
@@ -173,6 +175,7 @@ export const ListRow = memo(function ListRow({
   }
   return (
     <Pressable
+      testID={testID}
       {...press.handlers}
       onPress={onPress}
       accessibilityRole={toggle ? "switch" : "button"}

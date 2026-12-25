@@ -413,16 +413,68 @@ export function clearFilterKey(filters: BankFilters, key: keyof BankFilters): Ba
 
 /* Session draw ------------------------------------------------------------ */
 
+export interface BankSessionDrawOptions {
+  /**
+   * Shuffle seed. Same seed + same pool/history = same session
+   * (tests, reproducible draws). Omit for a fresh shuffle per
+   * call — the repetition fix: pool order alone re-drew the same
+   * first questions every session until they were attempted.
+   */
+  seed?: string;
+  /**
+   * Exposure history (question id -> last seen epoch ms), same
+   * shape practice-logic's DrawCalibration uses. A question seen
+   * in an earlier session but never attempted ranks behind truly
+   * unseen ones instead of resurfacing at the top of the pool.
+   */
+  lastSeenAtById?: ReadonlyMap<string, number>;
+}
+
+/** Deterministic PRNG (FNV-1a + mulberry32, same family as practice-logic). */
+function bankSeededRandom(seed: string): () => number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  let state = hash >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Fisher-Yates copy; input untouched. */
+function shuffleBank<T>(items: readonly T[], random: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const tmp = out[i] as T;
+    out[i] = out[j] as T;
+    out[j] = tmp;
+  }
+  return out;
+}
+
 /**
- * Draw a session from a filtered pool: unanswered first (the pool
- * already encodes intent), then least-recently attempted, capped
- * at the chosen size. Deterministic — no shuffle surprises, the
- * student resumes where the pool left off.
+ * Draw a session from a filtered pool (the pool already encodes
+ * intent), capped at the chosen size, in three tiers:
+ * 1. unseen — never attempted, never exposed — seeded shuffle,
+ *    so consecutive sessions vary instead of repeating pool order;
+ * 2. exposed but unattempted (drawn/seen before, skipped) —
+ *    least-recently exposed first, shuffle breaking ties;
+ * 3. answered — least-recently attempted first, shuffle ties.
+ * Seen/answered questions refill only when fresher tiers cannot
+ * fill the cap, never dead-ending a thin pool.
  */
 export function drawBankSession(
   pool: readonly Question[],
   attempts: readonly Attempt[],
   size: number,
+  options: BankSessionDrawOptions = {},
 ): Question[] {
   const states = attemptStatesByQuestion(attempts);
   const lastAttempt = new Map<string, string>();
@@ -434,25 +486,47 @@ export function drawBankSession(
     }
   }
   const cap = Number.isFinite(size) && size > 0 ? Math.floor(size) : BANK_DEFAULT_SESSION_SIZE;
-  // Exact top-k without sorting 18k rows to keep 5/10/20:
-  // unanswered sort first in pool order (stable), answered follow
-  // by least-recent attempt — identical output to the full sort.
-  const drawn: Question[] = [];
+  const seenAt = options.lastSeenAtById;
+  const unseen: Question[] = [];
+  const exposed: Question[] = [];
   const answered: Question[] = [];
   for (const question of pool) {
     if (states.get(question.id)?.answered) answered.push(question);
-    else if (drawn.length < cap) drawn.push(question);
-    if (drawn.length >= cap && answered.length > 0) {
-      // Still need nothing more: unanswered already fill the cap.
-      // (Answered collected so far are irrelevant.)
-      break;
-    }
+    else if (seenAt?.has(question.id)) exposed.push(question);
+    else unseen.push(question);
   }
-  if (drawn.length >= cap) return drawn;
-  answered.sort((a, b) =>
-    (lastAttempt.get(a.id) ?? "").localeCompare(lastAttempt.get(b.id) ?? ""),
+  const random = bankSeededRandom(
+    options.seed ?? `bank:${Date.now()}:${Math.random().toString(36).slice(2)}`,
   );
-  return [...drawn, ...answered.slice(0, cap - drawn.length)];
+  // Partial Fisher-Yates: shuffle only the positions we keep, so
+  // drawing 5/10/20 from the 18k seed bank stays O(pool + cap).
+  const drawn: Question[] = [];
+  const fresh = [...unseen];
+  const takeFresh = Math.min(cap, fresh.length);
+  for (let i = 0; i < takeFresh; i++) {
+    const j = i + Math.floor(random() * (fresh.length - i));
+    const tmp = fresh[i] as Question;
+    fresh[i] = fresh[j] as Question;
+    fresh[j] = tmp;
+    drawn.push(fresh[i] as Question);
+  }
+  if (drawn.length < cap && exposed.length > 0) {
+    const exposedAt = (question: Question) => {
+      const value = seenAt?.get(question.id) ?? 0;
+      return Number.isFinite(value) ? value : 0;
+    };
+    // Stable sort over the shuffle: oldest exposure first,
+    // equal timestamps keep shuffled order.
+    const refill = shuffleBank(exposed, random).sort((a, b) => exposedAt(a) - exposedAt(b));
+    drawn.push(...refill.slice(0, cap - drawn.length));
+  }
+  if (drawn.length < cap && answered.length > 0) {
+    const refill = shuffleBank(answered, random).sort((a, b) =>
+      (lastAttempt.get(a.id) ?? "").localeCompare(lastAttempt.get(b.id) ?? ""),
+    );
+    drawn.push(...refill.slice(0, cap - drawn.length));
+  }
+  return drawn;
 }
 
 /** Banca label actually present for a question (preset honesty). */

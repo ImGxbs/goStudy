@@ -26,6 +26,17 @@ export const STACK_MAX_ROTATION = 14;
 /** Vertical follow factor: the card trails the finger loosely. */
 export const STACK_VERTICAL_FOLLOW = 0.35;
 
+/**
+ * Horizontal travel that takes a centered card completely past
+ * either screen edge, including its rotation. The old fixed
+ * 0.92 * windowWidth stopped with a visible wedge of the outgoing
+ * card still on screen (Gabriel's 2026-12-25 video), which then
+ * vanished abruptly when the stack reset.
+ */
+export function stackThrowDistance(windowWidth: number, cardWidth: number): number {
+  return (windowWidth + cardWidth) / 2 + 56;
+}
+
 export type StackReleaseAction = "next" | "previous" | "return";
 
 /**

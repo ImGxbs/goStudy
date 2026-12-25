@@ -328,9 +328,67 @@ describe("filter sheet mechanics", () => {
 });
 
 describe("drawBankSession", () => {
-  it("draws unanswered first, capped, deterministic", () => {
-    const session = drawBankSession(questions, attempts, 3);
-    expect(session.map((q) => q.id)).toEqual(["q2", "q3", "q5"]);
+  it("draws unanswered first, capped; same seed reproduces the session", () => {
+    const session = drawBankSession(questions, attempts, 3, { seed: "bank:test" });
+    expect(session.map((q) => q.id).sort()).toEqual(["q2", "q3", "q5"]);
+    expect(drawBankSession(questions, attempts, 3, { seed: "bank:test" })).toEqual(session);
+    // Backward compatible: no options still draws, size 0 falls back.
     expect(drawBankSession(questions, attempts, 0)).toHaveLength(5);
+    expect(drawBankSession(questions, attempts, 2).every((q) => q.id !== "q1")).toBe(true);
+  });
+
+  it("shuffles unseen questions so sessions vary instead of repeating pool order", () => {
+    const pool = Array.from({ length: 20 }, (_, i) => question({ id: `u${i}` }));
+    const draws = new Set(
+      Array.from({ length: 10 }, (_, i) =>
+        drawBankSession(pool, [], 5, { seed: `bank:${i}` })
+          .map((q) => q.id)
+          .join(","),
+      ),
+    );
+    expect(draws.size).toBeGreaterThan(1);
+    // No repeats inside one session.
+    const session = drawBankSession(pool, [], 10, { seed: "bank:x" });
+    expect(new Set(session.map((q) => q.id)).size).toBe(10);
+  });
+
+  it("ranks unseen before exposed-unattempted before answered", () => {
+    const pool = ["a", "b", "c", "d", "e"].map((id) => question({ id }));
+    const history = [attempt("e", true, "2026-12-20T10:00:00.000Z")];
+    const lastSeenAtById = new Map([
+      ["c", 2_000],
+      ["d", 1_000],
+    ]);
+    const session = drawBankSession(pool, history, 5, { seed: "bank:tier", lastSeenAtById });
+    // a/b unseen (shuffled), then exposed oldest-first d<c, answered e last.
+    expect(
+      session
+        .slice(0, 2)
+        .map((q) => q.id)
+        .sort(),
+    ).toEqual(["a", "b"]);
+    expect(session.slice(2).map((q) => q.id)).toEqual(["d", "c", "e"]);
+    // Cap filled by unseen alone never touches exposed/answered.
+    const freshOnly = drawBankSession(pool, history, 2, { seed: "bank:tier", lastSeenAtById });
+    expect(freshOnly.map((q) => q.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("does not re-draw questions exposed in the previous session while unseen remain", () => {
+    const pool = Array.from({ length: 20 }, (_, i) => question({ id: `u${i}` }));
+    const first = drawBankSession(pool, [], 5, { seed: "bank:first" });
+    const lastSeenAtById = new Map(first.map((q) => [q.id, 1_000]));
+    const second = drawBankSession(pool, [], 5, { seed: "bank:second", lastSeenAtById });
+    expect(second.some((q) => lastSeenAtById.has(q.id))).toBe(false);
+  });
+
+  it("refills answered least-recently attempted first when nothing fresher remains", () => {
+    const pool = ["a", "b", "c"].map((id) => question({ id }));
+    const history = [
+      attempt("a", true, "2026-12-22T10:00:00.000Z"),
+      attempt("b", false, "2026-12-20T10:00:00.000Z"),
+      attempt("c", true, "2026-12-21T10:00:00.000Z"),
+    ];
+    const session = drawBankSession(pool, history, 3, { seed: "bank:refill" });
+    expect(session.map((q) => q.id)).toEqual(["b", "c", "a"]);
   });
 });

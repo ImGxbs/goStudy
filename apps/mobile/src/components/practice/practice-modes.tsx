@@ -66,6 +66,8 @@ import { useBackHandler } from "../../navigation/use-back-handler";
 import { useUiStore } from "../../store/ui-store";
 import { usePreservedState } from "../../store/use-preserved-state";
 import { useTheme } from "../../theme-context";
+import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
+import { isLowEndModeActive } from "../../services/device-profile-service";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -205,7 +207,8 @@ interface SessionResult {
 }
 
 interface PracticeModesProps {
-  data: PracticeData;
+  /** Null on cold tab entry: hub paints before PracticeData lands. */
+  data: PracticeData | null;
   onChanged: () => void;
   onOpenTools: () => void;
   onGoStudy: () => void;
@@ -217,6 +220,15 @@ interface PracticeModesProps {
   /** Automatic AI: generated questions open Fixação on the subject
    * immediately (1 tap total, no setup/preview). */
   autoStartFixationSubjectId?: string | null | undefined;
+  /** Teia: direct 10-question concept/module session, no hub. */
+  autoStartKnowledge?:
+    | {
+        subjectId: string;
+        topicId: string | null;
+        keyword: string | null;
+      }
+    | null
+    | undefined;
 }
 
 export function PracticeModes({
@@ -227,6 +239,7 @@ export function PracticeModes({
   autoResume = false,
   autoStartDaily = false,
   autoStartFixationSubjectId = null,
+  autoStartKnowledge = null,
 }: PracticeModesProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
@@ -249,13 +262,14 @@ export function PracticeModes({
   );
 
   const reload = useCallback(async () => {
+    if (!data) return;
     const loaded = await loadPracticeModesData(locale, undefined, { practice: data });
     setModesData(loaded);
     setLoadFailed(loaded === null);
   }, [locale, data]);
 
   useEffect(() => {
-    reload().catch(() => setLoadFailed(true));
+    if (data) reload().catch(() => setLoadFailed(true));
   }, [reload, data]);
 
   // R1.2 Continuar de onde parei: rebuild the exact session
@@ -331,6 +345,9 @@ export function PracticeModes({
 
   const start = useCallback(
     async (mode: PracticeMode, selection: ModeSelection) => {
+      // Session fill may need the embedded bank: decode beside
+      // preparation instead of serially inside it.
+      warmQuestionSeedCandidates(isLowEndModeActive());
       setView({ kind: "preparing", mode, selection });
       setProgress(null);
       const controller = new AbortController();
@@ -386,17 +403,29 @@ export function PracticeModes({
 
   const dailyStarted = useRef(false);
   useEffect(() => {
-    if (!autoStartDaily || dailyStarted.current || !modesData) return;
+    if (!autoStartDaily || dailyStarted.current) return;
     dailyStarted.current = true;
     void start("daily", {});
-  }, [autoStartDaily, modesData, start]);
+  }, [autoStartDaily, start]);
 
   const fixationStarted = useRef(false);
   useEffect(() => {
-    if (!autoStartFixationSubjectId || fixationStarted.current || !modesData) return;
+    if (!autoStartFixationSubjectId || fixationStarted.current) return;
     fixationStarted.current = true;
     void start("fixation", { subjectId: autoStartFixationSubjectId });
-  }, [autoStartFixationSubjectId, modesData, start]);
+  }, [autoStartFixationSubjectId, start]);
+
+  const knowledgeStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStartKnowledge || knowledgeStarted.current) return;
+    knowledgeStarted.current = true;
+    void start("fixation", {
+      subjectId: autoStartKnowledge.subjectId,
+      ...(autoStartKnowledge.topicId ? { topicId: autoStartKnowledge.topicId } : {}),
+      ...(autoStartKnowledge.keyword ? { keyword: autoStartKnowledge.keyword } : {}),
+      count: 10,
+    });
+  }, [autoStartKnowledge, start]);
 
   const backHome = useCallback(() => {
     setView({ kind: "home" });
@@ -417,16 +446,58 @@ export function PracticeModes({
     { enabled: view.kind === "empty" },
   );
 
+  const cancelPreparing = useCallback(() => {
+    // Cancel leaves the spinner immediately; the fill chain
+    // aborts in the background and its late settle is
+    // generation-guarded, so back/cancel can never strand
+    // the student on "preparing".
+    prepareGeneration.current += 1;
+    prepareAbort.current?.abort();
+    setView({ kind: "home" });
+  }, []);
+
+  const openMode = useCallback(
+    (mode: PracticeMode) => {
+      // Choosing a mode is the intent signal: warm the embedded
+      // bank while the student picks subject/module/track.
+      warmQuestionSeedCandidates(isLowEndModeActive());
+      if (mode === "daily" || mode === "review") void start(mode, {});
+      else setView({ kind: "setup", mode });
+    },
+    [start],
+  );
+
   if (!modesData) {
-    return loadFailed ? (
-      <EmptyState
-        icon="alert-circle-outline"
-        title={t("practice.errorGeneric")}
-        body={t("practice.noProfileBody")}
-        actionLabel={t("practice.modes.retry")}
-        onAction={() => void reload().catch(() => setLoadFailed(true))}
-      />
-    ) : (
+    if (loadFailed) {
+      return (
+        <EmptyState
+          icon="alert-circle-outline"
+          title={t("practice.errorGeneric")}
+          body={t("practice.noProfileBody")}
+          actionLabel={t("practice.modes.retry")}
+          onAction={() => void reload().catch(() => setLoadFailed(true))}
+        />
+      );
+    }
+    // Cold hub paints instantly (Gabriel 2026-12-25): hero + mode
+    // cards need no seed decode or derivations. Daily/review can
+    // start immediately; setup/session surfaces skeleton only
+    // until their data lands. Decisive on low-end phones.
+    if (view.kind === "home") {
+      return (
+        <ModesHome
+          modesData={null}
+          simuladoResume={null}
+          onResumeSimulado={() => undefined}
+          onStart={openMode}
+          onOpenTools={onOpenTools}
+        />
+      );
+    }
+    if (view.kind === "preparing") {
+      return <PreparingView mode={view.mode} progress={progress} onCancel={cancelPreparing} />;
+    }
+    return (
       <Card>
         <DelayedSkeleton rows={3} />
         <Text style={styles.body} accessibilityLiveRegion="polite">
@@ -443,10 +514,7 @@ export function PracticeModes({
           modesData={modesData}
           simuladoResume={simuladoResume}
           onResumeSimulado={() => void openResume()}
-          onStart={(mode) => {
-            if (mode === "daily" || mode === "review") void start(mode, {});
-            else setView({ kind: "setup", mode });
-          }}
+          onStart={openMode}
           onOpenTools={onOpenTools}
         />
       );
@@ -460,21 +528,7 @@ export function PracticeModes({
         />
       );
     case "preparing":
-      return (
-        <PreparingView
-          mode={view.mode}
-          progress={progress}
-          onCancel={() => {
-            // Cancel leaves the spinner immediately; the fill chain
-            // aborts in the background and its late settle is
-            // generation-guarded, so back/cancel can never strand
-            // the student on "preparing".
-            prepareGeneration.current += 1;
-            prepareAbort.current?.abort();
-            setView({ kind: "home" });
-          }}
-        />
-      );
+      return <PreparingView mode={view.mode} progress={progress} onCancel={cancelPreparing} />;
     case "empty":
       return (
         <View style={styles.sections}>
@@ -538,7 +592,7 @@ function ModesHome({
   onStart,
   onOpenTools,
 }: {
-  modesData: PracticeModesData;
+  modesData: Pick<PracticeModesData, "dailyDoneToday" | "nearMilestone"> | null;
   simuladoResume: { answered: number; total: number } | null;
   onResumeSimulado: () => void;
   onStart: (mode: PracticeMode) => void;
@@ -547,7 +601,7 @@ function ModesHome({
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
-  const { dailyDoneToday } = modesData;
+  const dailyDoneToday = modesData?.dailyDoneToday ?? false;
   const badgeLabel = t("declutter.principalBadge");
   return (
     <View style={styles.sections}>
@@ -601,7 +655,7 @@ function ModesHome({
         />
       </>
       <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
-      {modesData.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
+      {modesData?.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
       {simuladoResume ? (
         <Card accessibilityLabel={t("retention.simuladoResumeTitle")}>
           <ListRow
@@ -622,12 +676,14 @@ function ModesHome({
           label={t("practice.modes.toolsTitle")}
           subtitle={t("practice.modes.toolsSubtitle")}
           onPress={onOpenTools}
+          testID="practice-tools"
         />
       </Card>
       {/* Offline pack: count/size/status + 1-tap controls. Below
           the five modes so the hero/grid stay exactly as approved;
-          mounting also triggers a Wi-Fi-gated top-up check. */}
-      <OfflinePackCard compact />
+          mounting also triggers a Wi-Fi-gated top-up check, so it
+          waits for modes data instead of competing with cold hub. */}
+      {modesData ? <OfflinePackCard compact /> : null}
     </View>
   );
 }
@@ -732,7 +788,7 @@ function ModeSetup({
       {mode === "fixation" ? (
         <Card>
           <SectionHeader title={t("practice.modes.fixationPickSubject")} />
-          {modesData.practice.subjects.map((subject) => (
+          {modesData.practice.subjects.map((subject, subjectIndex) => (
             <ListRow
               key={subject.id}
               icon={profileSubjectIcon(subject)}
@@ -742,6 +798,7 @@ function ModeSetup({
               })}
               selected={subjectId === subject.id}
               onPress={() => setSubjectId(subject.id)}
+              testID={"fixation-subject-" + subjectIndex}
             />
           ))}
         </Card>
@@ -804,7 +861,7 @@ function ModeSetup({
             <SectionHeader title={t("practice.modes.simuladoPickTrack")} />
             {modesData.tracks
               .filter((entry) => entry.track.group !== "vestibulinhos")
-              .map((entry) => (
+              .map((entry, trackIndex) => (
                 <ListRow
                   key={entry.track.id}
                   icon={entry.track.icon}
@@ -812,6 +869,7 @@ function ModeSetup({
                   subtitle={t("practice.modes.simuladoMeta", { count: entry.questionCount })}
                   selected={trackId === entry.track.id}
                   onPress={() => setTrackId(entry.track.id)}
+                  testID={"simulado-track-" + trackIndex}
                 />
               ))}
             <SectionHeader
@@ -911,6 +969,7 @@ function ModeSetup({
       ) : null}
 
       <AppButton
+        testID="practice-mode-start"
         label={t("practice.modes.dailyStart")}
         icon="play"
         variant="primary"
@@ -1085,11 +1144,15 @@ function SessionHeader({
             {timerLabel}
           </Text>
         ) : null}
-        <Text style={[headerStyles.counter, { color: theme.colors.onSurfaceMuted }]}>
+        <Text
+          testID="session-counter"
+          style={[headerStyles.counter, { color: theme.colors.onSurfaceMuted }]}
+        >
           {counter}
         </Text>
         {navigatorLabel && onNavigator ? (
           <Pressable
+            testID="session-navigator"
             onPress={onNavigator}
             accessibilityRole="button"
             accessibilityLabel={navigatorLabel}

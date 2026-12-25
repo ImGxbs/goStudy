@@ -105,6 +105,7 @@ import { TABULAR_NUMBERS } from "../ui-rhythm";
 import { Icon, type IconName } from "../icon";
 import { useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
+import { SpringCheck } from "../quick-motion";
 import { FadeThrough, FeedbackPulse } from "../../motion";
 import { ProgressBar } from "../progress-bar";
 import { Screen } from "../screen";
@@ -826,14 +827,34 @@ export function PlanningScreen() {
         );
       }
     };
+    const toggleDone = () =>
+      void run(async () => {
+        if (occurrence?.isRecurring && occurrence.occurrenceKey) {
+          await setOccurrenceDone(occurrence.masterId, occurrence.occurrenceKey, !done, tz);
+          await syncAllReminders().catch(() => undefined);
+        } else if (task.recurrence && !done) {
+          const key = nextPendingOccurrenceKey(data.tasks, task, tz, localDateKey(new Date(), tz));
+          if (key) {
+            await setOccurrenceDone(task.id, key, true, tz);
+            await syncAllReminders().catch(() => undefined);
+          }
+        } else {
+          await setTaskDone(task.id, !done);
+        }
+        return null;
+      });
     return (
       <View key={occurrence?.displayId ?? task.id} style={ui.subCard}>
-        <ListRow
-          icon={done ? "check-circle-outline" : "checkbox-blank-circle-outline"}
-          selected={done}
-          label={task.title}
-          subtitle={task.subjectId ? subjectName(task.subjectId) : undefined}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <SpringCheck checked={done} label={task.title} onPress={toggleDone} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <ListRow
+              selected={done}
+              label={task.title}
+              subtitle={task.subjectId ? subjectName(task.subjectId) : undefined}
+            />
+          </View>
+        </View>
         <View style={ui.chips}>
           {task.subjectId ? (
             <Chip
@@ -886,35 +907,7 @@ export function PlanningScreen() {
             label={done ? t("planning.reopen") : t("planning.complete")}
             icon={done ? "undo-variant" : "check"}
             variant={done ? "secondary" : "tonal"}
-            onPress={() =>
-              void run(async () => {
-                if (occurrence?.isRecurring && occurrence.occurrenceKey) {
-                  await setOccurrenceDone(
-                    occurrence.masterId,
-                    occurrence.occurrenceKey,
-                    task.status !== "done",
-                    tz,
-                  );
-                  await syncAllReminders().catch(() => undefined);
-                } else if (task.recurrence && task.status !== "done") {
-                  // Plain recurring task: complete its next pending
-                  // occurrence, never the whole series.
-                  const key = nextPendingOccurrenceKey(
-                    data.tasks,
-                    task,
-                    tz,
-                    localDateKey(new Date(), tz),
-                  );
-                  if (key) {
-                    await setOccurrenceDone(task.id, key, true, tz);
-                    await syncAllReminders().catch(() => undefined);
-                  }
-                } else {
-                  await setTaskDone(task.id, task.status !== "done");
-                }
-                return null;
-              })
-            }
+            onPress={toggleDone}
           />
           <AppButton
             compact

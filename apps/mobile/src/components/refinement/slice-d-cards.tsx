@@ -58,6 +58,7 @@ import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
+import { ElasticSlider } from "../quick-motion";
 import { EmptyState } from "../empty-state";
 import { ListRow } from "../list-row";
 import { SectionHeader } from "../section-header";
@@ -757,18 +758,17 @@ export function FsrsSettingsCard() {
         />
       </View>
       <Text style={styles.body}>{t("refinement2d.fsrsRetention")}</Text>
-      <View style={styles.chips}>
-        {FSRS_RETENTION_OPTIONS.map((retention) => (
-          <Chip
-            key={retention}
-            label={t("refinement2d.fsrsRetentionValue", {
-              percent: Math.round(retention * 100),
-            })}
-            selected={Math.abs(settings.retention - retention) < 0.001}
-            onPress={() => chooseRetention(retention)}
-          />
-        ))}
-      </View>
+      <ElasticSlider
+        label={t("refinement2d.fsrsRetention")}
+        value={settings.retention}
+        min={FSRS_RETENTION_OPTIONS[0]}
+        max={FSRS_RETENTION_OPTIONS[FSRS_RETENTION_OPTIONS.length - 1]!}
+        step={0.05}
+        valueLabel={t("refinement2d.fsrsRetentionValue", {
+          percent: Math.round(settings.retention * 100),
+        })}
+        onChange={chooseRetention}
+      />
       {settings.algorithm === "fsrs" ? (
         <View style={styles.group}>
           <Text style={styles.body}>

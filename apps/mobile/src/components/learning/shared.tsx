@@ -10,7 +10,7 @@
  * (other sections import them); they now render through the shared
  * design-system components.
  */
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { Alert, Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { dedupeOptionsByValue } from "../option-dedupe";
@@ -50,95 +50,103 @@ import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowl
 export function useLearningStyles() {
   const theme = useTheme();
   const typography = useTypography();
-  return StyleSheet.create({
-    sections: { gap: theme.spacing.md },
-    footerNote: { color: theme.colors.onSurfaceMuted, fontSize: 12, lineHeight: 17 },
-    /** Hub stack: 32dp between sections (Direction A rhythm). */
-    sectionStack: { gap: RHYTHM.sectionGap },
-    body: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-    },
-    label: {
-      color: theme.colors.onSurface,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "600",
-    },
-    heading: {
-      color: theme.colors.onSurface,
-      fontSize: typography.heading,
-      lineHeight: typography.heading * typography.lineHeightMultiplier,
-      fontWeight: "700",
-    },
-    /**
-     * Question stem: long-form reading type (16-18sp, medium),
-     * never the display/title tier — a texto-base stem at title
-     * size filled the whole screen (Gabriel, 2026-12-22).
-     */
-    prompt: {
-      color: theme.colors.onSurface,
-      fontSize: typography.questionStem,
-      lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
-      fontWeight: "500",
-    },
-    /** Texto-base / quoted passage inside a stem: one step down. */
-    baseText: {
-      color: theme.colors.onSurface,
-      fontSize: typography.questionBaseText,
-      lineHeight: typography.questionBaseText * typography.readingLineHeightMultiplier,
-      fontWeight: "400",
-    },
-    /** Answer alternative text. */
-    alternative: {
-      color: theme.colors.onSurface,
-      fontSize: typography.questionAlternative,
-      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
-      fontWeight: "500",
-    },
-    caption: {
-      color: theme.colors.onSurfaceMuted,
-      ...typeRoles(typography).meta,
-      fontVariant: ["tabular-nums"] as const,
-    },
-    meta: {
-      color: theme.colors.primary,
-      fontSize: typography.label,
-      fontWeight: "600" as const,
-      fontVariant: ["tabular-nums"] as const,
-    },
-    success: { color: theme.colors.success, fontSize: typography.body, fontWeight: "700" },
-    error: { color: theme.colors.error, fontSize: typography.body, fontWeight: "700" },
-    warning: { color: theme.colors.warning, fontSize: typography.body, fontWeight: "700" },
-    input: {
-      borderWidth: 1,
-      borderColor: theme.colors.outline,
-      borderRadius: theme.shape.medium,
-      padding: theme.spacing.md,
-      color: theme.colors.onSurface,
-      fontSize: typography.body,
-      minHeight: 48,
-    },
-    actions: { gap: theme.spacing.sm },
-    rowActions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    /**
-     * Two-column card/button grid row (hub cards, grade buttons).
-     * minWidth: 0 on both row and items: without it a long button
-     * label's intrinsic min-content width starves its sibling and
-     * the sibling's label wraps syllable-by-syllable.
-     */
-    gridRow: { flexDirection: "row", gap: theme.spacing.sm, minWidth: 0 },
-    gridItem: { flex: 1, flexShrink: 1, minWidth: 0 },
-    /** Inset sub-card inside a Card (options, pairs, review entries). */
-    subCard: {
-      backgroundColor: theme.colors.surfaceVariant,
-      borderRadius: theme.shape.large,
-      padding: theme.spacing.md,
-      gap: theme.spacing.sm,
-    },
-    divider: { height: 1, backgroundColor: theme.colors.divider },
-  });
+  // Memoized: StyleSheet.create on every render gave every style
+  // prop a new identity, defeating memo() on rows/chips/buttons
+  // below and re-registering ~30 styles per keystroke/scroll frame
+  // in the flashcard deck.
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        sections: { gap: theme.spacing.md },
+        footerNote: { color: theme.colors.onSurfaceMuted, fontSize: 12, lineHeight: 17 },
+        /** Hub stack: 32dp between sections (Direction A rhythm). */
+        sectionStack: { gap: RHYTHM.sectionGap },
+        body: {
+          color: theme.colors.onSurfaceMuted,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+        },
+        label: {
+          color: theme.colors.onSurface,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "600",
+        },
+        heading: {
+          color: theme.colors.onSurface,
+          fontSize: typography.heading,
+          lineHeight: typography.heading * typography.lineHeightMultiplier,
+          fontWeight: "700",
+        },
+        /**
+         * Question stem: long-form reading type (16-18sp, medium),
+         * never the display/title tier — a texto-base stem at title
+         * size filled the whole screen (Gabriel, 2026-12-22).
+         */
+        prompt: {
+          color: theme.colors.onSurface,
+          fontSize: typography.questionStem,
+          lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
+          fontWeight: "500",
+        },
+        /** Texto-base / quoted passage inside a stem: one step down. */
+        baseText: {
+          color: theme.colors.onSurface,
+          fontSize: typography.questionBaseText,
+          lineHeight: typography.questionBaseText * typography.readingLineHeightMultiplier,
+          fontWeight: "400",
+        },
+        /** Answer alternative text. */
+        alternative: {
+          color: theme.colors.onSurface,
+          fontSize: typography.questionAlternative,
+          lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+          fontWeight: "500",
+        },
+        caption: {
+          color: theme.colors.onSurfaceMuted,
+          ...typeRoles(typography).meta,
+          fontVariant: ["tabular-nums"] as const,
+        },
+        meta: {
+          color: theme.colors.primary,
+          fontSize: typography.label,
+          fontWeight: "600" as const,
+          fontVariant: ["tabular-nums"] as const,
+        },
+        success: { color: theme.colors.success, fontSize: typography.body, fontWeight: "700" },
+        error: { color: theme.colors.error, fontSize: typography.body, fontWeight: "700" },
+        warning: { color: theme.colors.warning, fontSize: typography.body, fontWeight: "700" },
+        input: {
+          borderWidth: 1,
+          borderColor: theme.colors.outline,
+          borderRadius: theme.shape.medium,
+          padding: theme.spacing.md,
+          color: theme.colors.onSurface,
+          fontSize: typography.body,
+          minHeight: 48,
+        },
+        actions: { gap: theme.spacing.sm },
+        rowActions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+        /**
+         * Two-column card/button grid row (hub cards, grade buttons).
+         * minWidth: 0 on both row and items: without it a long button
+         * label's intrinsic min-content width starves its sibling and
+         * the sibling's label wraps syllable-by-syllable.
+         */
+        gridRow: { flexDirection: "row", gap: theme.spacing.sm, minWidth: 0 },
+        gridItem: { flex: 1, flexShrink: 1, minWidth: 0 },
+        /** Inset sub-card inside a Card (options, pairs, review entries). */
+        subCard: {
+          backgroundColor: theme.colors.surfaceVariant,
+          borderRadius: theme.shape.large,
+          padding: theme.spacing.md,
+          gap: theme.spacing.sm,
+        },
+        divider: { height: 1, backgroundColor: theme.colors.divider },
+      }),
+    [theme, typography],
+  );
 }
 
 interface TextFieldProps {
@@ -154,6 +162,7 @@ interface TextFieldProps {
   numeric?: boolean;
   editable?: boolean;
   autoFocus?: boolean;
+  testID?: string;
 }
 
 /** Guided field: visible label above, helper/error below. */
@@ -169,9 +178,11 @@ export function TextField({
   numeric = false,
   editable = true,
   autoFocus = false,
+  testID,
 }: TextFieldProps) {
   return (
     <DesignTextField
+      testID={testID}
       label={label ?? placeholder}
       helper={helper}
       error={error}

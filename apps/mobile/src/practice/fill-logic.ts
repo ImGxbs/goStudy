@@ -120,6 +120,47 @@ export function shouldSkipFixationAi(have: number, aiAllowance = 1): boolean {
   return have >= FIXATION_AI_SKIP_AT && have + Math.max(0, aiAllowance) < FIXATION_COUNT;
 }
 
+/* Novelty fill trigger (repetition fix, part A) -----------------------
+ * A full session built from already-seen questions is not "ready"
+ * in ANY mode (previously only Simulado fetched fresh questions;
+ * Fixação/Revisar/Desafie-se/Dia silently reshuffled repeats when
+ * the local fresh pool ran out). The service counts drawn repeats
+ * against the unified history (attempts + exposure registry +
+ * planned daily sets, minus intentional-return exemptions) and
+ * expresses them as ordinary fill needs, so replacements arrive
+ * through the exact same official-first, vestibulinho-restricted
+ * chain as a shortfall — novelty never bypasses a track guard,
+ * and seen questions stay the oldest-first refill when sources
+ * cannot supply fresh ones. AI generation is skipped for a
+ * novelty-only fill of an already-full session (service): AI is
+ * the last resort for completing a session, not a novelty
+ * substitute for an official question the student has seen. */
+
+export interface NoveltyReplacementGroup {
+  subjectId: string;
+  difficulty: Difficulty;
+  count: number;
+}
+
+/**
+ * Group repeat questions into per-subject/difficulty replacement
+ * counts, preserving first-seen order. Matching the repeat's own
+ * subject+difficulty keeps the session's variety and difficulty
+ * shape when fresh replacements land.
+ */
+export function groupNoveltyReplacements(
+  repeats: readonly { subjectId: string; difficulty: Difficulty }[],
+): NoveltyReplacementGroup[] {
+  const groups = new Map<string, NoveltyReplacementGroup>();
+  for (const repeat of repeats) {
+    const key = `${repeat.subjectId}:${repeat.difficulty}`;
+    const existing = groups.get(key);
+    if (existing) existing.count += 1;
+    else groups.set(key, { subjectId: repeat.subjectId, difficulty: repeat.difficulty, count: 1 });
+  }
+  return [...groups.values()];
+}
+
 /* Subject adjacency (final local top-up) ------------------------------
  * When the chosen subject's pool is genuinely exhausted after
  * extraction, Fixação tops up from adjacent subjects in the local
@@ -740,10 +781,7 @@ export function planUnofficialFill(
  * (decorate-sort-undecorate): the comparator used to re-hash
  * string-concatenated ids on every comparison.
  */
-function rotateSeedCandidates(
-  eligible: QuestionCandidate[],
-  seed: string,
-): QuestionCandidate[] {
+function rotateSeedCandidates(eligible: QuestionCandidate[], seed: string): QuestionCandidate[] {
   return eligible
     .map((candidate) => ({ candidate, hash: seedHash(`${seed}:${candidate.externalId}`) }))
     .sort((a, b) => a.hash - b.hash)

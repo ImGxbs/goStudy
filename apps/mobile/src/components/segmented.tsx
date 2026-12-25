@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
-import { usePressMotion } from "../motion";
+import { usePressMotion, useReducedMotion } from "../motion";
 import { useTheme, useTypography } from "../theme-context";
 import { Chip } from "./chip";
 import { dedupeOptionsByValue } from "./option-dedupe";
@@ -39,6 +39,27 @@ export function Segmented<T extends string>({
   // Duplicate values collided on key={option.value} (device console
   // error 2026-12-24); first occurrence wins, as in ChipRow.
   const uniqueOptions = dedupeOptionsByValue(options);
+  const reduced = useReducedMotion();
+  const [layouts, setLayouts] = useState<Record<string, { x: number; width: number }>>({});
+  const thumbX = useRef(new Animated.Value(0)).current;
+  const thumbWidth = useRef(new Animated.Value(0)).current;
+  const selectedLayout = layouts[value];
+  useEffect(() => {
+    if (!selectedLayout) return;
+    const config = reduced
+      ? { duration: 100, useNativeDriver: false }
+      : { friction: 7, tension: 150, useNativeDriver: false };
+    const animations = [
+      reduced
+        ? Animated.timing(thumbX, { toValue: selectedLayout.x, ...config })
+        : Animated.spring(thumbX, { toValue: selectedLayout.x, ...config }),
+      reduced
+        ? Animated.timing(thumbWidth, { toValue: selectedLayout.width, ...config })
+        : Animated.spring(thumbWidth, { toValue: selectedLayout.width, ...config }),
+    ];
+    animations.forEach((a) => a.start());
+    return () => animations.forEach((a) => a.stop());
+  }, [reduced, selectedLayout, thumbWidth, thumbX]);
   const styles = StyleSheet.create({
     // Transparent over the ambient glass background; explicit theme
     // background elsewhere so no default-white layer shows under chips.
@@ -67,6 +88,22 @@ export function Segmented<T extends string>({
         accessibilityLabel={accessibilityLabel}
       >
         <View style={styles.segmented} accessibilityRole="radiogroup">
+          {selectedLayout ? (
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: thumbX,
+                width: thumbWidth,
+                backgroundColor: theme.colors.secondaryContainer,
+                transform: [{ scaleX: reduced ? 1 : 1.015 }],
+              }}
+            />
+          ) : null}
           {uniqueOptions.map((option, index) => (
             <Segment
               key={option.value}
@@ -74,6 +111,13 @@ export function Segmented<T extends string>({
               selected={option.value === value}
               first={index === 0}
               onPress={() => onChange(option.value)}
+              onLayout={(x, width) =>
+                setLayouts((current) =>
+                  current[option.value]?.x === x && current[option.value]?.width === width
+                    ? current
+                    : { ...current, [option.value]: { x, width } },
+                )
+              }
             />
           ))}
         </View>
@@ -108,11 +152,13 @@ function Segment<T extends string>({
   selected,
   first,
   onPress,
+  onLayout,
 }: {
   option: SegmentOption<T>;
   selected: boolean;
   first: boolean;
   onPress: () => void;
+  onLayout: (x: number, width: number) => void;
 }) {
   const theme = useTheme();
   const typography = useTypography();
@@ -134,7 +180,7 @@ function Segment<T extends string>({
       gap: theme.spacing.xs,
       paddingHorizontal: theme.spacing.md,
       paddingVertical: theme.spacing.xs,
-      backgroundColor: selected ? theme.colors.secondaryContainer : "transparent",
+      backgroundColor: "transparent",
       borderLeftWidth: first ? 0 : 1,
       borderLeftColor: theme.colors.outline,
     },
@@ -171,6 +217,7 @@ function Segment<T extends string>({
       accessibilityRole="radio"
       accessibilityLabel={option.label}
       accessibilityState={{ selected, checked: selected }}
+      onLayout={(event) => onLayout(event.nativeEvent.layout.x, event.nativeEvent.layout.width)}
     >
       <View style={styles.segment}>
         {pressed ? <View style={styles.stateLayer} pointerEvents="none" /> : null}

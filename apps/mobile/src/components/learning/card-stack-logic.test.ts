@@ -7,6 +7,7 @@ import {
   stackPeekCount,
   stackReleaseAction,
   stackRiseProgress,
+  stackThrowDistance,
   STACK_MAX_ROTATION,
   STACK_THROW_THRESHOLD,
 } from "./card-stack-logic";
@@ -74,6 +75,19 @@ describe("card stack geometry", () => {
     expect(stackRiseProgress(-80)).toBeGreaterThan(0.4);
     expect(stackRiseProgress(80)).toBe(stackRiseProgress(-80));
     expect(stackRiseProgress(-400)).toBe(1);
+  });
+
+  it("throws the outgoing card completely off screen (no wedge)", () => {
+    // Centered card: its trailing edge must pass the screen edge.
+    for (const [windowWidth, cardWidth] of [
+      [412, 380],
+      [360, 328],
+      [800, 520],
+    ] as const) {
+      const travel = stackThrowDistance(windowWidth, cardWidth);
+      const trailingEdge = windowWidth / 2 + cardWidth / 2 - travel;
+      expect(trailingEdge).toBeLessThan(-40);
+    }
   });
 
   it("grades toss left for again/hard and right for good/easy", () => {

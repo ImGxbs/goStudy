@@ -12,8 +12,15 @@
  * At most 12 due cards are loaded, rendered in a plain
  * ScrollView — no list virtualization cost, no blur per card.
  */
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
 import { useTranslation } from "react-i18next";
 
 import type { Flashcard, FlashcardGrade } from "@study-platform/core";
@@ -25,6 +32,7 @@ import { Text } from "../app-text";
 import { GradientSurface } from "../gradient-surface";
 import { Icon } from "../icon";
 import { RichText } from "../rich-text";
+import { GradualBlur, RIGHT_EDGE } from "../quick-motion";
 import { ExpandedFlashcard } from "./expanded-flashcard";
 import { profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
@@ -44,7 +52,14 @@ export interface HomeFlashcardCarouselProps {
   onReviewed: (gradedCount: number) => void;
 }
 
-export function HomeFlashcardCarousel({
+/**
+ * Memoized (with memoized card items below): Home re-renders for
+ * unrelated loads/scroll chrome and previously re-rendered all 12
+ * gradient cards + RichText parses each time; grading busy flips
+ * did the same. Parents must pass stable cards/subjectName/
+ * callbacks (Home now memoizes them).
+ */
+export const HomeFlashcardCarousel = memo(function HomeFlashcardCarousel({
   cards,
   totalFlashcards,
   subjectName,
@@ -61,14 +76,14 @@ export function HomeFlashcardCarousel({
 
   const cardWidth = containerWidth > 0 ? Math.round(containerWidth * 0.82) : 300;
 
-  const closeExpanded = () => {
+  const closeExpanded = useCallback(() => {
     setExpandedIndex(null);
     const graded = gradedIds.current.size;
     gradedIds.current = new Set();
     if (graded > 0) onReviewed(graded);
-  };
+  }, [onReviewed]);
 
-  const handleGrade = async (card: Flashcard, grade: FlashcardGrade) => {
+  const handleGrade = useCallback(async (card: Flashcard, grade: FlashcardGrade) => {
     setBusy(true);
     try {
       await gradeFlashcard(card.id, grade);
@@ -78,41 +93,51 @@ export function HomeFlashcardCarousel({
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
 
-  const styles = StyleSheet.create({
-    card: { width: cardWidth, height: CARD_HEIGHT },
-    surface: { flex: 1, padding: theme.spacing.md, justifyContent: "space-between" },
-    headerRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
-    subject: {
-      flex: 1,
-      minWidth: 0,
-      color: theme.areas.ai.onContainerMuted,
-      fontSize: typography.label,
-      fontWeight: "700",
-    },
-    front: {
-      color: theme.areas.ai.onContainer,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-      fontWeight: "600",
-    },
-    hint: {
-      color: theme.areas.ai.onContainerMuted,
-      fontSize: typography.caption,
-      fontWeight: "600",
-    },
-    inviteTitle: {
-      color: theme.areas.ai.onContainer,
-      fontSize: typography.title,
-      fontWeight: "800",
-    },
-    inviteBody: {
-      color: theme.areas.ai.onContainerMuted,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-    },
-  });
+  const openCard = useCallback((index: number) => setExpandedIndex(index), []);
+  const handleLayout = useCallback((event: { nativeEvent: { layout: { width: number } } }) => {
+    const width = event.nativeEvent.layout.width;
+    setContainerWidth((previous) => (Math.abs(previous - width) > 1 ? width : previous));
+  }, []);
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        card: { width: cardWidth, height: CARD_HEIGHT },
+        surface: { flex: 1, padding: theme.spacing.md, justifyContent: "space-between" },
+        headerRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+        subject: {
+          flex: 1,
+          minWidth: 0,
+          color: theme.areas.ai.onContainerMuted,
+          fontSize: typography.label,
+          fontWeight: "700",
+        },
+        front: {
+          color: theme.areas.ai.onContainer,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "600",
+        },
+        hint: {
+          color: theme.areas.ai.onContainerMuted,
+          fontSize: typography.caption,
+          fontWeight: "600",
+        },
+        inviteTitle: {
+          color: theme.areas.ai.onContainer,
+          fontSize: typography.title,
+          fontWeight: "800",
+        },
+        inviteBody: {
+          color: theme.areas.ai.onContainerMuted,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+        },
+      }),
+    [cardWidth, theme, typography],
+  );
 
   if (cards.length === 0) {
     const firstUse = totalFlashcards === 0;
@@ -151,7 +176,7 @@ export function HomeFlashcardCarousel({
   }
 
   return (
-    <View onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}>
+    <View onLayout={handleLayout}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -161,38 +186,23 @@ export function HomeFlashcardCarousel({
         accessibilityLabel={t("declutter.flashcardsDueTitle")}
       >
         {cards.map((card, index) => (
-          <Pressable
+          <CarouselCard
             key={card.id}
-            style={styles.card}
-            onPress={() => setExpandedIndex(index)}
-            accessibilityRole="button"
-            accessibilityLabel={[subjectName(card), t("declutter.flashcardExpand")].join(". ")}
-          >
-            <GradientSurface area={theme.areas.ai} emphasis="supporting" style={{ flex: 1 }}>
-              <View style={styles.surface}>
-                <View style={styles.headerRow}>
-                  <Icon
-                    name={profileSubjectIcon({ name: subjectName(card) })}
-                    size={20}
-                    color={theme.areas.ai.onContainer}
-                  />
-                  <Text style={styles.subject} numberOfLines={1}>
-                    {subjectName(card)}
-                  </Text>
-                  <Text style={styles.hint}>{[index + 1, cards.length].join("/")}</Text>
-                </View>
-                <RichText
-                  text={parseCloze(card.front)?.blankedText ?? card.front}
-                  style={styles.front}
-                  numberOfLines={3}
-                  maxImageHeight={64}
-                />
-                <Text style={styles.hint}>{t("declutter.flashcardTapHint")}</Text>
-              </View>
-            </GradientSurface>
-          </Pressable>
+            card={card}
+            index={index}
+            total={cards.length}
+            subjectLabel={subjectName(card)}
+            cardStyle={styles.card}
+            surfaceStyle={styles.surface}
+            headerRowStyle={styles.headerRow}
+            subjectStyle={styles.subject}
+            frontStyle={styles.front}
+            hintStyle={styles.hint}
+            onOpen={openCard}
+          />
         ))}
       </ScrollView>
+      <GradualBlur edge={RIGHT_EDGE} size={34} />
       <ExpandedFlashcard
         visible={expandedIndex !== null}
         cards={cards}
@@ -204,4 +214,61 @@ export function HomeFlashcardCarousel({
       />
     </View>
   );
+});
+
+interface CarouselCardProps {
+  card: Flashcard;
+  index: number;
+  total: number;
+  subjectLabel: string;
+  cardStyle: ViewStyle;
+  surfaceStyle: ViewStyle;
+  headerRowStyle: ViewStyle;
+  subjectStyle: TextStyle;
+  frontStyle: TextStyle;
+  hintStyle: TextStyle;
+  onOpen: (index: number) => void;
 }
+
+/** One compact carousel card; memoized so busy/expanded flips in
+ * the carousel and Home re-renders skip the other 11 cards. */
+const CarouselCard = memo(function CarouselCard({
+  card,
+  index,
+  total,
+  subjectLabel,
+  cardStyle,
+  surfaceStyle,
+  headerRowStyle,
+  subjectStyle,
+  frontStyle,
+  hintStyle,
+  onOpen,
+}: CarouselCardProps) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const frontText = useMemo(() => parseCloze(card.front)?.blankedText ?? card.front, [card.front]);
+  const subjectIcon = useMemo(() => profileSubjectIcon({ name: subjectLabel }), [subjectLabel]);
+  return (
+    <Pressable
+      style={cardStyle}
+      onPress={() => onOpen(index)}
+      accessibilityRole="button"
+      accessibilityLabel={[subjectLabel, t("declutter.flashcardExpand")].join(". ")}
+    >
+      <GradientSurface area={theme.areas.ai} emphasis="supporting" style={{ flex: 1 }}>
+        <View style={surfaceStyle}>
+          <View style={headerRowStyle}>
+            <Icon name={subjectIcon} size={20} color={theme.areas.ai.onContainer} />
+            <Text style={subjectStyle} numberOfLines={1}>
+              {subjectLabel}
+            </Text>
+            <Text style={hintStyle}>{[index + 1, total].join("/")}</Text>
+          </View>
+          <RichText text={frontText} style={frontStyle} numberOfLines={3} maxImageHeight={64} />
+          <Text style={hintStyle}>{t("declutter.flashcardTapHint")}</Text>
+        </View>
+      </GradientSurface>
+    </Pressable>
+  );
+});

@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
+import { AppBrandIcon } from "./app-brand-icon";
 import { useTranslation } from "react-i18next";
 
 import { getTheme } from "@study-platform/theme";
@@ -35,6 +36,7 @@ function ErrorFallback({ onRetry }: { onRetry: () => void }) {
   };
   return (
     <View style={styles.root}>
+      <AppBrandIcon size={72} />
       <Text style={styles.title} accessibilityRole="header">
         {t("errorBoundary.title")}
       </Text>

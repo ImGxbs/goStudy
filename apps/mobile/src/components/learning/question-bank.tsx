@@ -98,12 +98,11 @@ import { HeroCard } from "../hero-card";
 import type { IconName } from "../icon";
 import { ListRow } from "../list-row";
 import { richTextPlain } from "../../services/rich-text-logic";
-import { listWindowSize } from "../../services/device-profile-logic";
-import { isLowEndModeActive } from "../../services/device-profile-service";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 import { useScreenScroll, type MeasurableNode } from "../screen";
+import { SectionFlashList } from "../section-flash-list";
 import { QuestionAnnotationBar } from "./annotation";
 import {
   DIFFICULTY_ICONS,
@@ -116,6 +115,15 @@ import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } fro
 import { QuestionMeta } from "./shared";
 import { SolvePanel } from "./solve-panel";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
+import {
+  emptyExposureState,
+  exposureForQuestion,
+  type QuestionExposureState,
+} from "../../practice/question-exposure-logic";
+import {
+  loadQuestionExposureState,
+  recordShownQuestions,
+} from "../../practice/question-exposure-service";
 
 interface QuestionBankProps {
   data: PracticeData;
@@ -188,7 +196,6 @@ export function QuestionBank({
     BANK_DEFAULT_SESSION_SIZE,
   );
   const [revealedNotes, setRevealedNotes] = useState<ReadonlySet<string>>(new Set());
-  const [visibleCount, setVisibleCount] = useState(() => listWindowSize(isLowEndModeActive()));
   const [creatingList, setCreatingList] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<BankFilters>(EMPTY_BANK_FILTERS);
@@ -197,6 +204,32 @@ export function QuestionBank({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
+  // Exposure memory (repetition fix): questions shown but not
+  // attempted rank behind unseen ones on the next draw. The
+  // persistent registry (portable preference, travels in
+  // .studyprofile) is loaded per profile; the in-memory map covers
+  // the current mount until the async record lands.
+  const exposedAtRef = useRef<Map<string, number>>(new Map());
+  const [exposureState, setExposureState] = useState<QuestionExposureState>(emptyExposureState);
+  const recordExposure = (questions: readonly Question[]) => {
+    const now = Date.now();
+    for (const question of questions) exposedAtRef.current.set(question.id, now);
+    void recordShownQuestions(questions, now).then((next) => {
+      if (next) setExposureState(next);
+    });
+  };
+  useEffect(() => {
+    // Seed ids are shared across profiles; never leak exposure.
+    exposedAtRef.current.clear();
+    setExposureState(emptyExposureState());
+    let cancelled = false;
+    void loadQuestionExposureState().then((state) => {
+      if (!cancelled) setExposureState(state);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [data.profileId]);
   // What the student is studying (continue-watching + goal track).
   const [continueEntry, setContinueEntry] = useState<ContinueWatching | null>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
@@ -241,7 +274,6 @@ export function QuestionBank({
   const lastSignal = useRef(openFormSignal);
 
   const patchFilters = (patch: Partial<BankFilters>) => {
-    setVisibleCount(listWindowSize(isLowEndModeActive()));
     setFilters((current) => ({ ...EMPTY_BANK_FILTERS, ...current, ...patch }));
   };
   const patchDraft = (patch: Partial<BankFilters>) =>
@@ -493,8 +525,25 @@ export function QuestionBank({
       sessionFilters,
       cachedCommentaryIds,
     );
-    const drawn = drawBankSession(filtered, data.attempts, size);
+    // Fresh seed per start + exposure history: unseen questions
+    // shuffle first, exposed-unattempted and answered refill
+    // oldest-first — no more same first questions every session.
+    const lastSeenAtById = new Map(exposedAtRef.current);
+    for (const question of filtered) {
+      const exposed = exposureForQuestion(exposureState, question);
+      if (exposed) {
+        lastSeenAtById.set(
+          question.id,
+          Math.max(lastSeenAtById.get(question.id) ?? 0, exposed.lastSeenAt),
+        );
+      }
+    }
+    const drawn = drawBankSession(filtered, data.attempts, size, {
+      seed: `bank:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+      lastSeenAtById,
+    });
     if (drawn.length === 0) return;
+    recordExposure(drawn);
     setFilters({ ...EMPTY_BANK_FILTERS, ...sessionFilters });
     setSheetOpen(false);
     if (!drawn.some((question) => isSeedQuestionId(question.id))) {
@@ -509,6 +558,13 @@ export function QuestionBank({
         .map((question) => idMap.get(question.id) ?? question.id)
         .filter((id) => !isSeedQuestionId(id));
       if (ids.length === 0) return;
+      // Materialized rows replace seed ids in the pool; exposure
+      // must follow the saved ids or the same questions resurface.
+      recordExposure(
+        ids
+          .map((id) => pool.find((question) => question.id === id))
+          .filter((question): question is Question => Boolean(question)),
+      );
       setSessionIds(ids);
       setSessionIndex(0);
       setSolvingId(ids[0] ?? null);
@@ -630,8 +686,11 @@ export function QuestionBank({
   const questionRow = (question: Question, extraMeta?: string) => {
     const expanded = expandedId === question.id;
     return (
-      <Card key={question.id}>
+      <Card>
+        {/* Keyed by id: a recycled cell must never carry another
+            question's image state (RichText) into this row. */}
         <RichText
+          key={question.id}
           text={richTextPlain(question.prompt) || question.prompt}
           style={styles.alternative}
           numberOfLines={3}
@@ -649,6 +708,7 @@ export function QuestionBank({
             variant="primary"
             onPress={() => {
               setSessionIds([]);
+              recordExposure([question]);
               if (!isSeedQuestionId(question.id)) {
                 setSolvingId(question.id);
                 return;
@@ -677,6 +737,7 @@ export function QuestionBank({
         {expanded ? (
           <View style={styles.actions}>
             <QuestionAnnotationBar
+              key={question.id}
               question={question}
               noteVisible={revealedNotes.has(question.id)}
               tags={data.tags}
@@ -1059,7 +1120,11 @@ export function QuestionBank({
             onPress={saveDraftPreset}
           />
           {presetMessage ? (
-            <Text style={styles.caption} accessibilityLiveRegion="polite">
+            <Text
+              testID="bank-results-count"
+              style={styles.caption}
+              accessibilityLiveRegion="polite"
+            >
               {presetMessage}
             </Text>
           ) : null}
@@ -1121,546 +1186,558 @@ export function QuestionBank({
       ? inProgressRows.slice(0, 4)
       : subjectRows.slice(0, 4);
 
+  // Search results are the virtualized rows (FlashList): the full
+  // filtered set scrolls with only the visible window mounted —
+  // no manual "show more" window over the ~18k bank. Everything
+  // above (hero, presets, subjects, search) is the list header,
+  // the demoted creation/lists block is the footer, so order and
+  // visual identity match the old ScrollView exactly.
+  const resultRows = searching ? visibleQuestions : [];
   return (
-    <View style={styles.sections}>
-      <SectionHeader title={t("practice.bankTitle")} icon="help-circle-outline" />
-
-      <View
-        ref={(node) => {
-          solvingRef.current = node as unknown as MeasurableNode | null;
-        }}
-        style={styles.sections}
-      >
-        {editing ? (
-          <QuestionForm
-            key={editing.id}
-            subjects={data.subjects}
-            topics={data.topics}
-            initial={editing}
-            onCancel={() => setEditingId(null)}
-            onSubmit={async (input) => {
-              const ok = await run(async () => {
-                await updateQuestion(editing.id, input);
-              });
-              if (ok) setEditingId(null);
-              return ok;
-            }}
-          />
-        ) : showForm ? (
-          <QuestionForm
-            subjects={data.subjects}
-            topics={data.topics}
-            onCancel={() => setShowForm(false)}
-            onSubmit={async (input) => {
-              const ok = await run(async () => {
-                await createQuestion(input);
-              });
-              if (ok) setShowForm(false);
-              return ok;
-            }}
-          />
-        ) : null}
-
-        {solving ? (
+    <>
+      <SectionFlashList
+        data={resultRows}
+        keyExtractor={(question) => question.id}
+        renderItem={(question) => questionRow(question)}
+        extraData={{ expandedId, revealedNotes, aiCache, data }}
+        header={
           <View style={styles.sections}>
-            {inSession ? (
-              <View style={styles.actions}>
-                <Text style={styles.label} accessibilityLiveRegion="polite">
-                  {t("bankHome.sessionProgress", {
-                    current: sessionIndex + 1,
-                    total: sessionIds.length,
-                  })}
-                </Text>
-                <ProgressBar
-                  value={(sessionIndex + 1) / sessionIds.length}
-                  accessibilityLabel={t("bankHome.sessionProgress", {
-                    current: sessionIndex + 1,
-                    total: sessionIds.length,
-                  })}
-                />
-              </View>
-            ) : null}
-            <SolvePanel
-              key={solving.id}
-              question={solving}
-              subjectName={subjectName(solving.subjectId)}
-              topicName={solving.topicId ? topicName(solving.topicId) : null}
-              onRecorded={onRecorded}
-              onClose={inSession ? advanceSession : () => setSolvingId(null)}
-            />
-            {inSession ? (
-              <AppButton
-                label={t("bankHome.exitSession")}
-                icon="close"
-                variant="ghost"
-                onPress={exitSession}
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+            <SectionHeader title={t("practice.bankTitle")} icon="help-circle-outline" />
 
-      {/* A — what you're studying, 1 tap to question 1. */}
-      {data.subjects.length === 0 ? (
-        <Card>
-          <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
-          <AppButton
-            label={t("practice.goToStudy")}
-            icon="book-open"
-            variant="primary"
-            onPress={() => router.navigate("/study")}
-          />
-        </Card>
-      ) : (
-        <>
-          <HeroCard
-            area={theme.areas.practice}
-            icon={
-              context
-                ? context.topicName
-                  ? profileModuleIcon(context.subjectName, context.topicName)
-                  : profileSubjectIcon({ name: context.subjectName })
-                : "book-open-variant"
-            }
-            eyebrow={context ? t("bankHome.studyingEyebrow") : t("bankHome.goalEyebrow")}
-            title={
-              context
-                ? [context.subjectName, context.topicName].filter(Boolean).join(" · ")
-                : t("bankHome.heroGoalTitle")
-            }
-            subtitle={
-              context?.lessonTitle ? `${context.lessonTitle} · ${heroSummary}` : heroSummary
-            }
-            badgeLabel={
-              context && context.lessonsTotal > 0
-                ? t("bankHome.lessonsProgress", {
-                    watched: context.lessonsWatched,
-                    total: context.lessonsTotal,
-                  })
-                : undefined
-            }
-            badgeIcon="play-circle-outline"
-            progress={
-              context && context.lessonsTotal > 0
-                ? {
-                    value: context.fraction,
-                    label: t("bankHome.lessonsProgress", {
-                      watched: context.lessonsWatched,
-                      total: context.lessonsTotal,
-                    }),
-                  }
-                : undefined
-            }
-            ctaLabel={context && context.questionCount > 0 ? t("bankHome.start") : undefined}
-            onPress={
-              context && context.questionCount > 0
-                ? () =>
-                    startSession({
-                      ...EMPTY_BANK_FILTERS,
-                      subjectId: context.subjectId,
-                      topicId: context.topicId,
-                      state: context.unansweredCount > 0 ? "unanswered" : "any",
-                    })
-                : undefined
-            }
-          />
-          <ChipRow
-            label={t("bankHome.sessionSize")}
-            options={BANK_SESSION_SIZES.map((size) => ({
-              value: String(size),
-              label: String(size),
-            }))}
-            selected={String(sessionSize)}
-            onSelect={(value) => setSessionSize(Number(value))}
-          />
-          {pool.length === 0 ? (
-            <EmptyState
-              icon="help-circle-outline"
-              title={t("practice.bankTitle")}
-              body={t("bankHome.emptyBank")}
-              actionLabel={t("bankHome.goStudy")}
-              onAction={() => router.navigate("/study")}
-            />
-          ) : (
-            <>
-              {/* A — one-tap intent presets. A lone preset in the
-                  last row spans full width (no empty half-card). */}
-              {[presetList.slice(0, 2), presetList.slice(2)]
-                .filter((row) => row.length > 0)
-                .map((row) => (
-                  <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
-                    {row.map((preset) => (
-                      <View
-                        key={preset.id}
-                        style={row.length === 1 ? { flex: 1 } : styles.gridItem}
-                      >
-                        <FeatureCard
-                          area={theme.areas.practice}
-                          variant="compact"
-                          icon={PRESET_ICONS[preset.id]}
-                          title={t(
-                            preset.id === "module" && context?.subjectScope
-                              ? "bankHome.presetModuleSubject"
-                              : `bankHome.preset${preset.id[0]?.toUpperCase()}${preset.id.slice(1)}`,
-                          )}
-                          subtitle={
-                            preset.id === "banca" && banca
-                              ? `${banca} · ${
-                                  preset.count > 0
-                                    ? t("bankHome.presetCount", { count: preset.count })
-                                    : t("bankHome.presetEmpty")
-                                }`
-                              : preset.count > 0
-                                ? t("bankHome.presetCount", { count: preset.count })
-                                : t("bankHome.presetEmpty")
-                          }
-                          onPress={
-                            preset.count > 0 ? () => startSession(preset.filters) : undefined
-                          }
-                        />
-                      </View>
-                    ))}
-                  </View>
-                ))}
-
-              {/* B — subjects in progress first. */}
-              <SectionHeader title={t("bankHome.yourSubjects")} icon="book-open" />
-              {shownRows.map((row) => {
-                const rowLabel = [row.subjectName, t("bankHome.continue")].join(". ");
-                return (
-                  <Card key={row.subjectId}>
-                    <ListRow
-                      icon={profileSubjectIcon({ name: row.subjectName })}
-                      label={row.subjectName}
-                      subtitle={
-                        row.currentTopicName ??
-                        t("bankHome.answeredProgress", {
-                          answered: row.answeredCount,
-                          total: row.questionCount,
-                        })
-                      }
-                      value={
-                        row.currentTopicName
-                          ? t("bankHome.answeredProgress", {
-                              answered: row.answeredCount,
-                              total: row.questionCount,
-                            })
-                          : undefined
-                      }
-                      selected={row.current}
-                      accessibilityLabel={rowLabel}
-                      onPress={
-                        row.questionCount > 0
-                          ? () =>
-                              startSession({
-                                ...EMPTY_BANK_FILTERS,
-                                subjectId: row.subjectId,
-                                state: (row.answeredCount < row.questionCount
-                                  ? "unanswered"
-                                  : "any") as BankFilters["state"],
-                              })
-                          : undefined
-                      }
-                    />
-                    <ProgressBar
-                      value={row.fraction}
-                      accessibilityLabel={t("bankHome.answeredProgress", {
-                        answered: row.answeredCount,
-                        total: row.questionCount,
-                      })}
-                    />
-                  </Card>
-                );
-              })}
-              {subjectRows.length > shownRows.length || showAllSubjects ? (
-                <AppButton
-                  label={t(showAllSubjects ? "bankHome.hideSubjects" : "bankHome.showAllSubjects")}
-                  icon={showAllSubjects ? "chevron-up" : "chevron-down"}
-                  variant="ghost"
-                  onPress={() => setShowAllSubjects(!showAllSubjects)}
-                />
-              ) : null}
-
-              {/* C — search + promoted chips + compact results. */}
-              <TextField
-                value={filters.search}
-                onChangeText={(search) => patchFilters({ search })}
-                label={t("bankHome.searchPlaceholder")}
-                placeholder={t("practice.searchPlaceholder")}
-                icon="magnify"
-              />
-              <View style={styles.rowActions}>
-                <Chip
-                  label={
-                    filters.subjectId ? subjectName(filters.subjectId) : t("practice.filterSubject")
-                  }
-                  icon={
-                    filters.subjectId
-                      ? profileSubjectIcon({ name: subjectName(filters.subjectId) })
-                      : "book-open"
-                  }
-                  selected={filters.subjectId !== null}
-                  onPress={openSheet}
-                />
-                <Chip
-                  label={
-                    filters.state !== ANY_STATE
-                      ? chipLabel("state", filters.state)
-                      : t("refinement2.filterState")
-                  }
-                  icon="check-circle-outline"
-                  selected={filters.state !== ANY_STATE}
-                  onPress={openSheet}
-                />
-                <Chip
-                  label={
-                    filters.difficulty
-                      ? t(DIFFICULTY_KEYS[filters.difficulty])
-                      : t("practice.filterDifficulty")
-                  }
-                  icon={DIFFICULTY_ICONS.medium}
-                  selected={filters.difficulty !== null}
-                  onPress={openSheet}
-                />
-                <Chip
-                  label={
-                    activeFilterCount(filters) > 0
-                      ? t("bankHome.filtersCount", { count: activeFilterCount(filters) })
-                      : t("bankHome.filters")
-                  }
-                  icon="filter-variant"
-                  selected={activeFilterCount(filters) > 0}
-                  onPress={openSheet}
-                />
-              </View>
-              {appliedFilterChips(filters).length > 0 ? (
-                <View style={styles.rowActions}>
-                  {appliedFilterChips(filters).map((chip) => (
-                    <Chip
-                      key={chip.key}
-                      label={chipLabel(chip.key, chip.value)}
-                      icon="close"
-                      selected
-                      accessibilityLabel={t("bankHome.removeFilter", {
-                        label: chipLabel(chip.key, chip.value),
-                      })}
-                      onPress={() => setFilters(clearFilterKey(filters, chip.key))}
-                    />
-                  ))}
-                  <Chip
-                    label={t("bankHome.clearAll")}
-                    icon="filter-off"
-                    onPress={() => setFilters(EMPTY_BANK_FILTERS)}
-                  />
-                </View>
-              ) : null}
-              <ListRow
-                icon="filter-variant"
-                label={t("bankHome.personalize")}
-                subtitle={t("bankHome.personalizeSubtitle")}
-                value={
-                  activeFilterCount(filters) > 0 ? String(activeFilterCount(filters)) : undefined
-                }
-                onPress={openSheet}
-              />
-              {searching ? (
-                visibleQuestions.length === 0 ? (
-                  <View style={styles.actions}>
-                    <Notice tone="warning" icon="filter-off" text={t("bankHome.noResults")} />
-                    <AppButton
-                      label={t("bankHome.clearAll")}
-                      icon="filter-off"
-                      variant="tonal"
-                      onPress={() => setFilters(EMPTY_BANK_FILTERS)}
-                    />
-                  </View>
-                ) : (
-                  <>
-                    <Text style={styles.caption} accessibilityLiveRegion="polite">
-                      {t("bankHome.resultsCount", { count: visibleQuestions.length })}
-                    </Text>
-                    {visibleQuestions
-                      .slice(0, visibleCount)
-                      .map((question) => questionRow(question))}
-                    {visibleQuestions.length > visibleCount ? (
-                      <AppButton
-                        label={[
-                          t("ui.showMore"),
-                          t("ui.showingCount", {
-                            shown: Math.min(visibleCount, visibleQuestions.length),
-                            total: visibleQuestions.length,
-                          }),
-                        ].join(" · ")}
-                        icon="chevron-down"
-                        variant="tonal"
-                        onPress={() =>
-                          setVisibleCount((count) => count + listWindowSize(isLowEndModeActive()))
-                        }
-                      />
-                    ) : null}
-                  </>
-                )
-              ) : null}
-            </>
-          )}
-        </>
-      )}
-
-      {/* Demoted: creation, most-missed detail, lists — one address. */}
-      <ListRow
-        icon="dots-horizontal"
-        label={t("bankHome.moreOptions")}
-        subtitle={[t("bankHome.newQuestionHint"), t("bankHome.listsHint")].join(" · ")}
-        onPress={() => setMoreOpen(!moreOpen)}
-      />
-      {moreOpen ? (
-        <View style={styles.sections}>
-          {data.subjects.length > 0 && !showForm && !editing ? (
-            <AppButton
-              label={t("practice.newQuestion")}
-              icon="plus"
-              variant="tonal"
-              onPress={() => setShowForm(true)}
-            />
-          ) : null}
-          <SectionHeader title={t("practice.mostMissedTitle")} icon="trending-down" />
-          {data.mostMissed.length === 0 ? (
-            <Notice tone="success" icon="check-circle" text={t("practice.mostMissedEmpty")} />
-          ) : (
-            data.mostMissed.map((entry) =>
-              questionRow(
-                entry.question,
-                t("practice.mostMissedMeta", {
-                  incorrect: entry.incorrect,
-                  attempts: entry.attempts,
-                  rate: formatPercent(entry.missRate, locale),
-                }),
-              ),
-            )
-          )}
-          <SectionHeader title={t("practice.listsTitle")} icon="format-list-bulleted" />
-          <Card>
-            <TextField
-              value={listName}
-              onChangeText={setListName}
-              label={t("practice.listsTitle")}
-              placeholder={t("practice.listNamePlaceholder")}
-              icon="playlist-plus"
-            />
-            <AppButton
-              label={t("practice.createList")}
-              icon="plus"
-              variant="tonal"
-              busy={creatingList}
-              disabled={!listName.trim()}
-              onPress={() =>
-                void (async () => {
-                  setCreatingList(true);
-                  try {
-                    await run(async () => {
-                      if (!listName.trim()) return;
-                      await createQuestionList(listName);
-                      setListName("");
+            <View
+              ref={(node) => {
+                solvingRef.current = node as unknown as MeasurableNode | null;
+              }}
+              style={styles.sections}
+            >
+              {editing ? (
+                <QuestionForm
+                  key={editing.id}
+                  subjects={data.subjects}
+                  topics={data.topics}
+                  initial={editing}
+                  onCancel={() => setEditingId(null)}
+                  onSubmit={async (input) => {
+                    const ok = await run(async () => {
+                      await updateQuestion(editing.id, input);
                     });
-                  } finally {
-                    setCreatingList(false);
-                  }
-                })()
-              }
-            />
-            {data.questionLists.length === 0 ? (
-              <Text style={styles.body}>{t("practice.noLists")}</Text>
-            ) : (
-              data.questionLists.map((list) => {
-                const members = data.questionListItems.filter((item) => item.listId === list.id);
-                const isSelected = selectedListId === list.id;
-                return (
-                  <View key={list.id} style={styles.actions}>
-                    <ListRow
-                      icon="playlist-check"
-                      label={list.name}
-                      value={t("practice.listCount", { count: members.length })}
-                      selected={isSelected}
-                      accessibilityLabel={[t("practice.selectList"), list.name].join(": ")}
-                      onPress={() => setSelectedListId(isSelected ? null : list.id)}
-                    />
-                    <View style={styles.rowActions}>
-                      {members.length > 0 ? (
-                        <AppButton
-                          label={t("bankHome.start")}
-                          icon="play"
-                          compact
-                          variant="tonal"
-                          onPress={() => {
-                            const ids = members
-                              .map((item) => item.questionId)
-                              .filter((id) => data.questions.some((q) => q.id === id));
-                            if (ids.length === 0) return;
-                            setSessionIds(ids.slice(0, sessionSize));
-                            setSessionIndex(0);
-                            setSolvingId(ids[0] ?? null);
-                          }}
-                        />
-                      ) : null}
-                      <AppButton
-                        label={t("practice.delete")}
-                        icon="trash-can-outline"
-                        compact
-                        variant="danger"
-                        onPress={() =>
-                          confirmDestructive({
-                            title: t("practice.delete"),
-                            message: list.name,
-                            cancelLabel: t("practice.cancel"),
-                            confirmLabel: t("practice.delete"),
-                            onConfirm: () =>
-                              void run(async () => {
-                                await deleteQuestionList(list.id);
-                                if (selectedListId === list.id) setSelectedListId(null);
-                              }),
-                          })
-                        }
+                    if (ok) setEditingId(null);
+                    return ok;
+                  }}
+                />
+              ) : showForm ? (
+                <QuestionForm
+                  subjects={data.subjects}
+                  topics={data.topics}
+                  onCancel={() => setShowForm(false)}
+                  onSubmit={async (input) => {
+                    const ok = await run(async () => {
+                      await createQuestion(input);
+                    });
+                    if (ok) setShowForm(false);
+                    return ok;
+                  }}
+                />
+              ) : null}
+
+              {solving ? (
+                <View style={styles.sections}>
+                  {inSession ? (
+                    <View style={styles.actions}>
+                      <Text style={styles.label} accessibilityLiveRegion="polite">
+                        {t("bankHome.sessionProgress", {
+                          current: sessionIndex + 1,
+                          total: sessionIds.length,
+                        })}
+                      </Text>
+                      <ProgressBar
+                        value={(sessionIndex + 1) / sessionIds.length}
+                        accessibilityLabel={t("bankHome.sessionProgress", {
+                          current: sessionIndex + 1,
+                          total: sessionIds.length,
+                        })}
                       />
                     </View>
-                    {isSelected ? (
-                      members.length === 0 ? (
-                        <Notice
-                          tone="primary"
-                          icon="information-outline"
-                          text={t("practice.listEmpty")}
-                        />
-                      ) : (
-                        members.map((item) => {
-                          const question = data.questions.find((q) => q.id === item.questionId);
-                          if (!question) return null;
-                          return (
-                            <View key={item.id} style={styles.subCard}>
-                              <ListRow
-                                icon={TYPE_ICONS[question.type]}
-                                label={richTextPlain(question.prompt) || question.prompt}
-                              />
-                              <AppButton
-                                label={t("practice.removeFromList")}
-                                icon="playlist-remove"
-                                variant="tonal"
-                                onPress={() =>
-                                  void run(() => removeFromQuestionList(list.id, question.id))
+                  ) : null}
+                  <SolvePanel
+                    key={solving.id}
+                    question={solving}
+                    subjectName={subjectName(solving.subjectId)}
+                    topicName={solving.topicId ? topicName(solving.topicId) : null}
+                    onRecorded={onRecorded}
+                    onClose={inSession ? advanceSession : () => setSolvingId(null)}
+                  />
+                  {inSession ? (
+                    <AppButton
+                      label={t("bankHome.exitSession")}
+                      icon="close"
+                      variant="ghost"
+                      onPress={exitSession}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+
+            {/* A — what you're studying, 1 tap to question 1. */}
+            {data.subjects.length === 0 ? (
+              <Card>
+                <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
+                <AppButton
+                  label={t("practice.goToStudy")}
+                  icon="book-open"
+                  variant="primary"
+                  onPress={() => router.navigate("/study")}
+                />
+              </Card>
+            ) : (
+              <>
+                <HeroCard
+                  area={theme.areas.practice}
+                  icon={
+                    context
+                      ? context.topicName
+                        ? profileModuleIcon(context.subjectName, context.topicName)
+                        : profileSubjectIcon({ name: context.subjectName })
+                      : "book-open-variant"
+                  }
+                  eyebrow={context ? t("bankHome.studyingEyebrow") : t("bankHome.goalEyebrow")}
+                  title={
+                    context
+                      ? [context.subjectName, context.topicName].filter(Boolean).join(" · ")
+                      : t("bankHome.heroGoalTitle")
+                  }
+                  subtitle={
+                    context?.lessonTitle ? `${context.lessonTitle} · ${heroSummary}` : heroSummary
+                  }
+                  badgeLabel={
+                    context && context.lessonsTotal > 0
+                      ? t("bankHome.lessonsProgress", {
+                          watched: context.lessonsWatched,
+                          total: context.lessonsTotal,
+                        })
+                      : undefined
+                  }
+                  badgeIcon="play-circle-outline"
+                  progress={
+                    context && context.lessonsTotal > 0
+                      ? {
+                          value: context.fraction,
+                          label: t("bankHome.lessonsProgress", {
+                            watched: context.lessonsWatched,
+                            total: context.lessonsTotal,
+                          }),
+                        }
+                      : undefined
+                  }
+                  ctaLabel={context && context.questionCount > 0 ? t("bankHome.start") : undefined}
+                  onPress={
+                    context && context.questionCount > 0
+                      ? () =>
+                          startSession({
+                            ...EMPTY_BANK_FILTERS,
+                            subjectId: context.subjectId,
+                            topicId: context.topicId,
+                            state: context.unansweredCount > 0 ? "unanswered" : "any",
+                          })
+                      : undefined
+                  }
+                />
+                <ChipRow
+                  label={t("bankHome.sessionSize")}
+                  options={BANK_SESSION_SIZES.map((size) => ({
+                    value: String(size),
+                    label: String(size),
+                  }))}
+                  selected={String(sessionSize)}
+                  onSelect={(value) => setSessionSize(Number(value))}
+                />
+                {pool.length === 0 ? (
+                  <EmptyState
+                    icon="help-circle-outline"
+                    title={t("practice.bankTitle")}
+                    body={t("bankHome.emptyBank")}
+                    actionLabel={t("bankHome.goStudy")}
+                    onAction={() => router.navigate("/study")}
+                  />
+                ) : (
+                  <>
+                    {/* A — one-tap intent presets. A lone preset in the
+                  last row spans full width (no empty half-card). */}
+                    {[presetList.slice(0, 2), presetList.slice(2)]
+                      .filter((row) => row.length > 0)
+                      .map((row) => (
+                        <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
+                          {row.map((preset) => (
+                            <View
+                              key={preset.id}
+                              style={row.length === 1 ? { flex: 1 } : styles.gridItem}
+                            >
+                              <FeatureCard
+                                area={theme.areas.practice}
+                                variant="compact"
+                                icon={PRESET_ICONS[preset.id]}
+                                title={t(
+                                  preset.id === "module" && context?.subjectScope
+                                    ? "bankHome.presetModuleSubject"
+                                    : `bankHome.preset${preset.id[0]?.toUpperCase()}${preset.id.slice(1)}`,
+                                )}
+                                subtitle={
+                                  preset.id === "banca" && banca
+                                    ? `${banca} · ${
+                                        preset.count > 0
+                                          ? t("bankHome.presetCount", { count: preset.count })
+                                          : t("bankHome.presetEmpty")
+                                      }`
+                                    : preset.count > 0
+                                      ? t("bankHome.presetCount", { count: preset.count })
+                                      : t("bankHome.presetEmpty")
+                                }
+                                onPress={
+                                  preset.count > 0 ? () => startSession(preset.filters) : undefined
                                 }
                               />
                             </View>
-                          );
-                        })
+                          ))}
+                        </View>
+                      ))}
+
+                    {/* B — subjects in progress first. */}
+                    <SectionHeader title={t("bankHome.yourSubjects")} icon="book-open" />
+                    {shownRows.map((row) => {
+                      const rowLabel = [row.subjectName, t("bankHome.continue")].join(". ");
+                      return (
+                        <Card key={row.subjectId}>
+                          <ListRow
+                            icon={profileSubjectIcon({ name: row.subjectName })}
+                            label={row.subjectName}
+                            subtitle={
+                              row.currentTopicName ??
+                              t("bankHome.answeredProgress", {
+                                answered: row.answeredCount,
+                                total: row.questionCount,
+                              })
+                            }
+                            value={
+                              row.currentTopicName
+                                ? t("bankHome.answeredProgress", {
+                                    answered: row.answeredCount,
+                                    total: row.questionCount,
+                                  })
+                                : undefined
+                            }
+                            selected={row.current}
+                            accessibilityLabel={rowLabel}
+                            onPress={
+                              row.questionCount > 0
+                                ? () =>
+                                    startSession({
+                                      ...EMPTY_BANK_FILTERS,
+                                      subjectId: row.subjectId,
+                                      state: (row.answeredCount < row.questionCount
+                                        ? "unanswered"
+                                        : "any") as BankFilters["state"],
+                                    })
+                                : undefined
+                            }
+                          />
+                          <ProgressBar
+                            value={row.fraction}
+                            accessibilityLabel={t("bankHome.answeredProgress", {
+                              answered: row.answeredCount,
+                              total: row.questionCount,
+                            })}
+                          />
+                        </Card>
+                      );
+                    })}
+                    {subjectRows.length > shownRows.length || showAllSubjects ? (
+                      <AppButton
+                        label={t(
+                          showAllSubjects ? "bankHome.hideSubjects" : "bankHome.showAllSubjects",
+                        )}
+                        icon={showAllSubjects ? "chevron-up" : "chevron-down"}
+                        variant="ghost"
+                        onPress={() => setShowAllSubjects(!showAllSubjects)}
+                      />
+                    ) : null}
+
+                    {/* C — search + promoted chips + compact results. */}
+                    <TextField
+                      value={filters.search}
+                      onChangeText={(search) => patchFilters({ search })}
+                      testID="bank-search"
+                      label={t("bankHome.searchPlaceholder")}
+                      placeholder={t("practice.searchPlaceholder")}
+                      icon="magnify"
+                    />
+                    <View style={styles.rowActions}>
+                      <Chip
+                        label={
+                          filters.subjectId
+                            ? subjectName(filters.subjectId)
+                            : t("practice.filterSubject")
+                        }
+                        icon={
+                          filters.subjectId
+                            ? profileSubjectIcon({ name: subjectName(filters.subjectId) })
+                            : "book-open"
+                        }
+                        selected={filters.subjectId !== null}
+                        onPress={openSheet}
+                      />
+                      <Chip
+                        label={
+                          filters.state !== ANY_STATE
+                            ? chipLabel("state", filters.state)
+                            : t("refinement2.filterState")
+                        }
+                        icon="check-circle-outline"
+                        selected={filters.state !== ANY_STATE}
+                        onPress={openSheet}
+                      />
+                      <Chip
+                        label={
+                          filters.difficulty
+                            ? t(DIFFICULTY_KEYS[filters.difficulty])
+                            : t("practice.filterDifficulty")
+                        }
+                        icon={DIFFICULTY_ICONS.medium}
+                        selected={filters.difficulty !== null}
+                        onPress={openSheet}
+                      />
+                      <Chip
+                        label={
+                          activeFilterCount(filters) > 0
+                            ? t("bankHome.filtersCount", { count: activeFilterCount(filters) })
+                            : t("bankHome.filters")
+                        }
+                        icon="filter-variant"
+                        selected={activeFilterCount(filters) > 0}
+                        onPress={openSheet}
+                      />
+                    </View>
+                    {appliedFilterChips(filters).length > 0 ? (
+                      <View style={styles.rowActions}>
+                        {appliedFilterChips(filters).map((chip) => (
+                          <Chip
+                            key={chip.key}
+                            label={chipLabel(chip.key, chip.value)}
+                            icon="close"
+                            selected
+                            accessibilityLabel={t("bankHome.removeFilter", {
+                              label: chipLabel(chip.key, chip.value),
+                            })}
+                            onPress={() => setFilters(clearFilterKey(filters, chip.key))}
+                          />
+                        ))}
+                        <Chip
+                          label={t("bankHome.clearAll")}
+                          icon="filter-off"
+                          onPress={() => setFilters(EMPTY_BANK_FILTERS)}
+                        />
+                      </View>
+                    ) : null}
+                    <ListRow
+                      icon="filter-variant"
+                      label={t("bankHome.personalize")}
+                      subtitle={t("bankHome.personalizeSubtitle")}
+                      value={
+                        activeFilterCount(filters) > 0
+                          ? String(activeFilterCount(filters))
+                          : undefined
+                      }
+                      onPress={openSheet}
+                    />
+                    {searching ? (
+                      visibleQuestions.length === 0 ? (
+                        <View style={styles.actions}>
+                          <Notice tone="warning" icon="filter-off" text={t("bankHome.noResults")} />
+                          <AppButton
+                            label={t("bankHome.clearAll")}
+                            icon="filter-off"
+                            variant="tonal"
+                            onPress={() => setFilters(EMPTY_BANK_FILTERS)}
+                          />
+                        </View>
+                      ) : (
+                        <Text style={styles.caption} accessibilityLiveRegion="polite">
+                          {t("bankHome.resultsCount", { count: visibleQuestions.length })}
+                        </Text>
                       )
                     ) : null}
-                  </View>
-                );
-              })
+                  </>
+                )}
+              </>
             )}
-          </Card>
-        </View>
-      ) : null}
+          </View>
+        }
+        footer={
+          <View style={styles.sections}>
+            {/* Demoted: creation, most-missed detail, lists — one address. */}
+            <ListRow
+              icon="dots-horizontal"
+              label={t("bankHome.moreOptions")}
+              subtitle={[t("bankHome.newQuestionHint"), t("bankHome.listsHint")].join(" · ")}
+              onPress={() => setMoreOpen(!moreOpen)}
+            />
+            {moreOpen ? (
+              <View style={styles.sections}>
+                {data.subjects.length > 0 && !showForm && !editing ? (
+                  <AppButton
+                    label={t("practice.newQuestion")}
+                    icon="plus"
+                    variant="tonal"
+                    onPress={() => setShowForm(true)}
+                  />
+                ) : null}
+                <SectionHeader title={t("practice.mostMissedTitle")} icon="trending-down" />
+                {data.mostMissed.length === 0 ? (
+                  <Notice tone="success" icon="check-circle" text={t("practice.mostMissedEmpty")} />
+                ) : (
+                  data.mostMissed.map((entry) => (
+                    <View key={entry.question.id}>
+                      {questionRow(
+                        entry.question,
+                        t("practice.mostMissedMeta", {
+                          incorrect: entry.incorrect,
+                          attempts: entry.attempts,
+                          rate: formatPercent(entry.missRate, locale),
+                        }),
+                      )}
+                    </View>
+                  ))
+                )}
+                <SectionHeader title={t("practice.listsTitle")} icon="format-list-bulleted" />
+                <Card>
+                  <TextField
+                    value={listName}
+                    onChangeText={setListName}
+                    label={t("practice.listsTitle")}
+                    placeholder={t("practice.listNamePlaceholder")}
+                    icon="playlist-plus"
+                  />
+                  <AppButton
+                    label={t("practice.createList")}
+                    icon="plus"
+                    variant="tonal"
+                    busy={creatingList}
+                    disabled={!listName.trim()}
+                    onPress={() =>
+                      void (async () => {
+                        setCreatingList(true);
+                        try {
+                          await run(async () => {
+                            if (!listName.trim()) return;
+                            await createQuestionList(listName);
+                            setListName("");
+                          });
+                        } finally {
+                          setCreatingList(false);
+                        }
+                      })()
+                    }
+                  />
+                  {data.questionLists.length === 0 ? (
+                    <Text style={styles.body}>{t("practice.noLists")}</Text>
+                  ) : (
+                    data.questionLists.map((list) => {
+                      const members = data.questionListItems.filter(
+                        (item) => item.listId === list.id,
+                      );
+                      const isSelected = selectedListId === list.id;
+                      return (
+                        <View key={list.id} style={styles.actions}>
+                          <ListRow
+                            icon="playlist-check"
+                            label={list.name}
+                            value={t("practice.listCount", { count: members.length })}
+                            selected={isSelected}
+                            accessibilityLabel={[t("practice.selectList"), list.name].join(": ")}
+                            onPress={() => setSelectedListId(isSelected ? null : list.id)}
+                          />
+                          <View style={styles.rowActions}>
+                            {members.length > 0 ? (
+                              <AppButton
+                                label={t("bankHome.start")}
+                                icon="play"
+                                compact
+                                variant="tonal"
+                                onPress={() => {
+                                  const ids = members
+                                    .map((item) => item.questionId)
+                                    .filter((id) => data.questions.some((q) => q.id === id));
+                                  if (ids.length === 0) return;
+                                  setSessionIds(ids.slice(0, sessionSize));
+                                  setSessionIndex(0);
+                                  setSolvingId(ids[0] ?? null);
+                                }}
+                              />
+                            ) : null}
+                            <AppButton
+                              label={t("practice.delete")}
+                              icon="trash-can-outline"
+                              compact
+                              variant="danger"
+                              onPress={() =>
+                                confirmDestructive({
+                                  title: t("practice.delete"),
+                                  message: list.name,
+                                  cancelLabel: t("practice.cancel"),
+                                  confirmLabel: t("practice.delete"),
+                                  onConfirm: () =>
+                                    void run(async () => {
+                                      await deleteQuestionList(list.id);
+                                      if (selectedListId === list.id) setSelectedListId(null);
+                                    }),
+                                })
+                              }
+                            />
+                          </View>
+                          {isSelected ? (
+                            members.length === 0 ? (
+                              <Notice
+                                tone="primary"
+                                icon="information-outline"
+                                text={t("practice.listEmpty")}
+                              />
+                            ) : (
+                              members.map((item) => {
+                                const question = data.questions.find(
+                                  (q) => q.id === item.questionId,
+                                );
+                                if (!question) return null;
+                                return (
+                                  <View key={item.id} style={styles.subCard}>
+                                    <ListRow
+                                      icon={TYPE_ICONS[question.type]}
+                                      label={richTextPlain(question.prompt) || question.prompt}
+                                    />
+                                    <AppButton
+                                      label={t("practice.removeFromList")}
+                                      icon="playlist-remove"
+                                      variant="tonal"
+                                      onPress={() =>
+                                        void run(() => removeFromQuestionList(list.id, question.id))
+                                      }
+                                    />
+                                  </View>
+                                );
+                              })
+                            )
+                          ) : null}
+                        </View>
+                      );
+                    })
+                  )}
+                </Card>
+              </View>
+            ) : null}
+          </View>
+        }
+      />
       {sheet}
-    </View>
+    </>
   );
 }
 

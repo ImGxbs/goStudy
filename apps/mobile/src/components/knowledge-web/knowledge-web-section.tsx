@@ -21,6 +21,8 @@ import { normalizeSearchText } from "@study-platform/core";
 import { catalogSubjectForProfileSubject } from "../../catalog/auto-track-logic";
 import { CATALOG_SUBJECTS } from "../../catalog/catalog-data";
 import { trackById } from "../../catalog/catalog-logic";
+import { addCatalogSelection } from "../../catalog/catalog-service";
+import { loadStudyData } from "../../services/content-service";
 import type { ConceptNode } from "../../catalog/concept-graph";
 import {
   aggregatedSubjectRelations,
@@ -133,7 +135,9 @@ const ICON_ON_FILL = "#FFFFFF";
 
 interface Props {
   subjects: Subject[];
-  onOpenSubject: (profileSubjectId: string) => void;
+  /** Catalog ids: the shell materializes the subject/module into
+   * the profile when needed, then opens its lessons exactly. */
+  onOpenSubject: (catalogSubjectId: string, catalogModuleId: string | null) => void;
 }
 
 /** Camera bounds: zoom out a little past fit, never lose content. */
@@ -787,16 +791,63 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     });
     return matches.length === 1 ? matches[0] : null;
   };
+  const handoffBusy = useRef(false);
   const openLessons = () => {
-    const profile = profileSubjectFor(selected?.subjectId ?? expandedSubjectId);
-    if (profile) onOpenSubject(profile.id);
+    const catalogSubjectId = selected?.subjectId ?? expandedSubjectId;
+    if (!catalogSubjectId) return;
+    const catalogModuleId =
+      selected && selected.kind !== "subject" ? selected.moduleId : expandedModuleId;
+    onOpenSubject(catalogSubjectId, catalogModuleId ?? null);
   };
-  const openPractice = () => {
-    const profile = profileSubjectFor(selected?.subjectId ?? expandedSubjectId);
-    router.navigate({
-      pathname: "/practice",
-      params: { section: "bank", moduleSubjectId: profile?.id },
-    });
+  const openPractice = async () => {
+    const catalogSubjectId = selected?.subjectId ?? expandedSubjectId;
+    if (!catalogSubjectId || handoffBusy.current) return;
+    const catalogModuleId =
+      selected && selected.kind !== "subject" ? selected.moduleId : expandedModuleId;
+    handoffBusy.current = true;
+    try {
+      // Materialize first: a Teia subject outside the chosen track
+      // has no profile subject/topic yet, which used to make
+      // Praticar land on a generic screen with no session.
+      const outcome = await addCatalogSelection(
+        new Map([[catalogSubjectId, catalogModuleId ? new Set([catalogModuleId]) : "all"]]),
+        locale,
+      );
+      const profileSubjectId =
+        outcome.subjectIds.get(catalogSubjectId) ?? profileSubjectFor(catalogSubjectId)?.id ?? null;
+      if (!profileSubjectId) throw new Error("subject unresolved");
+      let profileTopicId: string | null = null;
+      if (catalogModuleId) {
+        const catalogModule = CATALOG_SUBJECTS.find(
+          (entry) => entry.id === catalogSubjectId,
+        )?.modules.find((entry) => entry.id === catalogModuleId);
+        const data = await loadStudyData();
+        profileTopicId =
+          data?.topics.find(
+            (topic) =>
+              topic.subjectId === profileSubjectId &&
+              topic.parentTopicId === null &&
+              catalogModule !== undefined &&
+              (normalizeSearchText(topic.name) ===
+                normalizeSearchText(catalogModule.name["pt-BR"]) ||
+                normalizeSearchText(topic.name) ===
+                  normalizeSearchText(catalogModule.name["en-US"])),
+          )?.id ?? null;
+      }
+      router.navigate({
+        pathname: "/practice",
+        params: {
+          section: "knowledge",
+          moduleSubjectId: profileSubjectId,
+          moduleTopicId: profileTopicId ?? undefined,
+          keyword: selected ? displayNodeName(selected, locale) : undefined,
+        },
+      });
+    } catch {
+      setNotice(t("practice.errorGeneric"));
+    } finally {
+      handoffBusy.current = false;
+    }
   };
   const importPackage = async () => {
     const result = await DocumentPicker.getDocumentAsync({
@@ -1687,7 +1738,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
               label={t("knowledgeWeb.practice")}
               icon="target"
               variant="tonal"
-              onPress={openPractice}
+              onPress={() => void openPractice()}
             />
             <AppButton
               compact

@@ -14,7 +14,13 @@ import {
   drawFixation,
   drawReview,
   dedupPool,
+  exposureLastSeenAtById,
   isDrawablePoolQuestion,
+  mergeLastSeenAt,
+  noveltyRepeats,
+  parseQuestionExposureRegistry,
+  questionStemExposureHash,
+  recordQuestionExposures,
   trimAiShare,
   dedupSimuladoQuestions,
   dedupSimuladoQuestionsWithReport,
@@ -949,6 +955,30 @@ describe("audit 2026-12-24 pool invariants", () => {
         prompt: `Leia a resenha para responder às questões 49 e 50. ${"Ping adorava flores e tudo que plantava floria lindamente no reino. ".repeat(6)}De acordo com a fábula,`,
       }),
     ).toBe(true);
+    // Exact figure quarantine (full-seed audit 2026-12-25): a saved
+    // copy of an unrescued figure-required row never draws; a later
+    // rescued copy carrying the hosted figure does.
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        prompt: "As despesas estão representadas no histograma abaixo.",
+        explanation: "ref:expanded:ifes-2023-q017",
+      }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        id: "seed:expanded:ifes-2023-q017",
+        prompt: "As despesas estão representadas no histograma abaixo.",
+      }),
+    ).toBe(false);
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        prompt: `As despesas estão representadas no histograma abaixo. ![figura|800x600](https://raw.githubusercontent.com/ImGxbs/goStudy/main/${"a".repeat(64)}.webp)`,
+        explanation: "ref:expanded:ifes-2023-q017",
+      }),
+    ).toBe(true);
   });
 
   it("trimAiShare enforces the 10% cap on banked AI, order preserved", () => {
@@ -969,5 +999,224 @@ describe("audit 2026-12-24 pool invariants", () => {
     });
     const trimmed = trimAiShare([ai("a1"), ai("a2"), official("o1"), ai("a3"), official("o2")], 10);
     expect(trimmed.map((question) => question.id)).toEqual(["a1", "o1", "o2"]);
+  });
+});
+
+describe("exposure registry (repetition fix, part A)", () => {
+  const prompt = "Considere a função quadrática e determine o vértice da parábola dada no plano.";
+
+  it("parses stored JSON and rejects junk entries", () => {
+    const parsed = parseQuestionExposureRegistry(
+      JSON.stringify({
+        version: 1,
+        byQuestionId: { q1: 1000, q2: "ontem", q3: -5, "": 2000 },
+        byStemHash: { abc: 3000, def: null },
+      }),
+    );
+    expect(parsed.byQuestionId).toEqual({ q1: 1000 });
+    expect(parsed.byStemHash).toEqual({ abc: 3000 });
+    expect(parseQuestionExposureRegistry("not json").byQuestionId).toEqual({});
+    expect(parseQuestionExposureRegistry(null).byStemHash).toEqual({});
+    expect(parseQuestionExposureRegistry([1, 2]).byQuestionId).toEqual({});
+  });
+
+  it("records id + stem, refreshes on re-exposure, trims oldest past the cap", () => {
+    const empty = parseQuestionExposureRegistry(null);
+    const first = recordQuestionExposures(empty, [{ id: "q1", prompt }], 1000);
+    expect(first.byQuestionId).toEqual({ q1: 1000 });
+    expect(first.byStemHash).toEqual({ [questionStemExposureHash(prompt)]: 1000 });
+    // Input untouched; re-exposure moves the timestamp forward.
+    expect(empty.byQuestionId).toEqual({});
+    const again = recordQuestionExposures(first, [{ id: "q1", prompt }], 5000);
+    expect(again.byQuestionId.q1).toBe(5000);
+    // An older timestamp never rewinds history.
+    expect(recordQuestionExposures(again, [{ id: "q1", prompt }], 2000).byQuestionId.q1).toBe(5000);
+    const capped = recordQuestionExposures(
+      again,
+      [
+        { id: "q2", prompt: "Outra questão sobre frações e porcentagens aplicadas." },
+        { id: "q3", prompt: "Mais uma questão sobre geometria plana e ângulos internos." },
+      ],
+      9000,
+      2,
+    );
+    expect(Object.keys(capped.byQuestionId).sort()).toEqual(["q2", "q3"]);
+    expect(Object.keys(capped.byStemHash)).toHaveLength(2);
+  });
+
+  it("a duplicate copy under a new id is seen via the stem hash", () => {
+    const registry = recordQuestionExposures(
+      parseQuestionExposureRegistry(null),
+      [{ id: "original", prompt }],
+      7000,
+    );
+    const seen = exposureLastSeenAtById(registry, [
+      { id: "original", prompt },
+      { id: "copy-banked-later", prompt },
+      { id: "fresh", prompt: "Questão inédita sobre probabilidade e combinatória simples." },
+      { id: "no-prompt" },
+    ]);
+    expect(seen.get("original")).toBe(7000);
+    expect(seen.get("copy-banked-later")).toBe(7000);
+    expect(seen.has("fresh")).toBe(false);
+    expect(seen.has("no-prompt")).toBe(false);
+  });
+
+  it("mergeLastSeenAt unions sources with newest winning", () => {
+    const merged = mergeLastSeenAt(
+      new Map([
+        ["a", 100],
+        ["b", 300],
+      ]),
+      new Map([
+        ["a", 200],
+        ["c", 50],
+      ]),
+      new Map([["b", 10]]),
+    );
+    expect([...merged.entries()].sort()).toEqual([
+      ["a", 200],
+      ["b", 300],
+      ["c", 50],
+    ]);
+  });
+
+  it("noveltyRepeats flags seen draws except intentional returns", () => {
+    const drawn = [{ id: "fresh" }, { id: "seen" }, { id: "wrong-return" }];
+    const seen = new Set(["seen", "wrong-return"]);
+    expect(noveltyRepeats(drawn, seen).map((q) => q.id)).toEqual(["seen", "wrong-return"]);
+    expect(noveltyRepeats(drawn, seen, new Set(["wrong-return"])).map((q) => q.id)).toEqual([
+      "seen",
+    ]);
+    expect(noveltyRepeats(drawn, new Set())).toEqual([]);
+  });
+});
+
+describe("unseen-first draws in every mode (repetition fix, part A)", () => {
+  it("Desafie-se: unseen hard questions before seen, oldest-seen refill", () => {
+    const items = pool("mat", { hard: 12 }, "mod-1");
+    const first = drawChallenge(items, new Set(["mod-1"]), 5, "seed");
+    const seenAt = new Map(first.map((item, index) => [item.id, 1000 + index]));
+    const second = drawChallenge(items, new Set(["mod-1"]), 5, "seed", {
+      lastSeenAtById: seenAt,
+    });
+    expect(second.some((item) => seenAt.has(item.id))).toBe(false);
+    // Everything seen: the five oldest refill, newest stay out.
+    const allSeen = new Map(items.map((item, index) => [item.id, 1000 + index]));
+    const refill = drawChallenge(items, new Set(["mod-1"]), 5, "seed", {
+      lastSeenAtById: allSeen,
+    });
+    expect(refill.map((item) => item.id).sort()).toEqual(
+      items
+        .slice(0, 5)
+        .map((item) => item.id)
+        .sort(),
+    );
+  });
+
+  it("Questões do dia: yesterday's exposed five do not repeat while fresh exist", () => {
+    const items = [
+      ...pool("mat", { easy: 10, medium: 5 }),
+      ...pool("fis", { easy: 10, medium: 5 }),
+      ...pool("qui", { easy: 10, medium: 5 }),
+    ];
+    const subjects = new Set(["mat", "fis", "qui"]);
+    const yesterday = drawDaily(items, subjects, "2026-12-24", "profile-1");
+    const seenAt = new Map(yesterday.map((item) => [item.id, 1000]));
+    const today = drawDaily(items, subjects, "2026-12-25", "profile-1", {
+      lastSeenAtById: seenAt,
+    });
+    expect(today).toHaveLength(5);
+    expect(today.some((item) => seenAt.has(item.id))).toBe(false);
+    expect(difficulties(today)).toEqual(["easy", "easy", "easy", "easy", "medium"]);
+  });
+
+  it("Revisar: unseen before seen-not-recent; due wrong still leads", () => {
+    const items = pool("mat", { easy: 30 });
+    const wrongId = items[0]!.id;
+    const seenIds = items.slice(1, 16).map((item) => item.id);
+    const lastSeenAtById = new Map<string, number>([
+      [wrongId, 500],
+      ...seenIds.map((id, index) => [id, 1000 + index] as [string, number]),
+    ]);
+    const drawn = drawReview(
+      items,
+      {
+        seenSubjectIds: new Set(["mat"]),
+        wrongBeforeIds: new Set([wrongId]),
+        lastSeenAtById,
+      },
+      "seed",
+    );
+    expect(drawn).toHaveLength(20);
+    expect(drawn[0]?.id).toBe(wrongId);
+    // All 14 unseen questions enter before any seen refill.
+    const unseenIds = new Set(items.slice(16).map((item) => item.id));
+    for (const id of unseenIds) expect(drawn.some((item) => item.id === id)).toBe(true);
+    // The 5 seen refills are the oldest-seen ones.
+    const refills = drawn.filter((item) => seenIds.includes(item.id)).map((item) => item.id);
+    expect(refills.sort()).toEqual(seenIds.slice(0, 5).sort());
+  });
+
+  it("Fixação: history on a removed duplicate applies to the kept copy", () => {
+    const stem = "Determine o valor da expressão numérica com frações e potências dadas.";
+    const officialCopy: PoolQuestion = {
+      id: "official-copy",
+      subjectId: "mat",
+      topicId: null,
+      difficulty: "easy",
+      provenanceTier: "official",
+      source: "imported",
+      aiProvider: "expanded-bank",
+      prompt: stem,
+    };
+    const unofficialCopy: PoolQuestion = {
+      ...officialCopy,
+      id: "unofficial-copy",
+      provenanceTier: "unofficial",
+      sourceName: "MMMLU",
+    };
+    const fresh = Array.from({ length: 12 }, (_, index) => ({
+      id: `fresh-${index}`,
+      subjectId: "mat",
+      topicId: null,
+      difficulty: "easy" as Difficulty,
+      provenanceTier: "official" as const,
+      source: "imported",
+      aiProvider: "expanded-bank",
+      prompt: `Questão inédita número ${index} sobre operações com números racionais e decimais.`,
+    }));
+    // The student answered the unofficial copy; dedup keeps the
+    // official one, which must still count as seen.
+    const drawn = drawFixation([unofficialCopy, officialCopy, ...fresh], "mat", "seed", {
+      lastSeenAtById: new Map([["unofficial-copy", 1000]]),
+    });
+    expect(drawn.some((item) => item.id === "official-copy")).toBe(false);
+    expect(drawn.some((item) => item.id === "unofficial-copy")).toBe(false);
+  });
+
+  it("official-first is never traded for novelty", () => {
+    // A seen official question still outranks an unseen AI one:
+    // novelty ordering lives inside the provenance tier.
+    const seenOfficial: PoolQuestion = {
+      id: "seen-official",
+      subjectId: "mat",
+      topicId: "mod-1",
+      difficulty: "hard",
+      provenanceTier: "official",
+      source: "imported",
+      aiProvider: "expanded-bank",
+    };
+    const freshAi: PoolQuestion = {
+      id: "fresh-ai",
+      subjectId: "mat",
+      topicId: "mod-1",
+      difficulty: "hard",
+      source: "ai",
+    };
+    const drawn = drawChallenge([freshAi, seenOfficial], new Set(["mod-1"]), 1, "seed", {
+      lastSeenAtById: new Map([["seen-official", 1000]]),
+    });
+    expect(drawn.map((item) => item.id)).toEqual(["seen-official"]);
   });
 });

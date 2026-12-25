@@ -46,6 +46,8 @@ import {
   saveSlice7Settings,
   type Slice7Data,
 } from "../../product/slice7-service";
+import { AnkiError } from "../../anki/anki-logic";
+import { importApkgFromUri, shareApkgExport } from "../../anki/anki-service";
 import { chunkSpokenText, spokenText } from "../../refinement/refinement2c-logic";
 import { loadReadAloudRate } from "../../refinement/refinement2c-service";
 import { createFlashcard } from "../../services/learning-service";
@@ -577,7 +579,7 @@ export function WidgetCard() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Anki txt/csv + cloze creation                                       */
+/* Anki .apkg + txt/csv + cloze creation                               */
 /* ------------------------------------------------------------------ */
 
 export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
@@ -589,7 +591,74 @@ export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
   const [sentence, setSentence] = useState("");
   const [term, setTerm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [apkgMessage, setApkgMessage] = useState<string | null>(null);
+  const [apkgBusy, setApkgBusy] = useState(false);
   const effectiveSubjectId = subjectId ?? data?.subjects[0]?.id ?? null;
+
+  const apkgErrorMessage = (error: unknown): string => {
+    if (error instanceof AnkiError) {
+      if (error.code === "not_apkg") return t("slice7.ankiApkgErrorNotApkg");
+      if (error.code === "too_large") return t("slice7.ankiApkgErrorTooLarge");
+      if (error.code === "unsupported_schema") return t("slice7.ankiApkgErrorUnsupported");
+      if (error.code === "empty_export") return t("slice7.ankiEmpty");
+      return t("slice7.ankiApkgErrorCorrupt");
+    }
+    return t("profiles.errorGeneric");
+  };
+
+  // One-tap .apkg import: no preview/confirmation, result counts
+  // say exactly what entered, what was duplicated/invalid, and
+  // how much media stayed behind as placeholders.
+  const importApkg = async () => {
+    setApkgBusy(true);
+    setApkgMessage(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const outcome = await importApkgFromUri(
+        result.assets[0].uri,
+        t("slice7.ankiFallbackSubject"),
+      );
+      const parts = [
+        t("slice7.ankiApkgImported", { count: outcome.imported }),
+        t("slice7.ankiImportedDuplicates", { count: outcome.duplicates }),
+      ];
+      const skipped = outcome.skippedInvalid + outcome.skippedOverLimit;
+      if (skipped > 0) parts.push(t("slice7.ankiApkgSkipped", { count: skipped }));
+      if (outcome.mediaRefs > 0) {
+        parts.push(t("slice7.ankiApkgMedia", { count: outcome.mediaRefs }));
+      }
+      if (outcome.suspended > 0) {
+        parts.push(t("slice7.ankiApkgSuspended", { count: outcome.suspended }));
+      }
+      setApkgMessage(parts.join(", ") + ".");
+      await reload();
+      onChanged?.();
+    } catch (error) {
+      logBestEffortFailure("anki_apkg_import_failed", error);
+      setApkgMessage(apkgErrorMessage(error));
+    } finally {
+      setApkgBusy(false);
+    }
+  };
+
+  const exportApkg = async () => {
+    setApkgBusy(true);
+    setApkgMessage(null);
+    try {
+      const result = await shareApkgExport();
+      setApkgMessage(
+        result.shared
+          ? t("slice7.ankiApkgExported", { count: result.cards }) + "."
+          : t("profiles.errorGeneric"),
+      );
+    } catch (error) {
+      logBestEffortFailure("anki_apkg_export_failed", error);
+      setApkgMessage(apkgErrorMessage(error));
+    } finally {
+      setApkgBusy(false);
+    }
+  };
 
   const exportCards = async () => {
     if (!data || data.flashcards.length === 0) {
@@ -680,11 +749,31 @@ export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
               onSelect={setSubjectId}
             />
           ) : null}
+          <AppButton
+            label={apkgBusy ? t("slice7.ankiApkgWorking") : t("slice7.ankiApkgImport")}
+            icon="import"
+            variant="primary"
+            busy={apkgBusy}
+            onPress={() => void importApkg()}
+          />
+          <AppButton
+            label={t("slice7.ankiApkgExport")}
+            icon="export"
+            variant="tonal"
+            busy={apkgBusy}
+            onPress={() => void exportApkg()}
+          />
+          {apkgMessage ? (
+            <Text style={styles.body} accessibilityLiveRegion="polite">
+              {apkgMessage}
+            </Text>
+          ) : null}
+          <Notice tone="primary" icon="information-outline" text={t("slice7.ankiApkgNote")} />
           <Text style={styles.body}>{t("slice7.ankiImportNote")}</Text>
           <AppButton
             label={t("slice7.ankiImport")}
             icon="import"
-            variant="primary"
+            variant="tonal"
             busy={busy}
             disabled={!effectiveSubjectId}
             onPress={() => void importCards()}
@@ -692,10 +781,9 @@ export function AnkiSection({ onChanged }: { onChanged?: () => void }) {
           <AppButton
             label={t("slice7.ankiExport")}
             icon="export"
-            variant="tonal"
+            variant="ghost"
             onPress={() => void exportCards()}
           />
-          <Notice tone="primary" icon="information-outline" text={t("slice7.ankiApkgNote")} />
         </View>
       </Card>
       <Card>

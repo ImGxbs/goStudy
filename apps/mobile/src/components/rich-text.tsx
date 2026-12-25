@@ -14,7 +14,7 @@
  * loaded figure taps open to a fullscreen zoom viewer. The raw
  * URL is never dumped into the reading flow.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -695,7 +695,13 @@ function MathText({
   );
 }
 
-export function RichText({
+/**
+ * Memoized: flashcard rows/carousel cards re-render for unrelated
+ * state (typing, busy, grading) and RichText re-parsed rich/math
+ * text for every visible card each time. Callers pass stable style
+ * objects (memoized StyleSheets), so identical text skips render.
+ */
+export const RichText = memo(function RichText({
   text,
   style,
   accessibilityRole,
@@ -745,4 +751,4 @@ export function RichText({
       )}
     </View>
   );
-}
+});

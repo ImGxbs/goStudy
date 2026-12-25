@@ -10,7 +10,7 @@
  * per-card overflow. Scheduling logic unchanged; backs stay
  * hidden until reveal.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
@@ -67,12 +67,10 @@ import { aiErrorMessageKey } from "../../services/ai-logic";
 import { FeatureCard } from "../feature-card";
 import { HeroCard } from "../hero-card";
 import { ExpandedFlashcard } from "./expanded-flashcard";
-import { FlipIn } from "../../motion";
+import { EntranceCascadeProvider, FlipIn } from "../../motion";
 import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
-import { listWindowSize } from "../../services/device-profile-logic";
-import { isLowEndModeActive } from "../../services/device-profile-service";
 import { AppButton, type ButtonVariant } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -82,6 +80,7 @@ import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
+import { SectionFlashList } from "../section-flash-list";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
@@ -142,6 +141,132 @@ const EMPTY_GRADES: Record<FlashcardGrade, number> = {
   easy: 0,
 };
 
+const EMPTY_TAGS: PracticeData["tags"] = [];
+const EMPTY_TAG_ASSIGNMENTS: PracticeData["tagAssignments"] = [];
+
+interface FlashcardRowProps {
+  card: Flashcard;
+  revealed: boolean;
+  overflow: boolean;
+  subjectLabel: string;
+  /** Pre-formatted due date (one cached Intl formatter per locale). */
+  dueLabel: string;
+  isDue: boolean;
+  tags: PracticeData["tags"];
+  tagAssignments: PracticeData["tagAssignments"];
+  onToggleReveal: (id: string) => void;
+  onToggleOverflow: (id: string) => void;
+  onEdit: (card: Flashcard) => void;
+  onDelete: (card: Flashcard) => void;
+  onChanged: () => void;
+}
+
+/**
+ * One deck row, memoized with primitive/stable props. Before this,
+ * the row was an inline closure in the section body and FlashList
+ * got a fresh extraData object (containing all of PracticeData) on
+ * every render — so every keystroke in the creation form, every
+ * busy/session flip and every grade re-rendered every visible row
+ * (RichText parse + 5-7 chips/icons + a new Intl.DateTimeFormat
+ * each). That was the absurd lag. Now unrelated state changes skip
+ * rows entirely; only the row whose revealed/overflow/card changed
+ * re-renders. Entrance cascade is suppressed inside rows: recycled
+ * cells mounting mid-scroll must appear settled, not fade/rise
+ * with stagger delay while the finger is moving.
+ */
+const FlashcardRow = memo(function FlashcardRow({
+  card,
+  revealed,
+  overflow,
+  subjectLabel,
+  dueLabel,
+  isDue,
+  tags,
+  tagAssignments,
+  onToggleReveal,
+  onToggleOverflow,
+  onEdit,
+  onDelete,
+  onChanged,
+}: FlashcardRowProps) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const frontText = useMemo(
+    () =>
+      revealed ? clozeFilledText(card.front) : (parseCloze(card.front)?.blankedText ?? card.front),
+    [card.front, revealed],
+  );
+  const subjectIcon = useMemo(() => profileSubjectIcon({ name: subjectLabel }), [subjectLabel]);
+  return (
+    <EntranceCascadeProvider suppressed>
+      <Card>
+        <RichText text={frontText} style={styles.prompt} />
+        {revealed ? <RichText key={card.id} text={card.back} style={styles.body} /> : null}
+        <View style={styles.rowActions}>
+          <Chip
+            icon={revealed ? "eye-off-outline" : "eye-outline"}
+            label={revealed ? t("practice.hideAnswerSpoiler") : t("practice.showAnswerSpoiler")}
+            selected={revealed}
+            onPress={() => onToggleReveal(card.id)}
+          />
+        </View>
+        <View style={styles.rowActions}>
+          <Chip label={subjectLabel} icon={subjectIcon} />
+          <Chip
+            label={t("practice.cardMeta", { state: t(STATE_KEYS[card.state]), date: dueLabel })}
+            icon="calendar"
+            tone={STATE_TONES[card.state]}
+          />
+          {isDue ? (
+            <Chip label={t("practice.dueBadge")} icon="clock-alert-outline" tone="warning" />
+          ) : null}
+          {isDifficultCard(card) ? (
+            <Chip label={t("practice.difficultCard")} icon="alert-circle" tone="error" />
+          ) : null}
+          <Chip
+            label={t("practice.lapsesMeta", {
+              lapses: card.lapses,
+              ease: card.easeFactor.toFixed(2),
+            })}
+            icon="refresh"
+          />
+        </View>
+        <AppButton
+          label={t("cardCreate.moreOptions")}
+          icon="dots-horizontal"
+          variant="ghost"
+          onPress={() => onToggleOverflow(card.id)}
+        />
+        {overflow ? (
+          <View style={styles.sections}>
+            <TagEditor
+              entityType={FLASHCARD_ENTITY}
+              entityId={card.id}
+              tags={tags}
+              tagAssignments={tagAssignments}
+              onChanged={onChanged}
+            />
+            <View style={styles.rowActions}>
+              <AppButton
+                label={t("refinement2.edit")}
+                icon="pencil-outline"
+                variant="tonal"
+                onPress={() => onEdit(card)}
+              />
+              <AppButton
+                label={t("practice.delete")}
+                icon="trash-can-outline"
+                variant="danger"
+                onPress={() => onDelete(card)}
+              />
+            </View>
+          </View>
+        ) : null}
+      </Card>
+    </EntranceCascadeProvider>
+  );
+});
+
 interface FlashcardsSectionProps {
   data: PracticeData;
   run: (work: () => Promise<void>) => Promise<boolean>;
@@ -192,9 +317,6 @@ export function FlashcardsSection({
   // Slice 7 typed-answer check (cloze / short backs), never revealing.
   const [typedAnswer, setTypedAnswer] = useState("");
   const [typedResult, setTypedResult] = useState<"correct" | "tryAgain" | null>(null);
-  // Incremental rendering (see question bank): never mount the
-  // whole deck at once.
-  const [visibleCount, setVisibleCount] = useState(() => listWindowSize(isLowEndModeActive()));
   const lastSignal = useRef(reviewSignal);
   // Creation redesign: study context, one-tap presets, quick
   // capture, minimal manual form, overflow management.
@@ -273,9 +395,17 @@ export function FlashcardsSection({
     () => data.topics.filter((topic) => topic.subjectId === effectiveSubjectId),
     [data.topics, effectiveSubjectId],
   );
-  const subjectName = (id: string) =>
-    data.subjects.find((subject) => subject.id === id)?.name ?? id;
-  const nowIso = new Date().toISOString();
+  const subjectNames = useMemo(
+    () => new Map(data.subjects.map((subject) => [subject.id, subject.name])),
+    [data.subjects],
+  );
+  const subjectName = useCallback((id: string) => subjectNames.get(id) ?? id, [subjectNames]);
+  // One cached formatter instead of a new Intl.DateTimeFormat per
+  // row per render (notoriously expensive on Hermes/Android).
+  const dueFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }),
+    [locale],
+  );
 
   const create = async () => {
     const clozeFront = applyClozeMarks(front.trim());
@@ -389,21 +519,52 @@ export function FlashcardsSection({
     }
   };
 
-  const startEdit = (card: Flashcard) => {
-    setEditingId(card.id);
-    setSubjectId(card.subjectId);
-    setTopicId(card.topicId);
-    setOverrideTouched(false);
-    setOverflowId(null);
-    setFront(card.front);
-    setBack(card.back);
-  };
+  const startEdit = useCallback(
+    (card: Flashcard) => {
+      setEditingId(card.id);
+      setSubjectId(card.subjectId);
+      setTopicId(card.topicId);
+      setOverrideTouched(false);
+      setOverflowId(null);
+      setFront(card.front);
+      setBack(card.back);
+    },
+    [setBack, setEditingId, setFront, setSubjectId, setTopicId],
+  );
 
-  const visibleCards = tagFilter
-    ? data.flashcards.filter((card) =>
-        taggedEntityIds(data.tagAssignments, "flashcard", tagFilter).has(card.id),
-      )
-    : data.flashcards;
+  const toggleReveal = useCallback((id: string) => {
+    setRevealedBacks((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const toggleOverflow = useCallback((id: string) => {
+    setOverflowId((current) => (current === id ? null : id));
+  }, []);
+  const deleteCard = useCallback(
+    (card: Flashcard) => {
+      confirmDestructive({
+        title: t("practice.delete"),
+        message: card.front,
+        cancelLabel: t("practice.cancel"),
+        confirmLabel: t("practice.delete"),
+        onConfirm: () => void run(() => deleteFlashcard(card.id)),
+      });
+    },
+    [run, t],
+  );
+
+  const visibleCards = useMemo(
+    () =>
+      tagFilter
+        ? data.flashcards.filter((card) =>
+            taggedEntityIds(data.tagAssignments, "flashcard", tagFilter).has(card.id),
+          )
+        : data.flashcards,
+    [data.flashcards, data.tagAssignments, tagFilter],
+  );
 
   const startReview = async () => {
     setBusy(true);
@@ -501,14 +662,22 @@ export function FlashcardsSection({
       const nextIndex = session.index + 1;
       setTypedAnswer("");
       setTypedResult(null);
+      const done = nextIndex >= queue.length;
       setSession({
         queue,
         index: nextIndex,
         revealed: false,
-        done: nextIndex >= queue.length,
+        done,
         grades: { ...session.grades, [value]: session.grades[value] + 1 },
       });
-      onChanged();
+      // Perf: NO full PracticeData reload per grade. onChanged()
+      // re-ran loadPracticeData (13 queries: every question,
+      // attempt, flashcard, exam, tag…) plus a full section
+      // re-render in the middle of the throw/settle — the freeze
+      // after each card. The session queue already carries the
+      // graded card; the deck/stats refresh once when the session
+      // finishes or ends (same deferral the Home carousel uses).
+      if (done) onChanged();
     } catch {
       Alert.alert(t("practice.errorGeneric"));
     } finally {
@@ -516,23 +685,63 @@ export function FlashcardsSection({
     }
   };
 
-  const gradeLabel = (card: Flashcard, value: FlashcardGrade): string => {
-    const preview = previewSchedule(card, new Date(), {
-      algorithm: scheduling?.algorithm ?? "sm2",
-      retention: scheduling?.retention ?? 0.9,
-    })[value];
-    const days =
-      value === "again"
-        ? intervalDaysUntil(preview.scheduling.dueAt, Date.now())
-        : preview.scheduling.intervalDays;
-    const label = intervalLabel(days);
-    return t("practice.gradeWithInterval", {
-      grade: t(GRADE_KEYS[value]),
-      interval: t(label.kind === "minutes" ? "practice.intervalMinutes" : "practice.intervalDays", {
-        count: label.count,
-      }),
+  const gradeLabel = useCallback(
+    (card: Flashcard, value: FlashcardGrade): string => {
+      const preview = previewSchedule(card, new Date(), {
+        algorithm: scheduling?.algorithm ?? "sm2",
+        retention: scheduling?.retention ?? 0.9,
+      })[value];
+      const days =
+        value === "again"
+          ? intervalDaysUntil(preview.scheduling.dueAt, Date.now())
+          : preview.scheduling.intervalDays;
+      const label = intervalLabel(days);
+      return t("practice.gradeWithInterval", {
+        grade: t(GRADE_KEYS[value]),
+        interval: t(
+          label.kind === "minutes" ? "practice.intervalMinutes" : "practice.intervalDays",
+          { count: label.count },
+        ),
+      });
+    },
+    [scheduling, t],
+  );
+
+  // Ending a session with grades recorded refreshes deck/stats
+  // once (the per-grade reload was deferred — see grade()).
+  const endReview = useCallback(() => {
+    setSession((previous) => {
+      const graded = previous
+        ? previous.grades.again + previous.grades.hard + previous.grades.good + previous.grades.easy
+        : 0;
+      if (graded > 0 && !previous?.done) {
+        // Deferred out of the state updater.
+        queueMicrotask(onChanged);
+      }
+      return null;
     });
-  };
+  }, [onChanged]);
+
+  // Stable ExpandedFlashcard props so the memoized modal does not
+  // re-render (3 gradient surfaces + RichText) on every section
+  // render behind it.
+  const gradeRef = useRef(grade);
+  gradeRef.current = grade;
+  const closeExpanded = useCallback(() => setExpanded(false), []);
+  const expandedSubjectName = useCallback(
+    (card: Flashcard) => subjectName(card.subjectId),
+    [subjectName],
+  );
+  const expandedPositionChange = useCallback((index: number, revealed: boolean) => {
+    setSession((previous) =>
+      previous && (previous.index !== index || previous.revealed !== revealed)
+        ? { ...previous, index, revealed, done: false }
+        : previous,
+    );
+  }, []);
+  const expandedGrade = useCallback(async (_card: Flashcard, value: FlashcardGrade) => {
+    await gradeRef.current(value);
+  }, []);
 
   // Android back ends the review session first (same as the
   // end-review button; position stays resumable), then cancels an
@@ -540,7 +749,7 @@ export function FlashcardsSection({
   useBackHandler(
     BACK_PRIORITY.session,
     () => {
-      setSession(null);
+      endReview();
       return true;
     },
     { enabled: session !== null },
@@ -559,665 +768,611 @@ export function FlashcardsSection({
   const currentCard = session && !session.done ? session.queue[session.index] : null;
   const flipKey = currentCard ? currentCard.id + (session?.revealed ? "-back" : "-front") : "none";
   const area = theme.areas.practice;
-  const local = StyleSheet.create({
-    cardFront: {
-      color: theme.colors.onSurface,
-      fontSize: typography.questionStem,
-      lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
-      fontWeight: "600",
-      minHeight: 64,
-    },
-    cardBack: {
-      color: theme.colors.onSurface,
-      fontSize: typography.questionAlternative,
-      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
-    },
-    areaDivider: { height: 1, backgroundColor: area.accent },
-  });
+  const local = useMemo(
+    () =>
+      StyleSheet.create({
+        cardFront: {
+          color: theme.colors.onSurface,
+          fontSize: typography.questionStem,
+          lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
+          fontWeight: "600",
+          minHeight: 64,
+        },
+        cardBack: {
+          color: theme.colors.onSurface,
+          fontSize: typography.questionAlternative,
+          lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
+        },
+        areaDivider: { height: 1, backgroundColor: area.accent },
+      }),
+    [area, theme, typography],
+  );
 
-  return (
-    <View style={styles.sections}>
-      <SectionHeader
-        title={t("practice.flashcardsTitle")}
-        icon="cards"
-        subtitle={
-          data.stats.dueFlashcards > 0
-            ? t("practice.reviewStart", { count: data.stats.dueFlashcards })
-            : undefined
-        }
+  // "Your cards" are the virtualized rows (FlashList): the whole
+  // deck scrolls with only the visible window mounted. Review/
+  // creation above is the list header, match game + FSRS settings
+  // are the footer. Rows are memoized (FlashcardRow) and
+  // renderItem/extraData only change when row-relevant state
+  // changes — typing/busy/session flips no longer re-render the
+  // visible deck. Backs stay hidden until the per-card reveal
+  // (id-keyed state, recycling safe).
+  const renderCardRow = useCallback(
+    (card: Flashcard) => (
+      <FlashcardRow
+        card={card}
+        revealed={revealedBacks.has(card.id)}
+        overflow={overflowId === card.id}
+        subjectLabel={subjectName(card.subjectId)}
+        dueLabel={dueFormatter.format(new Date(card.dueAt))}
+        isDue={card.dueAt <= new Date().toISOString()}
+        tags={overflowId === card.id ? data.tags : EMPTY_TAGS}
+        tagAssignments={overflowId === card.id ? data.tagAssignments : EMPTY_TAG_ASSIGNMENTS}
+        onToggleReveal={toggleReveal}
+        onToggleOverflow={toggleOverflow}
+        onEdit={startEdit}
+        onDelete={deleteCard}
+        onChanged={onChanged}
       />
-
-      {session ? (
+    ),
+    [
+      data.tagAssignments,
+      data.tags,
+      deleteCard,
+      dueFormatter,
+      onChanged,
+      overflowId,
+      revealedBacks,
+      startEdit,
+      subjectName,
+      toggleOverflow,
+      toggleReveal,
+    ],
+  );
+  const cardKeyExtractor = useCallback((card: Flashcard) => card.id, []);
+  const listExtraData = useMemo(() => ({ revealedBacks, overflowId }), [overflowId, revealedBacks]);
+  // Footer memoized: MatchGame recomputed decks over every
+  // flashcard on each section render (each keystroke included).
+  const listFooter = useMemo(
+    () => (
+      <View style={styles.sections}>
+        {/* R2.15 match game + FSRS settings demoted below creation. */}
+        <MatchGame flashcards={data.flashcards} subjects={data.subjects} onChanged={onChanged} />
+        <FsrsSettingsCard />
+      </View>
+    ),
+    [data.flashcards, data.subjects, onChanged, styles.sections],
+  );
+  return (
+    <SectionFlashList
+      data={visibleCards}
+      keyExtractor={cardKeyExtractor}
+      renderItem={renderCardRow}
+      extraData={listExtraData}
+      header={
         <View style={styles.sections}>
-          <SectionHeader title={t("practice.reviewTitle")} icon="cards-outline" />
-          {session.done || !currentCard ? (
-            /* Theory slice 8: peak-end closing on the real grades. */
-            <PeakEndClosingCard
-              closing={peakEndClosing({
-                correct: session.grades.good + session.grades.easy,
-                total:
-                  session.grades.again +
-                  session.grades.hard +
-                  session.grades.good +
-                  session.grades.easy,
-              })}
-              headlineText={
-                session.grades.good + session.grades.easy > 0
-                  ? t("honestMilestones.flashcardsHeadline", {
-                      remembered: session.grades.good + session.grades.easy,
-                    })
-                  : undefined
-              }
-              summaryText={t("honestMilestones.flashcardsSummary", {
-                reviewed:
-                  session.grades.again +
-                  session.grades.hard +
-                  session.grades.good +
-                  session.grades.easy,
-                remembered: session.grades.good + session.grades.easy,
-                again: session.grades.again + session.grades.hard,
-              })}
-              nextText={t("practice.reviewDone")}
-              nextLabel={t("practice.close")}
-              onNext={() => setSession(null)}
-            />
-          ) : (
-            <>
-              <View style={styles.rowActions}>
-                <Chip
-                  label={t("practice.reviewProgress", {
-                    current: session.index + 1,
-                    total: session.queue.length,
-                  })}
-                  icon="cards-outline"
-                  tone="primary"
-                />
-                <Chip
-                  label={subjectName(currentCard.subjectId)}
-                  icon={profileSubjectIcon({ name: subjectName(currentCard.subjectId) })}
-                />
-              </View>
-              <ProgressBar
-                value={session.index / session.queue.length}
-                accessibilityLabel={t("practice.reviewProgress", {
-                  current: session.index + 1,
-                  total: session.queue.length,
-                })}
-                color={area.accent}
-              />
-              <FlipIn key={flipKey}>
-                <Pressable
-                  testID="flashcard-preview"
-                  onPress={() => setExpanded(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("declutter.flashcardExpand")}
-                >
-                  <Card>
-                    <RichText
-                      text={
-                        session.revealed
-                          ? clozeFilledText(currentCard.front)
-                          : (parseCloze(currentCard.front)?.blankedText ?? currentCard.front)
-                      }
-                      style={local.cardFront}
-                      accessibilityRole="header"
-                    />
-                    {session.revealed ? (
-                      <View accessibilityLiveRegion="polite">
-                        <View style={local.areaDivider} />
-                        <RichText text={currentCard.back} style={local.cardBack} />
-                      </View>
-                    ) : null}
-                  </Card>
-                </Pressable>
-              </FlipIn>
-              <ExpandedFlashcard
-                visible={expanded && Boolean(currentCard)}
-                cards={session.queue}
-                initialIndex={session.index}
-                initialRevealed={session.revealed}
-                subjectName={(card) => subjectName(card.subjectId)}
-                onClose={() => setExpanded(false)}
-                onPositionChange={(index, revealed) =>
-                  setSession((previous) =>
-                    previous ? { ...previous, index, revealed, done: false } : previous,
-                  )
-                }
-                onGrade={async (_card, value) => {
-                  await grade(value);
-                }}
-                gradeLabel={gradeLabel}
-                busy={busy}
-              />
-              {session.revealed ? (
-                <View style={styles.actions}>
-                  <View style={styles.gridRow}>
-                    {GRADES.slice(0, 2).map((value) => (
-                      <View key={value} style={styles.gridItem}>
-                        <AppButton
-                          label={gradeLabel(currentCard, value)}
-                          icon={GRADE_ICONS[value]}
-                          variant={GRADE_VARIANTS[value]}
-                          compact
-                          busy={busy}
-                          onPress={() => void grade(value)}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                  <View style={styles.gridRow}>
-                    {GRADES.slice(2).map((value) => (
-                      <View key={value} style={styles.gridItem}>
-                        <AppButton
-                          label={gradeLabel(currentCard, value)}
-                          icon={GRADE_ICONS[value]}
-                          variant={GRADE_VARIANTS[value]}
-                          compact
-                          busy={busy}
-                          onPress={() => void grade(value)}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.actions}>
-                  {typedAnswerExpected(currentCard) ? (
-                    <>
-                      <TextField
-                        value={typedAnswer}
-                        onChangeText={(value) => {
-                          setTypedAnswer(value);
-                          setTypedResult(null);
-                        }}
-                        label={t("slice7.typedLabel")}
-                        placeholder={t("slice7.typedLabel")}
-                        icon="form-textbox"
-                      />
-                      <AppButton
-                        label={t("slice7.typedCheck")}
-                        icon="check"
-                        variant="tonal"
-                        disabled={!typedAnswer.trim()}
-                        onPress={() => {
-                          const expected = typedAnswerExpected(currentCard);
-                          setTypedResult(
-                            expected && typedAnswerMatches(typedAnswer, expected)
-                              ? "correct"
-                              : "tryAgain",
-                          );
-                        }}
-                      />
-                      {typedResult ? (
-                        <Text
-                          style={typedResult === "correct" ? styles.success : styles.warning}
-                          accessibilityLiveRegion="polite"
-                        >
-                          {t(
-                            typedResult === "correct"
-                              ? "slice7.typedCorrect"
-                              : "slice7.typedTryAgain",
-                          )}
-                        </Text>
-                      ) : null}
-                    </>
-                  ) : null}
-                  <AppButton
-                    label={t("practice.revealBack")}
-                    icon="eye"
-                    variant="primary"
-                    onPress={() => setSession({ ...session, revealed: true })}
-                  />
-                </View>
-              )}
-              <AppButton
-                label={t("practice.endReview")}
-                icon="close"
-                variant="ghost"
-                onPress={() => setSession(null)}
-              />
-            </>
-          )}
-        </View>
-      ) : data.stats.dueFlashcards > 0 ? (
-        <AppButton
-          label={t("practice.reviewStart", { count: data.stats.dueFlashcards })}
-          icon="play"
-          variant="primary"
-          busy={busy}
-          onPress={() => void startReview()}
-        />
-      ) : data.flashcards.length > 0 ? (
-        <Notice tone="success" icon="check-circle" text={t("practice.reviewNoneDue")} />
-      ) : null}
-
-      {/* Creation redesign: hero + presets + quick capture +
-          minimal manual, centered on current study. */}
-      {data.subjects.length === 0 || !studyContext ? (
-        <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
-      ) : (
-        <>
-          <HeroCard
-            area={area}
-            icon={
-              studyContext.topicName
-                ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
-                : profileSubjectIcon({ name: studyContext.subjectName })
-            }
-            eyebrow={t(
-              studyContext.lessonTitle ? "cardCreate.studyingEyebrow" : "cardCreate.goalEyebrow",
-            )}
-            title={[studyContext.subjectName, studyContext.topicName].filter(Boolean).join(" · ")}
+          <SectionHeader
+            title={t("practice.flashcardsTitle")}
+            icon="cards"
             subtitle={
-              studyContext.lessonTitle
-                ? t("cardCreate.heroLesson", { lesson: studyContext.lessonTitle })
-                : t("cardCreate.heroSubtitle")
+              data.stats.dueFlashcards > 0
+                ? t("practice.reviewStart", { count: data.stats.dueFlashcards })
+                : undefined
             }
-            badgeLabel={t("cardCreate.heroCards", {
-              count: presets.find((preset) => preset.id === "module")?.count ?? 0,
-            })}
-            badgeIcon="cards-outline"
-            ctaLabel={t("cardCreate.create")}
-            onPress={() => {
-              const modulePreset = presets.find((preset) => preset.id === "module");
-              if (modulePreset) runPreset(modulePreset);
-            }}
           />
-          {[presets.slice(0, 2), presets.slice(2)]
-            .filter((row) => row.length > 0)
-            .map((row) => (
-              <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
-                {row.map((preset) => (
-                  <View
-                    key={preset.id}
-                    style={row.length === 1 ? { flex: 1, minWidth: 0 } : styles.gridItem}
-                  >
-                    <FeatureCard
-                      area={area}
-                      variant="compact"
-                      icon={
-                        preset.id === "errors"
-                          ? "alert-circle-outline"
-                          : preset.id === "lesson"
-                            ? "play-circle-outline"
-                            : studyContext.topicName
-                              ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
-                              : profileSubjectIcon({ name: studyContext.subjectName })
-                      }
-                      title={t(
-                        preset.id === "module"
-                          ? "cardCreate.presetModule"
-                          : preset.id === "errors"
-                            ? "cardCreate.presetErrors"
-                            : "cardCreate.presetLesson",
-                      )}
-                      subtitle={
-                        preset.id === "errors"
-                          ? preset.count > 0
-                            ? t("cardCreate.presetErrorsBody", { count: preset.count })
-                            : t("cardCreate.presetErrorsNone")
-                          : preset.id === "lesson"
-                            ? t("cardCreate.presetLessonBody", {
-                                lesson: studyContext.lessonTitle ?? "",
-                              })
-                            : t("cardCreate.presetModuleBody", {
-                                subject: studyContext.subjectName,
-                                topic: studyContext.topicName ? ` · ${studyContext.topicName}` : "",
-                              })
-                      }
-                      onPress={
-                        preset.id === "errors" && preset.count === 0
-                          ? undefined
-                          : () => runPreset(preset)
-                      }
+
+          {session ? (
+            <View style={styles.sections}>
+              <SectionHeader title={t("practice.reviewTitle")} icon="cards-outline" />
+              {session.done || !currentCard ? (
+                /* Theory slice 8: peak-end closing on the real grades. */
+                <PeakEndClosingCard
+                  closing={peakEndClosing({
+                    correct: session.grades.good + session.grades.easy,
+                    total:
+                      session.grades.again +
+                      session.grades.hard +
+                      session.grades.good +
+                      session.grades.easy,
+                  })}
+                  headlineText={
+                    session.grades.good + session.grades.easy > 0
+                      ? t("honestMilestones.flashcardsHeadline", {
+                          remembered: session.grades.good + session.grades.easy,
+                        })
+                      : undefined
+                  }
+                  summaryText={t("honestMilestones.flashcardsSummary", {
+                    reviewed:
+                      session.grades.again +
+                      session.grades.hard +
+                      session.grades.good +
+                      session.grades.easy,
+                    remembered: session.grades.good + session.grades.easy,
+                    again: session.grades.again + session.grades.hard,
+                  })}
+                  nextText={t("practice.reviewDone")}
+                  nextLabel={t("practice.close")}
+                  onNext={() => setSession(null)}
+                />
+              ) : (
+                <>
+                  <View style={styles.rowActions}>
+                    <Chip
+                      label={t("practice.reviewProgress", {
+                        current: session.index + 1,
+                        total: session.queue.length,
+                      })}
+                      icon="cards-outline"
+                      tone="primary"
+                    />
+                    <Chip
+                      label={subjectName(currentCard.subjectId)}
+                      icon={profileSubjectIcon({ name: subjectName(currentCard.subjectId) })}
                     />
                   </View>
-                ))}
-              </View>
-            ))}
-          {creatingId ? (
-            <Card>
-              <View style={styles.rowActions}>
-                <ActivityIndicator color={theme.colors.primary} size="small" />
-                <Text
-                  style={[styles.body, { flex: 1, minWidth: 0 }]}
-                  accessibilityLiveRegion="polite"
-                >
-                  {t("cardCreate.preparing")}
-                </Text>
-              </View>
-              <AppButton
-                label={t("practice.cancel")}
-                icon="close"
-                variant="ghost"
-                onPress={() => createAbort.current?.abort()}
-              />
-            </Card>
-          ) : null}
-          {createError ? (
-            <Notice tone="error" icon="alert-circle-outline" text={createError} />
-          ) : null}
-          {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
-
-          <Card>
-            <SectionHeader title={t("cardCreate.quickTitle")} icon="clipboard-text-outline" />
-            <Text style={styles.body}>{t("cardCreate.quickBody")}</Text>
-            <TextField
-              value={quickText}
-              onChangeText={setQuickText}
-              placeholder={t("cardCreate.pastePlaceholder")}
-              icon="note-text-outline"
-              multiline
-            />
-            <View style={styles.gridRow}>
-              <View style={styles.gridItem}>
-                <AppButton
-                  label={t("cardCreate.fromText")}
-                  icon="text-box-outline"
-                  variant="primary"
-                  compact
-                  busy={creatingId === "text"}
-                  disabled={!quickText.trim() || creatingId !== null}
-                  onPress={() =>
-                    void runCreation("text", async (signal) => {
-                      const outcome = await createFlashcardsFromText(
-                        quickText,
-                        studyContext,
-                        locale,
-                        signal,
-                      );
-                      if (outcome.savedCount > 0) setQuickText("");
-                      return outcome;
-                    })
-                  }
-                />
-              </View>
-              <View style={styles.gridItem}>
-                <AppButton
-                  label={t("cardCreate.fromPhoto")}
-                  icon="camera-outline"
-                  variant="tonal"
-                  compact
-                  busy={creatingId === PHOTO_CREATION_ID}
-                  disabled={creatingId !== null}
-                  onPress={() => void pickPhoto(true)}
-                />
-              </View>
-              <View style={styles.gridItem}>
-                <AppButton
-                  label={t("cardCreate.fromGallery")}
-                  icon="image-outline"
-                  variant="tonal"
-                  compact
-                  disabled={creatingId !== null}
-                  onPress={() => void pickPhoto(false)}
-                />
-              </View>
+                  <ProgressBar
+                    value={session.index / session.queue.length}
+                    accessibilityLabel={t("practice.reviewProgress", {
+                      current: session.index + 1,
+                      total: session.queue.length,
+                    })}
+                    color={area.accent}
+                  />
+                  <FlipIn key={flipKey}>
+                    <Pressable
+                      testID="flashcard-preview"
+                      onPress={() => setExpanded(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("declutter.flashcardExpand")}
+                    >
+                      <Card>
+                        <RichText
+                          text={
+                            session.revealed
+                              ? clozeFilledText(currentCard.front)
+                              : (parseCloze(currentCard.front)?.blankedText ?? currentCard.front)
+                          }
+                          style={local.cardFront}
+                          accessibilityRole="header"
+                        />
+                        {session.revealed ? (
+                          <View accessibilityLiveRegion="polite">
+                            <View style={local.areaDivider} />
+                            <RichText text={currentCard.back} style={local.cardBack} />
+                          </View>
+                        ) : null}
+                      </Card>
+                    </Pressable>
+                  </FlipIn>
+                  <ExpandedFlashcard
+                    visible={expanded && Boolean(currentCard)}
+                    cards={session.queue}
+                    initialIndex={session.index}
+                    initialRevealed={session.revealed}
+                    subjectName={expandedSubjectName}
+                    onClose={closeExpanded}
+                    onPositionChange={expandedPositionChange}
+                    onGrade={expandedGrade}
+                    gradeLabel={gradeLabel}
+                    busy={busy}
+                  />
+                  {session.revealed ? (
+                    <View style={styles.actions}>
+                      <View style={styles.gridRow}>
+                        {GRADES.slice(0, 2).map((value) => (
+                          <View key={value} style={styles.gridItem}>
+                            <AppButton
+                              label={gradeLabel(currentCard, value)}
+                              icon={GRADE_ICONS[value]}
+                              variant={GRADE_VARIANTS[value]}
+                              compact
+                              busy={busy}
+                              onPress={() => void grade(value)}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                      <View style={styles.gridRow}>
+                        {GRADES.slice(2).map((value) => (
+                          <View key={value} style={styles.gridItem}>
+                            <AppButton
+                              label={gradeLabel(currentCard, value)}
+                              icon={GRADE_ICONS[value]}
+                              variant={GRADE_VARIANTS[value]}
+                              compact
+                              busy={busy}
+                              onPress={() => void grade(value)}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={styles.actions}>
+                      {typedAnswerExpected(currentCard) ? (
+                        <>
+                          <TextField
+                            value={typedAnswer}
+                            onChangeText={(value) => {
+                              setTypedAnswer(value);
+                              setTypedResult(null);
+                            }}
+                            label={t("slice7.typedLabel")}
+                            placeholder={t("slice7.typedLabel")}
+                            icon="form-textbox"
+                          />
+                          <AppButton
+                            label={t("slice7.typedCheck")}
+                            icon="check"
+                            variant="tonal"
+                            disabled={!typedAnswer.trim()}
+                            onPress={() => {
+                              const expected = typedAnswerExpected(currentCard);
+                              setTypedResult(
+                                expected && typedAnswerMatches(typedAnswer, expected)
+                                  ? "correct"
+                                  : "tryAgain",
+                              );
+                            }}
+                          />
+                          {typedResult ? (
+                            <Text
+                              style={typedResult === "correct" ? styles.success : styles.warning}
+                              accessibilityLiveRegion="polite"
+                            >
+                              {t(
+                                typedResult === "correct"
+                                  ? "slice7.typedCorrect"
+                                  : "slice7.typedTryAgain",
+                              )}
+                            </Text>
+                          ) : null}
+                        </>
+                      ) : null}
+                      <AppButton
+                        label={t("practice.revealBack")}
+                        icon="eye"
+                        variant="primary"
+                        onPress={() => setSession({ ...session, revealed: true })}
+                      />
+                    </View>
+                  )}
+                  <AppButton
+                    label={t("practice.endReview")}
+                    icon="close"
+                    variant="ghost"
+                    onPress={endReview}
+                  />
+                </>
+              )}
             </View>
-          </Card>
-
-          <Card>
-            <SectionHeader title={t("cardCreate.manualTitle")} icon="pencil-outline" />
-            <Text style={styles.caption}>
-              {t("cardCreate.manualHint", {
-                subject: subjectName(effectiveSubjectId ?? studyContext.subjectId),
-                topic: effectiveTopicId
-                  ? ` · ${data.topics.find((topic) => topic.id === effectiveTopicId)?.name ?? ""}`
-                  : "",
-              })}
-            </Text>
-            <TextField
-              value={front}
-              onChangeText={setFront}
-              label={t("cardCreate.front")}
-              placeholder={t("practice.cardFrontPlaceholder")}
-              icon="help-circle-outline"
-              multiline
-            />
-            <TextField
-              value={back}
-              onChangeText={setBack}
-              label={t("cardCreate.back")}
-              placeholder={t("practice.cardBackPlaceholder")}
-              icon="key-variant"
-              multiline
-            />
+          ) : data.stats.dueFlashcards > 0 ? (
             <AppButton
-              label={t(editingId ? "refinement2.saveEdit" : "cardCreate.save")}
-              icon={editingId ? "check" : "plus"}
+              label={t("practice.reviewStart", { count: data.stats.dueFlashcards })}
+              icon="play"
               variant="primary"
               busy={busy}
-              disabled={!front.trim() || (!back.trim() && !hasClozeMarks(front))}
-              onPress={() => void create()}
+              onPress={() => void startReview()}
             />
-            {editingId ? (
-              <AppButton
-                label={t("practice.cancel")}
-                icon="close"
-                variant="ghost"
-                onPress={() => {
-                  setEditingId(null);
-                  setFront("");
-                  setBack("");
-                  setOverrideTouched(false);
-                }}
-              />
-            ) : null}
-            <AppButton
-              label={t(showMoreOptions ? "cardCreate.hideOptions" : "cardCreate.moreOptions")}
-              icon={showMoreOptions ? "chevron-up" : "chevron-down"}
-              variant="ghost"
-              onPress={() => setShowMoreOptions((value) => !value)}
-            />
-            {showMoreOptions ? (
-              <View style={styles.sections}>
-                <ChipRow
-                  label={t("practice.subjectLabel")}
-                  options={data.subjects.map((subject) => ({
-                    value: subject.id,
-                    label: subject.name,
-                    icon: profileSubjectIcon(subject),
-                  }))}
-                  selected={effectiveSubjectId}
-                  onSelect={(value) => {
-                    setSubjectId(value);
-                    setTopicId(null);
-                    setOverrideTouched(true);
-                  }}
-                />
-                {subjectTopics.length > 0 ? (
-                  <ChipRow
-                    label={t("practice.topicLabel")}
-                    options={[
-                      { value: "", label: t("practice.topicNone") },
-                      ...subjectTopics.map((topic) => ({
-                        value: topic.id,
-                        label: topic.name,
-                        icon: profileModuleIcon(subjectName(effectiveSubjectId ?? ""), topic.name),
-                      })),
-                    ]}
-                    selected={effectiveTopicId ?? ""}
-                    onSelect={(value) => {
-                      setSubjectId(effectiveSubjectId);
-                      setTopicId(value || null);
-                      setOverrideTouched(true);
-                    }}
-                  />
-                ) : null}
-                <Text style={styles.caption}>{t("cardCreate.clozeHint")}</Text>
-                <Text style={styles.caption}>{t("cardCreate.imageHint")}</Text>
-              </View>
-            ) : null}
-          </Card>
-        </>
-      )}
-
-      <SectionHeader title={t("cardCreate.yourCards")} icon="cards-outline" />
-      {data.tags.length > 0 ? (
-        <>
-          <AppButton
-            label={t("cardCreate.filterByTag")}
-            icon="tag-outline"
-            variant="ghost"
-            onPress={() => setShowTagFilter((value) => !value)}
-          />
-          {showTagFilter ? (
-            <Card>
-              <ChipRow
-                label={t("refinement2.filterTag")}
-                options={[
-                  { value: "", label: t("practice.filterAll") },
-                  ...data.tags.map((tag) => ({
-                    value: tag.id,
-                    label: tag.name,
-                    icon: "tag-outline" as const,
-                  })),
-                ]}
-                selected={tagFilter ?? ""}
-                onSelect={(value) => {
-                  setVisibleCount(listWindowSize(isLowEndModeActive()));
-                  setTagFilter(value || null);
-                }}
-              />
-            </Card>
+          ) : data.flashcards.length > 0 ? (
+            <Notice tone="success" icon="check-circle" text={t("practice.reviewNoneDue")} />
           ) : null}
-        </>
-      ) : null}
 
-      {data.flashcards.length === 0 ? (
-        <EmptyState
-          icon="cards-outline"
-          title={t("practice.flashcardsTitle")}
-          body={t("practice.noCards")}
-        />
-      ) : visibleCards.length === 0 ? (
-        <Notice tone="warning" icon="filter-off" text={t("refinement2.emptyFilter.tagId")} />
-      ) : (
-        <>
-          {visibleCards.slice(0, visibleCount).map((card) => (
-            <Card key={card.id}>
-              <RichText
-                text={
-                  revealedBacks.has(card.id)
-                    ? clozeFilledText(card.front)
-                    : (parseCloze(card.front)?.blankedText ?? card.front)
+          {/* Creation redesign: hero + presets + quick capture +
+          minimal manual, centered on current study. */}
+          {data.subjects.length === 0 || !studyContext ? (
+            <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
+          ) : (
+            <>
+              <HeroCard
+                area={area}
+                icon={
+                  studyContext.topicName
+                    ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
+                    : profileSubjectIcon({ name: studyContext.subjectName })
                 }
-                style={styles.prompt}
+                eyebrow={t(
+                  studyContext.lessonTitle
+                    ? "cardCreate.studyingEyebrow"
+                    : "cardCreate.goalEyebrow",
+                )}
+                title={[studyContext.subjectName, studyContext.topicName]
+                  .filter(Boolean)
+                  .join(" · ")}
+                subtitle={
+                  studyContext.lessonTitle
+                    ? t("cardCreate.heroLesson", { lesson: studyContext.lessonTitle })
+                    : t("cardCreate.heroSubtitle")
+                }
+                badgeLabel={t("cardCreate.heroCards", {
+                  count: presets.find((preset) => preset.id === "module")?.count ?? 0,
+                })}
+                badgeIcon="cards-outline"
+                ctaLabel={t("cardCreate.create")}
+                onPress={() => {
+                  const modulePreset = presets.find((preset) => preset.id === "module");
+                  if (modulePreset) runPreset(modulePreset);
+                }}
               />
-              {revealedBacks.has(card.id) ? (
-                <RichText text={card.back} style={styles.body} />
-              ) : null}
-              <View style={styles.rowActions}>
-                <Chip
-                  icon={revealedBacks.has(card.id) ? "eye-off-outline" : "eye-outline"}
-                  label={
-                    revealedBacks.has(card.id)
-                      ? t("practice.hideAnswerSpoiler")
-                      : t("practice.showAnswerSpoiler")
-                  }
-                  selected={revealedBacks.has(card.id)}
-                  onPress={() =>
-                    setRevealedBacks((current) => {
-                      const next = new Set(current);
-                      if (next.has(card.id)) next.delete(card.id);
-                      else next.add(card.id);
-                      return next;
-                    })
-                  }
-                />
-              </View>
-              <View style={styles.rowActions}>
-                <Chip
-                  label={subjectName(card.subjectId)}
-                  icon={profileSubjectIcon({ name: subjectName(card.subjectId) })}
-                />
-                <Chip
-                  label={t("practice.cardMeta", {
-                    state: t(STATE_KEYS[card.state]),
-                    date: new Intl.DateTimeFormat(locale, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    }).format(new Date(card.dueAt)),
-                  })}
-                  icon="calendar"
-                  tone={STATE_TONES[card.state]}
-                />
-                {card.dueAt <= nowIso ? (
-                  <Chip label={t("practice.dueBadge")} icon="clock-alert-outline" tone="warning" />
-                ) : null}
-                {isDifficultCard(card) ? (
-                  <Chip label={t("practice.difficultCard")} icon="alert-circle" tone="error" />
-                ) : null}
-                <Chip
-                  label={t("practice.lapsesMeta", {
-                    lapses: card.lapses,
-                    ease: card.easeFactor.toFixed(2),
-                  })}
-                  icon="refresh"
-                />
-              </View>
-              <AppButton
-                label={t("cardCreate.moreOptions")}
-                icon="dots-horizontal"
-                variant="ghost"
-                onPress={() => setOverflowId((current) => (current === card.id ? null : card.id))}
-              />
-              {overflowId === card.id ? (
-                <View style={styles.sections}>
-                  <TagEditor
-                    entityType={FLASHCARD_ENTITY}
-                    entityId={card.id}
-                    tags={data.tags}
-                    tagAssignments={data.tagAssignments}
-                    onChanged={onChanged}
-                  />
+              {[presets.slice(0, 2), presets.slice(2)]
+                .filter((row) => row.length > 0)
+                .map((row) => (
+                  <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
+                    {row.map((preset) => (
+                      <View
+                        key={preset.id}
+                        style={row.length === 1 ? { flex: 1, minWidth: 0 } : styles.gridItem}
+                      >
+                        <FeatureCard
+                          area={area}
+                          variant="compact"
+                          icon={
+                            preset.id === "errors"
+                              ? "alert-circle-outline"
+                              : preset.id === "lesson"
+                                ? "play-circle-outline"
+                                : studyContext.topicName
+                                  ? profileModuleIcon(
+                                      studyContext.subjectName,
+                                      studyContext.topicName,
+                                    )
+                                  : profileSubjectIcon({ name: studyContext.subjectName })
+                          }
+                          title={t(
+                            preset.id === "module"
+                              ? "cardCreate.presetModule"
+                              : preset.id === "errors"
+                                ? "cardCreate.presetErrors"
+                                : "cardCreate.presetLesson",
+                          )}
+                          subtitle={
+                            preset.id === "errors"
+                              ? preset.count > 0
+                                ? t("cardCreate.presetErrorsBody", { count: preset.count })
+                                : t("cardCreate.presetErrorsNone")
+                              : preset.id === "lesson"
+                                ? t("cardCreate.presetLessonBody", {
+                                    lesson: studyContext.lessonTitle ?? "",
+                                  })
+                                : t("cardCreate.presetModuleBody", {
+                                    subject: studyContext.subjectName,
+                                    topic: studyContext.topicName
+                                      ? ` · ${studyContext.topicName}`
+                                      : "",
+                                  })
+                          }
+                          onPress={
+                            preset.id === "errors" && preset.count === 0
+                              ? undefined
+                              : () => runPreset(preset)
+                          }
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ))}
+              {creatingId ? (
+                <Card>
                   <View style={styles.rowActions}>
+                    <ActivityIndicator color={theme.colors.primary} size="small" />
+                    <Text
+                      style={[styles.body, { flex: 1, minWidth: 0 }]}
+                      accessibilityLiveRegion="polite"
+                    >
+                      {t("cardCreate.preparing")}
+                    </Text>
+                  </View>
+                  <AppButton
+                    label={t("practice.cancel")}
+                    icon="close"
+                    variant="ghost"
+                    onPress={() => createAbort.current?.abort()}
+                  />
+                </Card>
+              ) : null}
+              {createError ? (
+                <Notice tone="error" icon="alert-circle-outline" text={createError} />
+              ) : null}
+              {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
+
+              <Card>
+                <SectionHeader title={t("cardCreate.quickTitle")} icon="clipboard-text-outline" />
+                <Text style={styles.body}>{t("cardCreate.quickBody")}</Text>
+                <TextField
+                  value={quickText}
+                  onChangeText={setQuickText}
+                  placeholder={t("cardCreate.pastePlaceholder")}
+                  icon="note-text-outline"
+                  multiline
+                />
+                <View style={styles.gridRow}>
+                  <View style={styles.gridItem}>
                     <AppButton
-                      label={t("refinement2.edit")}
-                      icon="pencil-outline"
-                      variant="tonal"
-                      onPress={() => startEdit(card)}
-                    />
-                    <AppButton
-                      label={t("practice.delete")}
-                      icon="trash-can-outline"
-                      variant="danger"
+                      label={t("cardCreate.fromText")}
+                      icon="text-box-outline"
+                      variant="primary"
+                      compact
+                      busy={creatingId === "text"}
+                      disabled={!quickText.trim() || creatingId !== null}
                       onPress={() =>
-                        confirmDestructive({
-                          title: t("practice.delete"),
-                          message: card.front,
-                          cancelLabel: t("practice.cancel"),
-                          confirmLabel: t("practice.delete"),
-                          onConfirm: () => void run(() => deleteFlashcard(card.id)),
+                        void runCreation("text", async (signal) => {
+                          const outcome = await createFlashcardsFromText(
+                            quickText,
+                            studyContext,
+                            locale,
+                            signal,
+                          );
+                          if (outcome.savedCount > 0) setQuickText("");
+                          return outcome;
                         })
                       }
                     />
                   </View>
+                  <View style={styles.gridItem}>
+                    <AppButton
+                      label={t("cardCreate.fromPhoto")}
+                      icon="camera-outline"
+                      variant="tonal"
+                      compact
+                      busy={creatingId === PHOTO_CREATION_ID}
+                      disabled={creatingId !== null}
+                      onPress={() => void pickPhoto(true)}
+                    />
+                  </View>
+                  <View style={styles.gridItem}>
+                    <AppButton
+                      label={t("cardCreate.fromGallery")}
+                      icon="image-outline"
+                      variant="tonal"
+                      compact
+                      disabled={creatingId !== null}
+                      onPress={() => void pickPhoto(false)}
+                    />
+                  </View>
                 </View>
+              </Card>
+
+              <Card>
+                <SectionHeader title={t("cardCreate.manualTitle")} icon="pencil-outline" />
+                <Text style={styles.caption}>
+                  {t("cardCreate.manualHint", {
+                    subject: subjectName(effectiveSubjectId ?? studyContext.subjectId),
+                    topic: effectiveTopicId
+                      ? ` · ${data.topics.find((topic) => topic.id === effectiveTopicId)?.name ?? ""}`
+                      : "",
+                  })}
+                </Text>
+                <TextField
+                  value={front}
+                  onChangeText={setFront}
+                  label={t("cardCreate.front")}
+                  placeholder={t("practice.cardFrontPlaceholder")}
+                  icon="help-circle-outline"
+                  multiline
+                />
+                <TextField
+                  value={back}
+                  onChangeText={setBack}
+                  label={t("cardCreate.back")}
+                  placeholder={t("practice.cardBackPlaceholder")}
+                  icon="key-variant"
+                  multiline
+                />
+                <AppButton
+                  label={t(editingId ? "refinement2.saveEdit" : "cardCreate.save")}
+                  icon={editingId ? "check" : "plus"}
+                  variant="primary"
+                  busy={busy}
+                  disabled={!front.trim() || (!back.trim() && !hasClozeMarks(front))}
+                  onPress={() => void create()}
+                />
+                {editingId ? (
+                  <AppButton
+                    label={t("practice.cancel")}
+                    icon="close"
+                    variant="ghost"
+                    onPress={() => {
+                      setEditingId(null);
+                      setFront("");
+                      setBack("");
+                      setOverrideTouched(false);
+                    }}
+                  />
+                ) : null}
+                <AppButton
+                  label={t(showMoreOptions ? "cardCreate.hideOptions" : "cardCreate.moreOptions")}
+                  icon={showMoreOptions ? "chevron-up" : "chevron-down"}
+                  variant="ghost"
+                  onPress={() => setShowMoreOptions((value) => !value)}
+                />
+                {showMoreOptions ? (
+                  <View style={styles.sections}>
+                    <ChipRow
+                      label={t("practice.subjectLabel")}
+                      options={data.subjects.map((subject) => ({
+                        value: subject.id,
+                        label: subject.name,
+                        icon: profileSubjectIcon(subject),
+                      }))}
+                      selected={effectiveSubjectId}
+                      onSelect={(value) => {
+                        setSubjectId(value);
+                        setTopicId(null);
+                        setOverrideTouched(true);
+                      }}
+                    />
+                    {subjectTopics.length > 0 ? (
+                      <ChipRow
+                        label={t("practice.topicLabel")}
+                        options={[
+                          { value: "", label: t("practice.topicNone") },
+                          ...subjectTopics.map((topic) => ({
+                            value: topic.id,
+                            label: topic.name,
+                            icon: profileModuleIcon(
+                              subjectName(effectiveSubjectId ?? ""),
+                              topic.name,
+                            ),
+                          })),
+                        ]}
+                        selected={effectiveTopicId ?? ""}
+                        onSelect={(value) => {
+                          setSubjectId(effectiveSubjectId);
+                          setTopicId(value || null);
+                          setOverrideTouched(true);
+                        }}
+                      />
+                    ) : null}
+                    <Text style={styles.caption}>{t("cardCreate.clozeHint")}</Text>
+                    <Text style={styles.caption}>{t("cardCreate.imageHint")}</Text>
+                  </View>
+                ) : null}
+              </Card>
+            </>
+          )}
+
+          <SectionHeader title={t("cardCreate.yourCards")} icon="cards-outline" />
+          {data.tags.length > 0 ? (
+            <>
+              <AppButton
+                label={t("cardCreate.filterByTag")}
+                icon="tag-outline"
+                variant="ghost"
+                onPress={() => setShowTagFilter((value) => !value)}
+              />
+              {showTagFilter ? (
+                <Card>
+                  <ChipRow
+                    label={t("refinement2.filterTag")}
+                    options={[
+                      { value: "", label: t("practice.filterAll") },
+                      ...data.tags.map((tag) => ({
+                        value: tag.id,
+                        label: tag.name,
+                        icon: "tag-outline" as const,
+                      })),
+                    ]}
+                    selected={tagFilter ?? ""}
+                    onSelect={(value) => {
+                      setTagFilter(value || null);
+                    }}
+                  />
+                </Card>
               ) : null}
-            </Card>
-          ))}
-          {visibleCards.length > visibleCount ? (
-            <AppButton
-              label={[
-                t("ui.showMore"),
-                t("ui.showingCount", {
-                  shown: Math.min(visibleCount, visibleCards.length),
-                  total: visibleCards.length,
-                }),
-              ].join(" · ")}
-              icon="chevron-down"
-              variant="tonal"
-              onPress={() =>
-                setVisibleCount((count) => count + listWindowSize(isLowEndModeActive()))
-              }
-            />
+            </>
           ) : null}
-        </>
-      )}
-      {/* R2.15 match game + FSRS settings demoted below creation. */}
-      <MatchGame flashcards={data.flashcards} subjects={data.subjects} onChanged={onChanged} />
-      <FsrsSettingsCard />
-    </View>
+          {data.flashcards.length === 0 ? (
+            <EmptyState
+              icon="cards-outline"
+              title={t("practice.flashcardsTitle")}
+              body={t("practice.noCards")}
+            />
+          ) : visibleCards.length === 0 ? (
+            <Notice tone="warning" icon="filter-off" text={t("refinement2.emptyFilter.tagId")} />
+          ) : null}
+        </View>
+      }
+      footer={listFooter}
+    />
   );
 }
