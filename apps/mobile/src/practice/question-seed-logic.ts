@@ -144,7 +144,7 @@
  * 2009-2026, both days, foreign-language variants as separate
  * booklets (2009 English-only), re-extracted from official INEP
  * PDFs + gabaritos with emphasis and figure crops; 700 partial
- * rows replaced by 3,325 complete slots (12 annulled). Seed is
+ * rows replaced by 3,325 complete slots (11 annulled). Seed is
  * now 19,337 (official 12,276 incl. 15 annulled, unofficial
  * 7,061); practice counts exclude annulled (19,322 countable).
  *
@@ -193,6 +193,17 @@
  * archive. Seed is now 22,707 (official 15,646 incl. 29
  * annulled, unofficial 7,061); practice counts exclude
  * annulled (22,678 countable). COTIL rows live in chunk 15.
+ *
+ * EsPCEx exams completed (Gabriel, 2026-12-26): every
+ * application year 2005-2026, 48 catalog booklets (2005
+ * Física/Química/Idioma as Inglês+Espanhol variants sharing
+ * common slots 1-28), 2,117 stored rows / 2,103 slots per
+ * variant set, re-extracted from official booklets +
+ * gabaritos with emphasis and figure crops (2023/2024
+ * scanned, text via OCR); 835 partial rows replaced
+ * (11 annulled). Seed is now 23,989 (official 16,928 incl.
+ * 40 annulled, unofficial 7,061); practice counts exclude
+ * annulled (23,949 countable). EsPCEx rows live in chunk 16.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -205,8 +216,8 @@ import { decodeBase64 } from "../services/base64";
 import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 22_707;
-export const QUESTION_SEED_OFFICIAL_COUNT = 15_646;
+export const QUESTION_SEED_COUNT = 23_989;
+export const QUESTION_SEED_OFFICIAL_COUNT = 16_928;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -357,6 +368,7 @@ const SEED_LICENSES = [
   "Prova oficial COTUCA · direitos da banca · estudo com atribuição",
   "Prova oficial UNICAMP (Comvest) · direitos da banca · estudo com atribuição",
   "Prova oficial COTIL · direitos da banca · estudo com atribuição",
+  "Prova oficial EsPCEx · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -564,6 +576,7 @@ const SEED_CHUNK_LOADERS: (() => Promise<Record<string, string>>)[] = [
   () => import("./question-seed/chunk-13"),
   () => import("./question-seed/chunk-14"),
   () => import("./question-seed/chunk-15"),
+  () => import("./question-seed/chunk-16"),
 ];
 
 export const QUESTION_SEED_CHUNK_COUNT = SEED_CHUNK_LOADERS.length;

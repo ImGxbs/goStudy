@@ -553,3 +553,59 @@ push of code/seed/figures, no build, no next board.
   (`manifest.json` with exact official URLs + SHA-256 + bytes,
   `gabarito.json`, `extract.py`, `assemble.py`, `apply.py`,
   `audit.py`; dry-run by default except explicit `--write`).
+
+## EsPCEx complete booklets (2026-12-26, local only)
+
+- Scope: every application year 2005-2026, 48 catalog
+  booklets. Modern two-day format 44/56 (2012 ran 330
+  min/day, else 270); 2015+ subjects separated, 2012-2014
+  Física/Química and Geografia/História combined ranges split
+  in halves; 2011 four subject booklets (30/30/40/45);
+  2008-2010 two booklets (28/48, 270 min); 2006/2007
+  Português + Matemática/Geografia/História (64 slots, 240
+  min, no Física/Química/idioma booklet in the official
+  archive); 2005 three booklets, Física/Química/Idioma as
+  Inglês and Espanhol variants sharing common slots 1-28
+  (stored once, variant groups carry 29-42).
+- Rows: 835 partial rows replaced by 2,117 stored rows
+  (2,145 catalog slots counting both 2005 language variants;
+  2,103 slots per variant set). Seed is now 23,989 (official
+  16,928 incl. 40 annulled, unofficial 7,061; 23,949
+  countable). EsPCEx rows live in chunk 16, license index 10.
+- Gabaritos: official keys for all 48 catalog booklets;
+  11 annulled slots (2006 MGH Q4, 2008 FQGH Q43, 2012 dia1
+  Q14, 2012 dia2 Q11, 2014 dia1 Q10, 2015 dia1 Q2, 2015
+  dia2 Q2, 2020 dia2 Q39, 2025 dia1 Q2, 2026 dia1 Q31,
+  2026 dia2 Q9), no double answers. The 836 previously
+  banked slot checks agree 836/836 with the official keys.
+- Figures: 1,327 EsPCEx figure references in rows, 1,110
+  unique WebP crops, every referenced file exists locally in
+  `figures/`. **They do not render in Expo Go until Gabriel
+  separately authorizes pushing only the referenced EsPCEx
+  figures** (no code/seed push, no build implied).
+- Formatting: 898/2,117 EsPCEx rows carry detected booklet
+  emphasis (566 bold, 198 italic, 431 underline; overlaps
+  allowed). 598 graphic/equation alternatives ship as
+  labeled figure crops of the official page; no alternative
+  text was invented. Shared base texts attach to dependent
+  questions (315 rows). Honest limits: 2023/2024 booklets are
+  scanned image-only in every source obtained, so their text
+  comes from OCR (RapidOCR, pt) with figure regions detected
+  as ink clusters; emphasis is not recoverable there and was
+  not invented, and equation fragments may ship as figure
+  crops. Provenance: official booklets via Wayback snapshots
+  of espcex.eb.mil.br where available; later years transported
+  by mirror copies of the intact official booklet (Curso
+  Maciel), recorded per-entry in the manifest; no prep-course
+  resolution, commentary or classification was copied.
+- Subject: structural ranges per era (combined ranges split
+  in halves, validated against old rows); one old-row subject
+  disagreement rides as secondary. Module/subtopic remain
+  inferred at runtime.
+- Gate: `past-exams-gate.test.ts` on the EsPCEx seed reports
+  403 catalog booklets, 200 complete, 17,832 slots validated,
+  0 failures.
+- Pipeline: `tools/espcex-complete-2026-12-26/`
+  (`manifest.json`, `gabarito.json`, `extract.py`,
+  `ocr_extract.py`, `assemble.py`, `apply.py`, `audit.py`;
+  dry-run by default except explicit `--write`).

@@ -236,6 +236,7 @@ describe("seed chunk gzip integrity", () => {
       () => import("./question-seed/chunk-13"),
       () => import("./question-seed/chunk-14"),
       () => import("./question-seed/chunk-15"),
+      () => import("./question-seed/chunk-16"),
     ];
     let totalRows = 0;
     for (const load of loaders) {
@@ -282,8 +283,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(4101);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(3686);
+    expect(imageRefs).toHaveLength(4555);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(4135);
     expect(
       imageRefs.every(
         (u) =>
@@ -293,7 +294,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3439);
+    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3819);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")

@@ -776,6 +776,9 @@ export function mergedQuestionReason(
     // 07" name a slot, they do not swallow a neighbour header
     // (a header is never preceded by na/da).
     .replace(/para responder [àa] \*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
+    // EsPCEx base-text heading (2026-12-26): "Leia o texto
+    // abaixo e responda à questão 28" names its own slot.
+    .replace(/responda [àa] \*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
     .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "");
   if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return "merged-questions";
   if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option)))

@@ -1,0 +1,1701 @@
+[
+ {
+  "key": "2005-fisica-quimica-idioma",
+  "year": 2005,
+  "suffix": "fisica-quimica-idioma",
+  "model": "B",
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Física",
+    "questions": 14,
+    "range": "1-14"
+   },
+   {
+    "subject": "Química",
+    "questions": 14,
+    "range": "15-28"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 14,
+    "range": "29-42"
+   },
+   {
+    "subject": "Espanhol",
+    "questions": 14,
+    "range": "29-42 (alternative to Inglês, same numbering)"
+   }
+  ],
+  "localFile": "pdfs/official/2005/Prova_Fis_Qui_Idioma_2005.pdf",
+  "pageRange": [
+   1,
+   15
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "sha256": "b327729916393e96e6313e3fe783853b23bdfc994ceb85a542a45162b8c50756",
+  "bytes": 429347,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2005-matematica-geografia-historia",
+  "year": 2005,
+  "suffix": "matematica-geografia-historia",
+  "model": "A",
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 14,
+    "range": "1-14"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 14,
+    "range": "15-28"
+   },
+   {
+    "subject": "História",
+    "questions": 14,
+    "range": "29-42"
+   }
+  ],
+  "localFile": "pdfs/official/2005/Prova_Mat_Geo_His_2005.pdf",
+  "pageRange": [
+   1,
+   14
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "sha256": "d8e407f18b5b428856402853f7c8d971b54d39bc7b69082401daa8d72153fa24",
+  "bytes": 187691,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2005-portugues",
+  "year": 2005,
+  "suffix": "portugues",
+  "model": "C",
+  "expected": 18,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 18,
+    "range": "1-18"
+   }
+  ],
+  "localFile": "pdfs/official/2005/Prova_Por_2005.pdf",
+  "pageRange": [
+   1,
+   7
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2005.rar",
+  "sha256": "2346aa4a850a4a2a458d958e1b5f2e19b96320424ecfdac45cdcb35a763e7df9",
+  "bytes": 36487,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2006-matematica-geografia-historia",
+  "year": 2006,
+  "suffix": "matematica-geografia-historia",
+  "model": "B",
+  "expected": 48,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 16,
+    "range": "1-16"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 16,
+    "range": "17-32"
+   },
+   {
+    "subject": "História",
+    "questions": 16,
+    "range": "33-48"
+   }
+  ],
+  "localFile": "pdfs/official/2006/Mat_Geo_HistB_2006.pdf",
+  "pageRange": [
+   1,
+   14
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2006.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2006.rar",
+  "sha256": "2b2316b9dd8a71112a0363fd42d0b5831dbe3c73a6985d7d7fb1762e5c12469d",
+  "bytes": 139167,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2006-portugues",
+  "year": 2006,
+  "suffix": "portugues",
+  "model": "A",
+  "expected": 16,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 16,
+    "range": "1-16"
+   }
+  ],
+  "localFile": "pdfs/official/2006/Portugues_Mod_A_2006.pdf",
+  "pageRange": [
+   1,
+   6
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2006.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2006.rar",
+  "sha256": "2f15f460d604b010a47168a7ef807afe5b25dc867b7f3eaeeafeb7b10a1321c9",
+  "bytes": 96261,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2007-matematica-geografia-historia",
+  "year": 2007,
+  "suffix": "matematica-geografia-historia",
+  "model": "B",
+  "expected": 48,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 16,
+    "range": "1-16"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 16,
+    "range": "17-32"
+   },
+   {
+    "subject": "História",
+    "questions": 16,
+    "range": "33-48"
+   }
+  ],
+  "localFile": "pdfs/official/2007/Prova_MGH_2007.pdf",
+  "pageRange": [
+   1,
+   16
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2007.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2007.rar",
+  "sha256": "b4d67d6803e9bc1fc94c076cf2c40ecf661d07e1169e9466acd089b721cb8ad6",
+  "bytes": 172052,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2007-portugues",
+  "year": 2007,
+  "suffix": "portugues",
+  "model": "A",
+  "expected": 16,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 16,
+    "range": "1-16"
+   }
+  ],
+  "localFile": "pdfs/official/2007/Prova_P_2007.pdf",
+  "pageRange": [
+   1,
+   7
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2007.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2007.rar",
+  "sha256": "23b59cc0ebb09005de5c8d89af3ccfdded6c148f49d898dccd2e038a564bcb5b",
+  "bytes": 73845,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2008-fisica-quimica-geografia-historia",
+  "year": 2008,
+  "suffix": "fisica-quimica-geografia-historia",
+  "model": "B",
+  "expected": 48,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "1-24"
+   },
+   {
+    "subject": "Geografia e História",
+    "questions": 24,
+    "range": "25-48"
+   }
+  ],
+  "localFile": "pdfs/official/2008/Prova_Fis_Qui_Geo_His_2008.pdf",
+  "pageRange": [
+   1,
+   20
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2008.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2008.rar",
+  "sha256": "71ad0a9eeeadcb21d104eebe01335731370961a57c57bf7677ccc3dd0cf46a12",
+  "bytes": 595083,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2008-matematica-portugues-redacao",
+  "year": 2008,
+  "suffix": "matematica-portugues-redacao",
+  "model": "A",
+  "expected": 28,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 14,
+    "range": "1-14"
+   },
+   {
+    "subject": "Português",
+    "questions": 14,
+    "range": "15-28"
+   }
+  ],
+  "localFile": "pdfs/official/2008/Prova_Mat_Port_Red_2008.pdf",
+  "pageRange": [
+   1,
+   12
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2008.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2008.rar",
+  "sha256": "5bea523b71533953de44b402f09a0db1f89d4b24368ffdcc7d94513b9b5c9e99",
+  "bytes": 566692,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2009-fisica-quimica-geografia-historia",
+  "year": 2009,
+  "suffix": "fisica-quimica-geografia-historia",
+  "model": "B",
+  "expected": 48,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "1-24"
+   },
+   {
+    "subject": "Geografia e História",
+    "questions": 24,
+    "range": "25-48"
+   }
+  ],
+  "localFile": "pdfs/official/2009/ModB_2009.pdf",
+  "pageRange": [
+   1,
+   18
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2009.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2009.rar",
+  "sha256": "386942ccfc913bb75ea8cd6e71cf6165569de3a073dda2fae3222ba8344f3ee1",
+  "bytes": 563871,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2009-matematica-portugues-redacao",
+  "year": 2009,
+  "suffix": "matematica-portugues-redacao",
+  "model": "A",
+  "expected": 28,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 14,
+    "range": "1-14"
+   },
+   {
+    "subject": "Português",
+    "questions": 14,
+    "range": "15-28"
+   }
+  ],
+  "localFile": "pdfs/official/2009/ModA_2009.pdf",
+  "pageRange": [
+   1,
+   15
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2009.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2009.rar",
+  "sha256": "b1d45af1d0addbb4bf29bd5d62d9e16fda7c3598deee4a0eb5b79de43a9a1cd2",
+  "bytes": 570110,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2010-fisica-quimica-geografia-historia",
+  "year": 2010,
+  "suffix": "fisica-quimica-geografia-historia",
+  "model": "B",
+  "expected": 48,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "1-24"
+   },
+   {
+    "subject": "Geografia e História",
+    "questions": 24,
+    "range": "25-48"
+   }
+  ],
+  "localFile": "pdfs/official/2010/Prova_Fis_Qui_Geo_His_2010.pdf",
+  "pageRange": [
+   1,
+   19
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2010.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2010.rar",
+  "sha256": "08fa5e019fe991930fcf00e22ff75b6be7c6b7968a96681fe8eee0fda90ab245",
+  "bytes": 583954,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2010-matematica-portugues-redacao",
+  "year": 2010,
+  "suffix": "matematica-portugues-redacao",
+  "model": "A",
+  "expected": 28,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 14,
+    "range": "1-14"
+   },
+   {
+    "subject": "Português",
+    "questions": 14,
+    "range": "15-28"
+   }
+  ],
+  "localFile": "pdfs/official/2010/Prova_Mat_Port_Red_2010.pdf",
+  "pageRange": [
+   1,
+   12
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2010.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2010.rar",
+  "sha256": "9605f5dc04b28d827ffd7ae44a35fd883c69769b3665af2e9da3695144ebc773",
+  "bytes": 554027,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2011-fisica-quimica",
+  "year": 2011,
+  "suffix": "fisica-quimica",
+  "model": "G",
+  "expected": 40,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Física",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Química",
+    "questions": 20,
+    "range": "21-40"
+   }
+  ],
+  "localFile": "pdfs/official/2011/FisQui_2011.pdf",
+  "pageRange": [
+   1,
+   15
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "sha256": "6cad4c37ae7f43b0b4a4c913753e839215fb7cb97e977c2661a82019346af044",
+  "bytes": 565332,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2011-geografia-historia-ingles",
+  "year": 2011,
+  "suffix": "geografia-historia-ingles",
+  "model": "J",
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Geografia/História",
+    "questions": 30,
+    "range": "1-30"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 15,
+    "range": "31-45"
+   }
+  ],
+  "localFile": "pdfs/official/2011/GeoHis_Ing_2011.pdf",
+  "pageRange": [
+   1,
+   15
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "sha256": "dafcaa7fcc0dec18660146597b3a1e6f457be3f3ce6ca380ed4faafbd3f432a1",
+  "bytes": 558223,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2011-matematica",
+  "year": 2011,
+  "suffix": "matematica",
+  "model": "A",
+  "expected": 30,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 30,
+    "range": "1-30"
+   }
+  ],
+  "localFile": "pdfs/official/2011/Mat_2011.pdf",
+  "pageRange": [
+   1,
+   10
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "sha256": "fc667c2203245c6a25ad4f165ba9184130044aa6289ce31c0f673711985d5556",
+  "bytes": 541968,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2011-portugues",
+  "year": 2011,
+  "suffix": "portugues",
+  "model": "D",
+  "expected": 30,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 30,
+    "range": "1-30"
+   }
+  ],
+  "localFile": "pdfs/official/2011/Port_Red_2011.pdf",
+  "pageRange": [
+   1,
+   12
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2011.rar",
+  "sha256": "da88af4494808a7b85b9f273349ac292eb415d62c00ef8afa16c92574d850114",
+  "bytes": 532758,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2012-1dia",
+  "year": 2012,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 330,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "21-44"
+   }
+  ],
+  "localFile": "pdfs/official/2012/Prova_Mod_A_Port_Fis_Qui_Red_2012.pdf",
+  "pageRange": [
+   1,
+   16
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2012.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2012.rar",
+  "sha256": "45e4708d0d1b80035888e9345b8c018e422e30ed4e3398ded347e8a64bca587d",
+  "bytes": 572638,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2012-2dia",
+  "year": 2012,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 330,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia e História",
+    "questions": 24,
+    "range": "21-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/2012/Prova_Mod_D_Mat_Geo_Hist_Ing_2012.pdf",
+  "pageRange": [
+   1,
+   16
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2012.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2012.rar",
+  "sha256": "33e435d64d7029b38560993040ffa6442bb4ec3c804de6709f3ce41bd7cdaec4",
+  "bytes": 595863,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2013-1dia",
+  "year": 2013,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "21-44"
+   }
+  ],
+  "localFile": "pdfs/official/2013/Mod_A_normal.pdf",
+  "pageRange": [
+   1,
+   16
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2013.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2013.rar",
+  "sha256": "3ba0e914e5c56e626498e76891930d5e0ddf4ff658d9ec93ab44ee0d500d4642",
+  "bytes": 639324,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2013-2dia",
+  "year": 2013,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia e História",
+    "questions": 24,
+    "range": "21-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/2013/Mod_D_normal.pdf",
+  "pageRange": [
+   1,
+   16
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2013.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2013.rar",
+  "sha256": "88ddb0e6b4f4000cf05e63eb0634997f680746023074c56545491434d9bd0dda",
+  "bytes": 596129,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2014-1dia",
+  "year": 2014,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física e Química",
+    "questions": 24,
+    "range": "21-44"
+   }
+  ],
+  "localFile": "pdfs/official/2014/Modelo_A_2014.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2014.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2014.rar",
+  "sha256": "fccd840a9fca76eef7a9175ed3173686824255a107a7a4804b97898153698d2b",
+  "bytes": 637525,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2014-2dia",
+  "year": 2014,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia-História",
+    "questions": 24,
+    "range": "21-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/2014/Modelo_D_2014.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2014.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2014.rar",
+  "sha256": "1012878b6e013bc62b2933c606a47d59ad4b0c565f1cfe5a2dca267821ab9f31",
+  "bytes": 629405,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2015-1dia",
+  "year": 2015,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/official/2015/Mod A_2015.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2015.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2015.rar",
+  "sha256": "5068372cf0fedd7a820de75cc30b25c6244a36bc17a7e7314d9b0a416144aea1",
+  "bytes": 636022,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2015-2dia",
+  "year": 2015,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/2015/Mod D_2015.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2015.rar",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2015.rar",
+  "sha256": "28b0dbc03b431c244c33a7494c163103736b9ac125aaafd31f0859e396755113",
+  "bytes": 600956,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2016-1dia",
+  "year": 2016,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/official/Prova_2016_Port_Redacao_Fisica_Quimica.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2016.rar",
+  "transportUrl": "https://web.archive.org/web/2020id_/https://espcex.eb.mil.br/downloads/concurso/provas/2016.rar",
+  "sha256": "70bb04d19478b730905fa4a7de952dee2b50099cb0dfaf1364c50447c9dfed8e",
+  "bytes": 685798,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2016-2dia",
+  "year": 2016,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/Prova_2016_Mat_Geo_Hist_Ingles.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2016.rar",
+  "transportUrl": "https://web.archive.org/web/2020id_/https://espcex.eb.mil.br/downloads/concurso/provas/2016.rar",
+  "sha256": "419b4ee45bd2ad8b417e2974b3019dbccf3489c14348ddde5043beecc2debe4e",
+  "bytes": 591385,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2017-1dia",
+  "year": 2017,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/official/1º dia de prova_Mod_A_2017_base.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2017.zip",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2017.zip",
+  "sha256": "5d1181be478f658227d90e1a7f473548aaa0d75312943ed08ba8a3a280169ab1",
+  "bytes": 675050,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2017-2dia",
+  "year": 2017,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/2º dia de prova_Mod_D_2017 base.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2017.zip",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2017.zip",
+  "sha256": "7caf1a8c50446f85762e39b20ecbc23ae5683dee0270678b0d230b88819549d0",
+  "bytes": 659405,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2018-1dia",
+  "year": 2018,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2018.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/2018.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2018.pdf",
+  "sha256": "6bb159e45b6be24ee03fd0a72ef1f2f125f47ade8831fb2bb6324a54d23f95b9",
+  "bytes": 289080,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2018-2dia",
+  "year": 2018,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2018.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/2018.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2018.pdf",
+  "sha256": "6bb159e45b6be24ee03fd0a72ef1f2f125f47ade8831fb2bb6324a54d23f95b9",
+  "bytes": 289080,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2019-1dia",
+  "year": 2019,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/official/provas_2019/Mod_A_2019.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2019.zip",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2019.zip",
+  "sha256": "2931b84a4c58dd21558b32adac75a2885ffb6235da84ca42c6608aaeb7cda37c",
+  "bytes": 691272,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2019-2dia",
+  "year": 2019,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/official/provas_2019/Mod_D_2019.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "http://www.espcex.eb.mil.br/downloads/concurso/provas/2019.zip",
+  "transportUrl": "https://web.archive.org/web/2025id_/http://www.espcex.eb.mil.br/downloads/concurso/provas/2019.zip",
+  "sha256": "b6c831a6354a132170b5959fae5ef5d31491901343ac2b3b94af227dd74e671c",
+  "bytes": 703357,
+  "textLayer": true,
+  "provenance": "Extracted from official EsPCEx archive retrieved via Wayback Machine snapshot of espcex.eb.mil.br"
+ },
+ {
+  "key": "2020-1dia",
+  "year": 2020,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2020.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/Provas2020.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2020.pdf",
+  "sha256": "343c5a09a17246f66ce0d64836095329c0c3bdc47a334f36622b51d09dfa6e66",
+  "bytes": 478096,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2020-2dia",
+  "year": 2020,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2020.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/Provas2020.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2020.pdf",
+  "sha256": "343c5a09a17246f66ce0d64836095329c0c3bdc47a334f36622b51d09dfa6e66",
+  "bytes": 478096,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2021-1dia",
+  "year": 2021,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2021.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/Provas_EsPCEx_2021.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2021.pdf",
+  "sha256": "e2bc34b0a5845048b8b4478eca7f2c4a6633996b3d2a9c417c6b172efd908feb",
+  "bytes": 2337609,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2021-2dia",
+  "year": 2021,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2021.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/Provas_EsPCEx_2021.rar",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2021.pdf",
+  "sha256": "e2bc34b0a5845048b8b4478eca7f2c4a6633996b3d2a9c417c6b172efd908feb",
+  "bytes": 2337609,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2022-1dia",
+  "year": 2022,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2022.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": null,
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2022.pdf",
+  "sha256": "ad17596baf955600caedd5f11be07dec9303e891aeb818020ec1153a5d4852a9",
+  "bytes": 2102816,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2022-2dia",
+  "year": 2022,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2022.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": null,
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2022.pdf",
+  "sha256": "ad17596baf955600caedd5f11be07dec9303e891aeb818020ec1153a5d4852a9",
+  "bytes": 2102816,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2023-1dia",
+  "year": 2023,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2023.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas2023.zip",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2023.pdf",
+  "sha256": "c139c86f7b319dd6df59db15efce242f555aaa01408e82785d6b66284c10aa32",
+  "bytes": 1850105,
+  "textLayer": false,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2023-2dia",
+  "year": 2023,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2023.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas2023.zip",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2023.pdf",
+  "sha256": "c139c86f7b319dd6df59db15efce242f555aaa01408e82785d6b66284c10aa32",
+  "bytes": 1850105,
+  "textLayer": false,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2024-1dia",
+  "year": 2024,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2024.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas_2024.zip",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2024.pdf",
+  "sha256": "be992443938d9f2e4890f6d4a48432fb2891c81a5ca7d88427b96d6ff759d722",
+  "bytes": 1995005,
+  "textLayer": false,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2024-2dia",
+  "year": 2024,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2024.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas_2024.zip",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2024.pdf",
+  "sha256": "be992443938d9f2e4890f6d4a48432fb2891c81a5ca7d88427b96d6ff759d722",
+  "bytes": 1995005,
+  "textLayer": false,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2025-1dia",
+  "year": 2025,
+  "suffix": "1dia",
+  "model": "A",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2025.pdf",
+  "pageRange": [
+   1,
+   24
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas2025/2025%20PROVA%20MODELO%20A.pdf",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2025.pdf",
+  "sha256": "346930aa143841cddc6cad7fa8a98571e891eec13604a2378d4741ad0afb546c",
+  "bytes": 1670774,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2025-2dia",
+  "year": 2025,
+  "suffix": "2dia",
+  "model": "D",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2025.pdf",
+  "pageRange": [
+   25,
+   48
+  ],
+  "provaUrl": "https://espcex.eb.mil.br/images/concurso/provas/provas2025/2025%20PROVA%20MODELO%20D.pdf",
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2025.pdf",
+  "sha256": "346930aa143841cddc6cad7fa8a98571e891eec13604a2378d4741ad0afb546c",
+  "bytes": 1670774,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2026-1dia",
+  "year": 2026,
+  "suffix": "1dia",
+  "model": "Versão 1",
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Português",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Física",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "Química",
+    "questions": 12,
+    "range": "33-44"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2026.pdf",
+  "pageRange": [
+   1,
+   20
+  ],
+  "provaUrl": null,
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2026.pdf",
+  "sha256": "bda403eab227e7bb33b7bb626c3bbc434070b4d76b5e5d242fa59a62e02032b0",
+  "bytes": 2016151,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ },
+ {
+  "key": "2026-2dia",
+  "year": 2026,
+  "suffix": "2dia",
+  "model": "Versão 1",
+  "expected": 56,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "subjects": [
+   {
+    "subject": "Matemática",
+    "questions": 20,
+    "range": "1-20"
+   },
+   {
+    "subject": "Geografia",
+    "questions": 12,
+    "range": "21-32"
+   },
+   {
+    "subject": "História",
+    "questions": 12,
+    "range": "33-44"
+   },
+   {
+    "subject": "Inglês",
+    "questions": 12,
+    "range": "45-56"
+   }
+  ],
+  "localFile": "pdfs/maciel/prova-espcex-2026.pdf",
+  "pageRange": [
+   21,
+   41
+  ],
+  "provaUrl": null,
+  "transportUrl": "https://cursomaciel.com.br/wp-content/uploads/2026/12/prova-espcex-2026.pdf",
+  "sha256": "bda403eab227e7bb33b7bb626c3bbc434070b4d76b5e5d242fa59a62e02032b0",
+  "bytes": 2016151,
+  "textLayer": true,
+  "provenance": "Curso Maciel mirror of official booklet/gabarito pages; transport only; cross-checked against Eu Militar compilation same year"
+ }
+]

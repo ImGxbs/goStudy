@@ -467,6 +467,65 @@ describe("COTIL complete objective booklets (2026-12-26)", () => {
   }, 60_000);
 });
 
+describe("EsPCEx complete booklets (2026-12-26)", () => {
+  it("all 48 EsPCEx booklets catalog as complete", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    const catalog = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+    const espcex = catalog.filter((e) => e.bancaNome === "EsPCEx");
+    expect(espcex).toHaveLength(48);
+    expect(espcex.every((e) => e.complete && e.missingNumbers.length === 0)).toBe(true);
+    // 2,103 slots counting the 2005 idioma booklet once per
+    // language variant (42 + 42, common 1-28 shared).
+    expect(espcex.reduce((sum, e) => sum + e.available, 0)).toBe(2145);
+    expect(espcex.reduce((sum, e) => sum + e.annulledNumbers.length, 0)).toBe(11);
+    const byId = new Map(espcex.map((e) => [e.id, e]));
+    expect(byId.get("espcex-2025-1dia")).toMatchObject({
+      available: 44,
+      expected: 44,
+      durationMinutes: 270,
+    });
+    expect(byId.get("espcex-2025-1dia")!.annulledNumbers).toEqual([2]);
+    expect(byId.get("espcex-2012-2dia")).toMatchObject({
+      available: 56,
+      expected: 56,
+      durationMinutes: 330,
+    });
+    expect(byId.get("espcex-2005-fisica-quimica-ingles")).toMatchObject({
+      available: 42,
+      expected: 42,
+      durationMinutes: 240,
+    });
+    expect(byId.get("espcex-2005-fisica-quimica-espanhol")).toMatchObject({
+      available: 42,
+      expected: 42,
+      durationMinutes: 240,
+    });
+    expect(byId.get("espcex-2011-matematica")).toMatchObject({
+      available: 30,
+      expected: 30,
+      durationMinutes: 270,
+    });
+    const rows = seed.filter((c) => c.bancaNome === "EsPCEx");
+    expect(rows).toHaveLength(2117);
+    expect(rows.filter((c) => c.annulled)).toHaveLength(11);
+    expect(
+      rows.every((c) => (c.payload as { options: string[] }).options.length === 5),
+    ).toBe(true);
+  }, 60_000);
+});
+
 describe("past-exam slot index (memory root fix, 2026-12-26)", () => {
   it("index catalog is identical to the full-seed catalog", async () => {
     const seedLogic = await import("./question-seed-logic");

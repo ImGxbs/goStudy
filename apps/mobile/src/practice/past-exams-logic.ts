@@ -118,8 +118,8 @@ function humanizeEdition(groupKey: string, bancaNome: string, year: number | nul
     return true;
   });
   const parts = rest.map((token) => {
-    const day = token.match(/^d(?:ia)?([12])$/);
-    if (day) return `Dia ${day[1]}`;
+    const day = token.match(/^(?:d(?:ia)?([12])|([12])dia)$/);
+    if (day) return `Dia ${day[1] ?? day[2]}`;
     const phase = token.match(/^([12])fase$/);
     if (phase) return `${phase[1]}ª fase`;
     if (token === "primeira") return "1ª";
@@ -130,6 +130,14 @@ function humanizeEdition(groupKey: string, bancaNome: string, year: number | nul
     const sem = token.match(/^([12])s$/);
     if (sem) return `${sem[1]}º sem.`;
     if (token === "ingles") return "Inglês";
+    if (token === "portugues") return "Português";
+    if (token === "matematica") return "Matemática";
+    if (token === "fisica") return "Física";
+    if (token === "quimica") return "Química";
+    if (token === "historia") return "História";
+    if (token === "geografia") return "Geografia";
+    if (token === "redacao") return "Redação";
+    if (token === "idioma") return "Idioma";
     if (token === "espanhol") return "Espanhol";
     if (/^[12]$/.test(token) && bancaNome === "ETEC") return `/${token}`;
     return token.charAt(0).toUpperCase() + token.slice(1);
@@ -196,6 +204,38 @@ function knownFormat(
     if (year === 2021) return { expected: 72, durationMinutes: 240, firstNumber: 1 };
     return { expected: 72, durationMinutes: 300, firstNumber: 1 };
   }
+  if (bancaNome === "EsPCEx") {
+    // Cover-verified formats (2026-12-26): modern two-day
+    // booklets 44/56 (2012 ran 330 min/day, else 270); older
+    // subject booklets by suffix. 2005 Física/Química/Idioma is
+    // one 42-slot booklet per language variant (common 1-28
+    // stored once in the base group, variants carry 29-42).
+    if (/-1dia$/.test(groupKey))
+      return { expected: 44, durationMinutes: year === 2012 ? 330 : 270, firstNumber: 1 };
+    if (/-2dia$/.test(groupKey))
+      return { expected: 56, durationMinutes: year === 2012 ? 330 : 270, firstNumber: 1 };
+    if (/-fisica-quimica-(ingles|espanhol)$/.test(groupKey))
+      return { expected: 42, durationMinutes: 240, firstNumber: 1 };
+    if (/-portugues$/.test(groupKey))
+      return {
+        expected: year === 2005 ? 18 : year <= 2007 ? 16 : 30,
+        durationMinutes: year <= 2007 ? 240 : 270,
+        firstNumber: 1,
+      };
+    if (/-matematica-geografia-historia$/.test(groupKey))
+      return { expected: year === 2005 ? 42 : 48, durationMinutes: 240, firstNumber: 1 };
+    if (/-matematica-portugues-redacao$/.test(groupKey))
+      return { expected: 28, durationMinutes: 270, firstNumber: 1 };
+    if (/-fisica-quimica-geografia-historia$/.test(groupKey))
+      return { expected: 48, durationMinutes: 270, firstNumber: 1 };
+    if (/-matematica$/.test(groupKey))
+      return { expected: 30, durationMinutes: 270, firstNumber: 1 };
+    if (/-fisica-quimica$/.test(groupKey))
+      return { expected: 40, durationMinutes: 270, firstNumber: 1 };
+    if (/-geografia-historia-ingles$/.test(groupKey))
+      return { expected: 45, durationMinutes: 270, firstNumber: 1 };
+    return null;
+  }
   const format = KNOWN_FORMATS[bancaNome];
   if (!format) return null;
   return { ...format, firstNumber: format.firstNumber ?? 1 };
@@ -236,14 +276,15 @@ export function buildPastExamCatalog<T>(
     const ref = parsePastExamRef(candidate.externalId);
     return ref ? [{ candidate, ref }] : [];
   });
-  // ENEM foreign language: common 85 slots live once in the base
-  // group; inglês/espanhol each carry only their 5 variant slots.
-  // A real booklet is base+one variant (90), so common candidates
-  // join every variant booklet of that day and the base alone is
-  // not listed. 2009 has no variant groups and stays base-only.
+  // Foreign-language variants (ENEM inglês/espanhol, EsPCEx
+  // 2005 idioma): common slots live once in the base group;
+  // each variant carries only its own slots. A real booklet is
+  // base+one variant, so common candidates join every variant
+  // booklet and the base alone is not listed. ENEM 2009 has no
+  // variant groups and stays base-only.
   const variantsByBase = new Map<string, string[]>();
   for (const { candidate, ref } of parsed) {
-    if (candidate.bancaNome !== "ENEM") continue;
+    if (candidate.bancaNome !== "ENEM" && candidate.bancaNome !== "EsPCEx") continue;
     const m = ref.groupKey.match(/^(.*)-(ingles|espanhol)$/);
     if (m) variantsByBase.set(m[1]!, [...(variantsByBase.get(m[1]!) ?? []), ref.groupKey]);
   }
@@ -266,7 +307,10 @@ export function buildPastExamCatalog<T>(
       group.bySlot.set(slotKey, { ref, candidate });
   };
   for (const { candidate, ref } of parsed) {
-    const variants = candidate.bancaNome === "ENEM" ? variantsByBase.get(ref.groupKey) : undefined;
+    const variants =
+      candidate.bancaNome === "ENEM" || candidate.bancaNome === "EsPCEx"
+        ? variantsByBase.get(ref.groupKey)
+        : undefined;
     if (variants?.length) for (const v of [...new Set(variants)]) addToGroup(v, candidate, ref);
     else addToGroup(ref.groupKey, candidate, ref);
   }

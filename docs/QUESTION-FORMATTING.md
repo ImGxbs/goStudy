@@ -174,3 +174,20 @@ alternatives), and figure/table text lives in the WebP crops.
 No emphasis was invented. Figures render only after Gabriel
 authorizes pushing the referenced COTIL figure files; no
 push/build is authorized by this document.
+
+## EsPCEx emphasis (2026-12-26, local only)
+
+EsPCEx booklets 2005-2026 were re-extracted from official
+PDFs with span font/flags and drawn-line underline detection,
+except 2023/2024, which are scanned image-only in every
+source obtained and entered via OCR with no emphasis
+recovered or invented. Exact local audit of the 2,117 rows:
+**898 rows** carry detected emphasis — 566 with bold, 198
+with italic and 431 with underline (a row can carry more
+than one). Detected emphasis is not a claim that every
+printed run survived: equation fragments ship as labeled
+figure crops of the official page (598 graphic alternatives),
+and figure/table text lives in the WebP crops. No emphasis
+was invented. Figures render only after Gabriel authorizes
+pushing the referenced EsPCEx figure files; no push/build is
+authorized by this document.
