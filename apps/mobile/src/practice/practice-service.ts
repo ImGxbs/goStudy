@@ -222,8 +222,12 @@ import {
   materiasForCatalogSubject,
 } from "@study-platform/discovery";
 
-import { loadQuestionSeedCandidates, seedCandidateToCandidate } from "./question-seed-logic";
-import { adjustedSeedCountBuckets, type SeedCountBucket } from "./seed-count-logic";
+import {
+  loadQuestionSeedCandidates,
+  releaseQuestionSeedMemory,
+  seedCandidateToCandidate,
+} from "./question-seed-logic";
+import { adjustedSeedCountBuckets, seedCountKey, type SeedCountBucket } from "./seed-count-logic";
 import { deviceRegistryFromExposureState } from "./question-exposure-logic";
 import { loadQuestionExposureState, recordShownQuestions } from "./question-exposure-service";
 
@@ -235,16 +239,32 @@ const MAX_UNOFFICIAL_CALLS = 4;
 const MAX_AI_CALLS = 2;
 const ENEM_YEARS = [2023, 2022, 2021, 2020, 2019, 2018];
 
-/** Embedded-seed candidates, decoded+mapped once per app run. */
+/**
+ * Embedded-seed candidates mapped for fill. Retained only while
+ * Praticar is in use: releaseSeedFillMemory() (leaving Praticar /
+ * opening Provas anteriores) drops this plus the decoded seed, so
+ * the ~32M chars of seed text never ride along for the whole app
+ * run (OOM crash, Gabriel 2026-12-26).
+ */
 let seedCandidatesCache: ReturnType<typeof seedCandidateToCandidate>[] | null = null;
+let seedFillGeneration = 0;
 async function loadSeedFillCandidates() {
   if (!seedCandidatesCache) {
+    const generation = seedFillGeneration;
     // Annulled past-exam slots never fill drawn practice modes.
-    seedCandidatesCache = (await loadQuestionSeedCandidates())
+    const mapped = (await loadQuestionSeedCandidates())
       .filter((candidate) => !candidate.annulled)
       .map(seedCandidateToCandidate);
+    if (generation === seedFillGeneration) seedCandidatesCache = mapped;
+    return mapped;
   }
   return seedCandidatesCache;
+}
+
+export function releaseSeedFillMemory(): void {
+  seedFillGeneration += 1;
+  seedCandidatesCache = null;
+  releaseQuestionSeedMemory();
 }
 
 /**
@@ -1683,6 +1703,14 @@ async function prepareSessionWithinBudget(
       ...data.practice.questions.map((q) => normalizeSearchText(q.prompt)),
       ...flagged.prompts,
     ]);
+    // Seed selection compares compact prompt hashes (the seed no
+    // longer retains a normalized copy of every stem).
+    const existingPromptHashes = new Set([...existingPrompts].map(seedCountKey));
+    const noteExistingPrompt = (item: { prompt: string; promptHash?: string }) => {
+      const normalized = normalizeSearchText(item.prompt);
+      existingPrompts.add(normalized);
+      existingPromptHashes.add(item.promptHash ?? seedCountKey(normalized));
+    };
     const bankedExternalIds = new Set([
       ...existingExternalIds(data.practice.questions),
       ...flagged.externalIds,
@@ -1710,7 +1738,7 @@ async function prepareSessionWithinBudget(
       recordCreated(report.questions, report.replaced);
       need.count = Math.max(0, need.count - report.questions.length);
       for (const candidate of candidates) {
-        existingPrompts.add(normalizeSearchText(candidate.prompt));
+        noteExistingPrompt(candidate);
         bankedExternalIds.add(candidate.externalId);
       }
     };
@@ -1751,7 +1779,7 @@ async function prepareSessionWithinBudget(
           filledCount += report.questions.length;
           recordCreated(report.questions, report.replaced);
           for (const candidate of surplus.candidates) {
-            existingPrompts.add(normalizeSearchText(candidate.prompt));
+            noteExistingPrompt(candidate);
             bankedExternalIds.add(candidate.externalId);
           }
         }
@@ -1783,7 +1811,7 @@ async function prepareSessionWithinBudget(
         const candidates = dropExposedCandidates(
           selectSeedCandidates(await loadSeedFillCandidates(), needs, plan, {
             excludeExternalIds: bankedExternalIds,
-            excludePrompts: existingPrompts,
+            excludePromptHashes: existingPromptHashes,
             normalizePrompt: normalizeSearchText,
           }),
         );
@@ -1944,7 +1972,7 @@ async function prepareSessionWithinBudget(
         }
         const picked = dedupQuestions(candidates, existingPrompts, wanted, bankedExternalIds);
         for (const candidate of picked) {
-          existingPrompts.add(normalizeSearchText(candidate.prompt));
+          noteExistingPrompt(candidate);
         }
         // Distribute across the discipline's needs in order.
         let cursor = 0;
@@ -2012,7 +2040,7 @@ async function prepareSessionWithinBudget(
         const seedPicked = dropExposedCandidates(
           selectUnofficialSeedCandidates(await loadSeedFillCandidates(), plan, {
             excludeExternalIds: bankedExternalIds,
-            excludePrompts: existingPrompts,
+            excludePromptHashes: existingPromptHashes,
             normalizePrompt: normalizeSearchText,
             seed,
           }),
@@ -2100,7 +2128,7 @@ async function prepareSessionWithinBudget(
           // can block candidates already in the bank).
           need.count = Math.max(0, need.count - report.questions.length);
           for (const candidate of slice) {
-            existingPrompts.add(normalizeSearchText(candidate.prompt));
+            noteExistingPrompt(candidate);
             bankedExternalIds.add(candidate.externalId);
           }
         }
@@ -2127,7 +2155,7 @@ async function prepareSessionWithinBudget(
             }
           }
           for (const candidate of surplus) {
-            existingPrompts.add(normalizeSearchText(candidate.prompt));
+            noteExistingPrompt(candidate);
             bankedExternalIds.add(candidate.externalId);
           }
         }
@@ -2183,7 +2211,7 @@ async function prepareSessionWithinBudget(
           bankedExternalIds,
         );
         for (const candidate of picked) {
-          existingPrompts.add(normalizeSearchText(candidate.prompt));
+          noteExistingPrompt(candidate);
         }
         if (picked.length > 0) {
           assertProfileTokenCurrent(token);
@@ -2290,7 +2318,7 @@ async function prepareSessionWithinBudget(
             Math.min(10, aiAllowance),
           );
           for (const draft of picked) {
-            existingPrompts.add(normalizeSearchText(draft.prompt));
+            noteExistingPrompt(draft);
           }
           if (picked.length > 0) {
             assertProfileTokenCurrent(token);

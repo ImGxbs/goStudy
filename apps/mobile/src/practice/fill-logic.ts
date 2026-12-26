@@ -47,6 +47,7 @@ import {
 } from "@study-platform/discovery";
 
 import { FIXATION_COUNT, FIXATION_QUOTA, quotaDeficit, type PracticeMode } from "./practice-logic";
+import { seedCountKey } from "./seed-count-logic";
 
 /* Fixação loading-loop fix (2026-12-23, external ETEC user) -------
  * A vestibulinho Fixação used to sit on the spinner for the whole
@@ -830,7 +831,7 @@ export function selectSeedCandidates(
   plan: ExpandedQueryPlan,
   options: {
     excludeExternalIds: ReadonlySet<string>;
-    excludePrompts: ReadonlySet<string>;
+    excludePromptHashes: ReadonlySet<string>;
     normalizePrompt: (prompt: string) => string;
     cap?: number;
   },
@@ -847,9 +848,9 @@ export function selectSeedCandidates(
     if (candidate.type !== wantedType) return false;
     if (options.excludeExternalIds.has(candidate.externalId)) return false;
     if (
-      options.excludePrompts.has(
-        (candidate as { promptKey?: string }).promptKey ??
-          options.normalizePrompt(candidate.prompt),
+      options.excludePromptHashes.has(
+        (candidate as { promptHash?: string }).promptHash ??
+          seedCountKey(options.normalizePrompt(candidate.prompt)),
       )
     ) {
       return false;
@@ -878,7 +879,7 @@ export function selectUnofficialSeedCandidates(
   plan: UnofficialFillPlan,
   options: {
     excludeExternalIds: ReadonlySet<string>;
-    excludePrompts: ReadonlySet<string>;
+    excludePromptHashes: ReadonlySet<string>;
     normalizePrompt: (prompt: string) => string;
     seed: string;
     cap?: number;
@@ -894,9 +895,9 @@ export function selectUnofficialSeedCandidates(
     if (candidate.providerId !== plan.providerId) return false;
     if (options.excludeExternalIds.has(candidate.externalId)) return false;
     if (
-      options.excludePrompts.has(
-        (candidate as { promptKey?: string }).promptKey ??
-          options.normalizePrompt(candidate.prompt),
+      options.excludePromptHashes.has(
+        (candidate as { promptHash?: string }).promptHash ??
+          seedCountKey(options.normalizePrompt(candidate.prompt)),
       )
     ) {
       return false;

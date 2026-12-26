@@ -306,7 +306,25 @@ interface Prepared {
   alternativeTokens: Set<string>;
 }
 
+/**
+ * Prepared dedup views cached by object identity: materializing a
+ * past-exam booklet saves group-by-group against one bank snapshot,
+ * and re-normalizing/tokenizing the whole bank per group was the
+ * visible delay before the first question (2026-12-26). Question
+ * rows are immutable snapshots in the app; a mutated prompt needs
+ * a new object (every save path already creates one).
+ */
+const preparedCache = new WeakMap<DedupQuestionLike, Prepared>();
+
 function prepare(question: DedupQuestionLike): Prepared {
+  const cached = preparedCache.get(question);
+  if (cached) return cached;
+  const prepared = prepareUncached(question);
+  preparedCache.set(question, prepared);
+  return prepared;
+}
+
+function prepareUncached(question: DedupQuestionLike): Prepared {
   const stem = normalizeQuestionStem(question.prompt);
   const tokens = stem ? stem.split(" ") : [];
   const shingles = new Set<string>();

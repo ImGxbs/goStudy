@@ -20,6 +20,7 @@ import {
   shouldSkipFixationAi,
   type FillNeed,
 } from "./fill-logic";
+import { seedCountKey } from "./seed-count-logic";
 
 function need(overrides: Partial<FillNeed> = {}): FillNeed {
   return {
@@ -699,7 +700,7 @@ describe("Fixação fill guarantee (Slice 2, 2026-12-23)", () => {
 describe("embedded seed leg selection", () => {
   const noExclude = {
     excludeExternalIds: new Set<string>(),
-    excludePrompts: new Set<string>(),
+    excludePromptHashes: new Set<string>(),
     normalizePrompt: (prompt: string) => prompt.toLowerCase(),
   };
 
@@ -763,7 +764,7 @@ describe("embedded seed leg selection", () => {
     const first = selectSeedCandidates(pool, needs, plan, {
       ...noExclude,
       excludeExternalIds: new Set(["seed:1"]),
-      excludePrompts: new Set([pool[2]!.prompt.toLowerCase()]),
+      excludePromptHashes: new Set([seedCountKey(pool[2]!.prompt.toLowerCase())]),
     });
     expect(first.map((entry) => entry.externalId)).not.toContain("seed:1");
     expect(first.map((entry) => entry.externalId)).not.toContain("seed:2");
@@ -895,7 +896,7 @@ describe("embedded seed leg selection", () => {
 describe("annulled candidates never fill drawn modes (2026-12-26)", () => {
   const noExclude = {
     excludeExternalIds: new Set<string>(),
-    excludePrompts: new Set<string>(),
+    excludePromptHashes: new Set<string>(),
     normalizePrompt: (prompt: string) => prompt.toLowerCase(),
   };
 

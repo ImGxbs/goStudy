@@ -419,60 +419,64 @@ function RichImage({
           </Pressable>
         ) : null}
       </View>
-      <Modal
-        visible={fullscreen}
-        animationType="slide"
-        onRequestClose={() => setFullscreen(false)}
-        accessibilityViewIsModal
-      >
-        <View style={styles.fullscreenRoot}>
-          <ScrollView
-            style={styles.fullscreenScroll}
-            contentContainerStyle={styles.fullscreenContent}
-            maximumZoomScale={3}
-            minimumZoomScale={1}
-            centerContent
-            bouncesZoom
-          >
-            <ScrollView horizontal centerContent>
-              <Pressable
-                onPress={() => {
-                  // Android has no ScrollView pinch zoom: double-tap
-                  // toggles scale (iOS pinch works via maximumZoomScale).
-                  const now = Date.now();
-                  if (now - lastTapRef.current < 300) {
-                    setZoomScale((scale) => toggledZoomScale(scale));
-                    lastTapRef.current = 0;
-                  } else {
-                    lastTapRef.current = now;
-                  }
-                }}
-                accessibilityRole="image"
-                accessibilityLabel={label}
-                accessibilityHint={t("common.imageZoomHint")}
-              >
-                {sourceUri ? (
-                  <Image
-                    source={{ uri: sourceUri }}
-                    style={styles.fullscreenImage}
-                    resizeMode="contain"
-                    accessibilityLabel={label}
-                  />
-                ) : null}
-              </Pressable>
+      {/* Mounted only while open: a figure-dense question mounts up
+          to 8 RichImages, each previously carrying a Modal subtree. */}
+      {fullscreen ? (
+        <Modal
+          visible={fullscreen}
+          animationType="slide"
+          onRequestClose={() => setFullscreen(false)}
+          accessibilityViewIsModal
+        >
+          <View style={styles.fullscreenRoot}>
+            <ScrollView
+              style={styles.fullscreenScroll}
+              contentContainerStyle={styles.fullscreenContent}
+              maximumZoomScale={3}
+              minimumZoomScale={1}
+              centerContent
+              bouncesZoom
+            >
+              <ScrollView horizontal centerContent>
+                <Pressable
+                  onPress={() => {
+                    // Android has no ScrollView pinch zoom: double-tap
+                    // toggles scale (iOS pinch works via maximumZoomScale).
+                    const now = Date.now();
+                    if (now - lastTapRef.current < 300) {
+                      setZoomScale((scale) => toggledZoomScale(scale));
+                      lastTapRef.current = 0;
+                    } else {
+                      lastTapRef.current = now;
+                    }
+                  }}
+                  accessibilityRole="image"
+                  accessibilityLabel={label}
+                  accessibilityHint={t("common.imageZoomHint")}
+                >
+                  {sourceUri ? (
+                    <Image
+                      source={{ uri: sourceUri }}
+                      style={styles.fullscreenImage}
+                      resizeMode="contain"
+                      accessibilityLabel={label}
+                    />
+                  ) : null}
+                </Pressable>
+              </ScrollView>
             </ScrollView>
-          </ScrollView>
-          <Pressable
-            onPress={() => setFullscreen(false)}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.imageCloseFullscreen")}
-            style={styles.closeButton}
-            hitSlop={8}
-          >
-            <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
-          </Pressable>
-        </View>
-      </Modal>
+            <Pressable
+              onPress={() => setFullscreen(false)}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.imageCloseFullscreen")}
+              style={styles.closeButton}
+              hitSlop={8}
+            >
+              <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
+            </Pressable>
+          </View>
+        </Modal>
+      ) : null}
     </Entrance>
   );
 }
@@ -794,7 +798,15 @@ export const RichText = memo(function RichText({
   const preview = numberOfLines !== undefined;
   const imageMaxHeight = richTextImageMaxHeight(numberOfLines, maxImageHeight);
   const segments = useMemo(() => limitPreviewImages(parseRichText(text), preview), [text, preview]);
-  const hasImages = segments.some((segment) => segment.kind === "image");
+  const imageCount = segments.filter((segment) => segment.kind === "image").length;
+  const hasImages = imageCount > 0;
+  // Height budget per text, not per image (COTUCA audit 2026-12-26):
+  // one alternative can stack 4 figure crops; capping each at the
+  // full maxHeight made 600dp+ alternatives and giant layers.
+  const perImageMaxHeight =
+    imageCount <= 1
+      ? imageMaxHeight
+      : Math.max(80, Math.floor((imageMaxHeight * 1.5) / imageCount));
 
   if (!hasImages) {
     return (
@@ -815,7 +827,7 @@ export const RichText = memo(function RichText({
             key={[index, segment.url].join(":")}
             url={segment.url}
             alt={segment.alt}
-            maxHeight={imageMaxHeight}
+            maxHeight={perImageMaxHeight}
             declaredWidth={segment.width}
             declaredHeight={segment.height}
             tapToExpand={imageTapToExpand && !preview}

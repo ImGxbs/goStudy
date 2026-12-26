@@ -24,7 +24,7 @@ import {
   logBestEffortFailure,
 } from "../src/services/diagnostics-service";
 import type { DatabaseRecoveryState } from "../src/services/db-recovery-logic";
-import { applyDeviceProfile, isLowEndModeActive } from "../src/services/device-profile-service";
+import { applyDeviceProfile } from "../src/services/device-profile-service";
 import { ensureDatabaseReady, subscribeDatabaseRecovery } from "../src/services/profile-service";
 import { applyStoredSettings } from "../src/services/settings-service";
 import {
@@ -69,23 +69,14 @@ function RootNavigator() {
     logDiagnostic("info", "app_boot");
     const unsubscribe = subscribeDatabaseRecovery(setRecovery);
     void ensureDatabaseReady().then(setRecovery);
-    // Warm the embedded question seed right after first
-    // interactions (perf, Gabriel 2026-12-25): the Praticar hub no
-    // longer waits for decode (precomputed counts), but the first
-    // session/bank still benefits. Starting at 2.5s arrived too
-    // late for a direct tap; sliced decode runs beside Home, with
-    // smaller slices on low-end phones. Failure is silent.
-    const warm = setTimeout(() => {
-      // Low-end: do not retain the full decoded bank from boot;
-      // Praticar intent (mode tap/start) warms it when needed.
-      if (isLowEndModeActive()) return;
-      void import("../src/practice/question-seed-logic")
-        .then((module) => module.warmQuestionSeedCandidates(false))
-        .catch(() => undefined);
-    }, 350);
+    // No boot warmup of the embedded seed (COTUCA reload audit
+    // 2026-12-26): at 21k questions the decoded candidates are
+    // retained for the whole run, and decoding at 350 ms competed
+    // with first interactions for JS thread + heap in Expo Go.
+    // The Praticar hub warms on mount (precomputed counts keep the
+    // hub itself instant), so intent still starts decode early.
     return () => {
       unsubscribe();
-      clearTimeout(warm);
     };
   }, []);
   const reduced = useReducedMotion();

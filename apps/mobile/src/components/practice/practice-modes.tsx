@@ -40,6 +40,7 @@ import {
   createExamWithQuestions,
   loadPracticeModesData,
   prepareSession,
+  releaseSeedFillMemory,
   type ModeSelection,
   type PracticeModesData,
   type PreparedSession,
@@ -260,10 +261,14 @@ export function PracticeModes({
   // must never clobber a newer view (cancel -> home -> start again).
   const prepareGeneration = useRef(0);
   // M4: leaving the tab mid-prepare cancels the fill chain.
+  // Leaving Praticar also drops the decoded-seed retention: the
+  // 22k bank must not ride along into other surfaces (OOM crash
+  // opening Provas anteriores, 2026-12-26).
   useEffect(
     () => () => {
       prepareGeneration.current += 1;
       prepareAbort.current?.abort();
+      releaseSeedFillMemory();
     },
     [],
   );
@@ -466,9 +471,10 @@ export function PracticeModes({
 
   const openMode = useCallback(
     (mode: PracticeMode) => {
-      // Choosing a mode is the intent signal: warm the embedded
-      // bank while the student picks subject/module/track.
-      warmQuestionSeedCandidates(isLowEndModeActive());
+      // No warmup on mode choice: decoding the full seed while the
+      // student is still picking subject/module/track retained
+      // ~32M chars before any question existed (OOM, 2026-12-26).
+      // start() warms beside actual session preparation.
       if (mode === "daily" || mode === "review") void start(mode, {});
       else setView({ kind: "setup", mode });
     },
@@ -1456,16 +1462,34 @@ function SessionView({
   // Crash breadcrumb (local diagnostics only, no content): if the
   // process reloads/crashes while loading a question, the last
   // question_rendered entry names it exactly instead of guesswork.
+  const questionTexts = [
+    question.prompt,
+    ...(question.type === "multiple_choice" ? question.payload.options : []),
+  ];
+  const questionImageCount = questionTexts.reduce(
+    (sum, text) => sum + (text.match(/\.(?:png|jpe?g|gif|webp)(?:[?#\s)\]]|$)/gi) ?? []).length,
+    0,
+  );
+  const questionChars = questionTexts.reduce((sum, text) => sum + text.length, 0);
+  // Figure-dense/long questions swap instantly (no exiting overlay
+  // duplicating every RichImage); COTUCA reload audit 2026-12-26.
+  const questionHeavy = questionImageCount >= 2 || questionChars > 2500;
   useEffect(() => {
-    const imageCount = (question.prompt.match(/\.(?:png|jpe?g|gif|webp)(?:[?#\s)\]]|$)/gi) ?? [])
-      .length;
     logDiagnostic(
       "info",
       "question_rendered",
       undefined,
-      `${session.mode} ${index + 1}/${session.questions.length} id=${question.id} banca=${question.banca ?? "-"} year=${question.examYear ?? "-"} chars=${question.prompt.length} images=${imageCount}`,
+      `${session.mode} ${index + 1}/${session.questions.length} id=${question.id} banca=${question.banca ?? "-"} year=${question.examYear ?? "-"} chars=${questionChars} images=${questionImageCount} heavy=${questionHeavy ? 1 : 0}`,
     );
-  }, [index, question, session.mode, session.questions.length]);
+  }, [
+    index,
+    question,
+    questionChars,
+    questionHeavy,
+    questionImageCount,
+    session.mode,
+    session.questions.length,
+  ]);
   const draft = drafts[question.id] ?? emptyDraft(question);
   const attempt = attempts[question.id] ?? null;
   const answeredCount = session.questions.filter(
@@ -1944,6 +1968,7 @@ function SessionView({
       ) : null}
       <QuestionSwap
         swapKey={question.id}
+        heavy={questionHeavy}
         items={[
           <QuestionStemCard
             key={STEM_ITEM_KEY}

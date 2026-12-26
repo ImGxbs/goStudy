@@ -161,15 +161,30 @@ function canonicalBancaNameUncached(raw: string): string | null {
 }
 
 const metadataCache = new WeakMap<Question, QuestionMetadata>();
-const promptHaystackCache = new WeakMap<Question, string>();
-
 /**
- * Seed the search haystack from an already-normalized prompt
- * (question seed decode precomputes it), so the first bank search
- * does not re-normalize 18k prompts.
+ * Normalized-prompt search haystacks, bounded by total chars.
+ * An unbounded per-question cache retained a second copy of
+ * every stem (~10M chars at 22k seed rows) for the app run and
+ * helped OOM-crash Expo Go (2026-12-26); eviction only costs a
+ * re-normalize on the next search pass.
  */
-export function primePromptHaystack(question: Question, normalizedPrompt: string): void {
-  promptHaystackCache.set(question, normalizedPrompt);
+const PROMPT_HAYSTACK_CACHE_MAX_CHARS = 2_000_000;
+const promptHaystackCache = new Map<Question, string>();
+let promptHaystackCacheChars = 0;
+
+function promptHaystack(question: Question): string {
+  const cached = promptHaystackCache.get(question);
+  if (cached !== undefined) return cached;
+  const haystack = normalizeSearchText(question.prompt);
+  promptHaystackCache.set(question, haystack);
+  promptHaystackCacheChars += haystack.length;
+  while (promptHaystackCacheChars > PROMPT_HAYSTACK_CACHE_MAX_CHARS) {
+    const oldest = promptHaystackCache.keys().next().value as Question | undefined;
+    if (!oldest) break;
+    promptHaystackCacheChars -= promptHaystackCache.get(oldest)?.length ?? 0;
+    promptHaystackCache.delete(oldest);
+  }
+  return haystack;
 }
 
 export function questionMetadata(question: Question): QuestionMetadata {
@@ -304,25 +319,15 @@ function activePredicates(
     if (active) predicates.push({ key, test });
   };
   add("search", terms.length > 0, (q) => {
-    // Normalized prompt cached per question object: re-normalizing
-    // 18k prompts per keystroke froze the bank search.
-    let haystack = promptHaystackCache.get(q);
-    if (haystack === undefined) {
-      haystack = normalizeSearchText(q.prompt);
-      promptHaystackCache.set(q, haystack);
-    }
-    return terms.every((term) => haystack!.includes(term));
+    const haystack = promptHaystack(q);
+    return terms.every((term) => haystack.includes(term));
   });
   add("subjectId", filters.subjectId !== null, (q) => q.subjectId === filters.subjectId);
   add("topicId", filters.topicId !== null, (q) => q.topicId === filters.topicId);
   add("difficulty", filters.difficulty !== null, (q) => q.difficulty === filters.difficulty);
   add("type", filters.type !== null, (q) => q.type === filters.type);
   const targetBanca = canonicalBancaName(filters.banca);
-  add(
-    "banca",
-    filters.banca !== null,
-    (q) => questionMetadata(q).banca === targetBanca,
-  );
+  add("banca", filters.banca !== null, (q) => questionMetadata(q).banca === targetBanca);
   add(
     "provenanceTier",
     (filters.provenanceTier ?? null) !== null,
@@ -471,10 +476,7 @@ export function facetedFilterCounts(input: {
       if (state?.wrong) bump(counters.states, "wrong");
     }
     if (passesExcept("commentary")) {
-      bump(
-        counters.commentary,
-        hasCommentary(question, cachedCommentaryIds) ? "with" : "without",
-      );
+      bump(counters.commentary, hasCommentary(question, cachedCommentaryIds) ? "with" : "without");
     }
     if (passesExcept("tagId")) {
       for (const tagId of tagsByQuestion.get(question.id) ?? []) bump(counters.tags, tagId);
@@ -489,10 +491,7 @@ export function facetedFilterCounts(input: {
     difficulties: values(["easy", "medium", "hard"], counters.difficulties),
     types: values(types, counters.types),
     bancas: values(options.bancas, counters.bancas),
-    provenanceTiers: values(
-      ["official", "unofficial", "own", "ai"],
-      counters.provenanceTiers,
-    ),
+    provenanceTiers: values(["official", "unofficial", "own", "ai"], counters.provenanceTiers),
     years: values(options.examYears.map(String), counters.years),
     orgaos: values(options.orgaos, counters.orgaos),
     cargos: values(options.cargos, counters.cargos),

@@ -22,6 +22,7 @@ import {
   type PastExamCatalogEntry,
   type PreparedPastExam,
 } from "../../practice/past-exams-service";
+import { logDiagnostic } from "../../services/diagnostics-service";
 import type { PracticeData } from "../../services/learning-service";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme } from "../../theme-context";
@@ -103,8 +104,26 @@ export function PastExamsSection({
     try {
       const prepared = await preparePastExam(entry);
       if (prepared.questions.length < 5) throw new Error("too-few-materialized");
+      if (prepared.droppedNumbers.length > 0) {
+        // Local diagnostics only, no content: a booklet that
+        // opens short must name the dropped slots, not vanish.
+        logDiagnostic(
+          "warn",
+          "past_exam_slots_dropped",
+          undefined,
+          `${entry.id} dropped=${prepared.droppedNumbers.join(",")}`,
+        );
+      }
       await onStart(prepared);
-    } catch {
+    } catch (error) {
+      // Never a silent generic failure again (2026-12-26: some
+      // booklets simply did not open): name the booklet locally.
+      logDiagnostic(
+        "error",
+        "past_exam_start_failed",
+        error,
+        `${entry.id} available=${entry.available}`,
+      );
       setStartFailed(true);
     } finally {
       setStartingId(null);

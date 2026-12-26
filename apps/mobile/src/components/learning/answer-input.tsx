@@ -426,7 +426,7 @@ export function AnswerKeyView({ question }: { question: Question }) {
           </Text>
         </View>
         {lines.map((line, index) => (
-          <RichText key={index} text={line} style={styles.line} />
+          <RichText key={index} text={line} style={styles.line} maxImageHeight={220} />
         ))}
         {/* R2.3: post-answer only (this view never renders pre-attempt). */}
         <ReadAloudButton text={lines.join(". ")} title={t("practice.answerKey")} />

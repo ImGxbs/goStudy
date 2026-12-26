@@ -360,13 +360,25 @@ export interface SaveQuestionCandidatesReport {
 export async function saveQuestionCandidatesWithReport(
   candidates: readonly QuestionCandidate[],
   target: SaveTarget,
+  options?: {
+    /**
+     * Bank snapshot the caller already holds (past-exam booklet
+     * materialization saves subject group by subject group):
+     * re-listing + re-normalizing the whole bank per group was
+     * the delay before the first question. The caller must fold
+     * each report's questions back into the snapshot.
+     */
+    existingQuestions?: readonly Question[];
+  },
 ): Promise<SaveQuestionCandidatesReport> {
   const token = captureProfileToken();
   const { subjectId, topicId } = await resolveSaveTarget(target);
   // Fail closed (audit 2026-12-24): without the bank snapshot
   // dedup cannot run, and saving anyway would duplicate the bank.
   // Callers treat this as a fill failure / save error.
-  const existing = await listQuestions({ includeQualityFlagged: true });
+  const existing = options?.existingQuestions
+    ? [...options.existingQuestions]
+    : await listQuestions({ includeQualityFlagged: true });
   const externalIds = existingExternalIds(existing);
   const wrappers = candidates.map((candidate) => ({
     ...candidateDedupView(candidate),

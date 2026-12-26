@@ -62,6 +62,7 @@ import {
   isSeedQuestionId,
   loadQuestionSeedCandidates,
   mergeBankPool,
+  releaseQuestionSeedMemory,
   seedCandidateToCandidate,
   type SeedBank,
 } from "../../practice/question-seed-logic";
@@ -327,6 +328,10 @@ export function QuestionBank({
     }
     return seedLoadRef.current;
   };
+  // Leaving the bank drops the decoded seed + virtual bank
+  // retention (OOM crash, 2026-12-26); returning re-decodes.
+  useEffect(() => () => releaseQuestionSeedMemory(), []);
+
   useEffect(() => {
     seedLoadRef.current = null;
     let alive = true;

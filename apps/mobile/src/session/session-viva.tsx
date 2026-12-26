@@ -10,14 +10,7 @@
  * under reduced motion / low-end. Hooks are unconditional.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  View,
-  type ColorValue,
-} from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, View, type ColorValue } from "react-native";
 import { Text } from "../components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -270,6 +263,14 @@ interface QuestionSwapProps {
   swapKey: string;
   /** At most 4 staggered blocks (stem, options, feedback, action). */
   items: ReactNode[];
+  /**
+   * Figure-dense/long question (COTUCA reload audit 2026-12-26):
+   * the exiting overlay re-mounts the previous question whole, so
+   * a heavy question on either side of the swap would double the
+   * mounted RichImages/bitmaps during the transition. Heavy swaps
+   * are instant, like reduced motion.
+   */
+  heavy?: boolean;
 }
 
 /**
@@ -279,19 +280,26 @@ interface QuestionSwapProps {
  * animation never gates the next tap. Progress bar and action pill
  * live outside this swap and persist. Reduced/low-end: instant.
  */
-export function QuestionSwap({ swapKey, items }: QuestionSwapProps) {
+export function QuestionSwap({ swapKey, items, heavy = false }: QuestionSwapProps) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
+  const reduced = reducedMotion || lowEnd || heavy;
   const [exiting, setExiting] = useState<{ key: string; items: ReactNode[] } | null>(null);
-  const previousRef = useRef<{ key: string; items: ReactNode[] }>({ key: swapKey, items });
+  const previousRef = useRef<{ key: string; items: ReactNode[]; heavy: boolean }>({
+    key: swapKey,
+    items,
+    heavy,
+  });
   const enter = useRef(new Animated.Value(1)).current;
   const exit = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const previous = previousRef.current;
-    previousRef.current = { key: swapKey, items };
-    if (previous.key === swapKey || reduced) return;
+    previousRef.current = { key: swapKey, items, heavy };
+    if (previous.key === swapKey || reduced || previous.heavy) {
+      setExiting(null);
+      return;
+    }
     setExiting(previous);
     enter.setValue(0);
     exit.setValue(0);
@@ -312,7 +320,13 @@ export function QuestionSwap({ swapKey, items }: QuestionSwapProps) {
     animation.start(({ finished }) => {
       if (finished) setExiting(null);
     });
-    return () => animation.stop();
+    // Safety: an interrupted animation must never leave the exiting
+    // copy mounted (it duplicates every image of the old question).
+    const safety = setTimeout(() => setExiting(null), 600);
+    return () => {
+      animation.stop();
+      clearTimeout(safety);
+    };
     // items identity changes every render; only swapKey drives motion.
   }, [swapKey, reduced]);
   const renderItems = (blocks: ReactNode[], animated: boolean) =>

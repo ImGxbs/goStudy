@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildPastExamCatalog,
+  isolateBatchFailures,
   parsePastExamRef,
   pastExamRefFromExplanation,
   pastExamTimeLimitSeconds,
@@ -346,5 +347,127 @@ describe("COTUCA complete objective booklets (2026-12-26)", () => {
     const rows = seed.filter((c) => c.bancaNome === "COTUCA");
     expect(rows).toHaveLength(600);
     expect(rows.filter((c) => c.annulled)).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("past-exam slot index (memory root fix, 2026-12-26)", () => {
+  it("index catalog is identical to the full-seed catalog", async () => {
+    const seedLogic = await import("./question-seed-logic");
+    const index = await import("./past-exams-index");
+    expect(index.PAST_EXAM_INDEX_SEED_TOTAL).toBe(seedLogic.QUESTION_SEED_COUNT);
+    expect(index.PAST_EXAM_INDEX_CHUNKS).toBe(seedLogic.QUESTION_SEED_CHUNK_COUNT);
+
+    const fromIndex = buildPastExamCatalog(
+      index.PAST_EXAM_INDEX_ENTRIES.split("\n")
+        .filter(Boolean)
+        .map((line) => {
+          const [, banca, year, source, annulled, externalId] = line.split("\t");
+          return {
+            item: externalId!,
+            externalId: externalId!,
+            bancaNome: index.PAST_EXAM_INDEX_BANCAS[Number(banca)] ?? null,
+            year: Number(year) || null,
+            sourceUrl:
+              Number(source) >= 0 ? (index.PAST_EXAM_INDEX_SOURCES[Number(source)] ?? null) : null,
+            annulled: annulled === "1",
+          };
+        }),
+    );
+
+    const seed = await seedLogic.loadQuestionSeedCandidates();
+    const fromSeed = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+
+    expect(fromIndex).toEqual(fromSeed);
+    expect(fromIndex.length).toBeGreaterThan(300);
+  }, 60_000);
+
+  it("decodes only the referenced rows and drops stale refs", async () => {
+    const seedLogic = await import("./question-seed-logic");
+    const index = await import("./past-exams-index");
+    // Force the chunk path (not the full-bank cache).
+    seedLogic.releaseQuestionSeedMemory();
+    const cotucaRefs = index.PAST_EXAM_INDEX_ENTRIES.split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"))
+      .filter((fields) => index.PAST_EXAM_INDEX_BANCAS[Number(fields[1])] === "COTUCA")
+      .slice(0, 36)
+      .map((fields) => ({ chunkIndex: Number(fields[0]), externalId: fields[5]! }));
+    expect(cotucaRefs).toHaveLength(36);
+    expect(new Set(cotucaRefs.map((ref) => ref.chunkIndex)).size).toBe(1);
+
+    const decoded = await seedLogic.loadQuestionSeedCandidatesByRef([
+      ...cotucaRefs,
+      { chunkIndex: cotucaRefs[0]!.chunkIndex, externalId: "official:cotuca-2099-q1-stale" },
+    ]);
+    expect(decoded.size).toBe(36);
+    for (const ref of cotucaRefs) {
+      expect(decoded.get(ref.externalId)?.externalId).toBe(ref.externalId);
+      expect(decoded.get(ref.externalId)?.bancaNome).toBe("COTUCA");
+    }
+    expect(decoded.has("official:cotuca-2099-q1-stale")).toBe(false);
+  }, 60_000);
+});
+
+describe("booklets that did not open (2026-12-26)", () => {
+  it("isolates one bad slot instead of failing the whole group", async () => {
+    const saveBatch = async (items: readonly string[]) => {
+      if (items.includes("bad")) throw new Error("option too long");
+      return items.length;
+    };
+    let refreshed = 0;
+    const { saved, failures } = await isolateBatchFailures(
+      ["q1", "bad", "q3"],
+      saveBatch,
+      async () => {
+        refreshed += 1;
+      },
+    );
+    expect(refreshed).toBe(1);
+    expect(saved.map((entry) => entry.items)).toEqual([["q1"], ["q3"]]);
+    expect(failures.map((failure) => failure.item)).toEqual(["bad"]);
+
+    const clean = await isolateBatchFailures(["q1", "q2"], saveBatch);
+    expect(clean.saved).toEqual([{ items: ["q1", "q2"], result: 2 }]);
+    expect(clean.failures).toEqual([]);
+
+    const single = await isolateBatchFailures(["bad"], saveBatch);
+    expect(single.saved).toEqual([]);
+    expect(single.failures.map((failure) => failure.item)).toEqual(["bad"]);
+  });
+
+  it("repaired ENEM Q45 rows carry no redação contamination", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    // Whole seed: nothing the question schema would reject.
+    for (const row of seed) {
+      expect(row.prompt.trim().length).toBeLessThanOrEqual(10_000);
+      if (row.type === "multiple_choice") {
+        for (const option of (row.payload as { options: string[] }).options) {
+          expect(option.trim().length).toBeLessThanOrEqual(2_000);
+          expect(option).not.toContain("INSTRUÇÕES PARA A REDAÇÃO");
+          expect(option).not.toContain("PROPOSTA 1 REDAÇÃO");
+        }
+      }
+    }
+    const byId = new Map(seed.map((row) => [row.externalId, row]));
+    const enem2022 = byId.get("official:enem-inep-2022-d1-azul-q045-76140db3")!;
+    expect((enem2022.payload as { options: string[] }).options[4]).toBe(
+      "integração de referenciais culturais de diferentes origens, criando uma nova combinação estética.",
+    );
+    const enem2021 = byId.get("official:enem-inep-2021-d1-azul-q045-b88acc9e")!;
+    expect(enem2021.prompt).not.toContain("INSTRUÇÕES PARA A REDAÇÃO");
+    expect(enem2021.prompt.trimEnd().endsWith("buscam")).toBe(true);
+    expect((unicamp.payload as { options: string[] }).options[3]).not.toContain("PROPOSTA");
   }, 60_000);
 });

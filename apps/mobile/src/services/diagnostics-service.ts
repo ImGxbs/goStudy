@@ -41,13 +41,20 @@ async function loadEntries(): Promise<DiagnosticEntry[]> {
   return entries;
 }
 
+let persistScheduled = false;
+
 function persist(): Promise<void> {
-  const snapshot = entries ?? [];
+  // Coalesce (COTUCA audit 2026-12-26): rapid question navigation
+  // queued one full-file rewrite per breadcrumb. Latest snapshot
+  // wins; a write already in flight re-checks for newer entries.
+  if (persistScheduled) return writeChain;
+  persistScheduled = true;
   writeChain = writeChain.then(async () => {
+    persistScheduled = false;
     try {
       const file = diagnosticsFile();
       if (!file.exists) file.create();
-      await file.write(JSON.stringify(snapshot));
+      await file.write(JSON.stringify(entries ?? []));
     } catch {
       // Diagnostics must never surface as an app failure.
     }

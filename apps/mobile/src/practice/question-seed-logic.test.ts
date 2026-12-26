@@ -158,6 +158,34 @@ describe("annulled seed rows (past exams 2026-12-26)", () => {
     }
   });
 
+  it("quarantines an option past the schema limit instead of killing materialization", () => {
+    // Regression (2026-12-26): ENEM Q45 options swallowed the
+    // redação instructions (2.8k-4.2k chars > optionText max
+    // 2000), createQuestion threw, and the whole booklet failed
+    // to open. Decode must reject such a row up front.
+    const tuple = [
+      4,
+      "official:enem-inep-2022-d1-azul-q045-test",
+      0,
+      "Questão de artes?",
+      0,
+      ["A", "B", "C", "D", "E".repeat(2_001), 4],
+      "ENEM 2022",
+      5,
+      "https://example.org/prova.pdf",
+      "ENEM",
+      2022,
+      "artes",
+      null,
+      0,
+      "ENEM",
+      null,
+      null,
+    ];
+    const gz = gzipSync(Buffer.from(JSON.stringify(tuple)));
+    expect(decodeQuestionSeedPart(gz.toString("base64"))).toHaveLength(0);
+  });
+
   it("keeps annulled slots out of the virtual bank and merged pool", () => {
     const bank = buildSeedBank({
       candidates: [
@@ -252,8 +280,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(3050);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(2825);
+    expect(imageRefs).toHaveLength(3814);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(3540);
     expect(
       imageRefs.every(
         (u) =>
@@ -263,7 +291,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(2638);
+    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3277);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")

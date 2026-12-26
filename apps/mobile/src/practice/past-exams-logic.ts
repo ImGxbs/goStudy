@@ -184,13 +184,16 @@ function knownFormat(
     if (year === 2023) return { expected: 40, durationMinutes: 210, firstNumber: 1 };
   }
   if (bancaNome === "UNICAMP") {
-    // Vestibular indígena: 50. Regular 1ª fase: 48 (2011-2014),
-    // 90 (2015-2020), 72 (2021+).
+    // Vestibular indígena: 50 (cover durations conflict with
+    // the resolução in some editions, so duration stays null).
+    // Regular 1ª fase: 48 (2011-2014), 90 (2015-2020), 72
+    // (2021+, both 2021 days in 240 minutes, else 300).
     if (/indigena|vi\d{4}/.test(groupKey)) {
       return { expected: 50, durationMinutes: null, firstNumber: 1 };
     }
     if (year <= 2014) return { expected: 48, durationMinutes: 300, firstNumber: 1 };
     if (year <= 2020) return { expected: 90, durationMinutes: 300, firstNumber: 1 };
+    if (year === 2021) return { expected: 72, durationMinutes: 240, firstNumber: 1 };
     return { expected: 72, durationMinutes: 300, firstNumber: 1 };
   }
   const format = KNOWN_FORMATS[bancaNome];
@@ -339,6 +342,49 @@ export function pastExamTimeLimitSeconds(entry: {
     };
   }
   return { seconds: entry.available * 3 * 60, kind: "training" };
+}
+
+/**
+ * Materialize one subject group with per-question failure
+ * isolation (Gabriel, 2026-12-26: "algumas provas simplesmente
+ * não abrem"). Saving is batched for speed, but a single bad
+ * slot — e.g. an option that swallowed the redação pages and
+ * violates the question schema — used to throw out of the batch
+ * and kill the whole booklet opening. On batch failure, retry
+ * item by item: good slots save, the bad one is reported as a
+ * dropped slot, and the exam still opens. `onBatchFailure` lets
+ * the caller refresh its bank snapshot, because the failed batch
+ * may have saved a prefix before throwing.
+ */
+export async function isolateBatchFailures<TItem, TResult>(
+  items: readonly TItem[],
+  saveBatch: (items: readonly TItem[]) => Promise<TResult>,
+  onBatchFailure?: () => Promise<void>,
+): Promise<{
+  saved: { items: TItem[]; result: TResult }[];
+  failures: { item: TItem; error: unknown }[];
+}> {
+  try {
+    return { saved: [{ items: [...items], result: await saveBatch(items) }], failures: [] };
+  } catch (batchError) {
+    if (items.length <= 1) {
+      return {
+        saved: [],
+        failures: items.map((item) => ({ item, error: batchError })),
+      };
+    }
+    await onBatchFailure?.().catch(() => undefined);
+    const saved: { items: TItem[]; result: TResult }[] = [];
+    const failures: { item: TItem; error: unknown }[] = [];
+    for (const item of items) {
+      try {
+        saved.push({ items: [item], result: await saveBatch([item]) });
+      } catch (error) {
+        failures.push({ item, error });
+      }
+    }
+    return { saved, failures };
+  }
 }
 
 export function formatPastExamDuration(minutes: number): string {

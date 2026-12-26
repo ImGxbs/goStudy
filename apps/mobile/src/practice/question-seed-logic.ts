@@ -178,7 +178,7 @@ import {
 } from "@study-platform/discovery";
 
 import { decodeBase64 } from "../services/base64";
-import { primePromptHaystack } from "../refinement/refinement2a-logic";
+import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
 export const QUESTION_SEED_COUNT = 21_164;
@@ -218,13 +218,15 @@ export interface SeedCandidate {
    */
   annulled?: boolean;
   /**
-   * Precomputed once at decode (perf, Gabriel 2026-12-24 lag):
-   * normalized prompt for dedup against local rows and the
-   * merged-question quarantine flag. Counts/bank used to
-   * re-normalize + re-run the merged regex over all ~18k prompts
-   * on every Praticar/bank load, freezing the JS thread.
+   * Compact duplicate hash of the normalized prompt, precomputed
+   * once at decode. The normalized prompt itself used to be
+   * retained per row — a second ~10M-char copy of every stem that
+   * helped OOM-crash Expo Go at 22k rows (2026-12-26). Dedup only
+   * ever compares equality, so the 44-bit hash (same key as the
+   * counts index) is enough; search normalizes on demand into a
+   * bounded cache instead of priming one haystack per row.
    */
-  promptKey?: string;
+  promptHash?: string;
   merged?: boolean;
 }
 
@@ -392,7 +394,15 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
     if (
       options.length < 2 ||
       options.length > 10 ||
-      options.some((option) => typeof option !== "string" || option.trim().length === 0) ||
+      // Mirror the question schema (optionText max 2000): a row
+      // whose option swallowed following booklet pages (ENEM Q45
+      // + redação instructions, 2026-12-26) must quarantine at
+      // decode, never reach materialization and kill the whole
+      // booklet opening with a schema throw.
+      options.some(
+        (option) =>
+          typeof option !== "string" || option.trim().length === 0 || option.trim().length > 2_000,
+      ) ||
       (annulled
         ? correctIndex !== null
         : !Number.isInteger(correctIndex) ||
@@ -443,7 +453,7 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
   }
   const officialProvider = providerId === "expanded-bank" || providerId === "official-archive";
   return {
-    promptKey: normalizeSearchText(tuple[3]),
+    promptHash: seedCountKey(normalizeSearchText(tuple[3])),
     merged: isMergedQuestion(
       tuple[3],
       type === "multiple_choice" ? (payload as { options: string[] }).options : undefined,
@@ -503,6 +513,32 @@ export function decodeQuestionSeedPart(chunk: string): SeedCandidate[] {
 
 let cachedCandidates: SeedCandidate[] | null = null;
 let cachedLoad: Promise<SeedCandidate[]> | null = null;
+/**
+ * Bumped by releaseQuestionSeedMemory(): a decode that was in
+ * flight when memory was released still resolves for its caller,
+ * but must not re-retain the full bank behind their back.
+ */
+let seedCacheGeneration = 0;
+let seedBankCache: { key: string; bank: SeedBank } | null = null;
+
+const SEED_CHUNK_LOADERS: (() => Promise<Record<string, string>>)[] = [
+  () => import("./question-seed/chunk-0"),
+  () => import("./question-seed/chunk-1"),
+  () => import("./question-seed/chunk-2"),
+  () => import("./question-seed/chunk-3"),
+  () => import("./question-seed/chunk-4"),
+  () => import("./question-seed/chunk-5"),
+  () => import("./question-seed/chunk-6"),
+  () => import("./question-seed/chunk-7"),
+  () => import("./question-seed/chunk-8"),
+  () => import("./question-seed/chunk-9"),
+  () => import("./question-seed/chunk-10"),
+  () => import("./question-seed/chunk-11"),
+  () => import("./question-seed/chunk-12"),
+  () => import("./question-seed/chunk-13"),
+];
+
+export const QUESTION_SEED_CHUNK_COUNT = SEED_CHUNK_LOADERS.length;
 
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -551,11 +587,35 @@ export async function loadQuestionSeedCandidates(options?: {
   // decode, never two full-bank parses racing on the JS thread.
   // The first caller sets the slice size, so low-end warmup starts
   // early with small slices instead of freezing in large ones.
-  cachedLoad ??= loadQuestionSeedCandidatesOnce(options?.sliceSize).catch((error) => {
-    cachedLoad = null;
-    throw error;
-  });
+  if (!cachedLoad) {
+    const generation = seedCacheGeneration;
+    cachedLoad = loadQuestionSeedCandidatesOnce(options?.sliceSize)
+      .then((candidates) => {
+        if (generation === seedCacheGeneration) cachedCandidates = candidates;
+        return candidates;
+      })
+      .catch((error) => {
+        if (generation === seedCacheGeneration) cachedLoad = null;
+        throw error;
+      });
+  }
   return cachedLoad;
+}
+
+/**
+ * Drop every module-level seed retention (decoded candidates +
+ * virtual bank). The decoded bank is ~32M chars of strings; it
+ * must not ride along for the whole app run after the surface
+ * that needed it (bank / session fill) is gone — that retention
+ * is what OOM-crashed Expo Go when Provas anteriores then tried
+ * to decode on top of it (2026-12-26). Callers holding the array
+ * keep working; the next load re-decodes.
+ */
+export function releaseQuestionSeedMemory(): void {
+  seedCacheGeneration += 1;
+  cachedCandidates = null;
+  cachedLoad = null;
+  seedBankCache = null;
 }
 
 /** Background warmup for session/bank; never blocks the hub. */
@@ -565,24 +625,8 @@ export function warmQuestionSeedCandidates(lowEnd = false): void {
 
 async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCandidate[]> {
   const rowsPerSlice = Math.max(50, Math.min(400, Math.floor(sliceSize) || 250));
-  const loaders: (() => Promise<Record<string, string>>)[] = [
-    () => import("./question-seed/chunk-0"),
-    () => import("./question-seed/chunk-1"),
-    () => import("./question-seed/chunk-2"),
-    () => import("./question-seed/chunk-3"),
-    () => import("./question-seed/chunk-4"),
-    () => import("./question-seed/chunk-5"),
-    () => import("./question-seed/chunk-6"),
-    () => import("./question-seed/chunk-7"),
-    () => import("./question-seed/chunk-8"),
-    () => import("./question-seed/chunk-9"),
-    () => import("./question-seed/chunk-10"),
-    () => import("./question-seed/chunk-11"),
-    () => import("./question-seed/chunk-12"),
-    () => import("./question-seed/chunk-13"),
-  ];
   const candidates: SeedCandidate[] = [];
-  for (const load of loaders) {
+  for (const load of SEED_CHUNK_LOADERS) {
     const module = await loadSeedChunkWithRetry(load);
     await yieldToUi();
     const lines = decodeSeedPartLines(Object.values(module)[0] as string);
@@ -602,8 +646,74 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
       await yieldToUi();
     }
   }
-  cachedCandidates = candidates;
-  return cachedCandidates;
+  return candidates;
+}
+
+/** A seed row addressed by the past-exam index (chunk + external id). */
+export interface SeedCandidateRef {
+  externalId: string;
+  chunkIndex: number;
+}
+
+/**
+ * Decode ONLY the rows a past-exam booklet needs, from only the
+ * chunk(s) holding them (a complete booklet lives in 1 chunk,
+ * partials in at most 3). The rest of each chunk is scanned by
+ * external id without JSON-parsing prompts, nothing is retained
+ * in the full-bank cache, and a ref whose row vanished (stale
+ * index) simply yields no candidate — the slot is reported
+ * dropped, never filled with a wrong question.
+ */
+export async function loadQuestionSeedCandidatesByRef(
+  refs: readonly SeedCandidateRef[],
+): Promise<Map<string, SeedCandidate>> {
+  const wanted = new Map<string, SeedCandidate>();
+  if (refs.length === 0) return wanted;
+  if (cachedCandidates) {
+    const wantedIds = new Set(refs.map((ref) => ref.externalId));
+    for (const candidate of cachedCandidates) {
+      if (wantedIds.has(candidate.externalId) && !wanted.has(candidate.externalId)) {
+        wanted.set(candidate.externalId, candidate);
+      }
+    }
+    return wanted;
+  }
+  const refsByChunk = new Map<number, Set<string>>();
+  for (const ref of refs) {
+    const ids = refsByChunk.get(ref.chunkIndex) ?? new Set<string>();
+    ids.add(ref.externalId);
+    refsByChunk.set(ref.chunkIndex, ids);
+  }
+  for (const [chunkIndex, ids] of [...refsByChunk.entries()].sort((a, b) => a[0] - b[0])) {
+    const load = SEED_CHUNK_LOADERS[chunkIndex];
+    if (!load) continue;
+    const module = await loadSeedChunkWithRetry(load);
+    await yieldToUi();
+    const lines = decodeSeedPartLines(Object.values(module)[0] as string);
+    let scanned = 0;
+    for (const line of lines) {
+      if (!line) continue;
+      // Tuple JSON starts [provider,"externalId",...]: read the id
+      // without parsing the prompt/options of unwanted rows.
+      const idMatch = line.match(/^\[\d+,("(?:\\.|[^"\\])*")/);
+      if (!idMatch) continue;
+      let externalId: string;
+      try {
+        externalId = JSON.parse(idMatch[1]!) as string;
+      } catch {
+        continue;
+      }
+      if (!ids.has(externalId) || wanted.has(externalId)) continue;
+      const candidate = parseSeedLine(line);
+      if (candidate && candidate.externalId === externalId) {
+        wanted.set(externalId, candidate);
+      }
+      scanned += 1;
+      if (scanned % 50 === 0) await yieldToUi();
+    }
+    await yieldToUi();
+  }
+  return wanted;
 }
 
 export function isSeedQuestionId(id: string): boolean {
@@ -625,7 +735,6 @@ export interface SeedBank {
  * Candidates already saved locally (provenance ref) are excluded
  * so the merged pool never double-counts.
  */
-let seedBankCache: { key: string; bank: SeedBank } | null = null;
 
 export function buildSeedBank(input: {
   candidates: readonly SeedCandidate[];
@@ -641,7 +750,8 @@ export function buildSeedBank(input: {
     input.profileId,
     input.candidates.length,
     input.subjects.map((subject) => `${subject.id}:${subject.name}`).join("|"),
-    [...savedExternalIds].sort().join("|"),
+    seedCountKey([...savedExternalIds].sort().join("|")),
+    savedExternalIds.size,
   ].join("::");
   if (seedBankCache?.key === cacheKey) return seedBankCache.bank;
   const localByName = new Map(
@@ -703,12 +813,15 @@ export function buildSeedBank(input: {
   // question (same stem+options) is excluded even when its
   // external id differs. Key keeps raw options so sign variants
   // ("-2" vs "2") stay distinct.
+  // Compact hash keys only: the previous prompt+options string
+  // keys materialized ~16M chars retained in the winner map for
+  // the whole build (memory audit 2026-12-26).
   let noPromptCount = 0;
   const dedupKey = (prompt: string | undefined, payload: Question["payload"]): string => {
     if (!prompt) return `\u0000no-prompt-${noPromptCount++}`;
     const options =
       payload && "options" in payload ? [...payload.options].sort().join("\u0001") : "";
-    return `${normalizeSearchText(prompt)}\u0000${options}`;
+    return `${seedCountKey(normalizeSearchText(prompt))}\u0000${seedCountKey(options)}`;
   };
   const localKeys = new Set(
     input.localQuestions.map((question) => dedupKey(question.prompt, question.payload)),
@@ -720,8 +833,8 @@ export function buildSeedBank(input: {
     // bank pool (and every draw from it) never sees them.
     if (candidate.annulled) continue;
     if (savedExternalIds.has(candidate.externalId) || candidate.merged) continue;
-    const key = candidate.promptKey
-      ? `${candidate.promptKey}\u0000${candidate.type === "multiple_choice" ? [...(candidate.payload as { options: string[] }).options].sort().join("\u0001") : ""}`
+    const key = candidate.promptHash
+      ? `${candidate.promptHash}\u0000${seedCountKey(candidate.type === "multiple_choice" ? [...(candidate.payload as { options: string[] }).options].sort().join("\u0001") : "")}`
       : dedupKey(candidate.prompt, candidate.payload);
     if (localKeys.has(key)) continue;
     const rank = candidate.provenanceTier === "official" ? 0 : 1;
@@ -794,7 +907,6 @@ export function buildSeedBank(input: {
       type: candidate.type,
       payload: candidate.payload,
     } as Question;
-    if (candidate.promptKey) primePromptHaystack(virtualQuestion, candidate.promptKey);
     questions.push(virtualQuestion);
   }
   const bank = { questions, subjects: [...synthetic.values()], candidateBySeedId };
@@ -812,9 +924,9 @@ export function seedBancaCode(seed: SeedCandidate): string | null {
 /** Rehydrate a full candidate for the normal save path. */
 export function seedCandidateToCandidate(
   seed: SeedCandidate,
-): QuestionCandidate & { promptKey?: string; merged?: boolean } {
+): QuestionCandidate & { promptHash?: string; merged?: boolean } {
   return {
-    promptKey: seed.promptKey,
+    promptHash: seed.promptHash,
     merged: seed.merged,
     providerId: seed.providerId,
     externalId: seed.externalId,
