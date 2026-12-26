@@ -328,9 +328,35 @@ function isUrlContext(input: string, index: number): boolean {
   return /https?:\/\/\S*$/.test(before) || (/[\w./-]$/.test(before) && before.includes("/"));
 }
 
+const PLAIN_MATH_WINDOW = 2048;
+const SCRIPT_CHARS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱˣ₀₁₂₃₄₅₆₇₈₉₊₋ₐₑₒₓₙ";
+
+/**
+ * Cheap start gate: matchPlain runs a dozen regexes, so calling it
+ * at every prose character made long stems quadratic in practice
+ * (slice + regex per char; worst seed question ~75 ms on desktop,
+ * far worse on Hermes). Only positions that can begin a plain-math
+ * form reach the regexes; every other char stays prose untouched.
+ */
+function possiblePlainMathStart(input: string, i: number): boolean {
+  const ch = input[i] ?? "";
+  if (/[0-9\\√(<>=!+≤≥≠±×÷·∞°πθαβγΔλμσφΩ∠⊥∈∉∪∩∅∀∃→←⇒⇔≈≡∝∑∫∂ℤℝℕℚ]/.test(ch)) return true;
+  if (!/[A-Za-z]/.test(ch)) return false;
+  const next = input[i + 1] ?? "";
+  const afterNext = input[i + 2] ?? "";
+  if (next === "^" || next === "_" || next === "/" || SCRIPT_CHARS.includes(next)) return true;
+  if (/[0-9]/.test(next)) return true; // flattened x4 / H2O / 2pi handled at digit
+  if (/[A-Za-z]/.test(next) && (/[0-9]/.test(afterNext) || SCRIPT_CHARS.includes(afterNext)))
+    return true; // cm2 / CO2
+  const word = input.slice(i, i + 4).toLowerCase();
+  return word.startsWith("sqrt") || word.startsWith("raiz") || word.startsWith("pi");
+}
+
 /** Try plain-adaptation math at position i; null = leave as prose. */
 function matchPlain(input: string, i: number): PlainMatch | null {
-  const rest = input.slice(i);
+  // Bounded window: plain adaptations are local; an unbounded
+  // slice(i) per character allocated O(n²) on long base texts.
+  const rest = input.slice(i, i + PLAIN_MATH_WINDOW);
   let m: RegExpExecArray | null;
 
   // LaTeX commands outside dollars.
@@ -614,7 +640,7 @@ function matchPlain(input: string, i: number): PlainMatch | null {
     return null;
   }
   // Already-unicode math symbols get math styling (serif + fallback).
-  if (/^[≤≥≠±×÷·∞°πθ αβγΔλμσφΩ√∠⊥∈∉∪∩∅∀∃→←⇒⇔≈≡∝∑∫∂ℤℝℕℚ]/.test(rest) && rest[0] !== " ") {
+  if (/^[≤≥≠±×÷·∞°πθαβγΔλμσφΩ√∠⊥∈∉∪∩∅∀∃→←⇒⇔≈≡∝∑∫∂ℤℝℕℚ]/.test(rest) && rest[0] !== " ") {
     return { nodes: [text(rest[0] ?? "", true)], length: 1 };
   }
   return null;
@@ -691,7 +717,8 @@ function parsePlainSegment(input: string): MathNode[] {
       i += url.length;
       continue;
     }
-    const match = isUrlContext(input, i) ? null : matchPlain(input, i);
+    const match =
+      !possiblePlainMathStart(input, i) || isUrlContext(input, i) ? null : matchPlain(input, i);
     if (match && match.length > 0) {
       flush();
       nodes.push(...match.nodes);
@@ -709,6 +736,8 @@ function parsePlainSegment(input: string): MathNode[] {
 // re-render re-parsed them 2-3x. Small LRU keyed by text; nodes are
 // treated as immutable by renderers.
 const PARSE_CACHE_LIMIT = 256;
+const PARSE_CACHE_MAX_CHARS = 262_144;
+let parseCacheChars = 0;
 const parseCache = new Map<string, MathNode[]>();
 
 export function parseMathText(input: string): MathNode[] {
@@ -720,10 +749,17 @@ export function parseMathText(input: string): MathNode[] {
     return hit;
   }
   const nodes = parseMathTextUncached(input);
-  parseCache.set(input, nodes);
-  if (parseCache.size > PARSE_CACHE_LIMIT) {
-    const oldest = parseCache.keys().next().value;
-    if (oldest !== undefined) parseCache.delete(oldest);
+  // Byte-bounded LRU: 256 long base texts retained as keys+nodes
+  // is exactly the memory pressure this cache must not add.
+  if (input.length <= PARSE_CACHE_MAX_CHARS) {
+    parseCache.set(input, nodes);
+    parseCacheChars += input.length;
+    while (parseCache.size > PARSE_CACHE_LIMIT || parseCacheChars > PARSE_CACHE_MAX_CHARS) {
+      const oldest = parseCache.keys().next().value;
+      if (oldest === undefined) break;
+      parseCacheChars -= oldest.length;
+      parseCache.delete(oldest);
+    }
   }
   return nodes;
 }

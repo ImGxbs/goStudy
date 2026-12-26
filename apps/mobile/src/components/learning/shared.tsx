@@ -600,6 +600,7 @@ export const OptionRow = memo(function OptionRow({
         <View style={optionStyles.labelWrap}>
           <RichText
             text={label}
+            maxImageHeight={220}
             style={{
               color: palette.fg,
               fontSize: typography.questionAlternative,

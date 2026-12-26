@@ -619,14 +619,28 @@ function MathNodeView({ node, base }: { node: MathNode; base: MathStyle }) {
   }
 }
 
-/** Split top-level nodes into wrap units (words stay whole). */
+/**
+ * Split top-level nodes into wrap units. Prose is chunked into
+ * ~64-char runs (one shrinkable Text each) instead of one native
+ * View+Text per word: a long base text with one fraction used to
+ * mount 800+ views. Math nodes stay atomic so fractions/scripts
+ * never split.
+ */
 function wrapUnits(nodes: MathNode[]): MathNode[][] {
   const units: MathNode[][] = [];
   for (const node of nodes) {
     if (node.kind === "text" && !node.math) {
+      let chunk = "";
       for (const part of node.text.split(/(\s+)/)) {
-        if (part) units.push([{ kind: "text", text: part }]);
+        if (!part) continue;
+        if (chunk.length > 0 && chunk.length + part.length > 64) {
+          units.push([{ kind: "text", text: chunk }]);
+          chunk = part;
+        } else {
+          chunk += part;
+        }
       }
+      if (chunk) units.push([{ kind: "text", text: chunk }]);
     } else {
       units.push([node]);
     }
@@ -687,7 +701,10 @@ function MathText({
       }}
     >
       {wrapUnits(nodes).map((unit, index) => (
-        <View key={index} style={{ flexDirection: "row", alignItems: "center" }}>
+        <View
+          key={index}
+          style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}
+        >
           <MathNodes nodes={unit} base={base} />
         </View>
       ))}

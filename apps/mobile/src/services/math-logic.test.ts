@@ -125,6 +125,14 @@ describe("parseMathText", () => {
     expect(hasMath("A sala B2 fica no bloco A")).toBe(false);
   });
 
+  it("long prose stays prose and space before radical fraction is kept", () => {
+    const prose = "A leitura do texto-base exige atenção aos detalhes. ".repeat(160);
+    expect(parseMathText(prose)).toEqual([{ kind: "text", text: prose }]);
+    const nodes = parseMathText("sen 45º = √2/2.");
+    expect(nodes[0]).toEqual({ kind: "text", text: "sen 45º = " });
+    expect(find(nodes, "frac")).toBeTruthy();
+  });
+
   it("spoken form in pt-BR and en-US", () => {
     expect(spokenMathText("x^2", "pt-BR")).toContain("ao quadrado");
     expect(spokenMathText("sqrt(2)", "pt-BR")).toContain("raiz quadrada de 2");

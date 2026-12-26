@@ -20,6 +20,7 @@ import { effectiveDurationMs } from "../src/motion-logic";
 import { ReducedMotionProvider, useReducedMotion } from "../src/motion";
 import {
   installGlobalDiagnosticsHandler,
+  logDiagnostic,
   logBestEffortFailure,
 } from "../src/services/diagnostics-service";
 import type { DatabaseRecoveryState } from "../src/services/db-recovery-logic";
@@ -65,6 +66,7 @@ function RootNavigator() {
     // low-end mode; manual override in Settings > Dados wins.
     applyDeviceProfile();
     installGlobalDiagnosticsHandler();
+    logDiagnostic("info", "app_boot");
     const unsubscribe = subscribeDatabaseRecovery(setRecovery);
     void ensureDatabaseReady().then(setRecovery);
     // Warm the embedded question seed right after first
@@ -74,8 +76,11 @@ function RootNavigator() {
     // late for a direct tap; sliced decode runs beside Home, with
     // smaller slices on low-end phones. Failure is silent.
     const warm = setTimeout(() => {
+      // Low-end: do not retain the full decoded bank from boot;
+      // Praticar intent (mode tap/start) warms it when needed.
+      if (isLowEndModeActive()) return;
       void import("../src/practice/question-seed-logic")
-        .then((module) => module.warmQuestionSeedCandidates(isLowEndModeActive()))
+        .then((module) => module.warmQuestionSeedCandidates(false))
         .catch(() => undefined);
     }, 350);
     return () => {

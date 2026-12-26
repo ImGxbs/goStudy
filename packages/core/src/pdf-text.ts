@@ -104,7 +104,22 @@ function decodeSymbol(reader: BitReader, huffman: Huffman): number {
 /** Raw DEFLATE inflate, capped output to bound memory. */
 export function inflateRaw(bytes: Uint8Array, maxOutput = 16_000_000): Uint8Array {
   const reader = new BitReader(bytes);
-  const out: number[] = [];
+  // Growable typed array, never a JS number[]: inflating the 4.1 MB
+  // seed chunk as numbers allocated ~33 MB before the copy.
+  let capacity = Math.min(maxOutput, Math.max(1024, bytes.length * 3));
+  let buffer = new Uint8Array(capacity);
+  let outLength = 0;
+  const pushByte = (byte: number) => {
+    if (outLength >= maxOutput) throw new Error("inflated stream too large");
+    if (outLength === capacity) {
+      capacity = Math.min(maxOutput, capacity * 2);
+      const next = new Uint8Array(capacity);
+      next.set(buffer);
+      buffer = next;
+    }
+    buffer[outLength] = byte;
+    outLength += 1;
+  };
   for (;;) {
     const finalBlock = reader.bits(1) === 1;
     const type = reader.bits(2);
@@ -113,7 +128,7 @@ export function inflateRaw(bytes: Uint8Array, maxOutput = 16_000_000): Uint8Arra
       const length = reader.byte() | (reader.byte() << 8);
       reader.byte();
       reader.byte();
-      for (let i = 0; i < length; i++) out.push(reader.byte());
+      for (let i = 0; i < length; i++) pushByte(reader.byte());
     } else {
       let litHuffman: Huffman;
       let distHuffman: Huffman;
@@ -157,7 +172,7 @@ export function inflateRaw(bytes: Uint8Array, maxOutput = 16_000_000): Uint8Arra
       for (;;) {
         const symbol = decodeSymbol(reader, litHuffman);
         if (symbol < 256) {
-          out.push(symbol);
+          pushByte(symbol);
         } else if (symbol === 256) {
           break;
         } else {
@@ -167,16 +182,14 @@ export function inflateRaw(bytes: Uint8Array, maxOutput = 16_000_000): Uint8Arra
           const distSymbol = decodeSymbol(reader, distHuffman);
           const distance =
             (DIST_BASE[distSymbol] as number) + reader.bits(DIST_EXTRA[distSymbol] as number);
-          if (distance > out.length) throw new Error("invalid deflate distance");
-          for (let i = 0; i < length; i++) out.push(out[out.length - distance] as number);
+          if (distance > outLength) throw new Error("invalid deflate distance");
+          for (let i = 0; i < length; i++) pushByte(buffer[outLength - distance] as number);
         }
-        if (out.length > maxOutput) throw new Error("inflated stream too large");
       }
     }
-    if (out.length > maxOutput) throw new Error("inflated stream too large");
     if (finalBlock) break;
   }
-  return new Uint8Array(out);
+  return buffer.slice(0, outLength);
 }
 
 /* PDF object layer ------------------------------------------------------ */

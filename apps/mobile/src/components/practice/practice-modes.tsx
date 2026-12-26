@@ -70,6 +70,7 @@ import { usePreservedState } from "../../store/use-preserved-state";
 import { useTheme } from "../../theme-context";
 import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
 import { isLowEndModeActive } from "../../services/device-profile-service";
+import { logDiagnostic } from "../../services/diagnostics-service";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -1342,13 +1343,18 @@ function SessionView({
   // Wi-Fi/Ethernet; on mobile data each figure loads when its
   // question opens (tap-to-load under data saver).
   useEffect(() => {
-    void prefetchQuestionImages(
-      session.questions.flatMap((q) => [
-        q.prompt,
-        q.explanation,
-        ...(q.type === "multiple_choice" ? q.payload.options : []),
-      ]),
-    );
+    // Let the first question paint before background figure work
+    // competes for JS/network/memory with rendering + seed warmup.
+    const timer = setTimeout(() => {
+      void prefetchQuestionImages(
+        session.questions.flatMap((q) => [
+          q.prompt,
+          q.explanation,
+          ...(q.type === "multiple_choice" ? q.payload.options : []),
+        ]),
+      );
+    }, 1500);
+    return () => clearTimeout(timer);
   }, [session.questions]);
 
   // R1.2: persist the exact position on every change (device-local;
@@ -1378,6 +1384,19 @@ function SessionView({
   }, [attempts, drafts, examId, index, selection, session]);
 
   const question = session.questions[index]!;
+  // Crash breadcrumb (local diagnostics only, no content): if the
+  // process reloads/crashes while loading a question, the last
+  // question_rendered entry names it exactly instead of guesswork.
+  useEffect(() => {
+    const imageCount = (question.prompt.match(/\.(?:png|jpe?g|gif|webp)(?:[?#\s)\]]|$)/gi) ?? [])
+      .length;
+    logDiagnostic(
+      "info",
+      "question_rendered",
+      undefined,
+      `${session.mode} ${index + 1}/${session.questions.length} id=${question.id} banca=${question.banca ?? "-"} year=${question.examYear ?? "-"} chars=${question.prompt.length} images=${imageCount}`,
+    );
+  }, [index, question, session.mode, session.questions.length]);
   const draft = drafts[question.id] ?? emptyDraft(question);
   const attempt = attempts[question.id] ?? null;
   const answeredCount = session.questions.filter((q) => attempts[q.id]).length;
@@ -2196,7 +2215,7 @@ function ResultView({
     formatPercent(summary.score, locale) +
     " · " +
     t("practice.modes.resultTime", { time: formatClock(result.timeUsedSeconds) });
-  const [visibleCount, setVisibleCount] = useState(10);
+  const [visibleCount, setVisibleCount] = useState(5);
   const [reviewWrongOnly, setReviewWrongOnly] = useState(false);
   // Sessão viva result: honest skill delta (pre-session ladder
   // evidence + this session), per-area hits, next step, milestone.
@@ -2214,9 +2233,11 @@ function ResultView({
       : summary.correct === summary.total
         ? t("sessionViva.milestonePerfect", { total: summary.total })
         : t("sessionViva.milestoneStrong", { correct: summary.correct, total: summary.total });
-  const reviewQuestions = reviewWrongOnly
-    ? result.questions.filter((question) => wrongIds.includes(question.id))
-    : result.questions.slice(0, visibleCount);
+  const reviewQuestions = (
+    reviewWrongOnly
+      ? result.questions.filter((question) => wrongIds.includes(question.id))
+      : result.questions
+  ).slice(0, visibleCount);
   const screenScroll = useScreenScroll();
   const rootRef = useRef<MeasurableNode | null>(null);
   useEffect(() => {
@@ -2600,7 +2621,7 @@ function ResultView({
           ].join(" · ")}
           icon="chevron-down"
           variant="tonal"
-          onPress={() => setVisibleCount((count) => count + 10)}
+          onPress={() => setVisibleCount((count) => count + 5)}
         />
       ) : null}
       <AppButton

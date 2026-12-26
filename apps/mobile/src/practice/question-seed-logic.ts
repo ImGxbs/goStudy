@@ -409,6 +409,37 @@ let cachedLoad: Promise<SeedCandidate[]> | null = null;
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
+ * Chunk imports are split bundles: in Expo Go each one is fetched
+ * from the dev server on first use, so a tunnel drop mid-load
+ * (2026-12-26: chunks 0-5 arrived, the tunnel closed, and Provas
+ * anteriores latched its generic error) rejects the import even
+ * though the seed itself is fine. Retry with backoff spanning a
+ * tunnel restart (~12-19s) instead of failing the whole catalog;
+ * in a release build the import is local and succeeds first try.
+ */
+export const SEED_CHUNK_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 12_000] as const;
+
+export async function loadSeedChunkWithRetry<T>(
+  load: () => Promise<T>,
+  delaysMs: readonly number[] = SEED_CHUNK_RETRY_DELAYS_MS,
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= delaysMs.length; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      lastError = error;
+      const delay = delaysMs[attempt];
+      if (delay === undefined) break;
+      await sleep(delay);
+    }
+  }
+  throw lastError;
+}
+
+/**
  * Lazily load + decode the embedded seed (once per app run).
  * Parts decode one at a time with a yield between them so the
  * bank screen stays responsive while the full bank materializes.
@@ -436,7 +467,7 @@ export function warmQuestionSeedCandidates(lowEnd = false): void {
 
 async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCandidate[]> {
   const rowsPerSlice = Math.max(50, Math.min(400, Math.floor(sliceSize) || 250));
-  const loaders = [
+  const loaders: (() => Promise<Record<string, string>>)[] = [
     () => import("./question-seed/chunk-0"),
     () => import("./question-seed/chunk-1"),
     () => import("./question-seed/chunk-2"),
@@ -449,7 +480,7 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
   ];
   const candidates: SeedCandidate[] = [];
   for (const load of loaders) {
-    const module = await load();
+    const module = await loadSeedChunkWithRetry(load);
     await yieldToUi();
     const lines = decodeSeedPartLines(Object.values(module)[0] as string);
     // Parse + index in slices with yields: one chunk is ~2.3k rows
@@ -457,7 +488,9 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
     // (and the island animation) for the whole chunk. Low-end
     // warmup uses 100-row slices so a weak phone stays responsive.
     for (let start = 0; start < lines.length; start += rowsPerSlice) {
-      for (const line of lines.slice(start, start + rowsPerSlice)) {
+      const end = Math.min(lines.length, start + rowsPerSlice);
+      for (let index = start; index < end; index += 1) {
+        const line = lines[index];
         if (line) {
           const candidate = parseSeedLine(line);
           if (candidate) candidates.push(candidate);

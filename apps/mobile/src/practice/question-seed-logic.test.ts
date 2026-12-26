@@ -8,6 +8,7 @@ import {
   decodeQuestionSeedPart,
   isSeedQuestionId,
   loadQuestionSeedCandidates,
+  loadSeedChunkWithRetry,
   mergeBankPool,
   QUESTION_SEED_COUNT,
   QUESTION_SEED_OFFICIAL_COUNT,
@@ -401,5 +402,41 @@ describe("buildSeedBank", () => {
     expect(candidate.banca).toBe("etec");
     expect(seedBancaCode(seedCandidate({ bancaNome: "CEFET-MG" }))).toBe("cefetmg");
     expect(seedBancaCode(seedCandidate({ bancaNome: null }))).toBeNull();
+  });
+});
+
+describe("loadSeedChunkWithRetry", () => {
+  it("recovers when a chunk import fails transiently (tunnel drop mid-load)", async () => {
+    let attempts = 0;
+    const delays: number[] = [];
+    const loaded = await loadSeedChunkWithRetry(
+      async () => {
+        attempts += 1;
+        if (attempts < 3) throw new Error("Unable to load bundle");
+        return { SEED_CHUNK: "ok" };
+      },
+      [10, 20, 40],
+      async (ms) => {
+        delays.push(ms);
+      },
+    );
+    expect(loaded).toEqual({ SEED_CHUNK: "ok" });
+    expect(attempts).toBe(3);
+    expect(delays).toEqual([10, 20]);
+  });
+
+  it("rethrows the last error after exhausting retries", async () => {
+    let attempts = 0;
+    await expect(
+      loadSeedChunkWithRetry(
+        async () => {
+          attempts += 1;
+          throw new Error(`fail-${attempts}`);
+        },
+        [10, 20],
+        async () => undefined,
+      ),
+    ).rejects.toThrow("fail-3");
+    expect(attempts).toBe(3);
   });
 });

@@ -33,6 +33,29 @@ import {
 
 const inflight = new Map<string, Promise<string | null>>();
 
+/**
+ * Global download/decode concurrency cap. A question can carry 7
+ * figures and a bank list mounts many previews at once; unbounded
+ * parallel base64 decodes + bitmap decodes are a memory spike on
+ * weak phones (and Expo Go reloads under pressure). Two at a time
+ * keeps the visible figure fast without the spike.
+ */
+export const IMAGE_DOWNLOAD_CONCURRENCY = 2;
+let activeDownloads = 0;
+const downloadWaiters: (() => void)[] = [];
+async function acquireDownloadSlot(): Promise<void> {
+  if (activeDownloads < IMAGE_DOWNLOAD_CONCURRENCY) {
+    activeDownloads += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => downloadWaiters.push(resolve));
+  activeDownloads += 1;
+}
+function releaseDownloadSlot(): void {
+  activeDownloads = Math.max(0, activeDownloads - 1);
+  downloadWaiters.shift()?.();
+}
+
 function cacheDirectory(): Directory {
   const dir = new Directory(Paths.document, "question-images");
   if (!dir.exists) dir.create({ intermediates: true });
@@ -117,6 +140,7 @@ export function ensureImageCached(
   const pending = inflight.get(fileName);
   if (pending) return pending;
   const run = (async (): Promise<string | null> => {
+    await acquireDownloadSlot();
     try {
       const primary = imageVariantUrl(url, variant);
       const mirror = variant === "full" ? hostedFigureMirrorUrl(url) : null;
@@ -139,7 +163,14 @@ export function ensureImageCached(
           if (attempt.base64) {
             const response = await fetch(attempt.url);
             if (!response.ok) continue;
-            const bytes = decodeBase64(await response.text());
+            // Reject oversize before materializing the whole text +
+            // decoded bytes in JS memory.
+            const declared = Number(response.headers.get("content-length") ?? 0);
+            const maxB64Chars = Math.ceil((IMAGE_MAX_BYTES * 4) / 3) + 1024;
+            if (declared > maxB64Chars) continue;
+            const encoded = await response.text();
+            if (encoded.length > maxB64Chars) continue;
+            const bytes = decodeBase64(encoded);
             if (
               bytes.length <= 0 ||
               bytes.length > IMAGE_MAX_BYTES ||
@@ -155,9 +186,11 @@ export function ensureImageCached(
             idempotent: true,
           });
           const bytes = downloaded.size ?? 0;
+          // Magic bytes only: never read the whole figure into JS
+          // memory just to check its first 12 bytes.
           const head =
             bytes > 0 && bytes <= IMAGE_MAX_BYTES
-              ? [...(await downloaded.bytes()).subarray(0, 12)]
+              ? [...new Uint8Array(await downloaded.slice(0, 12).arrayBuffer())]
               : [];
           if (bytes <= 0 || bytes > IMAGE_MAX_BYTES || !hasImageMagicBytes(head)) {
             if (downloaded.exists) downloaded.delete();
@@ -171,6 +204,7 @@ export function ensureImageCached(
       }
       return null;
     } finally {
+      releaseDownloadSlot();
       inflight.delete(fileName);
     }
   })();
