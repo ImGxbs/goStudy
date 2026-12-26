@@ -12,6 +12,8 @@
  * recovered its ids the same day (848 remain), and FUVEST
  * completion (2026-12-26) recovered the 292 FUVEST ids by
  * re-extracting the complete official booklets; 556 ids remain.
+ * UNICAMP completion (2026-12-26) recovered the 16 UNICAMP ids
+ * the same way; 540 ids remain.
  */
 export const SUBJECT_QUARANTINE_IDS: ReadonlySet<string> = new Set([
   "expanded:cefetmg-2008-q046",
@@ -548,22 +550,6 @@ export const SUBJECT_QUARANTINE_IDS: ReadonlySet<string> = new Set([
   "expanded:pas-unb-2025-etapa3-q104",
   "expanded:pas-unb-2025-etapa3-q106",
   "expanded:pas-unb-2025-etapa3-q107",
-  "expanded:unicamp-2011-f12011qz-q002",
-  "expanded:unicamp-2011-f12011ry-q002",
-  "expanded:unicamp-2011-f12011tw-q002",
-  "expanded:unicamp-2012-f12012qz-q001",
-  "expanded:unicamp-2012-f12012qz-q029",
-  "expanded:unicamp-2012-f12012qz-q030",
-  "expanded:unicamp-2012-f12012ry-q001",
-  "expanded:unicamp-2012-f12012ry-q029",
-  "expanded:unicamp-2012-f12012tw-q001",
-  "expanded:unicamp-2013-f12013ry-q028",
-  "expanded:unicamp-2014-f12014qx-q025",
-  "expanded:unicamp-2015-f12015qw-q062",
-  "expanded:unicamp-2016-f12016qz-q014",
-  "expanded:unicamp-2016-f12016qz-q031",
-  "expanded:unicamp-2017-f12017qy-q076",
-  "expanded:unicamp-2020-prova-indigena-q025",
   "expanded:upe-2023-ssa1-dia2-q023",
   "expanded:upe-2023-ssa1-dia2-q038",
   "expanded:upe-2024-ssa1-dia2-q024",

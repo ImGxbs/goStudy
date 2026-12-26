@@ -376,3 +376,110 @@ here for his test/approval — no push, no build, no next board**.
   (`manifest.json` with official URLs + SHA-256, `extract.py`,
   `assemble.py`, `apply.py`, `audit.py`; dry-run by default
   except explicit `--write`).
+
+## UNICAMP objective booklets completed (2026-12-26, local only)
+
+- Scope: regular 1ª fase objective 2011-2027 (2011-2014: 48
+  questions + Redação in the booklet, stripped; 2015-2020: 90;
+  2021: two distinct 72-question exams, dia 1 humanas/exatas
+  and dia 2 biológicas/saúde, 240 minutes; 2022-2027: 72,
+  300 minutes) plus Vestibular Indígena 2019-2026 (8 editions
+  × 50, Redação stripped). All 4 alternatives a-d. One
+  canonical version per exam (Q-pair versions; pairs are the
+  same questions permuted), preferring the version already in
+  the seed. Indígena cover durations conflict with the
+  resolução in some editions (covers 4h in 2021/2022, 5h in
+  2019 and 2023-2026; 2024/2025 applied in 4h), so the
+  catalog keeps Indígena duration null.
+- Result: **26 complete UNICAMP booklets, 1,708 slots** (1,308
+  regular + 400 Indígena). The 439 partial rows were replaced;
+  seed is now **22,433** rows (15,372 official, 7,061
+  unofficial), practice-countable **22,405** after excluding
+  28 annulled slots (3 ETEC + 12 ENEM + 5 FUVEST + 1 COTUCA +
+  7 UNICAMP). UNICAMP rows live in new seed chunk 14.
+- Gabaritos: official COMVEST keys per version pair (2011-2014
+  four-column tables, 2015-2023 one page per pair, 2024-2027
+  one PDF per pair, Indígena single table; retified keys such
+  as Indígena 2026 "33* C" are valid answers, "*" alone is
+  annulled). The 339 previously banked same-version slots
+  agree 339/339 with the official keys. **7 officially
+  annulled slots**: regular 2019 Q60, 2021 dia 2 Q48, 2022
+  Q42, 2023 Q23, 2025 Q53; Indígena 2019 Q23 and 2022 Q23 —
+  each ships with a null correctIndex + tuple field 20
+  "annulled". The 2018 gabarito PDF is image-only: its Q/X
+  table was transcribed from the rendered official page and
+  asserted against Portuguese OCR on every pipeline run (73
+  of 90 letters OCR-read, all agreeing; the 17 unread cells
+  are exactly the remaining "C"s).
+- Figures: 1,234 UNICAMP figure references, 1,054 unique WebP
+  crops, every referenced file exists locally in `figures/`.
+  **They do not render in Expo Go until Gabriel separately
+  authorizes pushing only the referenced UNICAMP figures**
+  (no code/seed push, no build implied).
+- Formatting: 931/1,708 UNICAMP rows carry detected booklet
+  emphasis (393 bold, 671 italic, 126 underline; overlaps
+  allowed). Honest limits: equation-heavy alternatives whose
+  text layer is fragmented/private-use glyphs ship as labeled
+  figure crops of the official page (140 graphic alternatives;
+  61 duplicate-option crops, 38 option-region crops, 16
+  visual assignments, 25 slice/text fallbacks); a few
+  piecewise/matrix stems keep garbled glyph fragments next to
+  their figure crop. No alternative text was invented. Shared
+  base texts attach to every dependent question (155 rows).
+- Subject: no fixed ranges assumed (UNICAMP booklets carry no
+  reliable per-question section headers and mix
+  interdisciplinary slots). Classifier trained on non-UNICAMP
+  seed labels (1,619 rows), English stopword rule (70), old
+  same-version label as auxiliary vote (19); agreement with
+  the 439 old partial labels is ~71% and português is
+  overpredicted on long base texts — recorded per row in the
+  provenance note, not an editorial read. The 16 UNICAMP
+  subject-quarantine ids were recovered (540 ids remain).
+  Module/subtopic remain inferred at runtime.
+- Pipeline: `tools/unicamp-complete-2026-12-26/`
+  (`manifest.json` with exact official URLs + SHA-256 + bytes,
+  `extract.py`, `gabarito.py`, `subject.py`, `assemble.py`,
+  `apply.py`, `audit.py`; dry-run by default except explicit
+  `--write`). COMVEST partial reproduction with citation
+  "Comvest / Vestibular Unicamp {ano}" in every row.
+
+## Booklets that did not open — redação contamination (2026-12-26)
+
+Gabriel, after the memory root fix: "algumas provas simplesmente
+não abrem, porém o app não crasha". Exact cause: 8 seed rows
+whose last option swallowed the following booklet pages —
+ENEM dia-1 Q45 (2017, 2018, 2020, 2021, 2022, 2023) carries the
+**INSTRUÇÕES PARA A REDAÇÃO** section inside option E, UNICAMP
+Indígena 2022 Q50 carries **PROPOSTA 1 REDAÇÃO** inside option D,
+and the annulled ENEM 2021 dia-2 Q138 option E carries a garbled
+duplicate stem layer. Those options run 2,606–6,730 chars,
+violating the question schema (`optionText` max 2,000), so
+`createQuestion` threw during materialization and the whole
+booklet failed to open behind a generic error. ENEM 2021 Q45's
+prompt had also swallowed its options + the redação section
+(5,538 chars).
+
+Fix, three layers:
+
+- **Data**: `tools/repair-past-exam-contamination-2026-12-26.py`
+  truncates the 9 contaminated fields at the exact marker (real
+  option/stem text untouched, nothing invented), rewrites chunks
+  9/10/14, seed count unchanged (22,433); indexes regenerated
+  (22,405 countable, 15,372 slots). Whole-seed guard in the
+  script: no prompt > 10,000, no option > 2,000 remains.
+- **Decode/index gates**: `tupleToCandidate` and the index
+  generator mirror the schema option limit, so a future
+  contaminated row quarantines at decode and never enters the
+  catalog/counts instead of killing materialization.
+- **Isolation**: booklet materialization retries a failed
+  subject batch item by item (`isolateBatchFailures`); a bad
+  slot lands in `droppedNumbers` and the exam still opens.
+  Start failures and dropped slots are logged to local
+  diagnostics (`past_exam_start_failed` /
+  `past_exam_slots_dropped`, booklet id only, no content)
+  instead of vanishing into the generic error.
+
+Regression tests: oversized-option decode quarantine, batch
+isolation, and a whole-seed sweep asserting no schema-rejectable
+option/prompt and no redação marker in any option, with the
+repaired ENEM 2022/2021 and UNICAMP rows pinned exact.

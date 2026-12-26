@@ -144,3 +144,18 @@ text lives in the WebP crops. No emphasis was invented.
 Figures render only after Gabriel authorizes pushing the
 referenced COTUCA figure files; no push/build is authorized by
 this document.
+
+## UNICAMP emphasis (2026-12-26, local only)
+
+UNICAMP 1ª fase 2011-2027 plus Vestibular Indígena 2019-2026
+were re-extracted from official COMVEST PDFs with span
+font/flags and drawn-line underline detection. Exact local
+audit of the 1,708 rows: **931 rows** carry detected emphasis
+— 393 with bold, 671 with italic and 126 with underline (a row
+can carry more than one). Detected emphasis is not a claim
+that every printed run survived: equation fragments with
+private-use glyphs ship as labeled figure crops of the
+official page, and figure/table text lives in the WebP crops.
+No emphasis was invented. Figures render only after Gabriel
+authorizes pushing the referenced UNICAMP figure files; no
+push/build is authorized by this document.

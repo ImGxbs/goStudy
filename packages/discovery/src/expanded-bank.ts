@@ -136,7 +136,7 @@ export const EXPANDED_BANCAS: readonly BancaInfo[] = [
   { code: "enem_inep", nome: "ENEM", nivel: "enem", tier: "medium", approxGated: 3325 },
   { code: "encceja", nome: "ENCCEJA", nivel: "encceja", tier: "easy", approxGated: 1080 },
   { code: "fuvest", nome: "FUVEST", nivel: "vestibular", tier: "hard", approxGated: 2080 },
-  { code: "unicamp", nome: "UNICAMP", nivel: "vestibular", tier: "hard", approxGated: 1113 },
+  { code: "unicamp", nome: "UNICAMP", nivel: "vestibular", tier: "hard", approxGated: 1708 },
   { code: "upe", nome: "UPE", nivel: "vestibular", tier: "medium", approxGated: 2761 },
   { code: "uerj", nome: "UERJ", nivel: "vestibular", tier: "medium", approxGated: 58 },
   {
