@@ -16,6 +16,8 @@ import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
+import { FUNCTIONAL_GLASS } from "../glass-logic";
+import { GlassSurface } from "../glass-surface";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
@@ -2076,7 +2078,10 @@ function NavigatorSheet({
         onPress={onClose}
         accessibilityLabel={t("practice.close")}
       />
-      <View style={[navigatorStyles.sheet, { backgroundColor: theme.colors.surfaceContainerLow }]}>
+      <GlassSurface
+        material={FUNCTIONAL_GLASS}
+        style={{ ...navigatorStyles.sheet, backgroundColor: theme.colors.surfaceContainerLow }}
+      >
         <View style={navigatorStyles.sheetHeader}>
           <Text
             style={[navigatorStyles.sheetTitle, { color: theme.colors.onSurface }]}
@@ -2155,7 +2160,7 @@ function NavigatorSheet({
           disabled={finishDisabled}
           onPress={onFinish}
         />
-      </View>
+      </GlassSurface>
     </Modal>
   );
 }

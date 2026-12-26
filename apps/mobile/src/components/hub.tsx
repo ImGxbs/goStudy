@@ -228,9 +228,9 @@ export function SectionBack({ onBack, label }: { onBack: () => void; label?: str
       gap: theme.spacing.sm,
       paddingHorizontal: theme.spacing.md,
       borderRadius: theme.shape.full,
-      backgroundColor: theme.colors.islandSurface,
+      backgroundColor: theme.colors.surfaceElevated,
       borderWidth: 1,
-      borderColor: theme.colors.islandBorder,
+      borderColor: theme.colors.outlineVariant,
     },
     text: {
       color: theme.colors.onSurface,

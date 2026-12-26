@@ -17,6 +17,22 @@
  * surface + specular highlight over the ambient background, which
  * is genuinely see-through without any native blur view.
  */
+/**
+ * Apple material criterion (HIG Materials / Liquid Glass): glass
+ * belongs only to the floating functional layer (navigation,
+ * controls and presentation above content). Everything that
+ * presents information or scrolls with the content uses a standard
+ * material, however rounded or interactive it is.
+ */
+export type GlassMaterialLayer = "content" | "functional";
+
+/** JSX-literal-free opt-in for floating functional surfaces. */
+export const FUNCTIONAL_GLASS: GlassMaterialLayer = "functional";
+
+export function isFunctionalGlassLayer(layer: GlassMaterialLayer): boolean {
+  return layer === "functional";
+}
+
 export interface NativeBlurInput {
   /** Surface explicitly opted into native blur (static surfaces only). */
   optIn: boolean;

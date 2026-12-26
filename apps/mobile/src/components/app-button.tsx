@@ -118,8 +118,8 @@ export const AppButton = memo(function AppButton({
       }
     : theme.effects.translucent && effective !== "ghost"
       ? // Liquid Glass: the filled/tonal/outlined button is tinted
-        // translucent glass (token alpha < 1) edged with the bright
-        // glass hairline + specular catch below — never the opaque
+        // standard material (Apple content layer: an in-flow button
+        // is not floating glass) with one hairline — never the opaque
         // print gradient (brandGradientEnabled is default-only).
         { ...palette, border: theme.colors.glassBorder }
       : palette;
@@ -217,22 +217,6 @@ export const AppButton = memo(function AppButton({
                 pointerEvents="none"
               />
             </>
-          ) : null}
-          {theme.effects.translucent && effective !== "ghost" && !disabled ? (
-            // Specular top-edge light catch (glass material).
-            <LinearGradient
-              colors={["transparent", theme.colors.specular, "transparent"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 16,
-                right: 16,
-                height: theme.effects.specularWidth,
-              }}
-            />
           ) : null}
           {pressed && theme.components.stateLayer && !disabled ? (
             <View

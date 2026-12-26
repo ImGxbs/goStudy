@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import expo.modules.kotlin.AppContext
@@ -35,10 +36,27 @@ import kotlin.math.roundToInt
  * Android has no backdrop material before the future backdrop
  * RenderEffect APIs, so this view captures only the union of the
  * registered glass bounds (plus a refraction margin) at reduced
- * resolution, hides glass controls from that capture by making their
- * draw() a no-op while capturing, then draws the captured backdrop
- * through a GPU blur + AGSL rounded-rect SDF lens. Foreground RN
- * children dispatch after onDraw and therefore stay crisp.
+ * resolution, hides glass controls from that capture by making
+ * onDraw/dispatchDraw no-ops while capturing, then draws the
+ * captured backdrop through a GPU blur + AGSL rounded-rect SDF
+ * lens. The native view is CHILDLESS: foreground (icons/labels) is
+ * a plain RN sibling above it inside a dedicated wrapper, because
+ * RN children mounted inside this ExpoView never painted on the
+ * S24+ (0.3 invisible island/Responder, twice).
+ *
+ * Capture runs from an OnPreDrawListener, i.e. BEFORE the hardware
+ * traversal records display lists. Software-drawing the hierarchy
+ * there clears dirty flags, so any glass subtree it traversed would
+ * keep an empty/stale display list and render invisible (the 0.3
+ * island/Responder labels bug: overriding draw(Canvas) does not
+ * intercept ViewGroup.drawChild, which calls the internal
+ * draw(canvas, parent, drawingTime)). The dispatchDraw guard keeps
+ * children out of the capture entirely, and the coordinator
+ * re-invalidates each glass subtree after capturing so the same
+ * frame's hardware traversal records glass + foreground. Capture
+ * additionally hides each glass view's parent wrapper (glass +
+ * foreground sibling) for the software draw, restoring visibility
+ * before the hardware traversal.
  *
  * The capture is shared by island + Responder, throttled, adaptively
  * downscaled, and permanently degraded to the translucent tint if it
@@ -135,12 +153,54 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   override fun draw(canvas: Canvas) {
-    // The backdrop must never contain the glass controls themselves.
+    // Direct draw() calls only. ViewGroup.drawChild bypasses this
+    // override (it calls the internal draw(canvas, parent, time)),
+    // so the guards that actually keep the glass subtree out of the
+    // backdrop capture are onDraw/dispatchDraw below.
     if (BackdropCaptureCoordinator.capturing) return
     super.draw(canvas)
   }
 
+  override fun dispatchDraw(canvas: Canvas) {
+    // Never traverse foreground children during backdrop capture:
+    // software-drawing them in preDraw clears their dirty flags
+    // before the hardware traversal records their display lists,
+    // leaving icons/labels invisible while touches still work.
+    if (BackdropCaptureCoordinator.capturing) return
+    super.dispatchDraw(canvas)
+  }
+
+  override fun onDrawForeground(canvas: Canvas) {
+    if (BackdropCaptureCoordinator.capturing) return
+    super.onDrawForeground(canvas)
+  }
+
+  /**
+   * Re-dirty this view and every descendant after a backdrop
+   * capture. The capture's software root.draw() cleared dirty
+   * flags on the way down; without this, the hardware traversal
+   * that follows in the same frame can reuse an empty display
+   * list for the glass and its foreground children.
+   */
+  internal fun invalidateSubtree() {
+    invalidate()
+    for (index in 0 until childCount) {
+      val child = getChildAt(index)
+      child.invalidate()
+      if (child is ViewGroup) invalidateDescendants(child)
+    }
+  }
+
+  private fun invalidateDescendants(group: ViewGroup) {
+    for (index in 0 until group.childCount) {
+      val child = group.getChildAt(index)
+      child.invalidate()
+      if (child is ViewGroup) invalidateDescendants(child)
+    }
+  }
+
   override fun onDraw(canvas: Canvas) {
+    if (BackdropCaptureCoordinator.capturing) return
     super.onDraw(canvas)
     if (width <= 0 || height <= 0) return
 
@@ -154,25 +214,34 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     canvas.drawPath(clipPath, fallbackPaint)
 
     val snapshot = BackdropCaptureCoordinator.snapshot()
+    // Single edge owner (0.3 double-border bug): on API 33+ the
+    // AGSL shader draws the Fresnel/specular rim, so the stroke
+    // below must not stack a second parallel outline inside it.
+    // The stroke remains the only rim where the shader cannot run
+    // (Android 12 blur tier, software canvas, degraded capture).
+    var shaderOwnsRim = false
     if (snapshot != null && !BackdropCaptureCoordinator.degraded) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
         drawBackdropWithRenderNode(canvas, snapshot, radiusPx)
+        shaderOwnsRim = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
       } else {
         drawBackdropBitmap(canvas, snapshot)
       }
     }
 
-    rimPaint.strokeWidth = max(1f, dp(1f))
-    rimPaint.color = if (dark) Color.argb(96, 255, 255, 255) else Color.argb(140, 255, 255, 255)
-    val inset = rimPaint.strokeWidth / 2f
-    val rimPath = Path()
-    rimPath.addRoundRect(
-      RectF(inset, inset, width - inset, height - inset),
-      max(0f, radiusPx - inset),
-      max(0f, radiusPx - inset),
-      Path.Direction.CW,
-    )
-    canvas.drawPath(rimPath, rimPaint)
+    if (!shaderOwnsRim) {
+      rimPaint.strokeWidth = max(1f, dp(1f))
+      rimPaint.color = if (dark) Color.argb(96, 255, 255, 255) else Color.argb(140, 255, 255, 255)
+      val inset = rimPaint.strokeWidth / 2f
+      val rimPath = Path()
+      rimPath.addRoundRect(
+        RectF(inset, inset, width - inset, height - inset),
+        max(0f, radiusPx - inset),
+        max(0f, radiusPx - inset),
+        Path.Direction.CW,
+      )
+      canvas.drawPath(rimPath, rimPaint)
+    }
   }
 
   private fun drawBackdropBitmap(canvas: Canvas, snapshot: BackdropCaptureCoordinator.Snapshot) {
@@ -495,8 +564,17 @@ internal object BackdropCaptureCoordinator {
     val target = obtainBitmap(bitmapWidth, bitmapHeight)
 
     val startedAt = SystemClock.uptimeMillis()
+    // Hide each dedicated wrapper (childless glass backdrop +
+    // foreground RN sibling) for the software capture draw, so
+    // neither ghosts into the backdrop nor has its dirty flags
+    // cleared by traversal. INVISIBLE keeps layout; visibility is
+    // restored in finally, before the hardware traversal, and the
+    // restore itself invalidates the wrapper subtree.
+    val wrappers = active.mapNotNull { it.parent as? View }.distinct()
+    val previousVisibility = wrappers.map { it.visibility }
     capturing = true
     try {
+      for (wrapper in wrappers) wrapper.visibility = View.INVISIBLE
       target.eraseColor(if (active.first().isDark()) Color.rgb(5, 10, 24) else Color.rgb(248, 250, 253))
       val canvas = Canvas(target)
       canvas.clipRect(0, 0, bitmapWidth, bitmapHeight)
@@ -513,7 +591,19 @@ internal object BackdropCaptureCoordinator {
       degraded = true
     } finally {
       capturing = false
+      wrappers.forEachIndexed { index, wrapper ->
+        wrapper.visibility = previousVisibility[index]
+        wrapper.invalidate()
+      }
     }
+
+    // The software capture cleared dirty flags across the hierarchy
+    // it traversed (preDraw runs before hardware display-list
+    // recording). Re-dirty each glass subtree so this frame's
+    // hardware traversal records the glass and its foreground
+    // children instead of reusing empty display lists — the cause
+    // of the invisible island/Responder labels in APK 0.3.
+    for (view in active) view.invalidateSubtree()
 
     val costMs = (SystemClock.uptimeMillis() - startedAt).toDouble()
     captureCostEmaMs = if (captureCostEmaMs == 0.0) costMs else captureCostEmaMs * 0.82 + costMs * 0.18

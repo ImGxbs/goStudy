@@ -25,7 +25,13 @@ import type { Theme } from "@study-platform/theme";
 
 import { sanitizeNativeViewStyle, staticNativeColor } from "../native-color";
 import { useLowEndMode, useTheme } from "../theme-context";
-import { glassTintToArgbHex, shouldUseNativeBlur, shouldUseNativeLiquidGlass } from "./glass-logic";
+import {
+  glassTintToArgbHex,
+  isFunctionalGlassLayer,
+  shouldUseNativeBlur,
+  shouldUseNativeLiquidGlass,
+  type GlassMaterialLayer,
+} from "./glass-logic";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 /**
@@ -73,6 +79,13 @@ import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-li
  *    Android 12 gets captured backdrop + GPU blur. Expo Go, low-end,
  *    reduce-transparency/high-contrast and any native failure keep
  *    the translucent fallback above. Cards/chips never opt in.
+ * 7. Apple layer criterion (2026-12-26): `material` defaults to
+ *    "content" — cards, chips, buttons, fields, lists, tiles,
+ *    badges, skeletons and scrolling header controls render the
+ *    standard material (neutral, more opaque tokens, one hairline,
+ *    no specular rim, no system glass, no native blur). Only the
+ *    floating functional layer passes "functional": island, Now
+ *    Bar, Responder, sticky bar, sheet shell, floating actions.
  */
 
 type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
@@ -173,6 +186,14 @@ export function shadowStyle(theme: Theme, elevationDp: number): ViewStyle {
 interface GlassSurfaceProps {
   children?: ReactNode;
   style?: ViewStyle | undefined;
+  /**
+   * Apple layer criterion. Default "content": standard material,
+   * never Liquid Glass, system glass, native blur or specular rim.
+   * Only floating navigation/control/presentation surfaces pass
+   * "functional" (island, Now Bar, Responder, sticky bar, sheet
+   * shell, floating primary action).
+   */
+  material?: GlassMaterialLayer | undefined;
   /** Multiplier on the theme blur intensity (native-blur surfaces). */
   intensityScale?: number | undefined;
   /**
@@ -205,6 +226,7 @@ interface GlassSurfaceProps {
 export function GlassSurface({
   children,
   style,
+  material = "content",
   intensityScale = 1,
   nativeBlur = false,
   nativeLiquidGlass = false,
@@ -217,6 +239,9 @@ export function GlassSurface({
   const lowEnd = useLowEndMode();
   const blurTarget = useContext(BlurTargetContext);
   const { effects } = theme;
+  // nativeLiquidGlass is itself a functional-layer opt-in (island /
+  // Now Bar); every other caller must say so explicitly.
+  const functional = isFunctionalGlassLayer(material) || nativeLiquidGlass;
   // expo-blur 58.0.7 Android: a BlurView whose intensity never
   // changes after mount may never apply its radius to the blur
   // controller created when the target id lands (expo/expo#55859).
@@ -224,7 +249,7 @@ export function GlassSurface({
   // radius through the native setter; visually identical (4.5 -> 4).
   const [armed, setArmed] = useState(false);
   const useBlur = shouldUseNativeBlur({
-    optIn: nativeBlur,
+    optIn: nativeBlur && functional,
     translucent: effects.translucent,
     blurIntensity: effects.blurIntensity,
     hasTarget: blurTarget !== null,
@@ -245,7 +270,7 @@ export function GlassSurface({
   // surfaces (header action, sticky bar) keep the light-catch
   // line — scrolling cards keep their bright glass border.
   const specularLine =
-    effects.translucent && specular && nativeBlur && !lowEnd ? (
+    effects.translucent && functional && specular && nativeBlur && !lowEnd ? (
       <LinearGradient
         colors={["transparent", theme.colors.specular, "transparent"]}
         start={{ x: 0, y: 0 }}
@@ -259,8 +284,13 @@ export function GlassSurface({
   // bottom border reads as the lens edge. (The gradient line
   // above stays only on native-blur surfaces — one LinearGradient
   // per scrolling card was measurable scroll cost.)
+  // Single edge owner: the specular/refraction rim is functional
+  // glass only, and never stacks on a caller border (double-border
+  // bug). Content surfaces keep exactly their standard-material
+  // hairline; native glass keeps the shader rim alone.
+  const callerBorderWidth = StyleSheet.flatten(style)?.borderWidth;
   const glassRim: ViewStyle | null =
-    effects.translucent && specular
+    effects.translucent && functional && specular && !callerBorderWidth
       ? {
           borderTopWidth: Math.max(1, effects.specularWidth),
           borderTopColor: theme.colors.specular,
@@ -284,6 +314,7 @@ export function GlassSurface({
   // the translucent fallback above. Never set opacity < 1 on a
   // GlassView ancestor (Apple guidance) — press motion scales.
   const useSystemGlass =
+    functional &&
     effects.translucent &&
     !lowEnd &&
     Platform.OS === "ios" &&
@@ -309,7 +340,7 @@ export function GlassSurface({
     );
   }
   const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
-    optIn: nativeLiquidGlass,
+    optIn: nativeLiquidGlass && functional,
     translucent: effects.translucent,
     platform: Platform.OS,
     platformVersion: Platform.Version,
@@ -318,28 +349,105 @@ export function GlassSurface({
     failed: false, // GlassBlurBoundary latches failures to fallback
   });
   if (useNativeLiquidGlass) {
-    const flatStyle = StyleSheet.flatten(glassRim ? [style, glassRim] : style);
+    // Single edge owner (0.3 double-border bug): the AGSL shader
+    // draws the only rim. The fallback glassRim (bright top + dark
+    // bottom border) and the caller's RN border must NOT stack on
+    // top of it — RN borders also inset the absolute native layer,
+    // so its rim landed a few px inside the wrapper border and
+    // read as a second parallel outline on the S24+. The boundary
+    // fallback above keeps style + glassRim, so a native failure
+    // still gets its border back.
+    const flatStyle = StyleSheet.flatten(style);
     const tint = glassTintToArgbHex(
       staticNativeColor(flatStyle?.backgroundColor, theme.colors.islandSurface, theme.dark),
     );
+    // Foreground OUTSIDE the native glass view (0.3 device bug,
+    // twice): RN children mounted inside the custom ExpoView never
+    // painted on the S24+ (island/Responder icons+labels invisible,
+    // touches fine), and guarding the capture traversal did not
+    // change that. So the native view is now a childless absolute
+    // backdrop layer and the foreground is a plain RN sibling above
+    // it. The native coordinator hides this whole wrapper during
+    // backdrop capture, so neither layer ghosts into the backdrop.
+    const {
+      flexDirection,
+      alignItems,
+      justifyContent,
+      gap,
+      rowGap,
+      columnGap,
+      padding,
+      paddingHorizontal,
+      paddingVertical,
+      paddingTop,
+      paddingBottom,
+      paddingLeft,
+      paddingRight,
+      paddingStart,
+      paddingEnd,
+      ...wrapperStyle
+    } = flatStyle ?? {};
     return (
       <GlassBlurBoundary fallback={fallback}>
-        <NativeLiquidGlassView
-          cornerRadius={typeof flatStyle?.borderRadius === "number" ? flatStyle.borderRadius : 999}
-          tintColor={tint}
-          dark={theme.dark}
-          refraction={1}
-          blurRadius={5}
+        <View
           onLayout={onLayout}
           accessibilityRole={accessibilityRole}
           pointerEvents={pointerEvents}
           style={sanitizeNativeViewStyle(
-            { ...flatStyle, backgroundColor: "transparent" },
+            {
+              ...wrapperStyle,
+              backgroundColor: "transparent",
+              // Border zeroed: shader owns the edge (see above).
+              // borderRadius/borderCurve stay for clipping.
+              borderWidth: 0,
+              borderTopWidth: 0,
+              borderBottomWidth: 0,
+              borderLeftWidth: 0,
+              borderRightWidth: 0,
+              borderStartWidth: 0,
+              borderEndWidth: 0,
+              borderColor: "transparent",
+            },
             theme.dark,
           )}
         >
-          {children}
-        </NativeLiquidGlassView>
+          <NativeLiquidGlassView
+            cornerRadius={
+              typeof flatStyle?.borderRadius === "number" ? flatStyle.borderRadius : 999
+            }
+            tintColor={tint}
+            dark={theme.dark}
+            refraction={1}
+            blurRadius={5}
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={{
+              flexGrow: 1,
+              flexShrink: 1,
+              alignSelf: "stretch",
+              zIndex: 1,
+              flexDirection,
+              alignItems,
+              justifyContent,
+              gap,
+              rowGap,
+              columnGap,
+              padding,
+              paddingHorizontal,
+              paddingVertical,
+              paddingTop,
+              paddingBottom,
+              paddingLeft,
+              paddingRight,
+              paddingStart,
+              paddingEnd,
+            }}
+          >
+            {children}
+          </View>
+        </View>
       </GlassBlurBoundary>
     );
   }

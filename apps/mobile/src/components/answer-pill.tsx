@@ -41,9 +41,10 @@ export const AnswerPill = memo(function AnswerPill({
   const gradient = theme.effects.brandGradientEnabled && !disabled;
   const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
   // Native AGSL glass only in a native build; Expo Go/low-end keep
-  // the exact translucent pill below. Label/spinner are children of
-  // the native view so backdrop capture excludes them (no ghost text
-  // refracted behind the crisp label).
+  // the exact translucent pill below. Label/spinner are RN siblings
+  // ABOVE the childless native backdrop layer (children inside the
+  // custom ExpoView never painted on device); the native capture
+  // hides this whole pill wrapper, so no ghost text either.
   const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
     optIn: true,
     translucent: theme.effects.translucent && !disabled,
@@ -96,12 +97,17 @@ export const AnswerPill = memo(function AnswerPill({
               : disabled
                 ? theme.colors.surfaceContainerHighest
                 : theme.colors.filledButton,
-            // Liquid Glass: translucent tinted-glass pill edged
-            // with the glass hairline (transparent elsewhere, so
-            // the print pill is byte-identical).
-            borderWidth: 1,
+            // Liquid Glass fallback: translucent tinted-glass pill
+            // edged with the glass hairline (transparent elsewhere,
+            // so the print pill is byte-identical). Native AGSL
+            // glass owns the only rim — an RN border here insets
+            // the absolute native layer and stacks a second
+            // parallel outline (0.3 double-border bug, island).
+            borderWidth: useNativeLiquidGlass ? 0 : 1,
             borderColor:
-              theme.effects.translucent && !disabled ? theme.colors.glassBorder : "transparent",
+              theme.effects.translucent && !disabled && !useNativeLiquidGlass
+                ? theme.colors.glassBorder
+                : "transparent",
           },
           press.style,
         ]}
@@ -133,6 +139,11 @@ export const AnswerPill = memo(function AnswerPill({
                   {
                     borderRadius: theme.shape.button,
                     backgroundColor: theme.colors.filledButton,
+                    // Outer pill drops its border in native mode
+                    // (shader rim); if the native view fails, this
+                    // fallback carries the hairline instead.
+                    borderWidth: 1,
+                    borderColor: theme.colors.glassBorder,
                   },
                 ]}
               >
@@ -140,18 +151,20 @@ export const AnswerPill = memo(function AnswerPill({
               </View>
             }
           >
-            <NativeLiquidGlassView
-              cornerRadius={theme.shape.button}
-              tintColor={glassTintToArgbHex(
-                staticNativeColor(theme.colors.filledButton, "#e0005ad2", theme.dark),
-              )}
-              dark={theme.dark}
-              refraction={0.85}
-              blurRadius={4}
-              style={{ ...pillStyles.nativeGlass, borderRadius: theme.shape.button }}
-            >
-              {content}
-            </NativeLiquidGlassView>
+            <>
+              <NativeLiquidGlassView
+                cornerRadius={theme.shape.button}
+                tintColor={glassTintToArgbHex(
+                  staticNativeColor(theme.colors.filledButton, "#e0005ad2", theme.dark),
+                )}
+                dark={theme.dark}
+                refraction={0.85}
+                blurRadius={4}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={pillStyles.nativeForeground}>{content}</View>
+            </>
           </GlassBlurBoundary>
         ) : (
           <>
@@ -200,5 +213,16 @@ const pillStyles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 24,
     overflow: "hidden",
+  },
+  nativeForeground: {
+    flexGrow: 1,
+    flexShrink: 1,
+    alignSelf: "stretch",
+    zIndex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 24,
   },
 });

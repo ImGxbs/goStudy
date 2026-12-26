@@ -46,6 +46,7 @@ import {
 } from "../ux/ux-logic";
 import { AnswerPill } from "./answer-pill";
 import { AppBrandIcon } from "./app-brand-icon";
+import { FUNCTIONAL_GLASS } from "./glass-logic";
 import { AmbientBlurTarget, GlassSurface, shadowStyle } from "./glass-surface";
 import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
@@ -569,9 +570,9 @@ export function Screen({
           gap: theme.spacing.xs,
           paddingHorizontal: 20,
           borderRadius: theme.shape.full,
-          backgroundColor: theme.colors.islandSurface,
-          borderWidth: theme.components.navigationBorderWidth,
-          borderColor: theme.colors.islandBorder,
+          backgroundColor: theme.colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: theme.colors.outlineVariant,
           overflow: "hidden" as const,
         },
         headerChipLabel: {
@@ -604,9 +605,9 @@ export function Screen({
           borderRadius: theme.shape.full,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: theme.colors.islandSurface,
-          borderWidth: theme.components.navigationBorderWidth,
-          borderColor: theme.colors.islandBorder,
+          backgroundColor: theme.colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: theme.colors.outlineVariant,
           overflow: "hidden" as const,
         },
         titleRow: {
@@ -623,9 +624,9 @@ export function Screen({
           borderRadius: theme.shape.full,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: theme.colors.islandSurface,
-          borderWidth: theme.components.navigationBorderWidth,
-          borderColor: theme.colors.islandBorder,
+          backgroundColor: theme.colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: theme.colors.outlineVariant,
           overflow: "hidden" as const,
         },
         footerPosition: {
@@ -769,7 +770,7 @@ export function Screen({
               hitSlop={4}
             >
               <Animated.View style={backPress.style}>
-                <GlassSurface style={styles.backButton} intensityScale={1.2} nativeBlur>
+                <GlassSurface style={styles.backButton}>
                   <Icon
                     name={registryIcon("back")}
                     size={ICON_SIZES.row}
@@ -785,7 +786,7 @@ export function Screen({
           </Text>
           {headerChip ? (
             <View accessible accessibilityLabel={headerChip.label}>
-              <GlassSurface style={styles.headerChip} intensityScale={1.2} nativeBlur>
+              <GlassSurface style={styles.headerChip}>
                 <Icon name={headerChip.icon} size={20} color={theme.colors.warning} />
                 <Text style={styles.headerChipLabel}>{headerChip.label}</Text>
               </GlassSurface>
@@ -800,7 +801,7 @@ export function Screen({
               hitSlop={4}
             >
               <Animated.View style={headerPress.style}>
-                <GlassSurface style={styles.headerAction} intensityScale={1.2} nativeBlur>
+                <GlassSurface style={styles.headerAction}>
                   <Icon name={headerAction.icon} size={24} color={theme.colors.onSurface} />
                 </GlassSurface>
               </Animated.View>
@@ -897,6 +898,7 @@ export function Screen({
         </KeyboardAvoidingView>
         {stickyHeader && stickyVisible ? (
           <GlassSurface
+            material={FUNCTIONAL_GLASS}
             style={styles.stickyBar}
             intensityScale={1.2}
             nativeBlur
@@ -922,9 +924,11 @@ export function Screen({
             accessibilityRole="button"
             accessibilityLabel={returnPill.label}
           >
-            <Animated.View style={[styles.returnPill, pillPress.style]}>
-              <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
-              <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
+            <Animated.View style={pillPress.style}>
+              <GlassSurface material={FUNCTIONAL_GLASS} style={styles.returnPill}>
+                <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
+                <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
+              </GlassSurface>
             </Animated.View>
           </Pressable>
         ) : null}
@@ -949,9 +953,11 @@ export function Screen({
             accessibilityRole="button"
             accessibilityLabel={fab.label}
           >
-            <Animated.View style={[styles.fab, fabPress.style]}>
-              <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
-              <Text style={styles.fabLabel}>{fab.label}</Text>
+            <Animated.View style={fabPress.style}>
+              <GlassSurface material={FUNCTIONAL_GLASS} style={styles.fab}>
+                <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
+                <Text style={styles.fabLabel}>{fab.label}</Text>
+              </GlassSurface>
             </Animated.View>
           </Pressable>
         ) : null}

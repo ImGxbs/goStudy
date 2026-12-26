@@ -456,9 +456,21 @@ export function ElasticSlider({
               width: 28,
               height: 28,
               borderRadius: 14,
-              backgroundColor: theme.colors.primary,
+              // Apple transient exception: only while being
+              // manipulated may an in-content thumb take on glass;
+              // at rest it is a standard filled thumb. The track
+              // and row never become glass.
+              backgroundColor:
+                dragging && theme.effects.translucent
+                  ? theme.dark
+                    ? "rgba(255,255,255,0.82)"
+                    : "rgba(255,255,255,0.92)"
+                  : theme.colors.primary,
               borderWidth: 3,
-              borderColor: theme.colors.background,
+              borderColor:
+                dragging && theme.effects.translucent
+                  ? theme.colors.specular
+                  : theme.colors.background,
               transform: [
                 {
                   translateX: animated.interpolate({
