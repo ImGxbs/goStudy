@@ -234,6 +234,7 @@ describe("seed chunk gzip integrity", () => {
       () => import("./question-seed/chunk-11"),
       () => import("./question-seed/chunk-12"),
       () => import("./question-seed/chunk-13"),
+      () => import("./question-seed/chunk-14"),
     ];
     let totalRows = 0;
     for (const load of loaders) {

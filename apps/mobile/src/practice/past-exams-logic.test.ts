@@ -350,6 +350,58 @@ describe("COTUCA complete objective booklets (2026-12-26)", () => {
   }, 60_000);
 });
 
+describe("UNICAMP complete booklets (2026-12-26)", () => {
+  it("all 26 UNICAMP booklets catalog as complete", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    const catalog = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+    const unicamp = catalog.filter((e) => e.bancaNome === "UNICAMP");
+    expect(unicamp).toHaveLength(26);
+    expect(unicamp.every((e) => e.complete && e.missingNumbers.length === 0)).toBe(true);
+    expect(unicamp.reduce((sum, e) => sum + e.available, 0)).toBe(1708);
+    expect(unicamp.reduce((sum, e) => sum + e.annulledNumbers.length, 0)).toBe(7);
+    const byId = new Map(unicamp.map((e) => [e.id, e]));
+    expect(byId.get("unicamp-2011-1fase")).toMatchObject({
+      available: 48,
+      expected: 48,
+      durationMinutes: 300,
+    });
+    expect(byId.get("unicamp-2021-1fase-dia1")).toMatchObject({
+      available: 72,
+      expected: 72,
+      durationMinutes: 240,
+    });
+    expect(byId.get("unicamp-2021-1fase-dia2")!.annulledNumbers).toEqual([48]);
+    expect(byId.get("unicamp-2019-1fase")!.annulledNumbers).toEqual([60]);
+    expect(byId.get("unicamp-2025-indigena")).toMatchObject({
+      available: 50,
+      expected: 50,
+      durationMinutes: null,
+    });
+    expect(byId.get("unicamp-2022-indigena")!.annulledNumbers).toEqual([23]);
+    const rows = seed.filter((c) => c.bancaNome === "UNICAMP");
+    expect(rows).toHaveLength(1708);
+    expect(rows.filter((c) => c.annulled)).toHaveLength(7);
+    expect(
+      rows.every(
+        (c) =>
+          c.type === "multiple_choice" && (c.payload as { options: string[] }).options.length === 4,
+      ),
+    ).toBe(true);
+  }, 60_000);
+});
+
 describe("past-exam slot index (memory root fix, 2026-12-26)", () => {
   it("index catalog is identical to the full-seed catalog", async () => {
     const seedLogic = await import("./question-seed-logic");
@@ -446,7 +498,7 @@ describe("booklets that did not open (2026-12-26)", () => {
     expect(single.failures.map((failure) => failure.item)).toEqual(["bad"]);
   });
 
-  it("repaired ENEM Q45 rows carry no redação contamination", async () => {
+  it("repaired ENEM Q45 / UNICAMP Q50 rows carry no redação contamination", async () => {
     const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
     const seed = await loadQuestionSeedCandidates();
     // Whole seed: nothing the question schema would reject.
@@ -468,6 +520,10 @@ describe("booklets that did not open (2026-12-26)", () => {
     const enem2021 = byId.get("official:enem-inep-2021-d1-azul-q045-b88acc9e")!;
     expect(enem2021.prompt).not.toContain("INSTRUÇÕES PARA A REDAÇÃO");
     expect(enem2021.prompt.trimEnd().endsWith("buscam")).toBe(true);
+    const unicamp = byId.get("official:unicamp-2022-indigena-q050-239a20db")!;
+    expect((unicamp.payload as { options: string[] }).options[3]).toContain(
+      "função de patrão foi abolida.",
+    );
     expect((unicamp.payload as { options: string[] }).options[3]).not.toContain("PROPOSTA");
   }, 60_000);
 });

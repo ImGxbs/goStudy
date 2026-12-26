@@ -169,6 +169,18 @@
  * official archive. Seed is now 21,164 (official 14,103 incl.
  * 21 annulled, unofficial 7,061); practice counts exclude
  * annulled (21,143 countable). COTUCA rows live in chunk 13.
+ *
+ * UNICAMP exams completed (Gabriel, 2026-12-26): regular 1ª
+ * fase objective 2011-2027 (48 questions 2011-2014, 90
+ * 2015-2020, two distinct 72-question exams in 2021, 72
+ * 2022-2027; 4 alternatives, canonical Q-pair version) plus
+ * Vestibular Indígena 2019-2026 (50 questions), re-extracted
+ * from official COMVEST PDFs + gabaritos with emphasis and
+ * figure crops; 439 partial rows replaced by 1,708 complete
+ * slots (26 booklets, 7 annulled). Seed is now 22,433
+ * (official 15,372 incl. 28 annulled, unofficial 7,061);
+ * practice counts exclude annulled (22,405 countable).
+ * UNICAMP rows live in chunk 14.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -181,8 +193,8 @@ import { decodeBase64 } from "../services/base64";
 import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 21_164;
-export const QUESTION_SEED_OFFICIAL_COUNT = 14_103;
+export const QUESTION_SEED_COUNT = 22_433;
+export const QUESTION_SEED_OFFICIAL_COUNT = 15_372;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -331,6 +343,7 @@ const SEED_LICENSES = [
   "Prova oficial ENEM (INEP) · direitos da banca · estudo com atribuição",
   "Prova oficial FUVEST · direitos da banca · estudo com atribuição",
   "Prova oficial COTUCA · direitos da banca · estudo com atribuição",
+  "Prova oficial UNICAMP (Comvest) · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -536,6 +549,7 @@ const SEED_CHUNK_LOADERS: (() => Promise<Record<string, string>>)[] = [
   () => import("./question-seed/chunk-11"),
   () => import("./question-seed/chunk-12"),
   () => import("./question-seed/chunk-13"),
+  () => import("./question-seed/chunk-14"),
 ];
 
 export const QUESTION_SEED_CHUNK_COUNT = SEED_CHUNK_LOADERS.length;
