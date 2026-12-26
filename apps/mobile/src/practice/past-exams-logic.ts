@@ -171,6 +171,12 @@ function knownFormat(
     // booklet cover, verified 2026-12-26).
     return { expected: 80, durationMinutes: 300, firstNumber: 1 };
   }
+  if (bancaNome === "COTUCA" && year === 2022) {
+    // 2022 ran a reduced booklet (cover-verified 2026-12-26):
+    // 24 questions in 150 minutes; other objective editions
+    // are 36/210 (2009-2020 with 5 alternatives, 2023+ with 4).
+    return { expected: 24, durationMinutes: 150, firstNumber: 1 };
+  }
   if (bancaNome === "COTIL") {
     // 50 questions in 2016-2018, 40 in 2023, 48 in the current
     // format (2024+; manifest-pinned).

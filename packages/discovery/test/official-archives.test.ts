@@ -96,9 +96,13 @@ describe("official archives allowlist", () => {
       (entry) => entry.banca === "cotil" && entry.edition === "2025",
     );
     expect(cotil2025?.blocker).toContain("só-imagem");
+    const cotuca = VESTIBULINHO_MANIFEST.filter((entry) => entry.banca === "cotuca");
+    expect(cotuca).toHaveLength(17);
     expect(
-      VESTIBULINHO_MANIFEST.filter((entry) => entry.banca === "cotuca").every(
-        (entry) => entry.alternatives.length === 4,
+      cotuca.every(
+        (entry) =>
+          entry.alternatives.length === (entry.year <= 2020 ? 5 : 4) &&
+          entry.expectedQuestions === (entry.year === 2022 ? 24 : 36),
       ),
     ).toBe(true);
     expect(

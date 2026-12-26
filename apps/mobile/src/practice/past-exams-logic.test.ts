@@ -309,3 +309,42 @@ describe("FUVEST complete 1ª fase booklets (2026-12-26)", () => {
     expect(double?.payload).toMatchObject({ correctIndex: 3, alsoCorrectIndices: [4] });
   }, 60_000);
 });
+
+describe("COTUCA complete objective booklets (2026-12-26)", () => {
+  it("all 17 COTUCA booklets catalog as complete", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    const catalog = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+    const cotuca = catalog.filter((e) => e.bancaNome === "COTUCA");
+    expect(cotuca).toHaveLength(17);
+    expect(cotuca.every((e) => e.complete && e.missingNumbers.length === 0)).toBe(true);
+    expect(cotuca.reduce((sum, e) => sum + e.available, 0)).toBe(600);
+    expect(cotuca.reduce((sum, e) => sum + e.annulledNumbers.length, 0)).toBe(1);
+    const byId = new Map(cotuca.map((e) => [e.id, e]));
+    expect(byId.get("cotuca-2022")).toMatchObject({
+      available: 24,
+      expected: 24,
+      durationMinutes: 150,
+    });
+    expect(byId.get("cotuca-2027")).toMatchObject({
+      available: 36,
+      expected: 36,
+      durationMinutes: 210,
+    });
+    expect(byId.get("cotuca-2020")!.annulledNumbers).toEqual([19]);
+    const rows = seed.filter((c) => c.bancaNome === "COTUCA");
+    expect(rows).toHaveLength(600);
+    expect(rows.filter((c) => c.annulled)).toHaveLength(1);
+  }, 60_000);
+});

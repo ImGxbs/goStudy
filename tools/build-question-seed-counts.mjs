@@ -124,7 +124,7 @@ function validTuple(tuple) {
   if (tuple[2] !== 0 && tuple[2] !== 1) return false;
   if (typeof tuple[3] !== "string" || !tuple[3].trim() || tuple[3].length > 10_000) return false;
   if (![0, 1, 2].includes(tuple[4])) return false;
-  if (![0, 1, 2, 3, 4, 5, 6].includes(tuple[7])) return false;
+  if (![0, 1, 2, 3, 4, 5, 6, 7].includes(tuple[7])) return false;
   if (tuple[2] === 0) {
     if (!Array.isArray(tuple[5]) || tuple[5].length < 3) return false;
     const options = tuple[5].slice(0, -1);
@@ -168,7 +168,7 @@ const promptEntries = [];
 const rowBucketIndexes = [];
 let total = 0;
 
-for (let chunkIndex = 0; chunkIndex < 13; chunkIndex++) {
+for (let chunkIndex = 0; chunkIndex < 14; chunkIndex++) {
   const source = readFileSync(join(seedDir, `chunk-${chunkIndex}.ts`), "utf8");
   const match = source.match(/"([A-Za-z0-9+/=]+)"/);
   if (!match) throw new Error(`chunk-${chunkIndex}: base64 payload not found`);

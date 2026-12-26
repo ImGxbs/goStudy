@@ -1317,6 +1317,9 @@ const etecCpsEntry = (year: number, sem: 1 | 2): VestibulinhoManifestEntry => ({
   expectedQuestions: 50,
 });
 
+// COTUCA formats (cover-verified 2026-12-26): 2009-2020 =
+// 36 questions, 5 alternatives; 2022 = 24/4 (reduced booklet);
+// 2023+ = 36/4. Subject ranges follow the booklet structure.
 const cotucaEntry = (year: number): VestibulinhoManifestEntry => ({
   banca: "cotuca",
   bancaNome: "COTUCA",
@@ -1325,13 +1328,20 @@ const cotucaEntry = (year: number): VestibulinhoManifestEntry => ({
   provaUrl: `https://exame.cotuca.unicamp.br/arquivos/provas_anteriores/Vestibulinho%20${year}.pdf`,
   gabaritoUrl: null,
   gabaritoKind: "combined-quadro",
-  alternatives: ABCD,
-  expectedQuestions: 36,
-  subjectRanges: [
-    { from: 1, to: 12, materia: "portugues" },
-    { from: 13, to: 24, materia: "matematica" },
-    { from: 25, to: 36, materia: "ciencias" },
-  ],
+  alternatives: year <= 2020 ? ABCDE : ABCD,
+  expectedQuestions: year === 2022 ? 24 : 36,
+  subjectRanges:
+    year === 2022
+      ? [
+          { from: 1, to: 8, materia: "portugues" },
+          { from: 9, to: 16, materia: "matematica" },
+          { from: 17, to: 24, materia: "ciencias" },
+        ]
+      : [
+          { from: 1, to: 12, materia: "portugues" },
+          { from: 13, to: 24, materia: "matematica" },
+          { from: 25, to: 36, materia: "ciencias" },
+        ],
 });
 
 const cotilUploads = "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11";
@@ -1458,6 +1468,12 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
   cotucaEntry(2017),
   cotucaEntry(2016),
   cotucaEntry(2015),
+  cotucaEntry(2014),
+  cotucaEntry(2013),
+  cotucaEntry(2012),
+  cotucaEntry(2011),
+  cotucaEntry(2010),
+  cotucaEntry(2009),
   {
     banca: "cotil",
     bancaNome: "COTIL",
