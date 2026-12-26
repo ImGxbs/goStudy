@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  glassTintToArgbHex,
   SAFE_FALLBACK_THEME_ID,
   shouldOfferSafeTheme,
   shouldUseNativeBlur,
+  shouldUseNativeLiquidGlass,
   type NativeBlurInput,
+  type NativeLiquidGlassInput,
 } from "./glass-logic";
 
 const safe: NativeBlurInput = {
@@ -42,6 +45,43 @@ describe("shouldUseNativeBlur (Liquid Glass crash regression)", () => {
     expect(shouldUseNativeBlur({ ...safe, translucent: false })).toBe(false);
     expect(shouldUseNativeBlur({ ...safe, blurIntensity: 0 })).toBe(false);
     expect(shouldUseNativeBlur({ ...safe, failed: true })).toBe(false);
+  });
+});
+
+const nativeGlass: NativeLiquidGlassInput = {
+  optIn: true,
+  translucent: true,
+  platform: "android",
+  platformVersion: 36,
+  nativeAvailable: true,
+  failed: false,
+};
+
+describe("shouldUseNativeLiquidGlass (island + Responder prototype)", () => {
+  it("allows Android 12+ only when the local module is in the build", () => {
+    expect(shouldUseNativeLiquidGlass(nativeGlass)).toBe(true);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, platformVersion: 31 })).toBe(true);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, platformVersion: 30 })).toBe(false);
+    // Expo Go: module absent, translucent fallback stays.
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, nativeAvailable: false })).toBe(false);
+  });
+
+  it("never opts in cards, low-end, opaque themes or after failure", () => {
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, optIn: false })).toBe(false);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, lowEnd: true })).toBe(false);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, translucent: false })).toBe(false);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, failed: true })).toBe(false);
+    expect(shouldUseNativeLiquidGlass({ ...nativeGlass, platform: "ios" })).toBe(false);
+  });
+});
+
+describe("glassTintToArgbHex", () => {
+  it("converts theme rgba/hex colors for Color.parseColor", () => {
+    expect(glassTintToArgbHex("rgba(2,6,18,0.59)")).toBe("#96020612");
+    expect(glassTintToArgbHex("rgba(0,90,210,0.88)")).toBe("#e0005ad2");
+    expect(glassTintToArgbHex("#0a84ff")).toBe("#ff0a84ff");
+    expect(glassTintToArgbHex("#fff")).toBe("#ffffffff");
+    expect(glassTintToArgbHex("not-a-color")).toBe("#96020612");
   });
 });
 

@@ -267,6 +267,16 @@ export interface QuestionCandidate {
   provenanceNote?: string | null;
   /** Catalog subject this candidate belongs to (unofficial banks). */
   catalogSubjectId?: string | null;
+  /**
+   * Restricted surface (idea 8 recovery, 2026-12-25): only the
+   * exam area / macro part is proven, the discipline is a
+   * low-confidence guess recorded in provenanceNote. Such rows
+   * ship in the seed and the bank (banca/area surfaces) but never
+   * enter subject pools — Fixação, subject assignment, subject
+   * counts or per-subject stats — so the guess cannot pollute
+   * them. Absent/false = ordinary subject-classified candidate.
+   */
+  restrictedSurface?: boolean | null;
 }
 
 export interface QuestionSearchResult {

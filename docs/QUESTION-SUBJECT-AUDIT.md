@@ -123,3 +123,81 @@ Matérias depois: Matemática 3.239, Física 1.630, História 1.428,
 Química 1.255, Biologia 1.180, Português 755, Geografia 732,
 Economia 618, Ciências 313, Direito Civil 202, Constitucional
 222, Penal 185, Administrativo 174.
+
+## Recuperação ideia 8 (Gabriel autorizou, 2026-12-25)
+
+Só volta o que tem classificação provada; nada de chute. Seed
+15.141 -> **15.852** (oficiais 8.477 -> 8.791; não oficiais
+marcadas 6.664 -> 7.061); quarentena 2.050 -> **1.339**
+(`tools/subject-quarantine-2026-12-25.json` + barreira
+`subject-quarantine-ids.ts` atualizados para os restantes).
+
+Proveniência das linhas: 693 recuperadas do histórico do GitHub
+`ImGxbs/goStudy` @ `47ea31b6fbd0616cd866e57570ac47e938b96284`
+(2026-12-24, seed 17.266; `get_file_contents` nos chunks,
+id/banca/enunciado/alternativas conferidos contra a quarentena)
+e 18 na versão mais próxima do pré-fix 17.191, dos resgates de
+figura de 2026-12-25 (`tools/figure-rescue-2026-12-25-*/results.json`:
+1 ENEM + 14 UnB com figura; `tools/figure-rescue-prior-audits/`:
+3 UnB ausentes em `47ea31b`). Limite honesto: correções de
+figura/texto-base posteriores a `47ea31b` fora desses 18
+resgates não estão nas linhas recuperadas. QA amostral estratificado
+(2 por grupo, lidas com alternativas): disciplina/área coerentes;
+1 enunciado OAB duplicado entre exames já existia no seed 17.191
+(dedup do banco virtual mantém uma cópia).
+
+### OAB agrupada: 397 de 399
+
+Disciplina provada por bloco+conteúdo (alta 334, média 63;
+**baixa 2 ficam em quarentena**: `oab:2011-04_14`,
+`oab:2021-02-78`). Matérias agrupadas seed-only (sintéticas no
+banco, como economia/francês; nunca matérias do catálogo), com a
+disciplina exata no `provenanceNote` de cada linha e secundária
+sugerida registrada sem virar pool:
+
+| Matéria agrupada | Linhas | Disciplinas |
+|---|---:|---|
+| Ética Profissional | 54 | ética 54 |
+| Direito Processual Civil | 43 | processo-civil 43 |
+| Direito Processual Penal | 72 | processo-penal 72 |
+| Direito do Trabalho | 39 | trabalho 36 + processo-trabalho 3 |
+| Direito Empresarial | 36 | empresarial 36 |
+| Direito Tributário e Financeiro | 42 | tributário 35 + financeiro 4 + previdenciário 3 |
+| Direitos Especiais | 102 | ambiental 26 + consumidor 21 + ECA 19 + direitos-humanos 20 + internacional 16 |
+| Filosofia do Direito | 9 | filosofia 9 |
+
+Previdenciário entra em Tributário e Financeiro por ser custeio/
+contribuição social (decisão documentada); a disciplina exata
+continua no `provenanceNote`.
+
+### Restritas area-only: 309 (campo 19 da tupla)
+
+Área/parte macro provada, disciplina não provada: a principal
+sugerida pelo classificador fica só no `provenanceNote`. A linha
+vive no seed/banco sob a área provada (superfície de banca/área
+do banco), mas `candidateMaterias` devolve `[]` e
+seleção/atribuição/counts a excluem de Fixação, simulado por
+matéria, counts do hub e stats por matéria — não existe superfície
+de simulado só-banca/área no fill atual, então nada é fingido.
+
+- ENEM 35: área determinística por era/dia/questão (2010-2016:
+  D1 humanas 1-45/natureza 46-90, D2 linguagens 91-135; 2017+:
+  D1 linguagens/humanas, D2 natureza) — humanas 24, natureza 9,
+  linguagens 2.
+- ENCCEJA EM 8: Ciências da Natureza pelo caderno EM Ciências
+  (3 sugestões caíam fora da área: matemática/sociologia).
+- UnB 266: parte macro determinística — humanidades
+  (conhecimentos2/dia1/conhecimentos1e2) 151, natureza+matemática
+  (conhecimentos3/dia2) 115.
+
+### Incondicionais: 5
+
+ENCCEJA EF Ciências 5: Ciências EF determinística pelo caderno,
+principal `ciencias` (313 -> 318), subdisciplina sugerida não usada.
+
+### Ficam fora: 1.339 (leitura editorial, sem chute)
+
+FUVEST simulado 50 + FUVEST oficial 242, ETEC 489, PAS UnB 507,
+Ciências EM 26 (UNICAMP 16, UPE 6, IME 2, EFOMM 1, EPCAR 1),
+Ciências EF/órfãs 22 (CEFET-MG 16, COTIL 3, COTUCA 2, IFES 1),
+IME 1, OAB baixa confiança 2.

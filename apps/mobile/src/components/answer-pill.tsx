@@ -11,14 +11,18 @@
  * learning/shared re-exports it; existing imports keep working.
  */
 import { memo } from "react";
-import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
 
 import { usePressMotion } from "../motion";
-import { useTheme } from "../theme-context";
+import { staticNativeColor } from "../native-color";
+import { useLowEndMode, useTheme } from "../theme-context";
 import { Text } from "./app-text";
+import { glassTintToArgbHex, shouldUseNativeLiquidGlass } from "./glass-logic";
+import { GlassBlurBoundary } from "./glass-surface";
+import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 export const AnswerPill = memo(function AnswerPill({
   label,
@@ -32,9 +36,40 @@ export const AnswerPill = memo(function AnswerPill({
   disabled?: boolean;
 }) {
   const theme = useTheme();
+  const lowEnd = useLowEndMode();
   const press = usePressMotion({ kind: "pill", haptic: "light" });
   const gradient = theme.effects.brandGradientEnabled && !disabled;
   const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
+  // Native AGSL glass only in a native build; Expo Go/low-end keep
+  // the exact translucent pill below. Label/spinner are children of
+  // the native view so backdrop capture excludes them (no ghost text
+  // refracted behind the crisp label).
+  const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
+    optIn: true,
+    translucent: theme.effects.translucent && !disabled,
+    platform: Platform.OS,
+    platformVersion: Platform.Version,
+    lowEnd,
+    nativeAvailable: isNativeLiquidGlassAvailable,
+    failed: false,
+  });
+  const content = (
+    <>
+      {busy ? <ActivityIndicator color={fg} size="small" /> : null}
+      <Text
+        style={[
+          pillStyles.label,
+          {
+            color: fg,
+            fontSize: theme.components.buttonLabelSize,
+            fontWeight: theme.components.buttonLabelWeight,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </>
+  );
   return (
     <Pressable
       testID="answer-pill"
@@ -55,9 +90,12 @@ export const AnswerPill = memo(function AnswerPill({
             // above the island is unchanged (Gabriel).
             minHeight: theme.components.responderHeight,
             borderRadius: theme.shape.button,
-            backgroundColor: disabled
-              ? theme.colors.surfaceContainerHighest
-              : theme.colors.filledButton,
+            paddingHorizontal: useNativeLiquidGlass ? 0 : 24,
+            backgroundColor: useNativeLiquidGlass
+              ? "transparent"
+              : disabled
+                ? theme.colors.surfaceContainerHighest
+                : theme.colors.filledButton,
             // Liquid Glass: translucent tinted-glass pill edged
             // with the glass hairline (transparent elsewhere, so
             // the print pill is byte-identical).
@@ -86,35 +124,56 @@ export const AnswerPill = memo(function AnswerPill({
             />
           </>
         ) : null}
-        {theme.effects.translucent && !disabled ? (
-          // Specular top-edge light catch (glass material).
-          <LinearGradient
-            colors={["transparent", theme.colors.specular, "transparent"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 16,
-              right: 16,
-              height: theme.effects.specularWidth,
-            }}
-          />
-        ) : null}
-        {busy ? <ActivityIndicator color={fg} size="small" /> : null}
-        <Text
-          style={[
-            pillStyles.label,
-            {
-              color: fg,
-              fontSize: theme.components.buttonLabelSize,
-              fontWeight: theme.components.buttonLabelWeight,
-            },
-          ]}
-        >
-          {label}
-        </Text>
+        {useNativeLiquidGlass ? (
+          <GlassBlurBoundary
+            fallback={
+              <View
+                style={[
+                  pillStyles.nativeGlass,
+                  {
+                    borderRadius: theme.shape.button,
+                    backgroundColor: theme.colors.filledButton,
+                  },
+                ]}
+              >
+                {content}
+              </View>
+            }
+          >
+            <NativeLiquidGlassView
+              cornerRadius={theme.shape.button}
+              tintColor={glassTintToArgbHex(
+                staticNativeColor(theme.colors.filledButton, "#e0005ad2", theme.dark),
+              )}
+              dark={theme.dark}
+              refraction={0.85}
+              blurRadius={4}
+              style={{ ...pillStyles.nativeGlass, borderRadius: theme.shape.button }}
+            >
+              {content}
+            </NativeLiquidGlassView>
+          </GlassBlurBoundary>
+        ) : (
+          <>
+            {theme.effects.translucent && !disabled ? (
+              // Specular top-edge light catch (glass material).
+              <LinearGradient
+                colors={["transparent", theme.colors.specular, "transparent"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 16,
+                  right: 16,
+                  height: theme.effects.specularWidth,
+                }}
+              />
+            ) : null}
+            {content}
+          </>
+        )}
       </Animated.View>
     </Pressable>
   );
@@ -132,4 +191,14 @@ const pillStyles = StyleSheet.create({
     overflow: "hidden",
   },
   label: { fontSize: 17, fontWeight: "700", textAlign: "center" },
+  nativeGlass: {
+    flex: 1,
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    overflow: "hidden",
+  },
 });

@@ -45,6 +45,55 @@ export function shouldUseNativeBlur(input: NativeBlurInput): boolean {
   return input.platform === "ios";
 }
 
+export interface NativeLiquidGlassInput {
+  /** Only the island and Responder opt in; cards never do. */
+  optIn: boolean;
+  translucent: boolean;
+  platform: string;
+  platformVersion: number | string;
+  lowEnd?: boolean;
+  /** False in Expo Go, where local native code cannot load. */
+  nativeAvailable: boolean;
+  failed: boolean;
+}
+
+/**
+ * Android 13+ gets the AGSL refraction lens; Android 12 gets the
+ * same captured backdrop with GPU blur only. Everything else keeps
+ * the translucent fallback. Low-end mode never pays capture cost.
+ */
+export function shouldUseNativeLiquidGlass(input: NativeLiquidGlassInput): boolean {
+  if (!input.optIn || !input.translucent || input.lowEnd || input.failed) return false;
+  if (!input.nativeAvailable || input.platform !== "android") return false;
+  return typeof input.platformVersion === "number" && input.platformVersion >= 31;
+}
+
+/** Convert a theme color string to #AARRGGBB for Color.parseColor. */
+export function glassTintToArgbHex(color: string, fallback = "#96020612"): string {
+  const value = color.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value)?.[1];
+  if (hex) {
+    if (hex.length === 3) {
+      const [r, g, b] = hex.split("");
+      return `#ff${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    }
+    return (hex.length === 6 ? `#ff${hex}` : `#${hex}`).toLowerCase();
+  }
+  const rgba =
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+))?\s*\)$/i.exec(
+      value,
+    );
+  if (!rgba) return fallback;
+  const channel = (raw: string) =>
+    Math.max(0, Math.min(255, Number(raw)))
+      .toString(16)
+      .padStart(2, "0");
+  const alpha = Math.round(Math.max(0, Math.min(1, Number(rgba[4] ?? 1))) * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `#${alpha}${channel(rgba[1] ?? "0")}${channel(rgba[2] ?? "0")}${channel(rgba[3] ?? "0")}`;
+}
+
 /** Theme the error boundary offers as a one-tap crash-loop escape. */
 export const SAFE_FALLBACK_THEME_ID = "initial-dark";
 

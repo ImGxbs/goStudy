@@ -23,9 +23,10 @@ import {
 
 import type { Theme } from "@study-platform/theme";
 
-import { sanitizeNativeViewStyle } from "../native-color";
+import { sanitizeNativeViewStyle, staticNativeColor } from "../native-color";
 import { useLowEndMode, useTheme } from "../theme-context";
-import { shouldUseNativeBlur } from "./glass-logic";
+import { glassTintToArgbHex, shouldUseNativeBlur, shouldUseNativeLiquidGlass } from "./glass-logic";
+import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 /**
  * Liquid Glass material (theme authenticity + crash fix 2026-12-22).
@@ -65,6 +66,13 @@ import { shouldUseNativeBlur } from "./glass-logic";
  *    buttons, chips), native blur only on the opted-in static
  *    surfaces — dozens of BlurViews in lists caused the crash/lag
  *    history, so the blur budget stays at ~2-3 per screen.
+ * 6. Android native Liquid Glass prototype (2026-12-25): only the
+ *    island opts in here (Responder has its own pill). In a native
+ *    build on Android 13+ the local module captures the real content
+ *    behind the island and refracts it with an AGSL SDF lens;
+ *    Android 12 gets captured backdrop + GPU blur. Expo Go, low-end,
+ *    reduce-transparency/high-contrast and any native failure keep
+ *    the translucent fallback above. Cards/chips never opt in.
  */
 
 type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
@@ -117,7 +125,7 @@ export function AmbientBlurTarget({
  * BlurView subtree ever throws while rendering, so a glass surface
  * can never take the app down with it.
  */
-class GlassBlurBoundary extends Component<
+export class GlassBlurBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },
   { failed: boolean }
 > {
@@ -173,6 +181,11 @@ interface GlassSurfaceProps {
    * other surface stays translucent fallback — see header comment.
    */
   nativeBlur?: boolean | undefined;
+  /**
+   * Opt into the local Android AGSL Liquid Glass module. Island only;
+   * never list/card surfaces (capture + shader budget).
+   */
+  nativeLiquidGlass?: boolean | undefined;
   /** Specular top-edge highlight (glass light catch). */
   specular?: boolean | undefined;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -194,6 +207,7 @@ export function GlassSurface({
   style,
   intensityScale = 1,
   nativeBlur = false,
+  nativeLiquidGlass = false,
   specular = true,
   onLayout,
   accessibilityRole,
@@ -291,6 +305,41 @@ export function GlassSurface({
         >
           {children}
         </GlassView>
+      </GlassBlurBoundary>
+    );
+  }
+  const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
+    optIn: nativeLiquidGlass,
+    translucent: effects.translucent,
+    platform: Platform.OS,
+    platformVersion: Platform.Version,
+    lowEnd,
+    nativeAvailable: isNativeLiquidGlassAvailable,
+    failed: false, // GlassBlurBoundary latches failures to fallback
+  });
+  if (useNativeLiquidGlass) {
+    const flatStyle = StyleSheet.flatten(glassRim ? [style, glassRim] : style);
+    const tint = glassTintToArgbHex(
+      staticNativeColor(flatStyle?.backgroundColor, theme.colors.islandSurface, theme.dark),
+    );
+    return (
+      <GlassBlurBoundary fallback={fallback}>
+        <NativeLiquidGlassView
+          cornerRadius={typeof flatStyle?.borderRadius === "number" ? flatStyle.borderRadius : 999}
+          tintColor={tint}
+          dark={theme.dark}
+          refraction={1}
+          blurRadius={5}
+          onLayout={onLayout}
+          accessibilityRole={accessibilityRole}
+          pointerEvents={pointerEvents}
+          style={sanitizeNativeViewStyle(
+            { ...flatStyle, backgroundColor: "transparent" },
+            theme.dark,
+          )}
+        >
+          {children}
+        </NativeLiquidGlassView>
       </GlassBlurBoundary>
     );
   }

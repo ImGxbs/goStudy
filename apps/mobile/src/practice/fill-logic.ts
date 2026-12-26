@@ -568,8 +568,15 @@ export function planLastResortExpandedQueries(
   ];
 }
 
-/** Materias a candidate can be assigned under (declared or guessed). */
+/**
+ * Materias a candidate can be assigned under (declared or guessed).
+ * Restricted area-only rows (idea 8: proven area, unproven
+ * discipline) have NO assignable materia — the guessed primary
+ * subject recorded in provenance must never pollute Fixação,
+ * subject assignment or per-subject stats.
+ */
 export function candidateMaterias(candidate: QuestionCandidate): string[] {
+  if (candidate.restrictedSurface) return [];
   const declared = candidate.subjects ?? [];
   if (declared.length > 0) return [...declared];
   const guessed = guessMateria(candidate.prompt);
@@ -577,6 +584,10 @@ export function candidateMaterias(candidate: QuestionCandidate): string[] {
 }
 
 function needMatchesCandidate(need: FillNeed, candidate: QuestionCandidate): boolean {
+  // Restricted rows match no subject need, not even through the
+  // area+keyword path below: there is no banca/area-only simulado
+  // surface in the fill logic, so they stay seed/bank-only.
+  if (candidate.restrictedSurface) return false;
   const needMaterias = materiasForCatalogSubject(need.catalogSubjectId);
   if (needMaterias.length === 0) return false;
   const candidateList = candidateMaterias(candidate);
@@ -641,6 +652,12 @@ export function assignExpandedCandidates(
   };
 
   for (const candidate of candidates) {
+    // Restricted area-only rows are never assigned to a subject
+    // need (targeted/topic plans included) nor cached as surplus.
+    if (candidate.restrictedSurface) {
+      unassigned += 1;
+      continue;
+    }
     const matching = needs
       .map((need, index) => ({ need, index }))
       .filter(({ need }) => plan.kind !== "bulk" || needMatchesCandidate(need, candidate));
@@ -821,6 +838,7 @@ export function selectSeedCandidates(
   const wantedType = plan.formato === "certo_errado" ? "true_false" : "multiple_choice";
   const eligible = candidates.filter((candidate) => {
     if ((candidate as { merged?: boolean }).merged) return false;
+    if (candidate.restrictedSurface) return false;
     if (candidate.provenanceTier !== "official") return false;
     if (!candidate.banca || !bancas.has(candidate.banca)) return false;
     if (candidate.type !== wantedType) return false;
@@ -866,6 +884,7 @@ export function selectUnofficialSeedCandidates(
   const materias = materiasForCatalogSubject(plan.catalogSubjectId);
   const eligible = candidates.filter((candidate) => {
     if ((candidate as { merged?: boolean }).merged) return false;
+    if (candidate.restrictedSurface) return false;
     if (candidate.provenanceTier !== "unofficial") return false;
     if (candidate.providerId !== plan.providerId) return false;
     if (options.excludeExternalIds.has(candidate.externalId)) return false;

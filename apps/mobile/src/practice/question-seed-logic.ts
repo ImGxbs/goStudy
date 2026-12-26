@@ -103,6 +103,18 @@
  * simulado 50, low-confidence interdisciplinary/ETEC/Ciencias),
  * 1,089 relabeled. Seed is now 15,141 (official 8,477,
  * unofficial 6,664; ETEC-own 380 high-confidence).
+ *
+ * Idea 8 recovery (Gabriel authorized 2026-12-25): 711 of the
+ * 2,050 quarantined rows return with proven classification only
+ * (docs/QUESTION-SUBJECT-AUDIT.md): OAB 397 in 8 grouped seed-only
+ * subjects (discipline proven by block+content, exact discipline
+ * in provenanceNote; 2 low-confidence stay out), ENCCEJA EF
+ * Ciências 5 unconditional, and 309 restricted area-only rows
+ * (ENEM 35, ENCCEJA EM 8, UnB 266; tuple field 19
+ * "area-only") whose discipline is unproven — they live in the
+ * seed/bank under their proven area, never in Fixação/subject
+ * pools/stats. Remaining quarantine 1,339. Seed is now 15,852
+ * (official 8,791, unofficial 7,061).
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -115,9 +127,9 @@ import { decodeBase64 } from "../services/base64";
 import { primePromptHaystack } from "../refinement/refinement2a-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 15_141;
-export const QUESTION_SEED_OFFICIAL_COUNT = 8_477;
-export const QUESTION_SEED_UNOFFICIAL_COUNT = 6_664;
+export const QUESTION_SEED_COUNT = 15_852;
+export const QUESTION_SEED_OFFICIAL_COUNT = 8_791;
+export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
 /** Compact seed row (candidate minus repeated explanation text). */
@@ -139,6 +151,12 @@ export interface SeedCandidate {
   sourceName: string | null;
   catalogSubjectId: string | null;
   provenanceNote: string | null;
+  /**
+   * Restricted area-only surface (idea 8, tuple field 19): area
+   * proven, discipline unproven — excluded from subject pools,
+   * Fixação and per-subject stats (fill-logic candidateMaterias).
+   */
+  restrictedSurface?: boolean;
   /**
    * Precomputed once at decode (perf, Gabriel 2026-12-24 lag):
    * normalized prompt for dedup against local rows and the
@@ -182,7 +200,36 @@ export const SEED_SUBJECT_NAMES: Record<string, string> = {
   "direito-administrativo": "Direito Administrativo",
   "direito-penal": "Direito Penal",
   "direito-civil": "Direito Civil",
+  // Grouped OAB subjects (idea 8, seed-only like economia/frances:
+  // synthetic bank subjects, never catalog subjects; the exact OAB
+  // discipline rides in each row's provenanceNote).
+  "etica-profissional": "Ética Profissional",
+  "direito-processual-civil": "Direito Processual Civil",
+  "direito-processual-penal": "Direito Processual Penal",
+  "direito-do-trabalho": "Direito do Trabalho",
+  "direito-empresarial": "Direito Empresarial",
+  "direito-tributario-financeiro": "Direito Tributário e Financeiro",
+  "direitos-especiais": "Direitos Especiais",
+  "filosofia-do-direito": "Filosofia do Direito",
+  // Restricted area-only subjects (idea 8): proven exam area /
+  // macro part, unproven discipline. Bank grouping only.
+  "area-linguagens": "Linguagens (área)",
+  "area-ciencias-humanas": "Ciências Humanas (área)",
+  "area-ciencias-natureza": "Ciências da Natureza (área)",
+  "area-matematica": "Matemática (área)",
+  "area-unb-humanidades": "Humanidades (UnB, área)",
+  "area-unb-natureza-matematica": "Natureza e Matemática (UnB, área)",
   geral: "Geral",
+};
+
+/** Display name for a restricted row's proven area (bank grouping). */
+const RESTRICTED_AREA_NAMES: Record<string, string> = {
+  linguagens: "Linguagens (área)",
+  ciencias_humanas: "Ciências Humanas (área)",
+  ciencias_natureza: "Ciências da Natureza (área)",
+  matematica: "Matemática (área)",
+  unb_humanidades: "Humanidades (UnB, área)",
+  unb_natureza_matematica: "Natureza e Matemática (UnB, área)",
 };
 
 /**
@@ -199,6 +246,14 @@ const SEED_SUBJECT_ALIASES: Record<string, string[]> = {
 };
 
 export function seedSubjectName(candidate: SeedCandidate): string {
+  // Restricted rows group under their proven area, never under a
+  // guessed discipline (idea 8), whatever the subject slug says.
+  if (candidate.restrictedSurface) {
+    return (
+      (candidate.area ? RESTRICTED_AREA_NAMES[candidate.area] : undefined) ??
+      "Área da prova (disciplina não provada)"
+    );
+  }
   const key = candidate.catalogSubjectId ?? candidate.subjects[0] ?? "geral";
   return SEED_SUBJECT_NAMES[key] ?? SEED_SUBJECT_NAMES.geral!;
 }
@@ -233,6 +288,8 @@ type SeedTuple = [
   catalogSubjectId: string | null,
   provenanceNote: string | null,
   secondarySubject?: string | null,
+  /** Field 19 (idea 8): "area-only" = restricted surface. */
+  restrictedSurface?: string | null,
 ];
 
 /**
@@ -278,6 +335,9 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
   // are quarantined at decode, never masked as "Geral".
   if (!(tuple[11] in SEED_SUBJECT_NAMES) || tuple[11] === "geral") return null;
   if (tuple[15] !== null && !(tuple[15] in SEED_SUBJECT_NAMES)) return null;
+  // Unknown restricted-surface flags quarantine the row: a flag we
+  // cannot interpret must never silently become a subject pool row.
+  if (tuple[18] !== undefined && tuple[18] !== null && tuple[18] !== "area-only") return null;
   if (
     tuple[10] !== null &&
     (!Number.isInteger(tuple[10]) || tuple[10] < 1900 || tuple[10] > 2100)
@@ -311,6 +371,7 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
     sourceName: tuple[14],
     catalogSubjectId: tuple[15],
     provenanceNote: tuple[16],
+    restrictedSurface: tuple[18] === "area-only",
   };
 }
 
@@ -458,7 +519,9 @@ export function buildSeedBank(input: {
   const candidateBySeedId = new Map<string, { candidate: SeedCandidate; subjectName: string }>();
 
   const resolveSubject = (candidate: SeedCandidate): { id: string; name: string } => {
-    const key = candidate.catalogSubjectId ?? candidate.subjects[0] ?? "geral";
+    const key = candidate.restrictedSurface
+      ? `restricted:${candidate.area ?? "area"}`
+      : (candidate.catalogSubjectId ?? candidate.subjects[0] ?? "geral");
     const cached = resolvedByKey.get(key);
     if (cached) return cached;
     const resolved = resolveSubjectUncached(candidate, key);
@@ -642,6 +705,7 @@ export function seedCandidateToCandidate(
     sourceName: seed.sourceName ?? undefined,
     catalogSubjectId: seed.catalogSubjectId ?? undefined,
     provenanceNote: seed.provenanceNote ?? undefined,
+    restrictedSurface: seed.restrictedSurface ?? undefined,
   } as QuestionCandidate;
 }
 

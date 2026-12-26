@@ -53,6 +53,23 @@ const subjectNames = new Set([
   "direito-administrativo",
   "direito-penal",
   "direito-civil",
+  // Idea 8 grouped OAB (seed-only) + restricted area-only slugs.
+  // Area slugs match no catalog materia, so restricted rows never
+  // inflate Fixação/subject/track setup counts.
+  "etica-profissional",
+  "direito-processual-civil",
+  "direito-processual-penal",
+  "direito-do-trabalho",
+  "direito-empresarial",
+  "direito-tributario-financeiro",
+  "direitos-especiais",
+  "filosofia-do-direito",
+  "area-linguagens",
+  "area-ciencias-humanas",
+  "area-ciencias-natureza",
+  "area-matematica",
+  "area-unb-humanidades",
+  "area-unb-natureza-matematica",
 ]);
 
 function bancaCodeByNome() {
@@ -123,6 +140,7 @@ function validTuple(tuple) {
   }
   if (!subjectNames.has(tuple[11])) return false;
   if (tuple[15] !== null && !subjectNames.has(tuple[15])) return false;
+  if (tuple[18] != null && tuple[18] !== "area-only") return false;
   if (
     tuple[10] !== null &&
     (!Number.isInteger(tuple[10]) || tuple[10] < 1900 || tuple[10] > 2100)

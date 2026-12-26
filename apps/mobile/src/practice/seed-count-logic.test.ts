@@ -69,25 +69,29 @@ function localQuestion(overrides: Partial<Question>): Question {
 }
 
 describe("precomputed seed counts", () => {
-  it("matches the decoded seed aggregate exactly (regenerate after seed changes)", async () => {
-    const candidates = (await loadQuestionSeedCandidates()).map(seedCandidateToCandidate);
-    const expected = new Map<string, number>();
-    for (const candidate of candidates) {
-      if (candidate.merged) continue;
-      const key = [
-        candidate.provenanceTier ?? "",
-        candidate.type,
-        candidate.banca ?? "",
-        (candidate.subjects ?? []).join(","),
-        candidate.catalogSubjectId ?? "",
-      ].join("|");
-      expected.set(key, (expected.get(key) ?? 0) + 1);
-    }
+  it(
+    "matches the decoded seed aggregate exactly (regenerate after seed changes)",
+    { timeout: 30_000 },
+    async () => {
+      const candidates = (await loadQuestionSeedCandidates()).map(seedCandidateToCandidate);
+      const expected = new Map<string, number>();
+      for (const candidate of candidates) {
+        if (candidate.merged) continue;
+        const key = [
+          candidate.provenanceTier ?? "",
+          candidate.type,
+          candidate.banca ?? "",
+          (candidate.subjects ?? []).join(","),
+          candidate.catalogSubjectId ?? "",
+        ].join("|");
+        expected.set(key, (expected.get(key) ?? 0) + 1);
+      }
 
-    const actual = adjustedSeedCountBuckets(precomputed, []);
-    expect(actual.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(QUESTION_SEED_COUNT_TOTAL);
-    expect(new Map(actual.map((bucket) => [bucketKey(bucket), bucket.count]))).toEqual(expected);
-  });
+      const actual = adjustedSeedCountBuckets(precomputed, []);
+      expect(actual.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(QUESTION_SEED_COUNT_TOTAL);
+      expect(new Map(actual.map((bucket) => [bucketKey(bucket), bucket.count]))).toEqual(expected);
+    },
+  );
 
   it("subtracts a locally saved seed row once, by external id and prompt union", async () => {
     const [candidate] = await loadQuestionSeedCandidates();

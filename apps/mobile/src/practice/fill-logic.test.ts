@@ -9,6 +9,7 @@ import {
   FIXATION_EXPANDED_CAP_MS,
   FIXATION_PREPARE_BUDGET_MS,
   assignExpandedCandidates,
+  candidateMaterias,
   groupNoveltyReplacements,
   planExpandedQueries,
   planFixationNeeds,
@@ -855,6 +856,39 @@ describe("embedded seed leg selection", () => {
     expect(selected.map((entry) => entry.externalId)).toEqual(["seed:mmmlu-info"]);
     // Track guard stays: no unofficial plan at all for vestibulinho.
     expect(planUnofficialFill("fixation", needs, { trackId: "vestibulinho-etec" })).toEqual([]);
+  });
+
+  it("restricted area-only rows never enter subject pools (idea 8)", () => {
+    const restricted = candidate({
+      externalId: "seed:enem-area-only",
+      banca: "enem_inep",
+      bancaNome: "ENEM",
+      provenanceTier: "official",
+      subjects: ["area-ciencias-humanas"],
+      area: "ciencias_humanas",
+      restrictedSurface: true,
+      prompt: "Questão de história e geografia sobre o Brasil colonial e seus ciclos.",
+    });
+    expect(candidateMaterias(restricted)).toEqual([]);
+    // Even a guessed discipline slug cannot assign it.
+    expect(candidateMaterias({ ...restricted, subjects: ["historia"] })).toEqual([]);
+    const needs = [
+      need({
+        subjectId: "s-his",
+        subjectName: "História",
+        catalogSubjectId: "historia",
+        enemDiscipline: null,
+        count: 5,
+      }),
+    ];
+    for (const mode of ["fixation", "simulado", "daily", "review"] as const) {
+      const plan = planExpandedQueries(mode, needs, { seed: "s" })[0]!;
+      expect(selectSeedCandidates([restricted], needs, plan, noExclude)).toEqual([]);
+      const assignment = assignExpandedCandidates([restricted], needs, plan);
+      expect(assignment.unassigned).toBe(1);
+      expect([...assignment.perNeed.values()].flat()).toEqual([]);
+      expect(assignment.surplus).toEqual([]);
+    }
   });
 });
 

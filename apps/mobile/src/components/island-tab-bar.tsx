@@ -236,6 +236,7 @@ function NowBar() {
   });
   return (
     <GlassSurface
+      nativeLiquidGlass
       style={{
         position: "absolute",
         left: theme.components.islandMargin,
@@ -468,6 +469,7 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   if (nowBar) return <NowBar />;
   return (
     <GlassSurface
+      nativeLiquidGlass
       style={styles.wrapper}
       intensityScale={1.35}
       accessibilityRole="tablist"

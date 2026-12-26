@@ -83,6 +83,35 @@ describe("decodeQuestionSeedPart", () => {
     expect(decoded[0]?.payload).toEqual({ options: ["3", "4"], correctIndex: 1 });
     expect(decoded[0]?.provenanceTier).toBe("official");
   });
+
+  it("decodes tuple field 19 area-only as restrictedSurface", () => {
+    const tuple = [
+      0,
+      "expanded:enem-inep-2019-d1-azul-q061",
+      0,
+      "Texto da questão de humanas?",
+      1,
+      ["A", "B", 0],
+      "ENEM 2019",
+      2,
+      null,
+      "ENEM",
+      2019,
+      "area-ciencias-humanas",
+      "ciencias_humanas",
+      0,
+      "ENEM",
+      null,
+      "disciplina não provada",
+      null,
+      "area-only",
+    ];
+    const gz = gzipSync(Buffer.from(JSON.stringify(tuple)));
+    const decoded = decodeQuestionSeedPart(gz.toString("base64"));
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.restrictedSurface).toBe(true);
+    expect(seedCandidateToCandidate(decoded[0]!).restrictedSurface).toBe(true);
+  });
 });
 
 describe("seed chunk gzip integrity", () => {
@@ -149,8 +178,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(632);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(603);
+    expect(imageRefs).toHaveLength(653);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(623);
     expect(
       imageRefs.every(
         (u) =>
@@ -160,7 +189,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(589);
+    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(607);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -242,8 +271,7 @@ describe("embedded seed", () => {
       expect(
         all.filter(
           (c) =>
-            c.subjects[0] === "administracao" &&
-            /macroeconomics|microeconomics/.test(c.externalId),
+            c.subjects[0] === "administracao" && /macroeconomics|microeconomics/.test(c.externalId),
         ),
       ).toHaveLength(0);
       // Every simulado/Fixação subject has a real pool now (História
@@ -253,6 +281,52 @@ describe("embedded seed", () => {
       expect(bySubject.get("ciencias") ?? 0).toBeGreaterThan(400);
       expect(bySubject.get("historia") ?? 0).toBeGreaterThan(40);
       expect(bySubject.get("geografia") ?? 0).toBeGreaterThan(40);
+    },
+  );
+
+  it(
+    "idea 8 recovery: exact grouped OAB, restricted area-only, ENCCEJA EF",
+    { timeout: 30_000 },
+    async () => {
+      const candidates = await loadQuestionSeedCandidates();
+      const bySubject = new Map<string, number>();
+      for (const candidate of candidates) {
+        bySubject.set(candidate.subjects[0]!, (bySubject.get(candidate.subjects[0]!) ?? 0) + 1);
+      }
+      // 8 grouped OAB seed-only subjects (397; 2 low-confidence stay out).
+      expect(bySubject.get("etica-profissional")).toBe(54);
+      expect(bySubject.get("direito-processual-civil")).toBe(43);
+      expect(bySubject.get("direito-processual-penal")).toBe(72);
+      expect(bySubject.get("direito-do-trabalho")).toBe(39);
+      expect(bySubject.get("direito-empresarial")).toBe(36);
+      expect(bySubject.get("direito-tributario-financeiro")).toBe(42);
+      expect(bySubject.get("direitos-especiais")).toBe(102);
+      expect(bySubject.get("filosofia-do-direito")).toBe(9);
+      const oab = candidates.filter((c) => c.bancaNome === "OAB/FGV");
+      expect(oab).toHaveLength(783 + 397);
+      expect(
+        oab
+          .filter((c) => c.provenanceNote?.includes("Recuperação ideia 8"))
+          .every((c) => /disciplina OAB [a-z-]+ provada/.test(c.provenanceNote ?? "")),
+      ).toBe(true);
+      expect(candidates.some((c) => c.externalId === "oab:2011-04_14")).toBe(false);
+      expect(candidates.some((c) => c.externalId === "oab:2021-02-78")).toBe(false);
+      // Restricted area-only: 309 (ENEM 35 + ENCCEJA EM 8 + UnB 266),
+      // grouped by proven area, never by guessed discipline.
+      const restricted = candidates.filter((c) => c.restrictedSurface);
+      expect(restricted).toHaveLength(309);
+      expect(restricted.filter((c) => c.bancaNome === "ENEM")).toHaveLength(35);
+      expect(restricted.filter((c) => c.bancaNome === "ENCCEJA")).toHaveLength(8);
+      expect(restricted.filter((c) => c.bancaNome === "UnB")).toHaveLength(266);
+      expect(bySubject.get("area-linguagens")).toBe(2);
+      expect(bySubject.get("area-ciencias-humanas")).toBe(24);
+      expect(bySubject.get("area-ciencias-natureza")).toBe(17);
+      expect(bySubject.get("area-unb-humanidades")).toBe(151);
+      expect(bySubject.get("area-unb-natureza-matematica")).toBe(115);
+      expect(restricted.every((c) => c.subjects[0]!.startsWith("area-"))).toBe(true);
+      expect(restricted.every((c) => c.catalogSubjectId === null)).toBe(true);
+      // ENCCEJA EF Ciências unconditional: 313 + 5.
+      expect(bySubject.get("ciencias")).toBe(318);
     },
   );
 });
@@ -282,6 +356,26 @@ describe("buildSeedBank", () => {
     expect(bank.questions[1]?.subjectId).toBe("s-cie");
     expect(bank.subjects.map((entry) => entry.name)).toEqual(["História"]);
     expect(bank.questions.every((question) => isSeedQuestionId(question.id))).toBe(true);
+  });
+
+  it("groups restricted rows under the proven area, not the guessed subject", () => {
+    const bank = buildSeedBank({
+      candidates: [
+        seedCandidate({
+          externalId: "expanded:enem-inep-2019-d1-azul-q061",
+          subjects: ["filosofia"],
+          area: "ciencias_humanas",
+          restrictedSurface: true,
+          prompt: "Questão interdisciplinar de ciências humanas do ENEM?",
+        }),
+      ],
+      subjects: [subject("s-fil", "Filosofia")],
+      localQuestions: [],
+      profileId: "profile-1",
+    });
+    expect(bank.questions).toHaveLength(1);
+    expect(bank.questions[0]?.subjectId).not.toBe("s-fil");
+    expect(bank.subjects.map((entry) => entry.name)).toEqual(["Ciências Humanas (área)"]);
   });
 
   it("excludes candidates already saved locally (no double count)", () => {
