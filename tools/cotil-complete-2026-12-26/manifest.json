@@ -1,0 +1,90 @@
+[
+  {
+    "year": 2016,
+    "expected": 50,
+    "alternatives": 5,
+    "durationMinutes": 180,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2016.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2016_com_respostas.pdf",
+    "startPage": 2,
+    "sha256": "0064391163df80114053b9c0720f548a5faeab3dcd67f2f523bdd8ee04edd030",
+    "bytes": 1814668
+  },
+  {
+    "year": 2017,
+    "expected": 50,
+    "alternatives": 4,
+    "durationMinutes": 180,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2017.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2017_com_respostas.pdf",
+    "startPage": 2,
+    "sha256": "79139bc82bcfa5453a2fd576fa519ccf78b4d44851668d19cf71b4dc7dba3196",
+    "bytes": 1613062
+  },
+  {
+    "year": 2018,
+    "expected": 50,
+    "alternatives": 4,
+    "durationMinutes": 180,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2018.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2018_com_respostas.pdf",
+    "startPage": 2,
+    "sha256": "dd24243878ebe821861b0e6cd70503a5a296b9d77864739eee58b377b1c4ef12",
+    "bytes": 1751271
+  },
+  {
+    "year": 2019,
+    "expected": 50,
+    "alternatives": 4,
+    "durationMinutes": 180,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2019.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/prova_2019_com_respostas.pdf",
+    "startPage": 2,
+    "sha256": "ee9e1ac27ad9ac51e47f2df8d6edcc0104b03926c2ba1028c5725dff2ac8610b",
+    "bytes": 1888329
+  },
+  {
+    "year": 2023,
+    "expected": 40,
+    "alternatives": 4,
+    "durationMinutes": 180,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/Caderno_questoes_COTIL2023.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/gabarito_COTIL2023.pdf",
+    "startPage": 6,
+    "sha256": "4fc9df625c73ad41dee26424dc1ded43e925033392522e13051a65d77ac8f567",
+    "bytes": 2334066
+  },
+  {
+    "year": 2024,
+    "expected": 48,
+    "alternatives": 4,
+    "durationMinutes": 210,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/Cotil_2024.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/Gabarito_COTIL2024.pdf",
+    "startPage": 3,
+    "sha256": "99a415be55a8dad3168cc403a20a4b31231d2a2aba7a6a8952d37a24e83cab19",
+    "bytes": 2369496
+  },
+  {
+    "year": 2025,
+    "expected": 48,
+    "alternatives": 4,
+    "durationMinutes": 210,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/Prova_COTIL2025.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/gabaritoCOTIL2025.pdf",
+    "startPage": 5,
+    "sha256": "d424643080c5a1715dc20988318c7148ef704e59bef87f28659d2bebff25e0b2",
+    "bytes": 1610725
+  },
+  {
+    "year": 2026,
+    "expected": 48,
+    "alternatives": 4,
+    "durationMinutes": 210,
+    "url": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2025/11/Prova_COTIL2026.pdf",
+    "gabaritoUrl": "https://www.cotil.unicamp.br/wp-content/uploads/sites/96/2026/04/Prova_Comentada_Processo_Seletivo_2026.pdf",
+    "startPage": 5,
+    "sha256": "146ed131154615ea9d47c767d6faf8bca0d9329931ee80ea26c4dd3e7794ad7f",
+    "bytes": 1376525
+  }
+]

@@ -157,3 +157,17 @@ and an ENEM booklet, then bank + a practice session in the same
 run. The question bank still decodes the full seed on open (its
 pool is the full bank by design); it now releases on unmount,
 but a lighter bank remains a possible follow-up if it crashes.
+
+## Every booklet failed to open (Gabriel video, 2026-12-26 17:26)
+
+Root cause: the by-ref id scan required compact tuple JSON
+(`[4,"official:…"]`), but the complete-booklet chunks (ETEC /
+ENEM / FUVEST / COTUCA / UNICAMP generators) write spaced JSON
+(`[4, "official:…"]`). The scan matched zero rows, every booklet
+materialized 0 questions, and start threw `too-few-materialized`
+behind the generic error banner. The COTUCA-only by-ref test
+passed because that chunk happened to be compact. Fix: the scan
+regex allows whitespace around the provider/id. Regression test
+decodes the full UNICAMP 2027 booklet (72/72) by ref; a sample
+ref from every indexed chunk also decodes. No push/build —
+Gabriel retests in Expo Go first.

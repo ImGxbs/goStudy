@@ -78,7 +78,7 @@ describe("precomputed seed counts", () => {
       for (const candidate of candidates) {
         if (candidate.merged) continue;
         // Annulled past-exam slots are booklet-only: practice
-        // counts exclude them (seed 22,433 -> 22,405 countable).
+        // counts exclude them (seed 22,707 -> 22,678 countable).
         if (candidate.annulled) continue;
         const key = [
           candidate.provenanceTier ?? "",
@@ -91,8 +91,8 @@ describe("precomputed seed counts", () => {
       }
 
       const actual = adjustedSeedCountBuckets(precomputed, []);
-      expect(QUESTION_SEED_COUNT_TOTAL).toBe(22_405);
-      expect(candidates.filter((candidate) => candidate.annulled)).toHaveLength(28);
+      expect(QUESTION_SEED_COUNT_TOTAL).toBe(22_678);
+      expect(candidates.filter((candidate) => candidate.annulled)).toHaveLength(29);
       expect(actual.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(QUESTION_SEED_COUNT_TOTAL);
       expect(new Map(actual.map((bucket) => [bucketKey(bucket), bucket.count]))).toEqual(expected);
     },

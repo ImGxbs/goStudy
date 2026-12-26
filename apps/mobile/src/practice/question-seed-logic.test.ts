@@ -235,6 +235,7 @@ describe("seed chunk gzip integrity", () => {
       () => import("./question-seed/chunk-12"),
       () => import("./question-seed/chunk-13"),
       () => import("./question-seed/chunk-14"),
+      () => import("./question-seed/chunk-15"),
     ];
     let totalRows = 0;
     for (const load of loaders) {
@@ -281,8 +282,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(3814);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(3540);
+    expect(imageRefs).toHaveLength(4101);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(3686);
     expect(
       imageRefs.every(
         (u) =>
@@ -292,7 +293,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3277);
+    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3439);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -356,7 +357,9 @@ describe("embedded seed", () => {
       // completed (305 partial rows replaced by 1,040 slots).
       // +375 COTUCA booklets completed 2026-12-26: 17 editions
       // (225 partial rows replaced by 600 slots).
-      expect(pool).toHaveLength(2569);
+      // +274 COTIL booklets completed 2026-12-26: 8 editions
+      // (110 partial rows replaced by 384 slots).
+      expect(pool).toHaveLength(2843);
       // ETEC-own: 380 after subject audit, +125 priority
       // booklets, +735 remaining editions (2026-12-26).
       expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(1240);
@@ -439,8 +442,9 @@ describe("embedded seed", () => {
       // ENCCEJA EF Ciências unconditional: 313 + 5; +30 priority
       // ETEC booklets and +232 remaining ETEC editions (EF
       // ciencias primary) 2026-12-26; +183 COTUCA ciencias-range
-      // slots net of the partial rows they replaced, same day.
-      expect(bySubject.get("ciencias")).toBe(763);
+      // slots net of the partial rows they replaced, same day;
+      // +89 COTIL ciencias-primary slots net of partials, same day.
+      expect(bySubject.get("ciencias")).toBe(852);
     },
   );
 });

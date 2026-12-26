@@ -159,3 +159,18 @@ official page, and figure/table text lives in the WebP crops.
 No emphasis was invented. Figures render only after Gabriel
 authorizes pushing the referenced UNICAMP figure files; no
 push/build is authorized by this document.
+
+## COTIL emphasis (2026-12-26, local only)
+
+COTIL objective booklets 2016-2019, 2023, 2024-2026 were
+re-extracted from official COTIL PDFs with span font/flags and
+drawn-line underline detection. Exact local audit of the 384
+rows: **182 rows** carry detected emphasis — 129 with bold, 65
+with italic and 96 with underline (a row can carry more than
+one). Detected emphasis is not a claim that every printed run
+survived: equation fragments with private-use glyphs ship as
+labeled figure crops of the official page (21 graphic
+alternatives), and figure/table text lives in the WebP crops.
+No emphasis was invented. Figures render only after Gabriel
+authorizes pushing the referenced COTIL figure files; no
+push/build is authorized by this document.

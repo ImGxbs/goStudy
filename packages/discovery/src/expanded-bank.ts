@@ -775,8 +775,8 @@ export function mergedQuestionReason(
     // para responder à questão 35", "como descrito na questão
     // 07" name a slot, they do not swallow a neighbour header
     // (a header is never preceded by na/da).
-    .replace(/para responder [àa] quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "")
-    .replace(/\b(?:na|da|a)\s+quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "");
+    .replace(/para responder [àa] \*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
+    .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "");
   if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return "merged-questions";
   if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option)))
     return "merged-questions";

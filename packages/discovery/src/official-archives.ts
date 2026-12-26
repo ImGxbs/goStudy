@@ -116,7 +116,7 @@ export const OFFICIAL_ARCHIVES: readonly OfficialArchive[] = [
     archiveUrl: "https://www.cotil.unicamp.br/processo_seletivo/provas-anteriores/",
     pdfHosts: ["www.cotil.unicamp.br"],
     coverage:
-      "Provas anteriores COTIL 2016-2019 e 2023-2026 (2021/2022 sem prova). 48 questões, 4 alternativas (a-d). Gabarito 2025 é PDF só-imagem (sem camada de texto); 2026 tem prova comentada oficial",
+      "Provas anteriores COTIL 2016-2019 e 2023-2026 (2021/2022 sem prova; 2020 ausente do arquivo). 2016-2019: 50 questões (2016 com 5 alternativas, demais 4); 2023: 40; 2024-2026: 48. Gabarito 2024/2025 é PDF só-imagem (sem camada de texto); 2026 tem prova comentada oficial",
     terms: STUDY_TERMS,
   },
   {
@@ -1538,8 +1538,10 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
     provaUrl: `${cotilUploads}/prova_${year}.pdf`,
     gabaritoUrl: `${cotilUploads}/prova_${year}_com_respostas.pdf`,
     gabaritoKind: "combined-com-respostas",
-    alternatives: ABCD,
-    expectedQuestions: 48,
+    // Cover-verified 2026-12-26: 50 questions; only 2016 has
+    // 5 alternatives.
+    alternatives: year === 2016 ? ABCDE : ABCD,
+    expectedQuestions: 50,
   })),
   ifscEntry(
     2027,

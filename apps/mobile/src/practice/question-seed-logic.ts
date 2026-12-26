@@ -181,6 +181,18 @@
  * (official 15,372 incl. 28 annulled, unofficial 7,061);
  * practice counts exclude annulled (22,405 countable).
  * UNICAMP rows live in chunk 14.
+ *
+ * COTIL exams completed (Gabriel, 2026-12-26): objective
+ * booklets 2016-2019 (50 questions, 180 min; 2016 with 5
+ * alternatives, 2017-2019 with 4), 2023 (40/4/180) and
+ * 2024-2026 (48/4/210), re-extracted from official COTIL PDFs
+ * + official gabaritos with emphasis and figure crops; 110
+ * partial rows replaced by 384 complete slots (2023 Q23
+ * annulled; 2018 Q36 accepts a and b). 2021/2022 had no exam
+ * (histórico escolar); 2020 is absent from the official
+ * archive. Seed is now 22,707 (official 15,646 incl. 29
+ * annulled, unofficial 7,061); practice counts exclude
+ * annulled (22,678 countable). COTIL rows live in chunk 15.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -193,8 +205,8 @@ import { decodeBase64 } from "../services/base64";
 import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 22_433;
-export const QUESTION_SEED_OFFICIAL_COUNT = 15_372;
+export const QUESTION_SEED_COUNT = 22_707;
+export const QUESTION_SEED_OFFICIAL_COUNT = 15_646;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -344,6 +356,7 @@ const SEED_LICENSES = [
   "Prova oficial FUVEST · direitos da banca · estudo com atribuição",
   "Prova oficial COTUCA · direitos da banca · estudo com atribuição",
   "Prova oficial UNICAMP (Comvest) · direitos da banca · estudo com atribuição",
+  "Prova oficial COTIL · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -550,6 +563,7 @@ const SEED_CHUNK_LOADERS: (() => Promise<Record<string, string>>)[] = [
   () => import("./question-seed/chunk-12"),
   () => import("./question-seed/chunk-13"),
   () => import("./question-seed/chunk-14"),
+  () => import("./question-seed/chunk-15"),
 ];
 
 export const QUESTION_SEED_CHUNK_COUNT = SEED_CHUNK_LOADERS.length;
@@ -709,7 +723,11 @@ export async function loadQuestionSeedCandidatesByRef(
       if (!line) continue;
       // Tuple JSON starts [provider,"externalId",...]: read the id
       // without parsing the prompt/options of unwanted rows.
-      const idMatch = line.match(/^\[\d+,("(?:\\.|[^"\\])*")/);
+      // Tuple lines are JSON with generator-dependent spacing
+      // (`[4,"id"` compact vs `[4, "id"` spaced, 2026-12-26:
+      // the spaced form matched nothing, every booklet decoded
+      // zero rows and failed to open) — allow whitespace.
+      const idMatch = line.match(/^\[\s*\d+\s*,\s*("(?:\\.|[^"\\])*")/);
       if (!idMatch) continue;
       let externalId: string;
       try {

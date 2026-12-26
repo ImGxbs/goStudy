@@ -178,10 +178,10 @@ function knownFormat(
     return { expected: 24, durationMinutes: 150, firstNumber: 1 };
   }
   if (bancaNome === "COTIL") {
-    // 50 questions in 2016-2018, 40 in 2023, 48 in the current
-    // format (2024+; manifest-pinned).
-    if (year <= 2018) return { expected: 50, durationMinutes: 210, firstNumber: 1 };
-    if (year === 2023) return { expected: 40, durationMinutes: 210, firstNumber: 1 };
+    // Cover-verified (2026-12-26): 50 questions/180 min in
+    // 2016-2019, 40/180 in 2023, 48/210 in 2024-2026.
+    if (year <= 2019) return { expected: 50, durationMinutes: 180, firstNumber: 1 };
+    if (year === 2023) return { expected: 40, durationMinutes: 180, firstNumber: 1 };
   }
   if (bancaNome === "UNICAMP") {
     // Vestibular indígena: 50 (cover durations conflict with

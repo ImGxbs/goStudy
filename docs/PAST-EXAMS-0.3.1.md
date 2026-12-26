@@ -483,3 +483,73 @@ Regression tests: oversized-option decode quarantine, batch
 isolation, and a whole-seed sweep asserting no schema-rejectable
 option/prompt and no redação marker in any option, with the
 repaired ENEM 2022/2021 and UNICAMP rows pinned exact.
+
+## COTIL objective booklets completed (2026-12-26, local only)
+
+Gabriel approved UNICAMP (after the crash/contamination fixes)
+and named the next board: COTIL (chosen as faster than UPE). It
+is implemented locally and **stops for his test/approval** — no
+push of code/seed/figures, no build, no next board.
+
+- Scope: objective booklets in the official COTIL archive
+  (`cotil.unicamp.br/processo_seletivo/provas-anteriores`) —
+  2016-2019 (50 questions, 180 min; 2016 with 5 alternatives,
+  2017-2019 with 4), 2023 (40/4/180), 2024-2026 (48/4/210).
+  2021/2022 were histórico-escolar selection (no exam); 2020 is
+  absent from the official archive. Redação proposal and
+  instructions are stripped; its base texts double as question
+  base texts in 2024-2026 and attach to the dependent
+  Português questions.
+- Result: **8 complete COTIL booklets, 384 slots**. The 110
+  partial rows were replaced; seed is now **22,707** rows
+  (15,646 official, 7,061 unofficial), practice-countable
+  **22,678** after excluding 29 annulled slots (3 ETEC + 12
+  ENEM + 5 FUVEST + 1 COTUCA + 7 UNICAMP + 1 COTIL). COTIL
+  rows live in new seed chunk 15, license append-only index 9.
+  Counts index regenerated: 22,678 / 803 buckets; past-exam
+  slot index: 15,646 slots, 16 chunks.
+- Gabaritos: official sources per era — 2016-2019 the correct
+  alternative printed in red in `prova_com_respostas` (resoluções
+  never copied); 2023 filled bubbles on the official gabarito
+  sheet, **Q23 officially annulled** (null correctIndex + tuple
+  field 20 "annulled"); 2024/2025 image-only gabarito read
+  visually and by geometric mark detection, both agreeing;
+  2026 prova comentada "ALTERNATIVA CORRETA" letters only.
+  **2018 Q36 officially accepts a and b** (`alsoCorrectIndices`).
+  The 110 previously banked slots agree 110/110 with the
+  official keys.
+- Figures: 341 COTIL figure references in rows, 196 unique
+  WebP crops, every referenced file exists locally in
+  `figures/`. **They do not render in Expo Go until Gabriel
+  separately authorizes pushing only the referenced COTIL
+  figures** (no code/seed push, no build implied).
+- Formatting: 182/384 COTIL rows carry detected booklet
+  emphasis (129 bold, 65 italic, 96 underline; overlaps
+  allowed). 21 graphic/equation alternatives ship as labeled
+  figure crops of the official page; no alternative text was
+  invented. Shared base texts attach to dependent questions
+  (94 rows carry a base-text marker). Honest limits: two-column
+  poem layout (2018 "Menor Abandonado") interleaves verses in
+  reading order; some math glyphs from the PDF text layer are
+  Indic-digit fragments next to their figure crops.
+- Subject: structural ranges where the booklet is ordered
+  (2016-2018: 15 Português / 15 Matemática / 15 Ciências / 5
+  atualidades; 2023: 10/6/12/12 Português/Humanas/Matemática/
+  Ciências; 2024-2026 declared 12/12/8/8/8). 2019 is
+  thematic/interdisciplinary (urbanização) and 2016-2018
+  atualidades are classified by content keywords, with the old
+  partial row subject winning when present; specific
+  disciplines ride as secondary (30 rows). The 3 COTIL
+  subject-quarantine ids were recovered (537 ids remain).
+  Module/subtopic remain inferred at runtime.
+- Gate (Gabriel, 2026-12-26: "Não quero isso acontecendo mais,
+  pode frustrar os usuários"): a gate test opens **every**
+  catalog booklet by decode-by-ref and validates every slot
+  against materialization rules before any banca delivery is
+  reported; see `apps/mobile/src/practice/past-exams-gate.test.ts`
+  (387 catalog booklets, 152 complete, 16,506 slots validated,
+  0 failures on the COTIL seed).
+- Pipeline: `tools/cotil-complete-2026-12-26/`
+  (`manifest.json` with exact official URLs + SHA-256 + bytes,
+  `gabarito.json`, `extract.py`, `assemble.py`, `apply.py`,
+  `audit.py`; dry-run by default except explicit `--write`).

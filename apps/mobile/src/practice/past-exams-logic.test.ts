@@ -402,6 +402,71 @@ describe("UNICAMP complete booklets (2026-12-26)", () => {
   }, 60_000);
 });
 
+describe("COTIL complete objective booklets (2026-12-26)", () => {
+  it("all 8 COTIL booklets catalog as complete", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    const catalog = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+    const cotil = catalog.filter((e) => e.bancaNome === "COTIL");
+    expect(cotil).toHaveLength(8);
+    expect(cotil.every((e) => e.complete && e.missingNumbers.length === 0)).toBe(true);
+    expect(cotil.reduce((sum, e) => sum + e.available, 0)).toBe(384);
+    expect(cotil.reduce((sum, e) => sum + e.annulledNumbers.length, 0)).toBe(1);
+    const byId = new Map(cotil.map((e) => [e.id, e]));
+    expect(byId.get("cotil-2016")).toMatchObject({
+      available: 50,
+      expected: 50,
+      durationMinutes: 180,
+    });
+    expect(byId.get("cotil-2019")).toMatchObject({
+      available: 50,
+      expected: 50,
+      durationMinutes: 180,
+    });
+    expect(byId.get("cotil-2023")).toMatchObject({
+      available: 40,
+      expected: 40,
+      durationMinutes: 180,
+    });
+    expect(byId.get("cotil-2023")!.annulledNumbers).toEqual([23]);
+    expect(byId.get("cotil-2026")).toMatchObject({
+      available: 48,
+      expected: 48,
+      durationMinutes: 210,
+    });
+    const rows = seed.filter((c) => c.bancaNome === "COTIL");
+    expect(rows).toHaveLength(384);
+    expect(rows.filter((c) => c.annulled)).toHaveLength(1);
+    // 2016 is the only 5-alternative edition.
+    expect(
+      rows
+        .filter((c) => c.year === 2016)
+        .every((c) => (c.payload as { options: string[] }).options.length === 5),
+    ).toBe(true);
+    expect(
+      rows
+        .filter((c) => c.year !== 2016)
+        .every((c) => (c.payload as { options: string[] }).options.length === 4),
+    ).toBe(true);
+    // 2018 Q36 officially accepts a and b.
+    const dual = rows.find((c) => c.externalId.includes("cotil-2018-q036"));
+    expect(
+      (dual!.payload as { correctIndex: number; alsoCorrectIndices?: number[] }).alsoCorrectIndices,
+    ).toEqual([1]);
+  }, 60_000);
+});
+
 describe("past-exam slot index (memory root fix, 2026-12-26)", () => {
   it("index catalog is identical to the full-seed catalog", async () => {
     const seedLogic = await import("./question-seed-logic");
@@ -468,6 +533,24 @@ describe("past-exam slot index (memory root fix, 2026-12-26)", () => {
       expect(decoded.get(ref.externalId)?.bancaNome).toBe("COTUCA");
     }
     expect(decoded.has("official:cotuca-2099-q1-stale")).toBe(false);
+
+    // Regression (Gabriel, 2026-12-26: every booklet failed to
+    // open): newer chunks write tuple JSON with spaces
+    // (`[4, "official:…"]`) and the id scan required the compact
+    // form, decoding zero rows. A complete recent booklet from a
+    // spaced chunk must decode in full.
+    seedLogic.releaseQuestionSeedMemory();
+    const unicampRefs = index.PAST_EXAM_INDEX_ENTRIES.split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"))
+      .filter((fields) => fields[5]?.includes("unicamp-2027-1fase"))
+      .map((fields) => ({ chunkIndex: Number(fields[0]), externalId: fields[5]! }));
+    expect(unicampRefs).toHaveLength(72);
+    const unicampDecoded = await seedLogic.loadQuestionSeedCandidatesByRef(unicampRefs);
+    expect(unicampDecoded.size).toBe(72);
+    for (const ref of unicampRefs) {
+      expect(unicampDecoded.get(ref.externalId)?.bancaNome).toBe("UNICAMP");
+    }
   }, 60_000);
 });
 

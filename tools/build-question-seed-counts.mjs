@@ -137,7 +137,7 @@ function validSeedTuple(tuple) {
   if (tuple[2] !== 0 && tuple[2] !== 1) return false;
   if (typeof tuple[3] !== "string" || !tuple[3].trim() || tuple[3].length > 10_000) return false;
   if (![0, 1, 2].includes(tuple[4])) return false;
-  if (![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(tuple[7])) return false;
+  if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9].includes(tuple[7])) return false;
   if (tuple[19] !== undefined && tuple[19] !== null && tuple[19] !== "annulled") return false;
   const annulled = tuple[19] === "annulled";
   if (tuple[2] === 0) {
@@ -209,8 +209,8 @@ function isMergedQuestion(prompt, options) {
     .replace(/^\s*(?:a\s+)?quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\s*[-–—:.]?\s*/i, "")
     .replace(/para responder [àa]s quest[õo]es[^.\n]*/gi, "")
     .replace(/quest[õo]es de n[úu]meros?\s*\d+\s*(?:a|e)\s*\d+/gi, "")
-    .replace(/para responder [àa] quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "")
-    .replace(/\b(?:na|da|a)\s+quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "");
+    .replace(/para responder [àa] \*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
+    .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "");
   if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return true;
   if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option))) return true;
   const markers = [...statement.matchAll(/(?:^|\n)[ \t]*\(?([a-eA-E])(?:\)|\.)[ \t]+/g)].map(
