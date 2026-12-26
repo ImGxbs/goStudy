@@ -168,7 +168,9 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
       case "multiple_choice": {
         const cleaned = options.map((option) => option.trim());
         if (cleaned.length < 2 || cleaned.some((option) => !option)) return null;
-        if (correctIndex >= cleaned.length) return null;
+        // Null = annulled slot being edited: saving requires the
+        // user to explicitly mark a correct option first.
+        if (correctIndex === null || correctIndex >= cleaned.length) return null;
         return { options: cleaned, correctIndex };
       }
       case "true_false":
@@ -343,7 +345,8 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
                     variant="danger"
                     onPress={() => {
                       setOptions(options.filter((_, i) => i !== index));
-                      if (correctIndex >= options.length - 1) setCorrectIndex(0);
+                      if (correctIndex !== null && correctIndex >= options.length - 1)
+                        setCorrectIndex(0);
                     }}
                   />
                 ) : null}

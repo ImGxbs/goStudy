@@ -1,0 +1,343 @@
+/**
+ * Past exams (0.3.1): reconstruct real previous exam booklets from
+ * official question provenance. The seed/local bank does not store
+ * edition + original number as columns, but official external ids
+ * carry both (`expanded:etec-2024-1s-q008`,
+ * `official:etec-2027-2027/1-q48-...`). This module is the honest
+ * audit layer: it groups only official rows, keeps the original
+ * order, and never calls a booklet complete unless a known format
+ * proves every slot is present. Partial reconstructions stay
+ * labeled partial with the exact missing numbers — holes are
+ * never filled with questions from another exam, AI, or an
+ * unofficial bank.
+ */
+
+export interface PastExamRef {
+  /** Normalized edition key, e.g. `etec-2024-1`, `enem-inep-2019-d2-azul`. */
+  groupKey: string;
+  /** Original question number in the booklet. */
+  number: number;
+  /** Sub-item letter when the booklet splits a number (`q002b`). */
+  subItem: string | null;
+}
+
+export interface PastExamSlot<T> {
+  number: number;
+  subItem: string | null;
+  /** Display label: `8`, or `2b` for a sub-item. */
+  label: string;
+  /** Officially annulled slot: present, labeled, no gabarito. */
+  annulled: boolean;
+  item: T;
+}
+
+export interface PastExamEntry<T> {
+  id: string;
+  bancaNome: string;
+  year: number | null;
+  /** Human edition detail parsed from the key, e.g. `2024/1`, `Dia 2 · Azul`. */
+  editionLabel: string;
+  title: string;
+  slots: PastExamSlot<T>[];
+  available: number;
+  /** Official objective-question count when the format is known. */
+  expected: number | null;
+  /** First original number of the booklet (ENEM day 2 starts at 91). */
+  firstNumber: number;
+  missingNumbers: number[];
+  /** Original numbers the board officially annulled (in `slots`). */
+  annulledNumbers: number[];
+  /** True only when a known format proves every slot is present. */
+  complete: boolean;
+  /** available / expected when known, else available / observed span. */
+  coverage: number;
+  /** Official booklet duration when known. */
+  durationMinutes: number | null;
+  sourceUrl: string | null;
+}
+
+const KNOWN_FORMATS: Record<
+  string,
+  { expected: number; durationMinutes: number | null; firstNumber?: number }
+> = {
+  ETEC: { expected: 50, durationMinutes: 240 },
+  COTUCA: { expected: 36, durationMinutes: 210 },
+  COTIL: { expected: 48, durationMinutes: 210 },
+  IFSC: { expected: 28, durationMinutes: null },
+  IFSP: { expected: 30, durationMinutes: 180 },
+  FAETEC: { expected: 40, durationMinutes: 210 },
+  FUVEST: { expected: 90, durationMinutes: 300 },
+};
+
+/** Normalize provider-specific edition keys to one identity. */
+export function normalizePastExamGroupKey(raw: string): string {
+  let key = raw
+    .replace(/^(expanded|official):/, "")
+    .replace(/\//g, "-")
+    .toLowerCase();
+  // official:etec-2027-2027-1 -> etec-2027-1
+  key = key.replace(/^etec-(\d{4})-\1-([12])$/, "etec-$1-$2");
+  // expanded:etec-2024-1s -> etec-2024-1
+  key = key.replace(/^etec-(\d{4})-([12])s$/, "etec-$1-$2");
+  return key;
+}
+
+/**
+ * Parse edition + original number from an official external id.
+ * Unofficial providers (MMMLU/OAB/POSCOMP) return null: a real
+ * previous exam is official-only in v1.
+ */
+export function parsePastExamRef(externalId: string): PastExamRef | null {
+  if (!/^(expanded|official):/.test(externalId)) return null;
+  const match = externalId.match(/^(.*)-q0*(\d+)([a-z])?(?:-|$)/i);
+  if (!match) return null;
+  const number = Number(match[2]);
+  if (!Number.isInteger(number) || number < 1 || number > 300) return null;
+  return {
+    groupKey: normalizePastExamGroupKey(match[1]!),
+    number,
+    subItem: match[3]?.toLowerCase() ?? null,
+  };
+}
+
+/** External id persisted in a saved question's provenance block. */
+export function pastExamRefFromExplanation(
+  explanation: string | null | undefined,
+): PastExamRef | null {
+  const match = explanation?.match(/(?:^|\n)ref:([^\n]+)/);
+  return match ? parsePastExamRef(match[1]!.trim()) : null;
+}
+
+function humanizeEdition(groupKey: string, bancaNome: string, year: number | null): string {
+  const tokens = groupKey.split("-").filter(Boolean);
+  const yearToken = year ? String(year) : null;
+  const rest = tokens.filter((token, index) => {
+    if (index === 0) return false; // banca slug
+    if (token === yearToken) return false;
+    if (token === "inep") return false;
+    return true;
+  });
+  const parts = rest.map((token) => {
+    const day = token.match(/^d(?:ia)?([12])$/);
+    if (day) return `Dia ${day[1]}`;
+    const phase = token.match(/^([12])fase$/);
+    if (phase) return `${phase[1]}ª fase`;
+    if (token === "primeira") return "1ª";
+    if (token === "segunda") return "2ª";
+    if (token === "fase") return "fase";
+    const etapa = token.match(/^etapa([123])$/);
+    if (etapa) return `Etapa ${etapa[1]}`;
+    const sem = token.match(/^([12])s$/);
+    if (sem) return `${sem[1]}º sem.`;
+    if (token === "ingles") return "Inglês";
+    if (token === "espanhol") return "Espanhol";
+    if (/^[12]$/.test(token) && bancaNome === "ETEC") return `/${token}`;
+    return token.charAt(0).toUpperCase() + token.slice(1);
+  });
+  const edition = parts.join(" ").replace(" /", "/").trim();
+  return [yearToken, edition].filter(Boolean).join(" · ");
+}
+
+function knownFormat(
+  bancaNome: string,
+  groupKey: string,
+): { expected: number; durationMinutes: number | null; firstNumber: number } | null {
+  if (bancaNome === "ENEM") {
+    const day2 = /(?:^|-)d2(?:-|$)/.test(groupKey);
+    const year = Number(groupKey.match(/(?:^|-)(\d{4})(?:-|$)/)?.[1] ?? NaN);
+    // Cover-verified durations (2026-12-26): 2009-2016 ran
+    // 4h30/5h30, 2017 swapped to 5h30/4h30, 2018+ is 5h30/5h.
+    // Foreign-language variants are separate booklets
+    // (…-azul-ingles / …-azul-espanhol), each 90 slots.
+    const durationMinutes =
+      year <= 2016 ? (day2 ? 330 : 270) : year === 2017 ? (day2 ? 270 : 330) : day2 ? 300 : 330;
+    return { expected: 90, durationMinutes, firstNumber: day2 ? 91 : 1 };
+  }
+  // ETEC 2023/1 is the one format exception (cover-verified
+  // 2026-12-26): 40 questions in 3 hours; 2023/2 restored
+  // 50/240, so this keys on the edition, never the year.
+  if (bancaNome === "ETEC" && groupKey === "etec-2023-1") {
+    return { expected: 40, durationMinutes: 180, firstNumber: 1 };
+  }
+  const year = Number(groupKey.match(/(?:^|-)(\d{4})(?:-|$)/)?.[1] ?? NaN);
+  // Year-dependent formats (audit 2026-12-26): applying today's
+  // format to old booklets overstates coverage.
+  if (bancaNome === "FUVEST" && year <= 2006) {
+    // 1ª fase had 100 questions in 2005-2006, 90 from 2007.
+    return { expected: 100, durationMinutes: 300, firstNumber: 1 };
+  }
+  if (bancaNome === "FUVEST" && year >= 2027) {
+    // 2027 1ª fase: 80 questions, up to 5 hours (official
+    // booklet cover, verified 2026-12-26).
+    return { expected: 80, durationMinutes: 300, firstNumber: 1 };
+  }
+  if (bancaNome === "COTIL") {
+    // 50 questions in 2016-2018, 40 in 2023, 48 in the current
+    // format (2024+; manifest-pinned).
+    if (year <= 2018) return { expected: 50, durationMinutes: 210, firstNumber: 1 };
+    if (year === 2023) return { expected: 40, durationMinutes: 210, firstNumber: 1 };
+  }
+  if (bancaNome === "UNICAMP") {
+    // Vestibular indígena: 50. Regular 1ª fase: 48 (2011-2014),
+    // 90 (2015-2020), 72 (2021+).
+    if (/indigena|vi\d{4}/.test(groupKey)) {
+      return { expected: 50, durationMinutes: null, firstNumber: 1 };
+    }
+    if (year <= 2014) return { expected: 48, durationMinutes: 300, firstNumber: 1 };
+    if (year <= 2020) return { expected: 90, durationMinutes: 300, firstNumber: 1 };
+    return { expected: 72, durationMinutes: 300, firstNumber: 1 };
+  }
+  const format = KNOWN_FORMATS[bancaNome];
+  if (!format) return null;
+  return { ...format, firstNumber: format.firstNumber ?? 1 };
+}
+
+export interface PastExamCandidate<T> {
+  item: T;
+  externalId: string;
+  bancaNome: string | null;
+  year: number | null;
+  sourceUrl: string | null;
+  /** Local saved rows win over seed copies of the same slot. */
+  local?: boolean;
+  /** Officially annulled slot (no gabarito; still occupies it). */
+  annulled?: boolean;
+}
+
+/**
+ * Build the audited catalog. Groups below `minQuestions` are not
+ * exams worth reconstructing and stay in the question bank only.
+ * Sorted by coverage, then recency, then size — the most complete
+ * real booklets first.
+ */
+export function buildPastExamCatalog<T>(
+  candidates: readonly PastExamCandidate<T>[],
+  options: { minQuestions?: number } = {},
+): PastExamEntry<T>[] {
+  const minQuestions = options.minQuestions ?? 10;
+  type Group = {
+    bancaNome: string;
+    year: number | null;
+    sourceUrl: string | null;
+    bySlot: Map<string, { ref: PastExamRef; candidate: PastExamCandidate<T> }>;
+  };
+  const groups = new Map<string, Group>();
+  const parsed = candidates.flatMap((candidate) => {
+    if (!candidate.bancaNome) return [];
+    const ref = parsePastExamRef(candidate.externalId);
+    return ref ? [{ candidate, ref }] : [];
+  });
+  // ENEM foreign language: common 85 slots live once in the base
+  // group; inglês/espanhol each carry only their 5 variant slots.
+  // A real booklet is base+one variant (90), so common candidates
+  // join every variant booklet of that day and the base alone is
+  // not listed. 2009 has no variant groups and stays base-only.
+  const variantsByBase = new Map<string, string[]>();
+  for (const { candidate, ref } of parsed) {
+    if (candidate.bancaNome !== "ENEM") continue;
+    const m = ref.groupKey.match(/^(.*)-(ingles|espanhol)$/);
+    if (m) variantsByBase.set(m[1]!, [...(variantsByBase.get(m[1]!) ?? []), ref.groupKey]);
+  }
+  const addToGroup = (groupKey: string, candidate: PastExamCandidate<T>, ref: PastExamRef) => {
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = {
+        bancaNome: candidate.bancaNome!,
+        year: candidate.year,
+        sourceUrl: candidate.sourceUrl,
+        bySlot: new Map(),
+      };
+      groups.set(groupKey, group);
+    }
+    if (group.year === null) group.year = candidate.year;
+    if (!group.sourceUrl) group.sourceUrl = candidate.sourceUrl;
+    const slotKey = `${ref.number}${ref.subItem ?? ""}`;
+    const existing = group.bySlot.get(slotKey);
+    if (!existing || (candidate.local && !existing.candidate.local))
+      group.bySlot.set(slotKey, { ref, candidate });
+  };
+  for (const { candidate, ref } of parsed) {
+    const variants = candidate.bancaNome === "ENEM" ? variantsByBase.get(ref.groupKey) : undefined;
+    if (variants?.length) for (const v of [...new Set(variants)]) addToGroup(v, candidate, ref);
+    else addToGroup(ref.groupKey, candidate, ref);
+  }
+
+  const entries: PastExamEntry<T>[] = [];
+  for (const [groupKey, group] of groups) {
+    const slots = [...group.bySlot.values()]
+      .map(({ ref, candidate }) => ({
+        number: ref.number,
+        subItem: ref.subItem,
+        label: `${ref.number}${ref.subItem ?? ""}`,
+        annulled: candidate.annulled === true,
+        item: candidate.item,
+      }))
+      .sort((a, b) => a.number - b.number || (a.subItem ?? "").localeCompare(b.subItem ?? ""));
+    if (slots.length < minQuestions) continue;
+    const format = knownFormat(group.bancaNome, groupKey);
+    const firstNumber = format?.firstNumber ?? slots[0]!.number;
+    const lastNumber = format ? firstNumber + format.expected - 1 : slots[slots.length - 1]!.number;
+    const present = new Set(slots.map((slot) => slot.number));
+    const missingNumbers: number[] = [];
+    for (let n = firstNumber; n <= lastNumber; n += 1) {
+      if (!present.has(n)) missingNumbers.push(n);
+    }
+    const expected = format?.expected ?? null;
+    const complete = expected !== null && missingNumbers.length === 0 && slots.length === expected;
+    const span = lastNumber - firstNumber + 1;
+    const editionLabel = humanizeEdition(groupKey, group.bancaNome, group.year);
+    entries.push({
+      id: groupKey,
+      bancaNome: group.bancaNome,
+      year: group.year,
+      editionLabel,
+      title: editionLabel ? `${group.bancaNome} ${editionLabel}` : group.bancaNome,
+      slots,
+      available: slots.length,
+      expected,
+      firstNumber,
+      missingNumbers,
+      annulledNumbers: slots.filter((slot) => slot.annulled).map((slot) => slot.number),
+      complete,
+      coverage: Math.min(1, expected ? slots.length / expected : slots.length / span),
+      durationMinutes: format?.durationMinutes ?? null,
+      sourceUrl: group.sourceUrl,
+    });
+  }
+  return entries.sort(
+    (a, b) =>
+      b.coverage - a.coverage ||
+      (b.year ?? 0) - (a.year ?? 0) ||
+      b.available - a.available ||
+      a.title.localeCompare(b.title),
+  );
+}
+
+/**
+ * Session timer. Complete booklet + known duration = the real
+ * exam time. Partial reconstruction = proportional time, labeled
+ * as such by the UI. Unknown format = 3 min/question training
+ * pace, never presented as the official duration.
+ */
+export function pastExamTimeLimitSeconds(entry: {
+  available: number;
+  expected: number | null;
+  durationMinutes: number | null;
+  complete: boolean;
+}): { seconds: number; kind: "official" | "proportional" | "training" } {
+  if (entry.durationMinutes && entry.expected) {
+    if (entry.complete) return { seconds: entry.durationMinutes * 60, kind: "official" };
+    return {
+      seconds: Math.ceil((entry.durationMinutes * 60 * entry.available) / entry.expected),
+      kind: "proportional",
+    };
+  }
+  return { seconds: entry.available * 3 * 60, kind: "training" };
+}
+
+export function formatPastExamDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest}min`;
+  return rest === 0 ? `${hours}h` : `${hours}h${String(rest).padStart(2, "0")}`;
+}

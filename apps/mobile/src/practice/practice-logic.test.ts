@@ -556,6 +556,33 @@ describe("results helpers", () => {
     expect(sessionSummary(results)).toEqual({ total: 4, correct: 2, wrong: 2, score: 0.5 });
     expect(weakAreas(results)).toEqual([{ subjectId: "mat", topicId: "fun", wrong: 2, total: 2 }]);
   });
+
+  it("annulled slots are excluded from the denominator, answered or blank", () => {
+    const results = [
+      { questionId: "1", subjectId: "mat", topicId: null, isCorrect: true, score: 1 },
+      { questionId: "2", subjectId: "mat", topicId: null, isCorrect: false, score: 0 },
+      // Annulled: no attempt (blank) and a stray recorded pick
+      // both stay out of total/wrong/score and weak areas.
+      {
+        questionId: "3",
+        subjectId: "mat",
+        topicId: null,
+        isCorrect: null,
+        score: null,
+        annulled: true,
+      },
+      {
+        questionId: "4",
+        subjectId: "mat",
+        topicId: null,
+        isCorrect: false,
+        score: 0,
+        annulled: true,
+      },
+    ];
+    expect(sessionSummary(results)).toEqual({ total: 2, correct: 1, wrong: 1, score: 0.5 });
+    expect(weakAreas(results)).toEqual([{ subjectId: "mat", topicId: null, wrong: 1, total: 2 }]);
+  });
 });
 
 describe("provenance draw order + AI share cap", () => {
@@ -926,6 +953,13 @@ describe("audit 2026-12-24 pool invariants", () => {
     ).toBe(false);
     expect(
       isDrawablePoolQuestion({ ...base, payload: { options: ["3", "4"], correctIndex: 5 } }),
+    ).toBe(false);
+    // Annulled slot (null gabarito) never draws in practice modes.
+    expect(
+      isDrawablePoolQuestion({
+        ...base,
+        payload: { options: ["3", "4"], correctIndex: null },
+      } as PoolQuestion),
     ).toBe(false);
     expect(
       isDrawablePoolQuestion({ ...base, prompt: "Veja ![f](http://example.com/f.png) e responda" }),

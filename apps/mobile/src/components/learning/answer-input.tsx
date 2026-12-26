@@ -14,7 +14,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
-import type { Question } from "@study-platform/core";
+import { isAnnulledQuestion, type Question } from "@study-platform/core";
 import { formatPercent } from "@study-platform/i18n";
 
 import {
@@ -85,7 +85,10 @@ export const AnswerInput = memo(function AnswerInput({
       return (
         <View style={altStyles.list} accessibilityRole="radiogroup">
           {question.payload.options.map((option, index) => {
-            const isCorrectOption = feedback !== null && index === question.payload.correctIndex;
+            const isCorrectOption =
+              feedback !== null &&
+              (index === question.payload.correctIndex ||
+                (question.payload.alsoCorrectIndices ?? []).includes(index));
             const isChosen = draft.mcIndex === index;
             const state = !feedback
               ? null
@@ -351,10 +354,28 @@ export function AnswerKeyView({ question }: { question: Question }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
+  // Annulled slot: there is no gabarito — never show a fake
+  // correct alternative in review.
+  if (isAnnulledQuestion(question)) {
+    return (
+      <Notice
+        tone="warning"
+        icon="alert-circle-outline"
+        text={t("practice.pastExams.annulledAnswerKey")}
+      />
+    );
+  }
   const lines: string[] = [];
   switch (question.type) {
     case "multiple_choice":
-      lines.push(question.payload.options[question.payload.correctIndex] ?? "");
+      lines.push(
+        question.payload.correctIndex === null
+          ? ""
+          : [question.payload.correctIndex, ...(question.payload.alsoCorrectIndices ?? [])]
+              .map((index) => question.payload.options[index] ?? "")
+              .filter(Boolean)
+              .join("  ·  "),
+      );
       break;
     case "true_false":
       lines.push(t(question.payload.correct ? "practice.trueLabel" : "practice.falseLabel"));

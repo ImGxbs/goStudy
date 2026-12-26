@@ -58,6 +58,7 @@ import { Icon } from "../icon";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
+import { richTextPlain } from "../../services/rich-text-logic";
 import { Screen } from "../screen";
 import { PLAN_KEYS } from "../retention/retention-cards";
 import { SectionHeader } from "../section-header";
@@ -496,7 +497,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                     const showWrong = result !== null && isSelected && !result.correct;
                     const optionKey = [currentQuestion.id, index].join("-");
                     const optionLabel = [
-                      `${String.fromCharCode(65 + index)}) ${option}`,
+                      `${String.fromCharCode(65 + index)}) ${richTextPlain(option) || option}`,
                       t("practice.alternativePosition", {
                         position: index + 1,
                         total: publicQuestionView(currentQuestion).options.length,
@@ -522,7 +523,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                         accessibilityLabel={optionLabel}
                       >
                         <Text style={local.optionLetter}>{String.fromCharCode(65 + index)}</Text>
-                        <Text style={local.optionText}>{option}</Text>
+                        <RichText text={option} style={local.optionText} />
                         {showCorrect ? (
                           <Icon name="check-circle" size={24} color={theme.colors.success} />
                         ) : showWrong ? (

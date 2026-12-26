@@ -239,7 +239,10 @@ const ENEM_YEARS = [2023, 2022, 2021, 2020, 2019, 2018];
 let seedCandidatesCache: ReturnType<typeof seedCandidateToCandidate>[] | null = null;
 async function loadSeedFillCandidates() {
   if (!seedCandidatesCache) {
-    seedCandidatesCache = (await loadQuestionSeedCandidates()).map(seedCandidateToCandidate);
+    // Annulled past-exam slots never fill drawn practice modes.
+    seedCandidatesCache = (await loadQuestionSeedCandidates())
+      .filter((candidate) => !candidate.annulled)
+      .map(seedCandidateToCandidate);
   }
   return seedCandidatesCache;
 }
@@ -926,6 +929,8 @@ export interface ModeSelection {
    * (predicted correct count). Null/absent = student skipped;
    * never affects the draw. */
   predictedCorrect?: number | null;
+  /** 0.3.1 past exam identity, persisted in resume selection. */
+  pastExam?: PreparedSession["pastExam"];
 }
 
 export interface PreparedSession {
@@ -968,6 +973,16 @@ export interface PreparedSession {
     difficultyRelaxedCount: number;
     adjacentCount: number;
     adjacentSubjectNames: string[];
+  } | null;
+  /** 0.3.1 past exam: real booklet identity + original numbers. */
+  pastExam?: {
+    title: string;
+    originalNumbers: string[];
+    available: number;
+    expected: number | null;
+    complete: boolean;
+    /** Original numbers officially annulled (excluded from score). */
+    annulledNumbers?: string[];
   } | null;
   /**
    * Bank-first check for Fixação (Gabriel, 2026-12-23): local

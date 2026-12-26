@@ -383,12 +383,12 @@ export function weakAiDistractorTier(question: PoolQuestion): 0 | 1 {
   if (!isAiQuestion(question)) return 0;
   if (question.type !== "multiple_choice") return 0;
   const payload = question.payload as
-    | { options?: string[]; correctIndex?: number; distractorNotes?: DistractorNote[] }
+    | { options?: string[]; correctIndex?: number | null; distractorNotes?: DistractorNote[] }
     | null
     | undefined;
   const options = payload?.options;
   const correctIndex = payload?.correctIndex;
-  if (!options || correctIndex === undefined || !question.prompt) return 0;
+  if (!options || correctIndex === undefined || correctIndex === null || !question.prompt) return 0;
   const quality = scoreDistractorQuality({
     prompt: question.prompt,
     options,
@@ -1588,6 +1588,8 @@ export interface SessionAnswerResult {
   topicId: string | null;
   isCorrect: boolean | null;
   score: number | null;
+  /** Officially annulled slot: excluded from every denominator. */
+  annulled?: boolean;
 }
 
 export interface WeakArea {
@@ -1601,6 +1603,7 @@ export interface WeakArea {
 export function weakAreas(results: readonly SessionAnswerResult[], cap = 3): WeakArea[] {
   const byKey = new Map<string, WeakArea>();
   for (const result of results) {
+    if (result.annulled) continue;
     const key = `${result.subjectId}:${result.topicId ?? ""}`;
     const entry = byKey.get(key) ?? {
       subjectId: result.subjectId,
@@ -1624,8 +1627,12 @@ export function sessionSummary(results: readonly SessionAnswerResult[]): {
   wrong: number;
   score: number;
 } {
-  const total = results.length;
-  const correct = results.filter((r) => r.isCorrect === true).length;
-  const score = total === 0 ? 0 : results.reduce((sum, r) => sum + (r.score ?? 0), 0) / total;
+  // Annulled past-exam slots are excluded from the denominator
+  // (explicitly labeled in the result): score-equivalent to
+  // crediting everyone, without a synthetic attempt.
+  const gradeable = results.filter((r) => !r.annulled);
+  const total = gradeable.length;
+  const correct = gradeable.filter((r) => r.isCorrect === true).length;
+  const score = total === 0 ? 0 : gradeable.reduce((sum, r) => sum + (r.score ?? 0), 0) / total;
   return { total, correct, wrong: total - correct, score };
 }

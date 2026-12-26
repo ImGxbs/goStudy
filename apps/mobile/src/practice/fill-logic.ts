@@ -654,7 +654,8 @@ export function assignExpandedCandidates(
   for (const candidate of candidates) {
     // Restricted area-only rows are never assigned to a subject
     // need (targeted/topic plans included) nor cached as surplus.
-    if (candidate.restrictedSurface) {
+    // Annulled booklet slots (no gabarito) likewise never assign.
+    if (candidate.restrictedSurface || candidate.annulled) {
       unassigned += 1;
       continue;
     }
@@ -838,6 +839,8 @@ export function selectSeedCandidates(
   const wantedType = plan.formato === "certo_errado" ? "true_false" : "multiple_choice";
   const eligible = candidates.filter((candidate) => {
     if ((candidate as { merged?: boolean }).merged) return false;
+    // Annulled booklet slots have no gabarito: never fill/draw.
+    if (candidate.annulled) return false;
     if (candidate.restrictedSurface) return false;
     if (candidate.provenanceTier !== "official") return false;
     if (!candidate.banca || !bancas.has(candidate.banca)) return false;
@@ -884,6 +887,8 @@ export function selectUnofficialSeedCandidates(
   const materias = materiasForCatalogSubject(plan.catalogSubjectId);
   const eligible = candidates.filter((candidate) => {
     if ((candidate as { merged?: boolean }).merged) return false;
+    // Annulled booklet slots have no gabarito: never fill/draw.
+    if (candidate.annulled) return false;
     if (candidate.restrictedSurface) return false;
     if (candidate.provenanceTier !== "unofficial") return false;
     if (candidate.providerId !== plan.providerId) return false;

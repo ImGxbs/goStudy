@@ -115,6 +115,48 @@
  * seed/bank under their proven area, never in Fixação/subject
  * pools/stats. Remaining quarantine 1,339. Seed is now 15,852
  * (official 8,791, unofficial 7,061).
+ *
+ * Priority past exams completed (Gabriel, 2026-12-26): ETEC
+ * 2027/1, 2026/2, 2026/1 and 2025/1 re-extracted from the
+ * official cadernos + gabaritos and editorially recovered slot
+ * by slot (figures cropped from the official PDFs, base texts
+ * attached, subject read per question; EF disciplines collapse
+ * to ciencias/portugues with the specific discipline as
+ * secondary). The 75 partial rows of these editions were
+ * replaced by the complete 200 (50/50 each, docs/PAST-EXAMS-
+ * 0.3.1.md); their 100 subject-quarantine ids were recovered,
+ * quarantine now 1,239. Seed is now 15,977 (official 8,916,
+ * unofficial 7,061).
+ *
+ * Remaining ETEC exams completed (Gabriel, 2026-12-26): the
+ * other 21 editions (2025/2 new; 2024/2-2013/1) completed the
+ * same way — 305 partial rows replaced by 1,040 complete slots
+ * (2023/1 is 40 questions, the one format exception; 2020/1
+ * Q23 and 2017/2 Q30-Q31 are officially annulled and ship with
+ * a null correctIndex + tuple field 20 "annulled", never a fake
+ * key). All 25 ETEC editions are now complete booklets
+ * (1,240 rows). Their 389 subject-quarantine ids were
+ * recovered, quarantine now 850. Seed is now 16,712 (official
+ * 9,651 incl. 3 annulled, unofficial 7,061); practice counts
+ * exclude the annulled slots (16,709 countable).
+ *
+ * ENEM exams completed (Gabriel, 2026-12-26): blue booklets
+ * 2009-2026, both days, foreign-language variants as separate
+ * booklets (2009 English-only), re-extracted from official INEP
+ * PDFs + gabaritos with emphasis and figure crops; 700 partial
+ * rows replaced by 3,325 complete slots (12 annulled). Seed is
+ * now 19,337 (official 12,276 incl. 15 annulled, unofficial
+ * 7,061); practice counts exclude annulled (19,322 countable).
+ *
+ * FUVEST exams completed (Gabriel, 2026-12-26): 1ª fase
+ * objective booklets 2005-2027 (2005-2006: 100 questions,
+ * 2007-2026: 90, 2027: 80; canonical version V/K/V1 by era),
+ * re-extracted from official FUVEST PDFs + gabaritos with
+ * emphasis and figure crops; 628 partial rows replaced by
+ * 2,080 complete slots (5 annulled; 2024 prova K Q9 accepts
+ * D and E, tuple field 21). Seed is now 20,789 (official
+ * 13,728 incl. 20 annulled, unofficial 7,061); practice
+ * counts exclude annulled (20,769 countable).
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -127,8 +169,8 @@ import { decodeBase64 } from "../services/base64";
 import { primePromptHaystack } from "../refinement/refinement2a-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 15_852;
-export const QUESTION_SEED_OFFICIAL_COUNT = 8_791;
+export const QUESTION_SEED_COUNT = 20_789;
+export const QUESTION_SEED_OFFICIAL_COUNT = 13_728;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -157,6 +199,12 @@ export interface SeedCandidate {
    * Fixação and per-subject stats (fill-logic candidateMaterias).
    */
   restrictedSurface?: boolean;
+  /**
+   * Officially annulled booklet slot (tuple field 20): payload
+   * correctIndex is null. Occupies its past-exam slot only —
+   * excluded from the virtual bank, drawn modes and counts.
+   */
+  annulled?: boolean;
   /**
    * Precomputed once at decode (perf, Gabriel 2026-12-24 lag):
    * normalized prompt for dedup against local rows and the
@@ -266,6 +314,8 @@ const SEED_LICENSES = [
   "Banco de Questões (bsvaz) · prova oficial, direitos da banca · não comercial",
   "Direitos dos organizadores (POSCOMP) · estudo não comercial",
   "Prova oficial ETEC · direitos da banca · estudo com atribuição",
+  "Prova oficial ENEM (INEP) · direitos da banca · estudo com atribuição",
+  "Prova oficial FUVEST · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -275,7 +325,7 @@ type SeedTuple = [
   type: number,
   prompt: string,
   difficulty: number,
-  payload: (string | number)[] | boolean,
+  payload: (string | number | null)[] | boolean,
   attribution: string,
   license: number,
   sourceUrl: string | null,
@@ -290,6 +340,10 @@ type SeedTuple = [
   secondarySubject?: string | null,
   /** Field 19 (idea 8): "area-only" = restricted surface. */
   restrictedSurface?: string | null,
+  /** Field 20 (past exams): "annulled" = officially voided slot. */
+  annulled?: string | null,
+  /** Field 21 (past exams): extra officially accepted indices. */
+  alsoCorrectIndices?: number[] | null,
 ];
 
 /**
@@ -311,6 +365,12 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
   }
   if (tuple[2] !== 0 && tuple[2] !== 1) return null;
   const type = tuple[2] === 0 ? "multiple_choice" : "true_false";
+  // Annulled flag (past exams): unknown flags quarantine the
+  // row, and the flag must agree with a null correctIndex —
+  // neither a keyless row without the flag nor a flagged row
+  // carrying a key ever decodes.
+  if (tuple[19] !== undefined && tuple[19] !== null && tuple[19] !== "annulled") return null;
+  const annulled = tuple[19] === "annulled";
   let payload: Question["payload"];
   if (type === "multiple_choice") {
     if (!Array.isArray(tuple[5]) || tuple[5].length < 3) return null;
@@ -320,13 +380,37 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
       options.length < 2 ||
       options.length > 10 ||
       options.some((option) => typeof option !== "string" || option.trim().length === 0) ||
-      !Number.isInteger(correctIndex) ||
-      (correctIndex as number) < 0 ||
-      (correctIndex as number) >= options.length
+      (annulled
+        ? correctIndex !== null
+        : !Number.isInteger(correctIndex) ||
+          (correctIndex as number) < 0 ||
+          (correctIndex as number) >= options.length)
     ) {
       return null;
     }
-    payload = { options: options as string[], correctIndex: correctIndex as number };
+    const also = tuple[20] ?? [];
+    if (
+      annulled
+        ? also.length > 0
+        : !Array.isArray(also) ||
+          new Set(also).size !== also.length ||
+          also.some(
+            (index) =>
+              !Number.isInteger(index) ||
+              index < 0 ||
+              index >= options.length ||
+              index === correctIndex,
+          )
+    ) {
+      return null;
+    }
+    payload = {
+      options: options as string[],
+      correctIndex: annulled ? null : (correctIndex as number),
+      ...(also.length > 0 ? { alsoCorrectIndices: also } : {}),
+    };
+  } else if (annulled) {
+    return null;
   } else {
     if (typeof tuple[5] !== "boolean") return null;
     payload = { correct: tuple[5] };
@@ -372,6 +456,7 @@ function tupleToCandidate(tuple: SeedTuple): SeedCandidate | null {
     catalogSubjectId: tuple[15],
     provenanceNote: tuple[16],
     restrictedSurface: tuple[18] === "area-only",
+    annulled,
   };
 }
 
@@ -477,6 +562,10 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
     () => import("./question-seed/chunk-6"),
     () => import("./question-seed/chunk-7"),
     () => import("./question-seed/chunk-8"),
+    () => import("./question-seed/chunk-9"),
+    () => import("./question-seed/chunk-10"),
+    () => import("./question-seed/chunk-11"),
+    () => import("./question-seed/chunk-12"),
   ];
   const candidates: SeedCandidate[] = [];
   for (const load of loaders) {
@@ -613,6 +702,9 @@ export function buildSeedBank(input: {
   const winnerByKey = new Map<string, SeedCandidate>();
   const winnerByExternalId = new Map<string, SeedCandidate>();
   for (const candidate of input.candidates) {
+    // Annulled slots live only in their past-exam booklet: the
+    // bank pool (and every draw from it) never sees them.
+    if (candidate.annulled) continue;
     if (savedExternalIds.has(candidate.externalId) || candidate.merged) continue;
     const key = candidate.promptKey
       ? `${candidate.promptKey}\u0000${candidate.type === "multiple_choice" ? [...(candidate.payload as { options: string[] }).options].sort().join("\u0001") : ""}`
@@ -739,13 +831,24 @@ export function seedCandidateToCandidate(
     catalogSubjectId: seed.catalogSubjectId ?? undefined,
     provenanceNote: seed.provenanceNote ?? undefined,
     restrictedSurface: seed.restrictedSurface ?? undefined,
+    annulled: seed.annulled ?? undefined,
   } as QuestionCandidate;
 }
 
-/** Merged bank pool: local saved + virtual seed, local first. */
+/**
+ * Merged bank pool: local saved + virtual seed, local first.
+ * Annulled booklet slots (materialized by a past-exam session)
+ * never enter the bank pool — no gabarito exists to practice.
+ */
 export function mergeBankPool(
   localQuestions: readonly Question[],
   seedQuestions: readonly Question[],
 ): Question[] {
-  return [...localQuestions, ...seedQuestions];
+  return [...localQuestions, ...seedQuestions].filter(
+    (question) =>
+      !(
+        question.type === "multiple_choice" &&
+        (question.payload as { correctIndex?: unknown }).correctIndex === null
+      ),
+  );
 }

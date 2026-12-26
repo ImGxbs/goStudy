@@ -21,7 +21,7 @@ import { GlassSurface } from "../glass-surface";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
-import type { Attempt, Question } from "@study-platform/core";
+import { isAnnulledQuestion, type Attempt, type Question } from "@study-platform/core";
 import { formatPercent } from "@study-platform/i18n";
 import { goStudyBrand } from "@study-platform/theme";
 
@@ -70,7 +70,6 @@ import { usePreservedState } from "../../store/use-preserved-state";
 import { useTheme } from "../../theme-context";
 import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
 import { isLowEndModeActive } from "../../services/device-profile-service";
-import { logDiagnostic } from "../../services/diagnostics-service";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -126,6 +125,7 @@ import {
 } from "../learning-loops/learning-loops";
 import { RichText } from "../rich-text";
 import { prefetchQuestionImages } from "../../services/image-cache-service";
+import { logDiagnostic } from "../../services/diagnostics-service";
 import { DelayedSkeleton, MilestoneBanner, QuestionSwap } from "../../session/session-viva";
 import {
   MASTERY_NAME_KEYS,
@@ -139,6 +139,8 @@ import { SectionHeader } from "../section-header";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
 import { OfflinePackCard } from "./offline-pack-card";
+import { PastExamsSection } from "./past-exams";
+import type { PreparedPastExam } from "../../practice/past-exams-service";
 import { navigatorEntries, pendingCount } from "./session-navigator-logic";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
@@ -172,6 +174,7 @@ interface SessionResume {
 
 type ViewState =
   | { kind: "home" }
+  | { kind: "pastExams" }
   | { kind: "setup"; mode: PracticeMode }
   | { kind: "preparing"; mode: PracticeMode; selection: ModeSelection }
   | { kind: "empty"; mode: PracticeMode; selection: ModeSelection }
@@ -204,6 +207,7 @@ interface SessionResult {
   vestibulinho?: PreparedSession["vestibulinho"];
   bankFirst?: PreparedSession["bankFirst"];
   fixationFill?: PreparedSession["fixationFill"];
+  pastExam?: PreparedSession["pastExam"];
   partial: boolean;
   targetCount: number;
   streak: number | null;
@@ -300,6 +304,7 @@ export function PracticeModes({
         filledCount: 0,
         timeLimitSeconds: resume.timeLimitSeconds,
         dateKey: resume.dateKey,
+        pastExam: (resume.selection as ModeSelection).pastExam ?? null,
       },
       selection: resume.selection as ModeSelection,
       examId: resume.examId,
@@ -470,6 +475,50 @@ export function PracticeModes({
     [start],
   );
 
+  const startPastExam = useCallback(
+    async (prepared: PreparedPastExam) => {
+      const created = await createExamWithQuestions({
+        name: prepared.entry.title,
+        subjectIds: [...new Set(prepared.questions.map((q) => q.subjectId))],
+        questionIds: prepared.questions.map((q) => q.id),
+        timeLimitSeconds: prepared.timeLimitSeconds,
+      });
+      onChanged();
+      setView({
+        kind: "session",
+        session: {
+          mode: "simulado",
+          questions: prepared.questions,
+          targetCount: prepared.entry.expected ?? prepared.questions.length,
+          partial: !prepared.entry.complete,
+          filledCount: 0,
+          timeLimitSeconds: prepared.timeLimitSeconds,
+          dateKey: null,
+          pastExam: {
+            title: prepared.entry.title,
+            originalNumbers: prepared.originalNumbers,
+            available: prepared.questions.length,
+            expected: prepared.entry.expected,
+            complete: prepared.entry.complete && prepared.droppedNumbers.length === 0,
+            annulledNumbers: prepared.entry.annulledNumbers.map(String),
+          },
+        },
+        selection: {
+          pastExam: {
+            title: prepared.entry.title,
+            originalNumbers: prepared.originalNumbers,
+            available: prepared.questions.length,
+            expected: prepared.entry.expected,
+            complete: prepared.entry.complete && prepared.droppedNumbers.length === 0,
+            annulledNumbers: prepared.entry.annulledNumbers.map(String),
+          },
+        },
+        examId: created.exam.id,
+      });
+    },
+    [onChanged],
+  );
+
   if (!modesData) {
     if (loadFailed) {
       return (
@@ -493,6 +542,7 @@ export function PracticeModes({
           simuladoResume={null}
           onResumeSimulado={() => undefined}
           onStart={openMode}
+          onOpenPastExams={() => setView({ kind: "pastExams" })}
           onOpenTools={onOpenTools}
         />
       );
@@ -518,8 +568,13 @@ export function PracticeModes({
           simuladoResume={simuladoResume}
           onResumeSimulado={() => void openResume()}
           onStart={openMode}
+          onOpenPastExams={() => setView({ kind: "pastExams" })}
           onOpenTools={onOpenTools}
         />
+      );
+    case "pastExams":
+      return (
+        <PastExamsSection data={modesData.practice} onBack={backHome} onStart={startPastExam} />
       );
     case "setup":
       return (
@@ -579,7 +634,11 @@ export function PracticeModes({
         <ResultView
           result={view.result}
           modesData={modesData}
-          onNewSession={() => void start(view.result.mode, view.selection)}
+          onNewSession={() =>
+            view.result.pastExam
+              ? setView({ kind: "pastExams" })
+              : void start(view.result.mode, view.selection)
+          }
           onBack={backHome}
         />
       );
@@ -593,12 +652,14 @@ function ModesHome({
   simuladoResume,
   onResumeSimulado,
   onStart,
+  onOpenPastExams,
   onOpenTools,
 }: {
   modesData: Pick<PracticeModesData, "dailyDoneToday" | "nearMilestone"> | null;
   simuladoResume: { answered: number; total: number } | null;
   onResumeSimulado: () => void;
   onStart: (mode: PracticeMode) => void;
+  onOpenPastExams: () => void;
   onOpenTools: () => void;
 }) {
   const { t } = useTranslation();
@@ -655,6 +716,14 @@ function ModesHome({
           subtitle={t("practice.modes.simuladoSubtitle")}
           onPress={() => onStart("simulado")}
           testID="practice-mode-simulado"
+        />
+        <FeatureCard
+          area={theme.areas.practice}
+          variant="row"
+          icon="clipboard-text-outline"
+          title={t("practice.pastExams.title")}
+          subtitle={t("practice.pastExams.subtitle")}
+          onPress={onOpenPastExams}
         />
       </>
       <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
@@ -1399,7 +1468,9 @@ function SessionView({
   }, [index, question, session.mode, session.questions.length]);
   const draft = drafts[question.id] ?? emptyDraft(question);
   const attempt = attempts[question.id] ?? null;
-  const answeredCount = session.questions.filter((q) => attempts[q.id]).length;
+  const answeredCount = session.questions.filter(
+    (q) => attempts[q.id] || isAnnulledQuestion(q),
+  ).length;
   const subjectName = (id: string) =>
     modesData.practice.subjects.find((subject) => subject.id === id)?.name ?? id;
   const topicName = (id: string | null) =>
@@ -1415,7 +1486,12 @@ function SessionView({
         // Save the current draft if it changed and is complete.
         const current = session.questions[stateRef.current.index]!;
         const currentDraft = stateRef.current.drafts[current.id];
-        if (currentDraft && isDraftComplete(current, currentDraft) && !finalAttempts[current.id]) {
+        if (
+          currentDraft &&
+          isDraftComplete(current, currentDraft) &&
+          !finalAttempts[current.id] &&
+          !isAnnulledQuestion(current)
+        ) {
           finalAttempts[current.id] = await answerExamQuestion(
             examIdRef.current,
             current,
@@ -1495,6 +1571,7 @@ function SessionView({
       vestibulinho: session.vestibulinho,
       bankFirst: session.bankFirst,
       fixationFill: session.fixationFill,
+      pastExam: session.pastExam ?? null,
       partial: session.partial,
       targetCount: session.targetCount,
       streak,
@@ -1599,6 +1676,15 @@ function SessionView({
   };
 
   const confirm = async () => {
+    // Annulled booklet slot: no gabarito, no attempt recorded
+    // (mastery/Elo/FSRS stay clean), excluded from the result
+    // denominator. Answering or leaving blank both just advance.
+    if (isAnnulledQuestion(question)) {
+      setNeedsAnswer(false);
+      if (index < session.questions.length - 1) goTo(index + 1);
+      else void finish();
+      return;
+    }
     if (!isDraftComplete(question, draft)) {
       setNeedsAnswer(true);
       return;
@@ -1804,7 +1890,7 @@ function SessionView({
       style={styles.sections}
     >
       <SessionHeader
-        title={t(`practice.modes.${session.mode}Title`)}
+        title={session.pastExam?.title ?? t(`practice.modes.${session.mode}Title`)}
         counter={t("practice.modes.progressShort", {
           current: index + 1,
           total: session.questions.length,
@@ -1826,7 +1912,11 @@ function SessionView({
                 total: session.questions.length,
                 pending: pendingCount(
                   session.questions.length,
-                  new Set(session.questions.flatMap((q, i) => (attempts[q.id] ? [i] : []))),
+                  new Set(
+                    session.questions.flatMap((q, i) =>
+                      attempts[q.id] || isAnnulledQuestion(q) ? [i] : [],
+                    ),
+                  ),
                 ),
               })
         }
@@ -1836,6 +1926,22 @@ function SessionView({
       {/* Sessão viva: stem + alternatives swap with exit rotation
           and ≤4 stagger; progress bar above and the morphing
           action pill below persist, so the next tap never waits. */}
+      {session.pastExam ? (
+        <Notice
+          tone="primary"
+          icon="clipboard-text-outline"
+          text={t("practice.pastExams.originalNumber", {
+            number: session.pastExam.originalNumbers[index] ?? index + 1,
+          })}
+        />
+      ) : null}
+      {isAnnulledQuestion(question) ? (
+        <Notice
+          tone="warning"
+          icon="alert-circle-outline"
+          text={t("practice.pastExams.annulledSession")}
+        />
+      ) : null}
       <QuestionSwap
         swapKey={question.id}
         items={[
@@ -2029,7 +2135,11 @@ function SessionView({
           total={session.questions.length}
           currentIndex={index}
           answeredIndexes={
-            new Set(session.questions.flatMap((q, i) => (attempts[q.id] ? [i] : [])))
+            new Set(
+              session.questions.flatMap((q, i) =>
+                attempts[q.id] || isAnnulledQuestion(q) ? [i] : [],
+              ),
+            )
           }
           pendingOnly={navigatorPendingOnly}
           onTogglePendingOnly={() => setNavigatorPendingOnly((value) => !value)}
@@ -2207,6 +2317,7 @@ function ResultView({
     topicId: question.topicId,
     isCorrect: result.attempts[question.id]?.isCorrect ?? null,
     score: result.attempts[question.id]?.score ?? null,
+    annulled: isAnnulledQuestion(question),
   }));
   const summary = sessionSummary(results);
   const resultSubtitle =
@@ -2320,7 +2431,31 @@ function ResultView({
         }
         badgeIcon={STREAK_ICON}
       />
-      {result.partial ? (
+      {result.pastExam ? (
+        <Notice
+          tone={result.pastExam.complete ? "success" : "warning"}
+          icon={result.pastExam.complete ? "check-circle" : "alert-circle-outline"}
+          text={
+            result.pastExam.complete
+              ? t("practice.pastExams.resultComplete")
+              : t("practice.pastExams.resultPartial", {
+                  available: result.pastExam.available,
+                  expected: result.pastExam.expected ?? result.pastExam.available,
+                })
+          }
+        />
+      ) : null}
+      {result.pastExam?.annulledNumbers && result.pastExam.annulledNumbers.length > 0 ? (
+        <Notice
+          tone="warning"
+          icon="alert-circle-outline"
+          text={t("practice.pastExams.annulledResult", {
+            count: result.pastExam.annulledNumbers.length,
+            numbers: result.pastExam.annulledNumbers.join(", "),
+          })}
+        />
+      ) : null}
+      {result.partial && !result.pastExam ? (
         <Notice
           tone="warning"
           icon="information-outline"
@@ -2545,7 +2680,13 @@ function ResultView({
                   topic={topicName(question.topicId)}
                 />
                 <RichText text={question.prompt} style={styles.prompt} />
-                {attempt ? (
+                {isAnnulledQuestion(question) ? (
+                  <Notice
+                    tone="warning"
+                    icon="alert-circle-outline"
+                    text={t("practice.pastExams.annulledReview")}
+                  />
+                ) : attempt ? (
                   <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
                 ) : (
                   <Notice
@@ -2610,7 +2751,7 @@ function ResultView({
           })}
         </View>
       </Card>
-      {!reviewWrongOnly && result.questions.length > visibleCount ? (
+      {(reviewWrongOnly ? wrongIds.length : result.questions.length) > visibleCount ? (
         <AppButton
           label={[
             t("ui.showMore"),

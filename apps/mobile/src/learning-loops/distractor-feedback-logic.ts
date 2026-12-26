@@ -309,7 +309,10 @@ export function classifyDistractorTrap(
 
   if (choice.type !== "multiple_choice") return generic;
   const chosenText = richTextPlain(question.payload.options[choice.selectedIndex] ?? "");
-  const correctText = richTextPlain(question.payload.options[question.payload.correctIndex] ?? "");
+  const correctText =
+    question.payload.correctIndex === null
+      ? ""
+      : richTextPlain(question.payload.options[question.payload.correctIndex] ?? "");
 
   // Named-error design wins over heuristics: AI questions declare
   // the student error each distractor models. Only the TYPE is
@@ -525,6 +528,7 @@ const FORBIDDEN_KEYS = new Set([
 
 function correctOptionText(question: RepairQuestion): string | null {
   if (question.type !== "multiple_choice") return null;
+  if (question.payload.correctIndex === null) return null; // annulled: no gabarito
   return richTextPlain(question.payload.options[question.payload.correctIndex] ?? "");
 }
 
@@ -544,7 +548,9 @@ export function findAnswerLeaks(payload: unknown, question: RepairQuestion): str
   const correctText = correctOptionText(question);
   const normalizedCorrect = correctText ? normalizeAnswerText(correctText) : "";
   const correctLetter =
-    question.type === "multiple_choice" ? optionLetter(question.payload.correctIndex) : null;
+    question.type === "multiple_choice" && question.payload.correctIndex !== null
+      ? optionLetter(question.payload.correctIndex)
+      : null;
 
   const visit = (node: unknown, path: string, inChosen: boolean): void => {
     if (typeof node === "string") {
@@ -832,7 +838,7 @@ export function buildRepairReveal(session: RepairSession, question: RepairQuesti
     scoreSignal: session.scoreSignal,
     attempts: session.attempts.length,
   };
-  if (question.type === "multiple_choice") {
+  if (question.type === "multiple_choice" && question.payload.correctIndex !== null) {
     return {
       ...base,
       correctIndex: question.payload.correctIndex,
@@ -846,7 +852,8 @@ export function buildRepairReveal(session: RepairSession, question: RepairQuesti
     correctIndex: null,
     correctLetter: null,
     correctText: null,
-    correctValue: question.payload.correct,
+    // Annulled MC falls through here too: no gabarito to reveal.
+    correctValue: question.type === "true_false" ? question.payload.correct : null,
   };
 }
 

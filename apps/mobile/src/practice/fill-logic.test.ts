@@ -892,6 +892,33 @@ describe("embedded seed leg selection", () => {
   });
 });
 
+describe("annulled candidates never fill drawn modes (2026-12-26)", () => {
+  const noExclude = {
+    excludeExternalIds: new Set<string>(),
+    excludePrompts: new Set<string>(),
+    normalizePrompt: (prompt: string) => prompt.toLowerCase(),
+  };
+
+  it("select + assign exclude annulled booklet slots", () => {
+    const annulled = candidate({
+      externalId: "official:etec-2020-2020/1-q23-abc",
+      banca: "etec",
+      bancaNome: "ETEC",
+      provenanceTier: "official",
+      payload: { options: ["1", "2", "3", "4", "5"], correctIndex: null },
+      annulled: true,
+    });
+    const needs = [need({ count: 5 })];
+    for (const mode of ["fixation", "simulado", "daily", "review"] as const) {
+      const plan = planExpandedQueries(mode, needs, { seed: "s" })[0]!;
+      expect(selectSeedCandidates([annulled], needs, plan, noExclude)).toEqual([]);
+      const assignment = assignExpandedCandidates([annulled], needs, plan);
+      expect(assignment.unassigned).toBe(1);
+      expect([...assignment.perNeed.values()].flat()).toEqual([]);
+    }
+  });
+});
+
 describe("novelty replacement grouping (repetition fix, part A)", () => {
   it("groups repeats by subject+difficulty, first-seen order preserved", () => {
     expect(

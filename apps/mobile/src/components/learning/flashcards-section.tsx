@@ -78,6 +78,7 @@ import { EmptyState } from "../empty-state";
 import type { IconName } from "../icon";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
+import { richTextPlain } from "../../services/rich-text-logic";
 import { SectionHeader } from "../section-header";
 import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
 import { SectionFlashList } from "../section-flash-list";
@@ -547,7 +548,7 @@ export function FlashcardsSection({
     (card: Flashcard) => {
       confirmDestructive({
         title: t("practice.delete"),
-        message: card.front,
+        message: richTextPlain(card.front) || card.front,
         cancelLabel: t("practice.cancel"),
         confirmLabel: t("practice.delete"),
         onConfirm: () => void run(() => deleteFlashcard(card.id)),

@@ -43,7 +43,9 @@ import {
   frameAspectAfterLoad,
   isRenderableImageUrl,
   limitPreviewImages,
+  parseInlineFormatting,
   parseRichText,
+  type InlineRun,
   reservedImageAspectRatio,
   reservedImageHeight,
   richTextImageMaxHeight,
@@ -489,6 +491,26 @@ interface MathStyle {
   fontSize: number;
   color?: ColorValue | undefined;
   fontWeight?: TextStyle["fontWeight"] | undefined;
+  /** Inline emphasis from the booklet (**bold**, *italic*, <u>...). */
+  italic?: boolean | undefined;
+  underline?: boolean | undefined;
+  strike?: boolean | undefined;
+  code?: boolean | undefined;
+}
+
+/** RN style for one emphasis run; inherits size/color from parent. */
+function inlineRunStyle(run: InlineRun): TextStyle {
+  const decorations: string[] = [];
+  if (run.underline) decorations.push("underline");
+  if (run.strike) decorations.push("line-through");
+  return {
+    ...(run.bold ? { fontWeight: "700" as const } : null),
+    ...(run.italic ? { fontStyle: "italic" as const } : null),
+    ...(decorations.length > 0
+      ? { textDecorationLine: decorations.join(" ") as TextStyle["textDecorationLine"] }
+      : null),
+    ...(run.code ? { fontFamily: "monospace" } : null),
+  };
 }
 
 function MathNodes({ nodes, base }: { nodes: MathNode[]; base: MathStyle }) {
@@ -514,8 +536,23 @@ function MathNodeView({ node, base }: { node: MathNode; base: MathStyle }) {
             fontSize: base.fontSize,
             color: base.color,
             fontWeight: base.fontWeight,
+            ...(base.italic ? { fontStyle: "italic" as const } : null),
+            ...(base.underline || base.strike
+              ? {
+                  textDecorationLine: [
+                    base.underline ? "underline" : null,
+                    base.strike ? "line-through" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") as TextStyle["textDecorationLine"],
+                }
+              : null),
+            ...(base.code && !node.math ? { fontFamily: "monospace" } : null),
             ...(node.math
-              ? { fontFamily: MATH_FONT, fontStyle: isVariable ? "italic" : "normal" }
+              ? {
+                  fontFamily: MATH_FONT,
+                  fontStyle: isVariable || base.italic ? "italic" : "normal",
+                }
               : null),
           }}
         >
@@ -661,8 +698,12 @@ function MathText({
 }) {
   const { i18n } = useTranslation();
   const typography = useTypography();
-  const nodes = useMemo(() => parseMathText(value), [value]);
-  if (!nodesHaveMath(nodes)) {
+  // Booklet emphasis first (**bold**, *italic*, <u>...), math inside
+  // each run: a bold stem with a fraction keeps both, faithfully.
+  const runs = useMemo(() => parseInlineFormatting(value), [value]);
+  const runNodes = useMemo(() => runs.map((run) => parseMathText(run.text)), [runs]);
+  const hasMath = runNodes.some((nodes) => nodesHaveMath(nodes));
+  if (!hasMath) {
     return (
       <Text
         style={style}
@@ -670,7 +711,15 @@ function MathText({
         numberOfLines={numberOfLines}
         ellipsizeMode={numberOfLines ? "tail" : undefined}
       >
-        {value}
+        {runs.map((run, index) =>
+          run.bold || run.italic || run.underline || run.strike || run.code ? (
+            <Text key={index} style={inlineRunStyle(run)}>
+              {run.text}
+            </Text>
+          ) : (
+            run.text
+          ),
+        )}
       </Text>
     );
   }
@@ -680,11 +729,16 @@ function MathText({
     color: flat.color,
     fontWeight: flat.fontWeight,
   };
+  const spoken = runNodes
+    .map((nodes) => spokenMathNodes(nodes, i18n.language))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
   return (
     <View
       accessible
       accessibilityRole={accessibilityRole === "header" ? "header" : "text"}
-      accessibilityLabel={spokenMathNodes(nodes, i18n.language)}
+      accessibilityLabel={spoken}
       style={{
         flexDirection: "row",
         flexWrap: "wrap",
@@ -700,14 +754,24 @@ function MathText({
           : null),
       }}
     >
-      {wrapUnits(nodes).map((unit, index) => (
-        <View
-          key={index}
-          style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}
-        >
-          <MathNodes nodes={unit} base={base} />
-        </View>
-      ))}
+      {runs.flatMap((run, runIndex) => {
+        const runBase: MathStyle = {
+          ...base,
+          ...(run.bold ? { fontWeight: "700" as const } : null),
+          italic: run.italic,
+          underline: run.underline,
+          strike: run.strike,
+          code: run.code,
+        };
+        return wrapUnits(runNodes[runIndex] ?? []).map((unit, unitIndex) => (
+          <View
+            key={[runIndex, unitIndex].join("-")}
+            style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}
+          >
+            <MathNodes nodes={unit} base={runBase} />
+          </View>
+        ));
+      })}
     </View>
   );
 }

@@ -223,6 +223,7 @@ const OPTION_LETTERS = "abcdefghij";
  * completion must not do.
  */
 function stepLeaksAnswer(step: string, question: MultipleChoiceQuestion): boolean {
+  if (question.payload.correctIndex === null) return false; // annulled: nothing to leak
   const normalizedStep = normalizeForLeakCheck(step);
   const correctOption = question.payload.options[question.payload.correctIndex] ?? "";
   const normalizedOption = normalizeForLeakCheck(correctOption).replace(/[.!?;:,]+$/u, "");
@@ -250,7 +251,7 @@ function stepLeaksAnswer(step: string, question: MultipleChoiceQuestion): boolea
  * instead of inventing a resolution.
  */
 export function deriveResolvedExample(question: Question): ResolvedExampleView | null {
-  if (question.type !== "multiple_choice") return null;
+  if (question.type !== "multiple_choice" || question.payload.correctIndex === null) return null;
   const explanation = question.explanation?.trim();
   if (!explanation) return null;
   const correctOption = question.payload.options[question.payload.correctIndex];
@@ -308,7 +309,7 @@ export function gradeLadderAttempt(
   correctOption: string;
   explanation: string | null;
 } | null {
-  if (question.type !== "multiple_choice") return null;
+  if (question.type !== "multiple_choice" || question.payload.correctIndex === null) return null;
   const correctOption = question.payload.options[question.payload.correctIndex];
   if (correctOption === undefined) return null;
   return {

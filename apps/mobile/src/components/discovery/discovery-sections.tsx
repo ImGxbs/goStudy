@@ -1220,9 +1220,11 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
                     <>
                       {mcPayload ? (
                         <Text style={ui.correct}>
-                          {t("discovery.correctOptionLabel", {
-                            option: mcPayload.options[mcPayload.correctIndex] ?? "",
-                          })}
+                          {mcPayload.correctIndex === null
+                            ? t("practice.pastExams.annulledAnswerKey")
+                            : t("discovery.correctOptionLabel", {
+                                option: mcPayload.options[mcPayload.correctIndex] ?? "",
+                              })}
                         </Text>
                       ) : null}
                       {tfLabel ? <Text style={ui.correct}>{tfLabel}</Text> : null}

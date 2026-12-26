@@ -115,6 +115,74 @@ describe("decodeQuestionSeedPart", () => {
   });
 });
 
+describe("annulled seed rows (past exams 2026-12-26)", () => {
+  const annulledTuple = (correctIndex: unknown, flag: unknown) => [
+    4,
+    "official:etec-2020-2020/1-q23-abc",
+    0,
+    "Questão anulada pela banca no gabarito retificado?",
+    0,
+    ["A", "B", "C", "D", "E", correctIndex],
+    "ETEC 2020/1",
+    4,
+    "https://example.org/prova.pdf",
+    "ETEC",
+    2020,
+    "matematica",
+    "matematica",
+    0,
+    "ETEC",
+    null,
+    "questão anulada oficialmente, sem gabarito",
+    null,
+    null,
+    flag,
+  ];
+
+  it("decodes field 20 annulled with a null correctIndex, never a fake key", () => {
+    const gz = gzipSync(Buffer.from(JSON.stringify(annulledTuple(null, "annulled"))));
+    const decoded = decodeQuestionSeedPart(gz.toString("base64"));
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.annulled).toBe(true);
+    expect(decoded[0]?.payload).toEqual({
+      options: ["A", "B", "C", "D", "E"],
+      correctIndex: null,
+    });
+    expect(seedCandidateToCandidate(decoded[0]!).annulled).toBe(true);
+  });
+
+  it("rejects flag/key mismatches instead of inventing a gabarito", () => {
+    for (const tuple of [annulledTuple(2, "annulled"), annulledTuple(null, null)]) {
+      const gz = gzipSync(Buffer.from(JSON.stringify(tuple)));
+      expect(decodeQuestionSeedPart(gz.toString("base64"))).toHaveLength(0);
+    }
+  });
+
+  it("keeps annulled slots out of the virtual bank and merged pool", () => {
+    const bank = buildSeedBank({
+      candidates: [
+        seedCandidate(),
+        seedCandidate({
+          externalId: "official:etec-2020-2020/1-q23-abc",
+          prompt: "Questão anulada pela banca no gabarito retificado?",
+          payload: { options: ["A", "B", "C", "D", "E"], correctIndex: null },
+          annulled: true,
+        }),
+      ],
+      subjects: [subject("s-mat", "Matemática")],
+      localQuestions: [],
+      profileId: "profile-1",
+    });
+    expect(bank.questions).toHaveLength(1);
+    const localAnnulled = {
+      id: "local-annulled",
+      type: "multiple_choice",
+      payload: { options: ["A", "B"], correctIndex: null },
+    } as unknown as Question;
+    expect(mergeBankPool([localAnnulled], bank.questions)).toHaveLength(1);
+  });
+});
+
 describe("seed chunk gzip integrity", () => {
   // Regression (2026-12-25): chunk-0 shipped truncated — its gzip
   // trailer (CRC32 + ISIZE) and the deflate stream tail were cut,
@@ -133,6 +201,10 @@ describe("seed chunk gzip integrity", () => {
       () => import("./question-seed/chunk-6"),
       () => import("./question-seed/chunk-7"),
       () => import("./question-seed/chunk-8"),
+      () => import("./question-seed/chunk-9"),
+      () => import("./question-seed/chunk-10"),
+      () => import("./question-seed/chunk-11"),
+      () => import("./question-seed/chunk-12"),
     ];
     let totalRows = 0;
     for (const load of loaders) {
@@ -179,8 +251,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(653);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(623);
+    expect(imageRefs).toHaveLength(2750);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(2590);
     expect(
       imageRefs.every(
         (u) =>
@@ -190,7 +262,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("!["))).toHaveLength(607);
+    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(2407);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -248,9 +320,14 @@ describe("embedded seed", () => {
       // from the full-seed classifier audit (900 seed-wide);
       // -64 figure-dependency quarantine 2026-12-25 (459 seed-wide),
       // then +63 rescued back the same evening (IFES annulled stays out).
-      expect(pool).toHaveLength(1334);
-      // ETEC-own: 853, +16 prior-audit figure rescue = 869.
-      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(380);
+      // +125 priority past exams 2026-12-26: ETEC 2025/1-2027/1
+      // completed 50/50 (75 partial rows replaced by 200).
+      // +735 remaining ETEC editions same day: 21 booklets
+      // completed (305 partial rows replaced by 1,040 slots).
+      expect(pool).toHaveLength(2194);
+      // ETEC-own: 380 after subject audit, +125 priority
+      // booklets, +735 remaining editions (2026-12-26).
+      expect(pool.filter((c) => c.bancaNome === "ETEC")).toHaveLength(1240);
       expect(pool.every((c) => c.provenanceTier === "official")).toBe(true);
       const bySubject = new Map<string, number>();
       for (const entry of pool) {
@@ -312,24 +389,116 @@ describe("embedded seed", () => {
       ).toBe(true);
       expect(candidates.some((c) => c.externalId === "oab:2011-04_14")).toBe(false);
       expect(candidates.some((c) => c.externalId === "oab:2021-02-78")).toBe(false);
-      // Restricted area-only: 309 (ENEM 35 + ENCCEJA EM 8 + UnB 266),
-      // grouped by proven area, never by guessed discipline.
+      // Restricted area-only: 274 (ENCCEJA EM 8 + UnB 266; the 35
+      // ENEM area-only rows were replaced by complete ENEM
+      // booklets 2026-12-26), grouped by proven area.
       const restricted = candidates.filter((c) => c.restrictedSurface);
-      expect(restricted).toHaveLength(309);
-      expect(restricted.filter((c) => c.bancaNome === "ENEM")).toHaveLength(35);
+      expect(restricted).toHaveLength(274);
+      expect(restricted.filter((c) => c.bancaNome === "ENEM")).toHaveLength(0);
       expect(restricted.filter((c) => c.bancaNome === "ENCCEJA")).toHaveLength(8);
       expect(restricted.filter((c) => c.bancaNome === "UnB")).toHaveLength(266);
-      expect(bySubject.get("area-linguagens")).toBe(2);
-      expect(bySubject.get("area-ciencias-humanas")).toBe(24);
-      expect(bySubject.get("area-ciencias-natureza")).toBe(17);
+      expect(bySubject.get("area-linguagens") ?? 0).toBe(0);
+      expect(bySubject.get("area-ciencias-humanas") ?? 0).toBe(0);
+      expect(bySubject.get("area-ciencias-natureza")).toBe(8);
       expect(bySubject.get("area-unb-humanidades")).toBe(151);
       expect(bySubject.get("area-unb-natureza-matematica")).toBe(115);
       expect(restricted.every((c) => c.subjects[0]!.startsWith("area-"))).toBe(true);
       expect(restricted.every((c) => c.catalogSubjectId === null)).toBe(true);
-      // ENCCEJA EF Ciências unconditional: 313 + 5.
-      expect(bySubject.get("ciencias")).toBe(318);
+      // ENCCEJA EF Ciências unconditional: 313 + 5; +30 priority
+      // ETEC booklets and +232 remaining ETEC editions (EF
+      // ciencias primary) 2026-12-26.
+      expect(bySubject.get("ciencias")).toBe(580);
     },
   );
+});
+
+describe("priority past exams completed 2026-12-26", () => {
+  it("ships ETEC 2025/1-2027/1 as complete 50/50 booklets", async () => {
+    const candidates = await loadQuestionSeedCandidates();
+    for (const edition of ["2027/1", "2026/2", "2026/1", "2025/1"]) {
+      const rows = candidates.filter((c) =>
+        c.externalId.startsWith(`official:etec-${edition.slice(0, 4)}-${edition}-q`),
+      );
+      const numbers = rows
+        .map((c) => Number(c.externalId.match(/-q(\d+)-/)?.[1]))
+        .sort((a, b) => a - b);
+      expect(numbers).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+      expect(rows.every((c) => c.provenanceTier === "official")).toBe(true);
+      expect(
+        rows.every(
+          (c) =>
+            c.type === "multiple_choice" &&
+            (c.payload as { options: string[] }).options.length === 5,
+        ),
+      ).toBe(true);
+    }
+  }, 60_000);
+});
+
+describe("remaining ETEC exams completed 2026-12-26", () => {
+  it("ships all 25 ETEC editions complete (24x50 + 2023/1 40)", async () => {
+    const candidates = await loadQuestionSeedCandidates();
+    const etec = candidates.filter((c) => c.bancaNome === "ETEC");
+    expect(etec).toHaveLength(1240);
+    const byEdition = new Map<string, number[]>();
+    for (const candidate of etec) {
+      const match = candidate.externalId.match(/etec-(\d{4})-(\d{4})\/([12])-q(\d+)-/);
+      expect(match).not.toBeNull();
+      const edition = `${match![2]}/${match![3]}`;
+      byEdition.set(edition, [...(byEdition.get(edition) ?? []), Number(match![4])]);
+    }
+    expect(byEdition.size).toBe(25);
+    for (const [edition, numbers] of byEdition) {
+      const expected = edition === "2023/1" ? 40 : 50;
+      expect(
+        numbers.sort((a, b) => a - b),
+        edition,
+      ).toEqual(Array.from({ length: expected }, (_, i) => i + 1));
+    }
+    // Exactly three annulled slots, with no gabarito.
+    const annulled = etec.filter((c) => c.annulled);
+    expect(annulled.map((c) => c.externalId.replace(/-[a-z0-9]+$/, "")).sort()).toEqual([
+      "official:etec-2017-2017/2-q30",
+      "official:etec-2017-2017/2-q31",
+      "official:etec-2020-2020/1-q23",
+    ]);
+    expect(
+      annulled.every(
+        (c) =>
+          c.type === "multiple_choice" &&
+          (c.payload as { correctIndex: number | null }).correctIndex === null,
+      ),
+    ).toBe(true);
+  }, 60_000);
+});
+
+describe("ETEC booklet emphasis recovered 2026-12-26", () => {
+  it("carries bold/italic/underline as printed in the official cadernos", async () => {
+    const candidates = await loadQuestionSeedCandidates();
+    const etec = candidates.filter((c) => c.bancaNome === "ETEC");
+    const textOf = (c: (typeof etec)[number]) =>
+      [c.prompt, ...(c.payload as { options: string[] }).options].join("\n");
+    // Recovered from the official PDFs (span fonts + drawn
+    // underline lines aligned onto the editorial text; plain text
+    // unchanged). Before: 54/1,240 questions carried any bold.
+    const bold = etec.filter((c) => /\*\*[^*\n]+\*\*|<b>/.test(textOf(c)));
+    const italic = etec.filter((c) => /(?<![\w*])\*[^*\n]+\*(?![\w*])|<i>/.test(textOf(c)));
+    const underline = etec.filter((c) => textOf(c).includes("<u>"));
+    expect(bold.length).toBeGreaterThan(400);
+    expect(italic.length).toBeGreaterThan(200);
+    expect(underline.length).toBeGreaterThan(30);
+    // Known printed emphasis, checked against the cadernos:
+    // 2026/1 Q8 bold lead + underlined pronoun; 2024/1 Q19-21
+    // underlined sentence; 2013/1 italic source credit.
+    const q = (edition: string, number: number) =>
+      etec.find((c) =>
+        c.externalId.startsWith(`official:etec-${edition.slice(0, 4)}-${edition}-q${number}-`),
+      );
+    expect(q("2026/1", 8)?.prompt).toContain("**Certa manhã**");
+    expect(q("2026/1", 8)?.prompt).toContain("<u>eles</u>");
+    expect(q("2024/1", 19)?.prompt).toContain("<u>Sei também que se formos");
+    expect(q("2013/1", 2)?.prompt).toMatch(/\*Fundação Pró-Sangue/);
+  }, 60_000);
 });
 
 describe("buildSeedBank", () => {

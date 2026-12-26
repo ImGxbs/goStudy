@@ -19,6 +19,8 @@ import { unzipSync, zipSync } from "fflate";
 
 import { normalizeSearchText, type FlashcardState } from "@study-platform/core";
 
+import { inlineFormattingToHtml } from "../services/rich-text-logic";
+
 /* ------------------------------------------------------------------ */
 /* Errors + limits                                                     */
 /* ------------------------------------------------------------------ */
@@ -265,6 +267,27 @@ export function cleanAnkiField(raw: string): CleanedField {
     return src ? ` [imagem: ${src}] ` : " [imagem] ";
   });
   text = text
+    .replace(
+      /<(b|strong|i|em|u|s|del|code)>([\s\S]*?)<\/\1>/gi,
+      (_whole, tag: string, inner: string) => {
+        const marker =
+          tag.toLowerCase() === "b" || tag.toLowerCase() === "strong"
+            ? "**"
+            : tag.toLowerCase() === "u"
+              ? "<u>"
+              : tag.toLowerCase() === "s" || tag.toLowerCase() === "del"
+                ? "~~"
+                : tag.toLowerCase() === "code"
+                  ? "`"
+                  : "*";
+        const close = marker === "<u>" ? "</u>" : marker;
+        const core = inner.replace(/<[^>]+>/g, "").trim();
+        if (!core) return inner;
+        const lead = /^\s/.test(inner) ? " " : "";
+        const trail = /\s$/.test(inner) ? " " : "";
+        return `${lead}${marker}${core}${close}${trail}`;
+      },
+    )
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(div|p|li|tr|h[1-6])>/gi, "\n")
     .replace(/<li\b[^>]*>/gi, "• ")
@@ -280,12 +303,7 @@ export function cleanAnkiField(raw: string): CleanedField {
 
 /** Escape goStudy text back into an Anki HTML field. */
 export function escapeAnkiField(text: string): string {
-  return text
-    .trim()
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\r?\n/g, "<br>");
+  return inlineFormattingToHtml(text);
 }
 
 /* ------------------------------------------------------------------ */

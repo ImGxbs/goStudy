@@ -22,6 +22,7 @@ import {
   spokenText,
 } from "../../refinement/refinement2c-logic";
 import { loadReadAloudRate, saveReadAloudRate } from "../../refinement/refinement2c-service";
+import { richTextPlain } from "../../services/rich-text-logic";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { Chip } from "../chip";
@@ -38,7 +39,7 @@ export function QuestionReadAloud({ question }: { question: Question }) {
   return (
     <ReadAloudButton
       text={spokenQuestionText(question, locale)}
-      title={question.prompt}
+      title={richTextPlain(question.prompt) || question.prompt}
       autoStart={readForMe}
     />
   );
