@@ -115,6 +115,7 @@ const optionLetter = (index: number) => String.fromCharCode(65 + index);
 export function correctAnswerText(question: Question, labels: AnswerLabels): string {
   switch (question.type) {
     case "multiple_choice": {
+      if (question.payload.correctIndex === null) return ""; // annulled: no gabarito
       const option = question.payload.options[question.payload.correctIndex] ?? "";
       return `${optionLetter(question.payload.correctIndex)}) ${richTextPlain(option)}`;
     }
@@ -218,7 +219,7 @@ export function hintContextFor(question: Question, level: 1 | 2 | 3 = 1): HintCo
  */
 export function isHintSafe(hintText: string, question: Question, labels: AnswerLabels): boolean {
   const correctText =
-    question.type === "multiple_choice"
+    question.type === "multiple_choice" && question.payload.correctIndex !== null
       ? richTextPlain(question.payload.options[question.payload.correctIndex] ?? "")
       : question.type === "fill_blank"
         ? richTextPlain(question.payload.answers[0]?.[0] ?? "")

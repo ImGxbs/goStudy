@@ -19,6 +19,7 @@ import {
   ExamSchema,
   FlashcardReviewSchema,
   FlashcardSchema,
+  isAnnulledQuestion,
   normalizeSearchText,
   parseQuestionPayload,
   QuestionListItemSchema,
@@ -1099,11 +1100,16 @@ export async function finishExam(
     const entries = await getExamQuestions(tx, examId);
     const answered = entries.filter((e) => e.attempt !== null);
     const correctCount = answered.filter((e) => e.attempt?.isCorrect === true).length;
-    const totalQuestions = entries.length;
+    // Annulled booklet slots (past exams) are excluded from the
+    // denominator: score-equivalent to crediting everyone, with
+    // no synthetic attempt. totalQuestions on the exam row keeps
+    // the booklet size; the result denominator is gradeable only.
+    const gradeable = entries.filter((e) => !isAnnulledQuestion(e.question));
+    const totalQuestions = gradeable.length;
     const score =
       totalQuestions === 0
         ? 0
-        : entries.reduce((sum, e) => sum + (e.attempt?.score ?? 0), 0) / totalQuestions;
+        : gradeable.reduce((sum, e) => sum + (e.attempt?.score ?? 0), 0) / totalQuestions;
     if (exam.status === "finished") {
       return { exam, totalQuestions, answeredCount: answered.length, correctCount, score };
     }
@@ -1111,7 +1117,7 @@ export async function finishExam(
       ...exam,
       status: "finished",
       finishedAt: now.toISOString(),
-      totalQuestions,
+      totalQuestions: entries.length,
       correctCount,
       score,
       updatedAt: now.toISOString(),

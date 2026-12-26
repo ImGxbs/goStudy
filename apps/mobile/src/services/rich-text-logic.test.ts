@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_IMAGE_ASPECT_RATIO,
   frameAspectAfterLoad,
+  hasInlineFormatting,
+  inlineFormattingToHtml,
   hasRichImages,
+  parseInlineFormatting,
+  stripInlineFormatting,
   isImageUrl,
   isRenderableImageUrl,
   limitPreviewImages,
@@ -175,5 +179,82 @@ describe("declared image dimensions + reserved frame", () => {
     expect(zoomedImageSize(400, 800, 2.5)).toEqual({ width: 1000, height: 2000 });
     expect(zoomedImageSize(400, 800, 1)).toEqual({ width: 400, height: 800 });
     expect(zoomedImageSize(400, 800, Number.NaN)).toEqual({ width: 400, height: 800 });
+  });
+});
+
+describe("parseInlineFormatting (booklet emphasis)", () => {
+  it("parses bold, italic, underline and both, as stored in the seed", () => {
+    expect(parseInlineFormatting("**Certa manhã**, as irmãs")).toEqual([
+      { text: "Certa manhã", bold: true },
+      { text: ", as irmãs" },
+    ]);
+    expect(parseInlineFormatting("o termo <u>eles</u> refere-se")).toEqual([
+      { text: "o termo " },
+      { text: "eles", underline: true },
+      { text: " refere-se" },
+    ]);
+    expect(parseInlineFormatting("***muito*** e *leve* e _que_")).toEqual([
+      { text: "muito", bold: true, italic: true },
+      { text: " e " },
+      { text: "leve", italic: true },
+      { text: " e " },
+      { text: "que", italic: true },
+    ]);
+    expect(parseInlineFormatting("<b>DISAGREES</b> <i>Poesias</i>")).toEqual([
+      { text: "DISAGREES", bold: true },
+      { text: " " },
+      { text: "Poesias", italic: true },
+    ]);
+  });
+
+  it("nests emphasis and tolerates seed artifacts", () => {
+    expect(parseInlineFormatting("**_uma_** para sua irmã")).toEqual([
+      { text: "uma", bold: true, italic: true },
+      { text: " para sua irmã" },
+    ]);
+    // Footnote glosses (`**tolo **`) are not bold.
+    expect(parseInlineFormatting("**tolo **, cara de bobo")).toEqual([
+      { text: "**tolo **, cara de bobo" },
+    ]);
+    expect(parseInlineFormatting("**não** é verdadeira")).toEqual([
+      { text: "não", bold: true },
+      { text: " é verdadeira" },
+    ]);
+  });
+
+  it("keeps math, blanks and identifiers literal (no false italic)", () => {
+    for (const literal of [
+      "0,5*m*(2GM/R)",
+      "2 * 3 * 4",
+      "grupo das _____ . Nesse grupo",
+      "o sistema (**) a seguir",
+      "sistema (*) vira (**) depois",
+      "int **r, a = -1;\np = &a; r = &p;\nc = **r;",
+      "distopia**. **Distopia: falta de esperança",
+      "variável nome_do_aluno aqui",
+      "sem fechamento **negrito",
+      "a * b",
+    ]) {
+      expect(parseInlineFormatting(literal)).toEqual([{ text: literal }]);
+      expect(hasInlineFormatting(literal)).toBe(false);
+    }
+  });
+
+  it("strips markers for labels/TTS without touching words", () => {
+    expect(stripInlineFormatting("**Certa manhã**, <u>eles</u> *viram*")).toBe(
+      "Certa manhã, eles viram",
+    );
+    expect(richTextPlain("**Certa manhã** https://x.com/a.png")).toBe("Certa manhã");
+    expect(hasInlineFormatting("**Certa manhã**")).toBe(true);
+  });
+});
+
+describe("inlineFormattingToHtml (Anki export)", () => {
+  it("converts emphasis to HTML and escapes the rest", () => {
+    expect(inlineFormattingToHtml("**Certa** e <u>eles</u> & *viram*\nlinha")).toBe(
+      "<b>Certa</b> e <u>eles</u> &amp; <i>viram</i><br>linha",
+    );
+    expect(inlineFormattingToHtml("{{c1::**resposta**}}")).toBe("{{c1::<b>resposta</b>}}");
+    expect(inlineFormattingToHtml("2 * 3 < 7")).toBe("2 * 3 &lt; 7");
   });
 });

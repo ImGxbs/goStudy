@@ -238,13 +238,256 @@ export function hasRichImages(input: string): boolean {
   );
 }
 
+/**
+ * Inline emphasis exactly as printed in the exam booklet (Gabriel,
+ * 2026-12-26: questions must be 100% faithful — bold, italic, etc.).
+ *
+ * Canonical storage is lightweight markdown/HTML already present in
+ * parts of the seed: `**bold**`, `*italic*`, `_italic_`, `__bold__`,
+ * `***both***`, `<b>/<strong>`, `<i>/<em>`, `<u>` underline,
+ * `~~strike~~` and `` `code` ``. The PDF extractor now emits the
+ * markdown forms from span font/flags so future extractions keep
+ * the emphasis instead of flattening it.
+ *
+ * Guards keep non-emphasis text literal: multiplication (`0,5*m*2`
+ * style spacing, `2 * 3`), fill-in blanks (`_____`), system labels
+ * like `(**)`, snake_case identifiers and unmatched markers all
+ * stay plain text — a wrong italic is as unfaithful as a lost one.
+ */
+export interface InlineRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  code?: boolean;
+}
+
+type InlineStyle = Omit<InlineRun, "text">;
+
+interface InlineToken {
+  open: string;
+  close: string;
+  style: InlineStyle;
+  /** Single-char delimiters need word-boundary guards (math/blanks). */
+  guarded?: boolean;
+}
+
+const INLINE_TOKENS: InlineToken[] = [
+  { open: "***", close: "***", style: { bold: true, italic: true } },
+  { open: "___", close: "___", style: { bold: true, italic: true }, guarded: true },
+  { open: "**", close: "**", style: { bold: true } },
+  { open: "__", close: "__", style: { bold: true }, guarded: true },
+  { open: "~~", close: "~~", style: { strike: true } },
+  { open: "*", close: "*", style: { italic: true }, guarded: true },
+  { open: "_", close: "_", style: { italic: true }, guarded: true },
+  { open: "`", close: "`", style: { code: true }, guarded: true },
+];
+
+const HTML_INLINE: Record<string, InlineStyle> = {
+  b: { bold: true },
+  strong: { bold: true },
+  i: { italic: true },
+  em: { italic: true },
+  u: { underline: true },
+  s: { strike: true },
+  del: { strike: true },
+  code: { code: true },
+};
+
+const MAX_INLINE_SPAN = 2000;
+const OPEN_BEFORE = /[\s([{"'“‘«—–-]/;
+const CLOSE_AFTER = /[\s)\]}"'”’».,;:!?—–-]/;
+
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+}
+
+/** Opener position is plausible emphasis, not math/blank/identifier. */
+function validOpen(input: string, index: number, token: InlineToken): boolean {
+  const after = input[index + token.open.length];
+  if (after === undefined || /\s/.test(after)) return false;
+  // `(**)` system labels and footnote `palavra**` are not emphasis:
+  // content never starts with closing punctuation, and a marker
+  // glued to a word on the left is a footnote/power, not an opener.
+  if (/[)\]}.,;:!?%]/.test(after)) return false;
+  if (isWordChar(input[index - 1])) return false;
+  // A longer run of the same delimiter is a blank/rule, not emphasis.
+  if (input[index - 1] === token.open[0] || after === token.open[0]) return false;
+  if (!token.guarded) return true;
+  const before = input[index - 1];
+  if (before !== undefined && !OPEN_BEFORE.test(before)) return false;
+  return true;
+}
+
+/** Closer position ends emphasis; content must carry real text. */
+function validClose(
+  input: string,
+  index: number,
+  token: InlineToken,
+  contentStart: number,
+): boolean {
+  const content = input.slice(contentStart, index);
+  if (content.length === 0 || content.length > MAX_INLINE_SPAN) return false;
+  if (!/[\p{L}\p{N}]/u.test(content)) return false;
+  // Markdown emphasis here is per-line (the extractor wraps each
+  // line): a span crossing lines is two footnote/pointer markers
+  // pairing up (POSCOMP `**r`, PAS `(**)`), not printed emphasis.
+  if (content.includes("\n")) return false;
+  const before = input[index - 1];
+  if (before === undefined || /\s/.test(before)) return false;
+  if (input[index + token.close.length] === token.close[0]) return false;
+  if (!token.guarded) return true;
+  const after = input[index + token.close.length];
+  if (after !== undefined && !CLOSE_AFTER.test(after)) return false;
+  if (isWordChar(before) && isWordChar(after)) return false;
+  return true;
+}
+
+function mergeRuns(runs: InlineRun[]): InlineRun[] {
+  const merged: InlineRun[] = [];
+  for (const run of runs) {
+    if (run.text.length === 0) continue;
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      Boolean(prev.bold) === Boolean(run.bold) &&
+      Boolean(prev.italic) === Boolean(run.italic) &&
+      Boolean(prev.underline) === Boolean(run.underline) &&
+      Boolean(prev.strike) === Boolean(run.strike) &&
+      Boolean(prev.code) === Boolean(run.code)
+    ) {
+      prev.text += run.text;
+    } else {
+      merged.push({ ...run });
+    }
+  }
+  return merged;
+}
+
+function parseInlineInto(input: string, style: InlineStyle, runs: InlineRun[]): void {
+  let i = 0;
+  let plainStart = 0;
+  const flushPlain = (end: number) => {
+    if (end > plainStart) {
+      runs.push({ text: input.slice(plainStart, end).replace(/\\([*_~`<])/g, "$1"), ...style });
+    }
+  };
+  while (i < input.length) {
+    if (input[i] === "\\" && /[*_~`<]/.test(input[i + 1] ?? "")) {
+      i += 2;
+      continue;
+    }
+    // HTML inline tags (<b>, <i>, <u>, ...) + <br>.
+    if (input[i] === "<") {
+      const tag = /^<(\/?)([a-z]+)>/i.exec(input.slice(i, i + 12));
+      const name = tag?.[2]?.toLowerCase();
+      if (tag && name === "br" && !tag[1]) {
+        flushPlain(i);
+        runs.push({ text: "\n", ...style });
+        i += tag[0].length;
+        plainStart = i;
+        continue;
+      }
+      if (tag && name && HTML_INLINE[name] && !tag[1]) {
+        const closeTag = `</${name}>`;
+        const closeIndex = input.toLowerCase().indexOf(closeTag, i + tag[0].length);
+        if (closeIndex > i && closeIndex - i <= MAX_INLINE_SPAN) {
+          flushPlain(i);
+          parseInlineInto(
+            input.slice(i + tag[0].length, closeIndex),
+            { ...style, ...HTML_INLINE[name] },
+            runs,
+          );
+          i = closeIndex + closeTag.length;
+          plainStart = i;
+          continue;
+        }
+      }
+      i += 1;
+      continue;
+    }
+    let matched = false;
+    for (const token of INLINE_TOKENS) {
+      if (!input.startsWith(token.open, i) || !validOpen(input, i, token)) continue;
+      const contentStart = i + token.open.length;
+      let searchFrom = contentStart;
+      let closeIndex = -1;
+      while (searchFrom < input.length) {
+        const candidate = input.indexOf(token.close, searchFrom);
+        if (candidate < 0) break;
+        if (validClose(input, candidate, token, contentStart)) {
+          closeIndex = candidate;
+          break;
+        }
+        searchFrom = candidate + 1;
+      }
+      if (closeIndex < 0) continue;
+      flushPlain(i);
+      parseInlineInto(input.slice(contentStart, closeIndex), { ...style, ...token.style }, runs);
+      i = closeIndex + token.close.length;
+      plainStart = i;
+      matched = true;
+      break;
+    }
+    if (!matched) i += 1;
+  }
+  flushPlain(input.length);
+}
+
+/**
+ * Parse inline emphasis into styled runs. Text without valid
+ * emphasis returns a single plain run, byte-identical.
+ */
+export function parseInlineFormatting(input: string): InlineRun[] {
+  if (!input) return [];
+  const runs: InlineRun[] = [];
+  parseInlineInto(input, {}, runs);
+  return mergeRuns(runs);
+}
+
+/** True when the text carries at least one styled run. */
+export function hasInlineFormatting(input: string): boolean {
+  return parseInlineFormatting(input).some(
+    (run) => run.bold || run.italic || run.underline || run.strike || run.code,
+  );
+}
+
+/**
+ * Emphasis as real HTML for Anki export (#html:true / .apkg fields):
+ * markers become <b>/<i>/<u>/<s>/<code>, everything else escaped,
+ * newlines become <br>. Cloze {{c1::...}} syntax passes through.
+ */
+export function inlineFormattingToHtml(input: string): string {
+  const escape = (text: string) =>
+    text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return parseInlineFormatting(input.trim())
+    .map((run) => {
+      let html = escape(run.text).replace(/\r?\n/g, "<br>");
+      if (run.code) html = `<code>${html}</code>`;
+      if (run.strike) html = `<s>${html}</s>`;
+      if (run.underline) html = `<u>${html}</u>`;
+      if (run.italic) html = `<i>${html}</i>`;
+      if (run.bold) html = `<b>${html}</b>`;
+      return html;
+    })
+    .join("");
+}
+
+/** Emphasis markers removed, words untouched (labels, TTS, search). */
+export function stripInlineFormatting(input: string): string {
+  return parseInlineFormatting(input)
+    .map((run) => run.text)
+    .join("");
+}
+
 /** Plain-text rendering with image references removed (for labels). */
 export function richTextPlain(input: string): string {
   return parseRichText(input)
     .filter(
       (segment): segment is Extract<RichTextSegment, { kind: "text" }> => segment.kind === "text",
     )
-    .map((segment) => segment.text)
+    .map((segment) => stripInlineFormatting(segment.text))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();

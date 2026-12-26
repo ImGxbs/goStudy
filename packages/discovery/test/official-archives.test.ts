@@ -358,9 +358,9 @@ describe("ETEC expansion parser regressions (2026-12-24)", () => {
     }
   });
 
-  it("manifest carries 24 official ETEC editions (2013-2027)", () => {
+  it("manifest carries 25 official ETEC editions (2013-2027)", () => {
     const etec = VESTIBULINHO_MANIFEST.filter((e) => e.banca === "etec");
-    expect(etec).toHaveLength(24);
+    expect(etec).toHaveLength(25);
     expect(etec.map((e) => e.edition)).toContain("2013/1");
     expect(etec.map((e) => e.edition)).toContain("2027/1");
     const old = etec.find((e) => e.edition === "2016/2")!;
@@ -368,6 +368,20 @@ describe("ETEC expansion parser regressions (2026-12-24)", () => {
       "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2021/09/prova-vestibulinho-2s-2016.pdf",
     );
     expect(old.gabaritoUrl).toContain("gabarito-vestibulinho-2s-2016.pdf");
+    // 2025/2 (IDECAN, módulo 01) added 2026-12-26 with the exact
+    // CPS-hosted URLs; host already allowlisted.
+    const idecan = etec.find((e) => e.edition === "2025/2")!;
+    expect(idecan.provaUrl).toBe(
+      "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2025/07/vestibulinho-2025-2sem-prova.pdf",
+    );
+    expect(idecan.gabaritoUrl).toBe(
+      "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2025/07/vestibulinho-2025-2sem-gabarito.pdf",
+    );
+    expect(idecan.expectedQuestions).toBe(50);
+    expect(isAllowlistedPdfUrl(officialArchiveFor("etec")!, idecan.provaUrl)).toBe(true);
+    // 2023/1 is the one 40-question format exception.
+    expect(etec.find((e) => e.edition === "2023/1")!.expectedQuestions).toBe(40);
+    expect(etec.find((e) => e.edition === "2023/2")!.expectedQuestions).toBe(50);
   });
 });
 

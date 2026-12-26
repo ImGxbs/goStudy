@@ -174,7 +174,8 @@ describe("validation integration", () => {
       for (const note of draft.payload.distractorNotes ?? []) {
         expect(note.optionIndex).not.toBe(draft.payload.correctIndex);
       }
-      expect(draft.payload.options[draft.payload.correctIndex]).toBe("60 km/h");
+      expect(draft.payload.correctIndex).not.toBeNull();
+      expect(draft.payload.options[draft.payload.correctIndex!]).toBe("60 km/h");
     } else {
       throw new Error("expected MC payload");
     }

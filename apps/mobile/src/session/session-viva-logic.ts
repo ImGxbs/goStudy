@@ -169,6 +169,8 @@ export interface SessionAreaResult {
   questionId: string;
   isCorrect: boolean | null;
   score: number | null;
+  /** Officially annulled slot: no mastery evidence either way. */
+  annulled?: boolean;
 }
 
 export interface SkillDelta {
@@ -198,6 +200,7 @@ export function skillDeltas(
     { correct: number; total: number; scored: number; distinctCorrect: Set<string> }
   >();
   for (const result of results) {
+    if (result.annulled) continue;
     const entry = bySubject.get(result.subjectId) ?? {
       correct: 0,
       total: 0,

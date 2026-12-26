@@ -87,7 +87,11 @@ function bancaCodeByNome() {
 }
 
 function normalizeSearchText(value) {
+  // Mirror @study-platform/core normalizeSearchText exactly:
+  // emphasis HTML tags (<u>/<b>/<i>) must not tokenize as words,
+  // or prompt duplicate keys diverge from the runtime.
   return value
+    .replace(/<\/?[a-z][^>]*>/gi, " ")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -120,7 +124,7 @@ function validTuple(tuple) {
   if (tuple[2] !== 0 && tuple[2] !== 1) return false;
   if (typeof tuple[3] !== "string" || !tuple[3].trim() || tuple[3].length > 10_000) return false;
   if (![0, 1, 2].includes(tuple[4])) return false;
-  if (![0, 1, 2, 3, 4].includes(tuple[7])) return false;
+  if (![0, 1, 2, 3, 4, 5, 6].includes(tuple[7])) return false;
   if (tuple[2] === 0) {
     if (!Array.isArray(tuple[5]) || tuple[5].length < 3) return false;
     const options = tuple[5].slice(0, -1);
@@ -141,6 +145,12 @@ function validTuple(tuple) {
   if (!subjectNames.has(tuple[11])) return false;
   if (tuple[15] !== null && !subjectNames.has(tuple[15])) return false;
   if (tuple[18] != null && tuple[18] !== "area-only") return false;
+  // Annulled past-exam slots (field 20, null correctIndex) are
+  // not practice-countable: they live only in their booklet, so
+  // setup counts must never promise them. (The correctIndex
+  // check above already rejects them; this keeps it explicit
+  // and rejects a flagged row carrying a key too.)
+  if (tuple[19] != null) return false;
   if (
     tuple[10] !== null &&
     (!Number.isInteger(tuple[10]) || tuple[10] < 1900 || tuple[10] > 2100)
@@ -158,7 +168,7 @@ const promptEntries = [];
 const rowBucketIndexes = [];
 let total = 0;
 
-for (let chunkIndex = 0; chunkIndex < 9; chunkIndex++) {
+for (let chunkIndex = 0; chunkIndex < 13; chunkIndex++) {
   const source = readFileSync(join(seedDir, `chunk-${chunkIndex}.ts`), "utf8");
   const match = source.match(/"([A-Za-z0-9+/=]+)"/);
   if (!match) throw new Error(`chunk-${chunkIndex}: base64 payload not found`);
@@ -224,8 +234,10 @@ const output = `/**
  * Precomputed Praticar seed counts (Gabriel, 2026-12-25): the hub
  * must paint instantly on a cold start, including low-end phones,
  * without decoding ${total.toLocaleString("en-US")} embedded questions just to show
- * setup counts. Buckets are adjusted for locally saved duplicates
- * through compact external-id/prompt hash indexes. The full seed
+ * setup counts (annulled past-exam slots excluded — they are
+ * booklet-only, never practice). Buckets are adjusted for
+ * locally saved duplicates through compact external-id/prompt
+ * hash indexes. The full seed
  * still decodes only for bank/session work (background warmup).
  */
 export const QUESTION_SEED_COUNT_TOTAL = ${total};

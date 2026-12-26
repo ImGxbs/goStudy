@@ -41,7 +41,7 @@ import {
   EMPTY_BANK_FILTERS,
   type BankFilters,
 } from "../refinement/refinement2a-logic";
-import { richTextPlain } from "../services/rich-text-logic";
+import { inlineFormattingToHtml, richTextPlain } from "../services/rich-text-logic";
 
 /* ------------------------------------------------------------------ */
 /* Settings (portable preference `slice7Settings`, additive)           */
@@ -613,8 +613,8 @@ export function composeListenQueue(input: {
     .map((note) => ({
       id: `summary:${note.id}`,
       kind: "summary" as const,
-      title: note.title,
-      promptText: `${input.labels.summaryTitle(note.title)}. ${richTextPlain(note.body)}`,
+      title: richTextPlain(note.title) || note.title,
+      promptText: `${input.labels.summaryTitle(richTextPlain(note.title) || note.title)}. ${richTextPlain(note.body)}`,
       revealText: null,
     }));
   const wrongIds = new Set(
@@ -656,7 +656,9 @@ export function composeListenQueue(input: {
         kind: "flashcard" as const,
         title: input.labels.cardTitle(subjectName.get(card.subjectId) ?? ""),
         promptText: cloze ? cloze.blankedText : richTextPlain(card.front),
-        revealText: cloze ? cloze.answers.join(". ") : richTextPlain(card.back),
+        revealText: cloze
+          ? cloze.answers.map((answer) => richTextPlain(answer)).join(". ")
+          : richTextPlain(card.back),
       };
     });
   const pools = [summaries, errors, cards];
@@ -749,8 +751,9 @@ export interface AnkiCard {
 }
 
 function ankiField(text: string): string {
-  // Anki text import with #html:true — escape, then <br> newlines.
-  return escapeHtml(text.trim()).replace(/\r?\n/g, "<br>");
+  // Anki text import with #html:true — emphasis becomes real
+  // <b>/<i>/<u> HTML, the rest is escaped, newlines become <br>.
+  return inlineFormattingToHtml(text);
 }
 
 /**

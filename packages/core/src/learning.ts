@@ -113,19 +113,51 @@ export type DistractorNote = z.infer<typeof DistractorNoteSchema>;
 export const MultipleChoicePayloadSchema = z
   .object({
     options: z.array(optionText).min(2).max(10),
-    correctIndex: z.number().int().min(0),
+    /**
+     * Null ONLY for an officially annulled question (past exams,
+     * 2026-12-26): the booklet slot exists but the board voided
+     * it, so there is no answer key to teach. Never a placeholder
+     * index — a fake key would be presented as the gabarito.
+     */
+    correctIndex: z.number().int().min(0).nullable(),
+    /**
+     * Additional officially accepted alternatives (FUVEST 2024
+     * prova K Q9: gabarito accepts D and E, 2026-12-26). Grading
+     * accepts any of correctIndex + alsoCorrectIndices; never a
+     * guess — only a board-published double key sets this.
+     */
+    alsoCorrectIndices: z.array(z.number().int().min(0).max(9)).max(4).optional(),
     distractorNotes: z.array(DistractorNoteSchema).max(9).optional(),
   })
-  .refine((p) => p.correctIndex < p.options.length, {
+  .refine((p) => p.correctIndex === null || p.correctIndex < p.options.length, {
     message: "correctIndex must point at an existing option",
   })
   .refine(
     (p) => {
+      const also = p.alsoCorrectIndices ?? [];
+      return (
+        new Set(also).size === also.length &&
+        also.every(
+          (index) =>
+            index < p.options.length && p.correctIndex !== null && index !== p.correctIndex,
+        )
+      );
+    },
+    { message: "alsoCorrectIndices must name distinct other options" },
+  )
+  .refine(
+    (p) => {
       const notes = p.distractorNotes ?? [];
+      if (p.correctIndex === null) return notes.length === 0;
       const indexes = notes.map((note) => note.optionIndex);
       return (
         new Set(indexes).size === indexes.length &&
-        indexes.every((index) => index < p.options.length && index !== p.correctIndex)
+        indexes.every(
+          (index) =>
+            index < p.options.length &&
+            index !== p.correctIndex &&
+            !(p.alsoCorrectIndices ?? []).includes(index),
+        )
       );
     },
     { message: "distractorNotes must name distinct wrong options" },
@@ -276,6 +308,22 @@ export const QUESTION_FIELD_DEFAULTS = {
   area: null,
 } as const;
 export type MultipleChoiceQuestion = Extract<Question, { type: "multiple_choice" }>;
+
+/**
+ * Officially annulled question (past exams, 2026-12-26): a real
+ * booklet slot the board voided. Represented by a null
+ * correctIndex — the single source of truth, persisted inside
+ * the payload JSON (no DB migration, survives export). Annulled
+ * questions occupy their past-exam slot, are labeled "anulada",
+ * never enter drawn practice/bank pools, and are excluded from
+ * the exam denominator (score-equivalent to crediting everyone,
+ * without a synthetic attempt polluting mastery/Elo/FSRS).
+ */
+export function isAnnulledQuestion(question: { type?: string | null; payload?: unknown }): boolean {
+  if (question.type !== "multiple_choice") return false;
+  const payload = question.payload as { correctIndex?: unknown } | null | undefined;
+  return payload?.correctIndex === null;
+}
 export type TrueFalseQuestion = Extract<Question, { type: "true_false" }>;
 export type EssayQuestion = Extract<Question, { type: "essay" }>;
 export type MatchingQuestion = Extract<Question, { type: "matching" }>;
@@ -520,7 +568,10 @@ function graded(score: number): GradeResult {
  * Grade an answer against its question. Pure and deterministic.
  *
  * Rules per type:
- * - multiple_choice: score 1 iff `selectedIndex === correctIndex`.
+ * - multiple_choice: score 1 iff `selectedIndex` is the
+ *   correctIndex or an officially also-accepted index;
+ *   annulled (correctIndex null) is never auto-graded
+ *   (`{ isCorrect: null, score: null }`, like essay).
  * - true_false: score 1 iff `value === correct`.
  * - essay: never auto-graded — returns `{ isCorrect: null, score: null }`.
  *   Self-assessment is recorded on the answer itself and surfaced via
@@ -547,7 +598,15 @@ export function gradeAnswer(question: Question, answer: AnswerInput): GradeResul
       if (a.selectedIndex >= question.payload.options.length) {
         throw new Error("selectedIndex is out of range for this question");
       }
-      return graded(a.selectedIndex === question.payload.correctIndex ? 1 : 0);
+      if (question.payload.correctIndex === null) {
+        return { isCorrect: null, score: null };
+      }
+      return graded(
+        a.selectedIndex === question.payload.correctIndex ||
+          (question.payload.alsoCorrectIndices ?? []).includes(a.selectedIndex)
+          ? 1
+          : 0,
+      );
     }
     case "true_false": {
       const a = parsed as Extract<Answer, { type: "true_false" }>;

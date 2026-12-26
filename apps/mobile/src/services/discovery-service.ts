@@ -340,6 +340,14 @@ export interface SaveQuestionCandidatesReport {
   replaced: number;
   blocked: number;
   saved: number;
+  /**
+   * Blocked candidates with the banked copy that blocked them
+   * (past exams, 2026-12-26): a question repeated across years
+   * still occupies its booklet slot through the banked copy
+   * instead of silently dropping the slot. Null when blocked
+   * inside the batch (the kept batch copy was saved instead).
+   */
+  blockedDuplicates: { candidate: QuestionCandidate; existing: Question | null }[];
 }
 
 /**
@@ -366,6 +374,7 @@ export async function saveQuestionCandidatesWithReport(
   }));
   const plan = planIncomingDedup(wrappers, existing);
   const questions: Question[] = [];
+  const blockedDuplicates: SaveQuestionCandidatesReport["blockedDuplicates"] = [];
   let duplicatesRemoved = plan.duplicatesRemoved;
   let replaced = 0;
   let saved = 0;
@@ -373,12 +382,22 @@ export async function saveQuestionCandidatesWithReport(
   for (const action of plan.actions) {
     assertProfileTokenCurrent(token);
     const candidate = action.item.candidate;
-    if (action.kind === "block") continue;
+    if (action.kind === "block") {
+      blockedDuplicates.push({ candidate, existing: action.existing });
+      continue;
+    }
     // Same external id already banked (prompt may have been edited
     // after import): never save a second copy of the same ref.
     if (externalIds.has(candidate.externalId)) {
       duplicatesRemoved += 1;
       blocked += 1;
+      blockedDuplicates.push({
+        candidate,
+        existing:
+          existing.find((question) =>
+            question.explanation?.includes(`ref:${candidate.externalId}`),
+          ) ?? null,
+      });
       continue;
     }
     externalIds.add(candidate.externalId);
@@ -414,7 +433,7 @@ export async function saveQuestionCandidatesWithReport(
         : await createQuestion(input),
     );
   }
-  return { questions, duplicatesRemoved, replaced, blocked, saved };
+  return { questions, duplicatesRemoved, replaced, blocked, saved, blockedDuplicates };
 }
 
 export async function saveQuestionCandidatesReturning(

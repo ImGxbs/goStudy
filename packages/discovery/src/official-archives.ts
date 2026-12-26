@@ -1286,6 +1286,7 @@ const etecEntry = (
   id: string,
   fileSuffix: "" | "_1modulo",
   files?: { prova: string; gabarito: string },
+  expectedQuestions = 50,
 ): VestibulinhoManifestEntry => ({
   banca: "etec",
   bancaNome: "ETEC",
@@ -1295,7 +1296,7 @@ const etecEntry = (
   gabaritoUrl: `https://fatweb.s3.amazonaws.com/vestibulinhoetec/gabarito/${id}/${files?.gabarito ?? `Gabarito${fileSuffix}.pdf`}`,
   gabaritoKind: "separate",
   alternatives: ABCDE,
-  expectedQuestions: 50,
+  expectedQuestions,
 });
 
 /**
@@ -1380,9 +1381,13 @@ const COTIL_48_RANGES = [
  * edition the official index (vestibulinho.etec.sp.gov.br/
  * provas-gabaritos, years 2017-2027 excl. 2021) lists — 16
  * cadernos, ids/filenames captured from the index detail pages
- * 2026-12-24, never guessed. No 2025/2, 2022/1 or 2020/2 caderno
- * is listed (no exam / not published). COTUCA 2026 is absent from
- * the archive list; COTIL 2021/2022 had no exam.
+ * 2026-12-24, never guessed — plus 2025/2 (verified 2026-12-26:
+ * the exam happened 06/07/2025, organized by IDECAN, módulo 01,
+ * 50 questions; CPS hosts both PDFs even though the index does
+ * not list it). No 2022/1 or 2020/2 exam exists (selection by
+ * histórico escolar). 2023/1 is the one format exception: 40
+ * questions (cover-verified). COTUCA 2026 is absent from the
+ * archive list; COTIL 2021/2022 had no exam.
  */
 export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
   etecEntry(2027, "2027/1", "20271466028", "", {
@@ -1397,11 +1402,29 @@ export const VESTIBULINHO_MANIFEST: readonly VestibulinhoManifestEntry[] = [
     prova: "A-CADERNO-VESTIBULINHO-1SEM2026.pdf",
     gabarito: "A-GABARITO-VESTIBULINHO-1SEM2026.pdf",
   }),
+  {
+    // 2025/2 (IDECAN, módulo 01): exact CPS-hosted URLs verified
+    // 2026-12-26; the gabarito also carries módulo 02 keys, so
+    // runtime extraction conflict-excludes any number whose two
+    // keys disagree (never guesses) — the seed booklet itself was
+    // validated against the módulo 01 key editorially.
+    banca: "etec",
+    bancaNome: "ETEC",
+    year: 2025,
+    edition: "2025/2",
+    provaUrl:
+      "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2025/07/vestibulinho-2025-2sem-prova.pdf",
+    gabaritoUrl:
+      "https://bkpsitecpsnew.blob.core.windows.net/uploadsitecps/sites/1/2025/07/vestibulinho-2025-2sem-gabarito.pdf",
+    gabaritoKind: "separate",
+    alternatives: ABCDE,
+    expectedQuestions: 50,
+  },
   etecEntry(2025, "2025/1", "20251468190", ""),
   etecEntry(2024, "2024/2", "20242918930", ""),
   etecEntry(2024, "2024/1", "202423718", ""),
   etecEntry(2023, "2023/2", "202323718", ""),
-  etecEntry(2023, "2023/1", "202311698", ""),
+  etecEntry(2023, "2023/1", "202311698", "", undefined, 40),
   etecEntry(2022, "2022/2", "2022027483", ""),
   etecEntry(2020, "2020/1", "202017430", "_1modulo", {
     prova: "Prova_1modulo.pdf",

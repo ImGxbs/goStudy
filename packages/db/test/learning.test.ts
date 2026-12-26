@@ -484,6 +484,37 @@ describe("exams", () => {
     expect(history[0]?.score).toBe(0);
   });
 
+  it("annulled slots are excluded from the exam denominator", async () => {
+    const { db, profile, subject, questions } = await seeded();
+    const annulled: Question = {
+      ...questions[0]!,
+      type: "multiple_choice",
+      id: uuidv7(),
+      prompt: "Questão anulada pela banca?",
+      sortOrder: 99,
+      payload: { options: ["3", "4"], correctIndex: null },
+    };
+    await new QuestionRepository(db).upsert(annulled);
+    const { exam } = await createExamFromQuestions(db, {
+      profileId: profile.id,
+      name: "ETEC 2020/1",
+      config: { subjectIds: [subject.id], count: 2, shuffle: false },
+      questionIds: [questions[0]!.id, annulled.id],
+      originDeviceId: deviceId,
+    });
+    await recordExamAttempt(db, {
+      profileId: profile.id,
+      originDeviceId: deviceId,
+      examId: exam.id,
+      question: questions[0]!,
+      answer: { type: "multiple_choice", selectedIndex: 1 },
+    });
+    // Annulled left blank: 1/1 gradeable, booklet size kept on row.
+    const result = await finishExam(db, exam.id);
+    expect(result).toMatchObject({ totalQuestions: 1, correctCount: 1, score: 1 });
+    expect(result.exam.totalQuestions).toBe(2);
+  });
+
   it("partial credit counts in exam score; abandon keeps history without score", async () => {
     const { db, profile } = await seeded();
     const { exam, questions } = await createExam(db, {

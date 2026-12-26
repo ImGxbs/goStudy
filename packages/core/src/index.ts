@@ -229,6 +229,7 @@ export type Note = z.infer<typeof NoteSchema>;
  */
 export function normalizeSearchText(value: string): string {
   return value
+    .replace(/<\/?[a-z][^>]*>/gi, " ")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()

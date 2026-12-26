@@ -4,6 +4,7 @@ import {
   ExamQuestionSchema,
   gradeAnswer,
   initialScheduling,
+  isAnnulledQuestion,
   isEditedOfficialCopy,
   isOfficialQuestion,
   TaggableEntityTypeSchema,
@@ -123,6 +124,33 @@ describe("gradeAnswer", () => {
     });
     expect(gradeAnswer(tf, { type: "true_false", value: true }).score).toBe(1);
     expect(gradeAnswer(tf, { type: "true_false", value: false }).score).toBe(0);
+  });
+
+  it("annulled MC (null correctIndex) parses and is never auto-graded", () => {
+    const annulled: Question = {
+      ...mc,
+      payload: { options: ["2", "3", "4"], correctIndex: null },
+    };
+    expect(QuestionSchema.parse(annulled)).toEqual(annulled);
+    expect(isAnnulledQuestion(annulled)).toBe(true);
+    expect(isAnnulledQuestion(mc)).toBe(false);
+    for (const selectedIndex of [0, 1, 2]) {
+      expect(gradeAnswer(annulled, { type: "multiple_choice", selectedIndex })).toEqual({
+        isCorrect: null,
+        score: null,
+      });
+    }
+    // Distractor notes cannot name a wrong option without a key.
+    expect(() =>
+      QuestionSchema.parse({
+        ...annulled,
+        payload: {
+          options: ["2", "3"],
+          correctIndex: null,
+          distractorNotes: [{ optionIndex: 0, errorType: "sign_error", rationale: "x" }],
+        },
+      }),
+    ).toThrow();
   });
 
   it("essay is never auto-graded; self-assessment resolves separately", () => {

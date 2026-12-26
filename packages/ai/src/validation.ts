@@ -316,6 +316,12 @@ export function validateQuestions(
     // session cap stay as they are.
     let distractorQuality: DistractorQuality | undefined;
     if (type === "multiple_choice" && payload && "options" in payload) {
+      if (payload.correctIndex === null) {
+        // Null correctIndex means officially annulled — AI
+        // generation must always declare a real key.
+        invalid.push({ index, reason: "invalid_payload", detail: "missing correctIndex" });
+        return;
+      }
       distractorQuality = scoreDistractorQuality({
         prompt,
         options: payload.options,

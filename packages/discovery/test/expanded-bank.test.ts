@@ -999,6 +999,25 @@ describe("mergedQuestionReason single-neighbour calibration (seed audit 2026-12-
     ).toBeNull();
   });
 
+  it("keeps legitimate cross-references to sibling slots (ETEC booklets)", () => {
+    expect(
+      mergedQuestionReason(
+        "Utilize a tabela para responder à questão 35.\nNessas condições, o valor aproximado do ângulo é",
+        ["11º.", "15º.", "18º.", "22º.", "25º."],
+      ),
+    ).toBeNull();
+    expect(
+      mergedQuestionReason(
+        "Um composto iônico em que seus íons se encontram dissolvidos em água, como descrito na questão 07. Assinale a alternativa que apresenta a fórmula desse composto.",
+        ["CaCl₂", "Ca₂Cl₂", "Ca₂Cl"],
+      ),
+    ).toBeNull();
+    // A real swallowed header is still caught.
+    expect(
+      mergedQuestionReason("Enunciado limpo. Questão 36 Um trem parte da estação.", ["a", "b"]),
+    ).toBe("merged-questions");
+  });
+
   it("treats a parenthesized neighbour header as merged, own header as clean", () => {
     expect(
       mergedQuestionReason("Assinale a alternativa correta.", [

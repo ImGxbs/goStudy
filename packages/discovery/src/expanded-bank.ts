@@ -135,7 +135,7 @@ export interface BancaInfo {
 export const EXPANDED_BANCAS: readonly BancaInfo[] = [
   { code: "enem_inep", nome: "ENEM", nivel: "enem", tier: "medium", approxGated: 3325 },
   { code: "encceja", nome: "ENCCEJA", nivel: "encceja", tier: "easy", approxGated: 1080 },
-  { code: "fuvest", nome: "FUVEST", nivel: "vestibular", tier: "hard", approxGated: 2059 },
+  { code: "fuvest", nome: "FUVEST", nivel: "vestibular", tier: "hard", approxGated: 2080 },
   { code: "unicamp", nome: "UNICAMP", nivel: "vestibular", tier: "hard", approxGated: 1113 },
   { code: "upe", nome: "UPE", nivel: "vestibular", tier: "medium", approxGated: 2761 },
   { code: "uerj", nome: "UERJ", nivel: "vestibular", tier: "medium", approxGated: 58 },
@@ -769,7 +769,14 @@ export function mergedQuestionReason(
     .replace(/^\s*(?:a\s+)?quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\s*[-–—:.]?\s*/i, "")
     // Base-text instructions legitimately name the question range.
     .replace(/para responder [àa]s quest[õo]es[^.\n]*/gi, "")
-    .replace(/quest[õo]es de n[úu]meros?\s*\d+\s*(?:a|e)\s*\d+/gi, "");
+    .replace(/quest[õo]es de n[úu]meros?\s*\d+\s*(?:a|e)\s*\d+/gi, "")
+    // Legitimate cross-references inside a shared texto-base
+    // (ETEC complete booklets, 2026-12-26): "Utilize a tabela
+    // para responder à questão 35", "como descrito na questão
+    // 07" name a slot, they do not swallow a neighbour header
+    // (a header is never preceded by na/da).
+    .replace(/para responder [àa] quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "")
+    .replace(/\b(?:na|da|a)\s+quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?/gi, "");
   if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return "merged-questions";
   if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option)))
     return "merged-questions";

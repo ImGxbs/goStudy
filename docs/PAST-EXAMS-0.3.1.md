@@ -1,0 +1,327 @@
+# Past exams (0.3.1) — coverage audit
+
+Implemented 2026-12-26 at Gabriel's authorization: real previous
+exams as a 0.3.1 feature. No APK build, push, or publication is
+authorized by this document; Gabriel tests first.
+
+## What shipped
+
+- Entry card "Provas anteriores" in Praticar, below Simulado (the
+  five approved modes are unchanged; this is not a sixth drawn mode).
+- Catalog with search and board filter, sorted by coverage, then
+  recency, then size. Each card shows: complete vs partial
+  reconstruction badge, available/expected questions with percent,
+  timer kind (official / proportional / training), a coverage bar,
+  the exact count and first missing original numbers, and the
+  official booklet link when provenance carries one.
+- Starting a booklet materializes its questions through the normal
+  save path (dedup + provenance), creates a real exam record, and
+  opens the existing simulado session: original order, timer with
+  auto-finish, skip/back, question map with pending filter, pause,
+  exact resume, figure prefetch, and the answer key only in the
+  result/review. The session header shows the booklet title and
+  each question's original number.
+- Result states coverage honestly: complete booklet, or partial
+  reconstruction with available/expected counts. "New session"
+  from a past-exam result returns to the catalog, never to a
+  random draw.
+
+## Honesty rules (enforced in `past-exams-logic.ts`)
+
+- Official provenance only. Unofficial banks (MMMLU/OAB/POSCOMP)
+  never form a "real previous exam".
+- Edition + original number come from the official external id
+  (`expanded:etec-2024-1s-q008`, `official:etec-2027-2027/1-q48-…`),
+  normalized so both providers merge into one edition.
+- "Complete" requires a known format (ETEC 50 — 40 in 2023/1,
+  the one edition exception — COTUCA 36, COTIL 48/40 in 2023,
+  IFSC 28, IFSP 30, FAETEC 40, FUVEST 90, ENEM 90/day with
+  day 2 starting at 91) **and** every slot present, annulled
+  slots included (they occupy their original position).
+- Holes are never filled with another exam, AI, or an unofficial
+  bank. Missing original numbers are listed on the card.
+- Timer: official duration only for a complete booklet with known
+  duration; proportional (labeled) for partial known formats;
+  3 min/question training pace (labeled) when the format/duration
+  is unknown. Nothing invents an "official" time.
+- Groups below 10 reconstructable questions stay in the question
+  bank only; they are not listed as exams.
+- Slots that fail materialization are dropped and downgrade a
+  complete claim; they are never replaced.
+
+## Exact audit of the embedded seed (2026-12-26)
+
+Seed decoded locally: 15,852 rows (8,791 official).
+
+- Official rows carrying edition + original number (including
+  sub-items like `q002b`): 8,787 grouped slots in 470 edition
+  groups. The app additionally excludes merged-question rows at
+  decode, so an on-device catalog can be slightly smaller.
+- Catalog listed (≥10 questions): **339 booklets, 8,039 questions**.
+- **Complete booklets: 0.** Every known-format booklet is partial;
+  quarantines (subject, figure, base text, formatting, extraction
+  gates) removed slots from every edition.
+- Known-format partial: 89. Unknown-format (coverage measured
+  against the observed number span, never called complete): 250.
+- Coverage buckets: ≥90% of span/format: 5; 70–90%: 25; 50–70%:
+  97; <50%: 212.
+- Best known-format coverage: COTIL 2017, 27/48 (56%); FUVEST 2006
+  1ª fase, 49/100 (49%); COTUCA 2009, 18/36 (50%); ETEC 2019/1,
+  24/50 (48%); ENEM 2019 dia 2 azul, 43/90 (48%).
+- Largest reconstructions: UnB 2017 dia 2 (103 questions, numbers
+  1–149, 46 missing in span), UnB 2019 dia 2 (100, 1–148),
+  UnB 2024 conhecimentos 3 (89, 1–148).
+- Catalog by board: UPE 44, EsPCEx 32, ENEM 27, PAS UnB 26, UnB
+  22, ETEC 21, FUVEST 21, ENCCEJA 19, CEFET-MG 18, COTUCA 15,
+  OBMEP 15, UNICAMP 15, IME 14, AFA 9, EPCAR 8, Escola Naval 7,
+  OBF 7, COTIL 5, ITA 5, EFOMM 2, and 1 each of FEMPAR, IFES,
+  IFFar, IFG, IFPA, IFPE, UERJ.
+
+Conclusion at first delivery: partial reconstructions in
+original order, honestly labeled; calling any booklet
+"complete" would have been false.
+
+## Priority booklets completed (2026-12-26)
+
+Gabriel authorized completing the priority exams. ETEC
+**2027/1, 2026/2, 2026/1 and 2025/1** were re-extracted from
+the official cadernos + official gabaritos (curated manifest
+URLs) and editorially recovered slot by slot: auto-extraction
+passed 41/39/43/41 of 50; the remaining 36 slots were recovered
+from the official PDF (figure crops hosted as WebP, shared base
+texts attached to every dependent question, alternatives
+repaired from the caderno text), and every subject was read
+editorially (ETEC does not separate disciplines; EF disciplines
+collapse to ciencias/portugues with the specific discipline as
+secondary). Answer keys were validated against the official
+gabaritos (no annulled questions in these four editions).
+
+- Each booklet is now **50/50, complete**, original order,
+  official 4h timer.
+- The 75 partial seed rows of these editions were replaced by
+  the complete 200; seed 15,852 -> **15,977** (official 8,916).
+- Their 100 subject-quarantine ids were recovered; quarantine
+  1,339 -> **1,239**.
+- 32 figure references (25 new WebP crops in `figures/`,
+  sha256-named, dimensions in the markdown). They render after
+  the figures are pushed to the public repository — push still
+  awaits Gabriel's test/approval, like the rest of 0.3.1.
+- Staging + audit trail: `tools/priority-exams-2026-12-26/`
+  (complete booklets as JSON) and
+  `tools/apply-priority-exams-2026-12-26.mjs` (dry-run default,
+  validates figures/dedup/counts before writing).
+- Every other booklet remains a labeled partial reconstruction
+  until the same per-edition recovery is authorized and done.
+
+## Remaining ETEC booklets completed (2026-12-26)
+
+Gabriel authorized resolving the other ETEC exams. The 21
+remaining editions — **2025/2** (new: IDECAN, módulo 01, exact
+CPS-hosted URLs added to the discovery manifest; the official
+index does not list it), 2024/2, 2024/1, 2023/2, **2023/1
+(40 questions, official 180 min — the only format exception)**,
+2022/2, 2020/1, 2019/2, 2019/1, 2018/2, 2018/1, 2017/2,
+2017/1, 2016/2, 2016/1, 2015/2, 2015/1, 2014/2, 2014/1,
+2013/2, 2013/1 — were re-extracted from the official cadernos
++ gabaritos and editorially recovered slot by slot (staging +
+audit trail in `tools/etec-remaining-2026-12-26/`, apply via
+`tools/apply-etec-remaining-2026-12-26.mjs`, dry-run default).
+
+- **All 25 ETEC editions are now complete** (24×50 + 40 =
+  1,240 rows), original order, official timers (240 min;
+  180 min for 2023/1).
+- The 305 partial seed rows of the 20 seeded editions were
+  replaced by 1,040 complete slots; seed 15,977 -> **16,712**
+  (official 9,651, unofficial 7,061). Practice counts exclude
+  the 3 annulled slots: 16,709 countable.
+- Their 389 subject-quarantine ids were recovered; quarantine
+  1,239 -> **850**.
+- Dedup: 0 exact prompt+options collisions against the
+  remaining seed and 0 within the new rows — no slot dropped.
+  A question repeated across years still occupies its slot:
+  catalog/session key off edition+number, and materialization
+  falls back to the banked duplicate copy when dedup blocks
+  the save.
+- 358 figure references (45 in alternatives), 295 unique
+  WebP crops in `figures/`, sha256-named with declared
+  dimensions validated against the files. **None of the 295
+  is hosted yet** — they render only after Gabriel approves
+  pushing the figures to the public repository (plus the 25
+  priority-booklet crops still awaiting the same push).
+- Booklet emphasis recovered 2026-12-26 for all 25 editions:
+  589/1,240 questions carry bold/italic/underline as printed
+  (478/262/33 questions; 1,133/446/99 runs), plain text
+  unchanged. Detail in `docs/QUESTION-FORMATTING.md`.
+
+### Annulled policy (2020/1 Q23; 2017/2 Q30-Q31)
+
+Officially annulled questions ship **with no gabarito**:
+seed tuple payload `correctIndex: null` + field 20
+`"annulled"` (decode rejects any flag/key mismatch), core
+payload `correctIndex: number | null` with
+`isAnnulledQuestion()` as the single source of truth
+(persisted in the payload JSON, no DB migration).
+
+- They occupy their catalog/session slot in original order,
+  labeled "anulada" in the catalog card, the session, the
+  result and the review (pt-BR + en-US). The booklet still
+  reads complete with the official timer.
+- They never enter drawn practice modes, fill, the virtual
+  bank pool, or practice counts.
+- Scoring: **excluded from the denominator** with an explicit
+  result label — score-equivalent to crediting everyone,
+  without a synthetic attempt polluting mastery/Elo/FSRS.
+  Answering or leaving blank both just advance; no attempt
+  is recorded. `gradeAnswer` returns ungraded (null) and
+  `finishExam`/`sessionSummary` exclude annulled slots.
+- Answer review shows "sem gabarito oficial", never a fake
+  correct alternative.
+
+## Limits
+
+- Essay/redação slots are not reconstructed (objective questions
+  only); the card does not claim them.
+- Annulled questions outside the completed ETEC booklets are
+  still excluded upstream and do not occupy slots; a booklet
+  whose only gaps are annulled reads as partial until its
+  annulment metadata is carried in the seed the same way.
+- Runtime extraction of ETEC 2025/2 from the manifest: the
+  gabarito also carries módulo 02 keys, so the parser
+  conflict-excludes any number whose keys disagree (never
+  guesses). The seed booklet was validated against the
+  módulo 01 key editorially.
+- `tools/audit-question-seed.mjs` (dry-run) still flags
+  heuristic categories on the completed booklets (e.g.
+  figure-as-base-text rows as "missing-base-text"); it was
+  not applied — its quarantine would break booklet
+  completeness. Runtime gates (merged/drawable) are the
+  operative checks, and the seed ships 0 merged rows.
+- Locally saved official questions merge into the catalog and win
+  their slot over the seed copy; a student's own bank can only
+  improve coverage, never fabricate it.
+- Version bumped locally to 1.3.1 / versionCode 5
+  (`app.json`, `package.json`, generated `android/app/build.gradle`).
+  Build/push/publication await Gabriel's test and explicit approval.
+
+## ENEM blue booklets completed (2026-12-26, local only)
+
+Gabriel approved ETEC and set the process board by board: complete
+one, he tests/approves, then the next. ENEM is implemented locally
+and **stops here for his test/approval — no push, no build**.
+
+- Scope: regular blue booklet, both days, **2009-2026**. Other
+  colors, reaplicação/PPL, ledor/libras/adapted versions are not
+  separate booklets in this delivery.
+- Catalog model: 2009 has 2 booklets; 2010-2026 each day with a
+  foreign-language choice becomes Inglês and Espanhol booklets
+  sharing the 85 common slots (stored once) plus their own 5
+  variant slots. Result: **53 complete ENEM booklets, 90/90 each**,
+  from **3,325 printed ENEM rows** in the seed.
+- Seed after ENEM: **19,337** rows (12,276 official, 7,061
+  unofficial); practice-countable **19,322** after excluding 15
+  annulled slots (3 ETEC + 12 ENEM). Seed counts index regenerated:
+  19,322 questions / 859 buckets.
+- Official timers by cover-verified era: 2009-2016 D1 270/D2 330;
+  2017 D1 330/D2 270; 2018-2026 D1 330/D2 300 minutes.
+- Annulled ENEM slots (12, no invented gabarito): 2009 D2 Q101;
+  2018 D2 Q163; 2020 D2 Q135/Q157; 2021 D2 Q138; 2022 D2 Q157;
+  2023 D2 Q164; 2024 D2 Q129; 2025 D2 Q123/Q132/Q174; 2026 D2 Q159.
+- Sources: official INEP booklet/gabarito PDFs (Wayback captures of
+  the official INEP URLs while download.inep.gov.br was unreachable
+  from the VM). Two documented exceptions: ENEM 2010 gabarito PDF
+  was not archived, so keys were cross-checked in two independent
+  concordant transcriptions; ENEM 2026 D2 blue PDF was not archived,
+  so content/figures come from the official yellow booklet,
+  renumbered to blue by stem identity with blue+yellow gabaritos
+  agreeing letter-for-letter.
+- Figures: 1,909 ENEM figure references, 1,833 unique WebP crops,
+  1,204 ENEM rows with at least one figure; every referenced file
+  exists locally in `figures/`. **They do not render in Expo Go
+  until Gabriel separately authorizes pushing only the referenced
+  ENEM figures** (no code/seed push, no build implied).
+- Formatting: 1,790/3,325 ENEM rows carry detected booklet emphasis
+  (1,223 bold, 737 italic, 382 underline; overlaps allowed).
+- Honest limits: extraction repairs were needed where PDF text
+  layers interleave columns/formulas (967 logged repair records in
+  the local pipeline report, including dataset-scaffold option
+  repairs, option-region crops, 2021 broken-glyph repair and 5
+  manual 2021 column repairs). 72 options in 30 rows are explicitly
+  labeled figure alternatives. Subject inside each official area is
+  preserved/classified restricted to that area; module/subtopic
+  remain inferred at runtime, not stored. INEP license wording is
+  not treated as settled; rows carry attribution/rights-of-the-board
+  wording.
+- Pipeline: `tools/enem-complete-2026-12-26/` (`extract.py`,
+  `gabarito.py`, `audit.py`, `subject.py`, `assemble.py`,
+  `apply.py`; dry-run by default except explicit `--write`).
+- Verification: `question-seed-logic.test.ts` +
+  `past-exams-logic.test.ts` pass (31 tests), including 53/53 ENEM
+  complete, 0 merged seed rows, exact figure counts; `tsc --noEmit`
+  passes. Device test by Gabriel is still the verdict.
+
+## FUVEST 1ª fase booklets completed (2026-12-26, local only)
+
+Gabriel approved ENEM and named the next board: FUVEST. It is
+implemented locally and **stops here for his test/approval — no
+push, no build, no next board**.
+
+- Scope: 1ª fase objective booklets **2005-2027**, one canonical
+  version per year (V 2005-2021, K 2022-2024, V1 2025-2027).
+  Formats: 2005-2006 = 100 questions, 2007-2026 = 90, 2027 = 80;
+  300 minutes throughout. The 2ª fase is discursive/essay and is
+  not reconstructed by this objective feature.
+- Result: **23 complete FUVEST booklets, 2,080 slots**. The 628
+  partial rows were replaced; seed is now **20,789** rows
+  (13,728 official, 7,061 unofficial), practice-countable
+  **20,769** after excluding 20 annulled slots (3 ETEC + 12 ENEM
+  + 5 FUVEST). Seed counts index regenerated: 20,769 / 851 buckets.
+  FUVEST rows live in new seed chunks 11-12.
+- Gabaritos: official per-version and correspondence tables were
+  parsed independently and agree for all 23 years; the 617
+  previously banked canonical slots agree with the official keys
+  617/617. Annulled (no invented gabarito): 2014 Q51, 2016 Q43,
+  2022 K Q90, 2026 V1 Q3, 2027 V1 Q23.
+- Double-accepted answer: **2024 prova K Q9 accepts D and E** in
+  the official gabarito. The payload gained `alsoCorrectIndices`
+  (seed tuple field 21); grading accepts either, both highlight
+  in feedback and both show in the answer key. It is not treated
+  as annulled and neither letter was silently dropped.
+- Sources: official FUVEST booklet/gabarito PDFs (manifest with
+  URLs + SHA-256 in `tools/fuvest-complete-2026-12-26/`). Direct
+  access from the VM had certificate/proxy failures, so downloads
+  used an unverified TLS context, verified by PDF magic, exact
+  official Content-Length and recorded SHA-256.
+- Figures: 1,741 FUVEST figure references (787 in prompts, 705
+  rows with a prompt figure), 1,689 unique WebP crops, every
+  referenced file exists locally in `figures/`. **They do not
+  render in Expo Go until Gabriel separately authorizes pushing
+  only the referenced FUVEST figures** (no code/seed push, no
+  build implied).
+- Formatting: 1,149/2,080 FUVEST rows carry detected booklet
+  emphasis (624 bold, 829 italic, 217 underline; overlaps
+  allowed). Honest limits: 2006 emphasis is unrecoverable from
+  its opaque Type3 fonts; 2021's text layer is garbled Type3, so
+  its text comes from Portuguese OCR over the official pages
+  (emphasis not recoverable there either); 2018 question numbers
+  are digit images, taken from their 90 image clusters in booklet
+  order. No emphasis was invented.
+- Repairs: 666 logged repair records, including 581 explicitly
+  labeled figure alternatives where the distinguishing content
+  is graphical (option-region crops, visual assignment, distinct
+  slice crops so no figure URL repeats within a row).
+- Subject: official section headers in 2005/2006 (200 rows);
+  English by stopword rule (113); otherwise a classifier trained
+  on non-FUVEST seed labels (1,767), recorded per row in the
+  provenance note — not an editorial read of every slot, and
+  module/subtopic remain inferred at runtime. The 292 FUVEST
+  subject-quarantine ids were recovered; 556 remain quarantined.
+- Pipeline: `tools/fuvest-complete-2026-12-26/` (`manifest.json`,
+  `extract.py`, `gabarito.py`, `subject.py`, `assemble.py`,
+  `apply.py`, `audit.py`; dry-run by default except explicit
+  `--write`).
+- Verification: `past-exams-logic.test.ts` +
+  `question-seed-logic.test.ts` + `seed-count-logic.test.ts`
+  pass (36 tests), including 23/23 FUVEST complete, exact
+  annulled/double-answer slots, 0 merged seed rows and exact
+  figure counts; `tsc --noEmit` passes. Device test by Gabriel
+  is still the verdict.

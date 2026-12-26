@@ -228,6 +228,13 @@ export interface QuestionCandidate {
   sourceUrl: string | null;
   /** True when the original question references images (ENEM). */
   hasImages: boolean;
+  /**
+   * Officially annulled booklet slot (past exams, 2026-12-26):
+   * payload.correctIndex is null, there is no gabarito. Only the
+   * past-exam path may save/draw it (in its original slot);
+   * fill/bank pools must exclude it.
+   */
+  annulled?: boolean;
   /* Expanded bank provenance (null/absent for other providers) ------- */
   /** Banca code (fuvest, unicamp, espcex, ...). */
   banca?: string | null;
