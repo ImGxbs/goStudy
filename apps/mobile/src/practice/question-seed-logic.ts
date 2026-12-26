@@ -157,6 +157,18 @@
  * D and E, tuple field 21). Seed is now 20,789 (official
  * 13,728 incl. 20 annulled, unofficial 7,061); practice
  * counts exclude annulled (20,769 countable).
+ *
+ * COTUCA exams completed (Gabriel, 2026-12-26): objective
+ * booklets 2009-2020 (36 questions, 5 alternatives), 2022
+ * (24/4, the format exception), 2023/2024/2025/2027 (36/4),
+ * re-extracted from official COTUCA PDFs + page-1 quadro
+ * gabaritos with emphasis and figure crops; 225 partial rows
+ * (190 slots + 35 sub-item duplicates) replaced by 600
+ * complete slots (2020 Q19 annulled). 2007/2008 are
+ * discursive, 2021 had no exam, 2026 is absent from the
+ * official archive. Seed is now 21,164 (official 14,103 incl.
+ * 21 annulled, unofficial 7,061); practice counts exclude
+ * annulled (21,143 countable). COTUCA rows live in chunk 13.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -169,8 +181,8 @@ import { decodeBase64 } from "../services/base64";
 import { primePromptHaystack } from "../refinement/refinement2a-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 20_789;
-export const QUESTION_SEED_OFFICIAL_COUNT = 13_728;
+export const QUESTION_SEED_COUNT = 21_164;
+export const QUESTION_SEED_OFFICIAL_COUNT = 14_103;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -316,6 +328,7 @@ const SEED_LICENSES = [
   "Prova oficial ETEC · direitos da banca · estudo com atribuição",
   "Prova oficial ENEM (INEP) · direitos da banca · estudo com atribuição",
   "Prova oficial FUVEST · direitos da banca · estudo com atribuição",
+  "Prova oficial COTUCA · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -566,6 +579,7 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
     () => import("./question-seed/chunk-10"),
     () => import("./question-seed/chunk-11"),
     () => import("./question-seed/chunk-12"),
+    () => import("./question-seed/chunk-13"),
   ];
   const candidates: SeedCandidate[] = [];
   for (const load of loaders) {
