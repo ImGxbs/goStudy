@@ -34,7 +34,7 @@ authorized by this document; Gabriel tests first.
   (`expanded:etec-2024-1s-q008`, `official:etec-2027-2027/1-q48-…`),
   normalized so both providers merge into one edition.
 - "Complete" requires a known format (ETEC 50 — 40 in 2023/1,
-  the one edition exception — COTUCA 36, COTIL 48/40 in 2023,
+  the one edition exception — COTUCA 36 (24 in 2022), COTIL 48/40 in 2023,
   IFSC 28, IFSP 30, FAETEC 40, FUVEST 90, ENEM 90/day with
   day 2 starting at 91) **and** every slot present, annulled
   slots included (they occupy their original position).
@@ -325,3 +325,54 @@ push, no build, no next board**.
   annulled/double-answer slots, 0 merged seed rows and exact
   figure counts; `tsc --noEmit` passes. Device test by Gabriel
   is still the verdict.
+
+## COTUCA objective booklets completed (2026-12-26, local only)
+
+Gabriel approved FUVEST and named the next board: COTUCA (chosen
+as faster than UNICAMP). It is implemented locally and **stops
+here for his test/approval — no push, no build, no next board**.
+
+- Scope: objective booklets in the official COTUCA archive —
+  2009-2020 (36 questions, 5 alternatives, 210 min), 2022
+  (24 questions, 4 alternatives, 150 min — the format
+  exception), 2023/2024/2025/2027 (36/4, 210 min). 2007/2008
+  are discursive (expectativa de resposta), 2021 had no exam,
+  and 2026 is absent from the official archive list. Redação
+  is not reconstructed or claimed.
+- Result: **17 complete COTUCA booklets, 600 slots**. The 225
+  partial rows (190 slots + 35 sub-item 'b' duplicates) were
+  replaced; seed is now **21,164** rows (14,103 official,
+  7,061 unofficial), practice-countable **21,143** after
+  excluding 21 annulled slots (3 ETEC + 12 ENEM + 5 FUVEST +
+  1 COTUCA). Seed counts index regenerated: 21,143 / 823
+  buckets. COTUCA rows live in new seed chunk 13.
+- Gabaritos: the page-1 quadro of each official booklet; the
+  190 previously banked slots agree 190/190 with the official
+  keys. **2020 Q19 is officially annulled** (quadro '*') and
+  ships with a null correctIndex + tuple field 20 "annulled".
+- Figures: 609 COTUCA figure references, 543 unique WebP crops,
+  every referenced file exists locally in `figures/`. **They do
+  not render in Expo Go until Gabriel separately authorizes
+  pushing only the referenced COTUCA figures** (no code/seed
+  push, no build implied).
+- Formatting: 318/600 COTUCA rows carry detected booklet
+  emphasis (159 bold, 232 italic, 133 underline; overlaps
+  allowed). Honest limits: equation-heavy alternatives whose
+  text layer is fragmented/private-use glyphs ship as labeled
+  figure crops of the official page (253 graphic alternatives,
+  185 option-region crops + 53 visual assignments + 15 manual
+  grid cells for the three marker-less graphic questions:
+  2010 Q15, 2012 Q14/Q15, 2014 Q25); no alternative text was
+  invented. Shared base texts attach to every dependent
+  question (155 rows).
+- Subject: structural booklet range (Português/Matemática/
+  Ciências, 200 rows each; 2022 ranges are 1-8/9-16/17-24);
+  no specific-discipline secondary is claimed from the old
+  partial labels. Module/subtopic remain inferred at
+  runtime. Runtime manifest (`official-archives.ts`) now pins
+  the exact COTUCA format per era and lists 2009-2027 objective
+  editions (17 entries).
+- Pipeline: `tools/cotuca-complete-2026-12-26/`
+  (`manifest.json` with official URLs + SHA-256, `extract.py`,
+  `assemble.py`, `apply.py`, `audit.py`; dry-run by default
+  except explicit `--write`).

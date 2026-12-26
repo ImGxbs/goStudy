@@ -129,3 +129,18 @@ figure/table text lives in the WebP crops. No emphasis was
 invented. Figures render only after Gabriel authorizes pushing
 the referenced FUVEST figure files; no push/build is authorized
 by this document.
+
+## COTUCA emphasis (2026-12-26, local only)
+
+COTUCA objective booklets 2009-2020, 2022, 2023/2024/2025/2027
+were re-extracted from official PDFs with span font/flags and
+drawn-line underline detection. Exact local audit of the 600
+rows: **318 rows** carry detected emphasis — 159 with bold, 232
+with italic and 133 with underline (a row can carry more than
+one). Detected emphasis is not a claim that every printed run
+survived: equation fragments with private-use glyphs ship as
+labeled figure crops of the official page, and figure/table
+text lives in the WebP crops. No emphasis was invented.
+Figures render only after Gabriel authorizes pushing the
+referenced COTUCA figure files; no push/build is authorized by
+this document.
