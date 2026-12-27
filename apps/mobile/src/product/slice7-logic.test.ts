@@ -24,6 +24,8 @@ import {
   parseWidgetSnapshot,
   printableOnePageHtml,
   removeFilterPreset,
+  SCHOOL_WINDOWS,
+  schoolWindowKey,
   rescopeAssignments,
   silenceDuringSchoolHours,
   typedAnswerExpected,
@@ -261,6 +263,15 @@ describe("school hours + day pack + printable", () => {
       silenceDuringSchoolHours(desired, school, "America/Sao_Paulo").map((d) => d.identifier),
     ).toEqual(["b"]);
     expect(silenceDuringSchoolHours(desired, { ...school, enabled: false }, "UTC")).toHaveLength(2);
+  });
+
+  it("keys school windows by start+end (duplicate key 420 regression)", () => {
+    // Two presets start at 07:00 = 420; keying by start alone
+    // collided on device (2026-12-27).
+    expect(SCHOOL_WINDOWS.filter((window) => window.start === 420)).toHaveLength(2);
+    const keys = SCHOOL_WINDOWS.map(schoolWindowKey);
+    expect(new Set(keys).size).toBe(SCHOOL_WINDOWS.length);
+    expect(keys).toEqual(["420-750", "780-1080", "420-1020"]);
   });
 
   it("composes the day pack and a capped printable page without answers", () => {

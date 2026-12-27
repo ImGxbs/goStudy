@@ -27,6 +27,11 @@ import {
 } from "./past-exams-logic";
 import { releaseSeedFillMemory } from "./practice-service";
 import {
+  PAST_EXAM_INDEX_BANCAS,
+  PAST_EXAM_INDEX_ENTRIES,
+  PAST_EXAM_INDEX_SOURCES,
+} from "./past-exams-index";
+import {
   loadQuestionSeedCandidatesByRef,
   seedCandidateToCandidate,
   seedSubjectName,
@@ -41,50 +46,50 @@ export type PastExamCatalogEntry = PastExamEntry<PastExamSlotItem>;
 type SeedSlotCandidate = PastExamCandidate<PastExamSlotItem>;
 
 let seedSlotCandidatesCache: SeedSlotCandidate[] | null = null;
-let seedSlotCandidatesLoad: Promise<SeedSlotCandidate[]> | null = null;
 
 /**
- * Parse the generated slot index (lazy module, ~1 MB) into catalog
- * candidates in original seed order, so buildPastExamCatalog
- * sees exactly the sequence the full decode used to feed it
- * (local first, then seed; first seed copy wins a slot).
+ * Parse the generated slot index into catalog candidates in
+ * original seed order, so buildPastExamCatalog sees exactly the
+ * sequence the full decode used to feed it (local first, then
+ * seed; first seed copy wins a slot).
+ *
+ * The index is a STATIC import on purpose (2026-12-27): as a
+ * lazy split bundle it was fetched from the dev server on first
+ * use in Expo Go, and the tunnel dropped at that moment twice
+ * in one night (00:42 and 00:50 BRT) — retrying the import did
+ * not save it, because a failed split-bundle load is not
+ * reliably re-fetched by Metro and each restart also cold-
+ * bundles for ~55s. The catalog must paint with zero network:
+ * the index rides in the main bundle (~1.3M chars, versus the
+ * 32M-char full-seed retention it replaced). Seed chunks stay
+ * lazy; only starting a booklet fetches one, with retry.
  */
-async function loadSeedSlotCandidates(): Promise<SeedSlotCandidate[]> {
+function loadSeedSlotCandidates(): SeedSlotCandidate[] {
   if (seedSlotCandidatesCache) return seedSlotCandidatesCache;
-  seedSlotCandidatesLoad ??= import("./past-exams-index")
-    .then((index) => {
-      const candidates: SeedSlotCandidate[] = [];
-      for (const line of index.PAST_EXAM_INDEX_ENTRIES.split("\n")) {
-        if (!line) continue;
-        const [chunk, banca, year, source, annulled, externalId] = line.split("\t");
-        if (!externalId) continue;
-        const chunkIndex = Number(chunk);
-        candidates.push({
-          item: { kind: "seed", externalId, chunkIndex },
-          externalId,
-          bancaNome: index.PAST_EXAM_INDEX_BANCAS[Number(banca)] ?? null,
-          year: Number(year) || null,
-          sourceUrl:
-            Number(source) >= 0 ? (index.PAST_EXAM_INDEX_SOURCES[Number(source)] ?? null) : null,
-          local: false,
-          annulled: annulled === "1",
-        });
-      }
-      seedSlotCandidatesCache = candidates;
-      return candidates;
-    })
-    .catch((error) => {
-      seedSlotCandidatesLoad = null;
-      throw error;
+  const candidates: SeedSlotCandidate[] = [];
+  for (const line of PAST_EXAM_INDEX_ENTRIES.split("\n")) {
+    if (!line) continue;
+    const [chunk, banca, year, source, annulled, externalId] = line.split("\t");
+    if (!externalId) continue;
+    candidates.push({
+      item: { kind: "seed", externalId, chunkIndex: Number(chunk) },
+      externalId,
+      bancaNome: PAST_EXAM_INDEX_BANCAS[Number(banca)] ?? null,
+      year: Number(year) || null,
+      sourceUrl: Number(source) >= 0 ? (PAST_EXAM_INDEX_SOURCES[Number(source)] ?? null) : null,
+      local: false,
+      annulled: annulled === "1",
     });
-  return seedSlotCandidatesLoad;
+  }
+  seedSlotCandidatesCache = candidates;
+  return candidates;
 }
 
 export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamCatalogEntry[]> {
   // The tab must be light even after bank/fill decoded the seed:
   // drop that retention before building the catalog.
   releaseSeedFillMemory();
-  const seed = await loadSeedSlotCandidates();
+  const seed = loadSeedSlotCandidates();
   const candidates: SeedSlotCandidate[] = [
     ...data.questions
       .filter((question) => question.provenanceTier === "official" && !question.deletedAt)

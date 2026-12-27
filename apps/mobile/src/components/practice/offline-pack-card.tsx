@@ -37,7 +37,15 @@ const PAUSE_ICON = "pause" as const;
 const PLAY_ICON = "play" as const;
 const CLEAR_ICON = "delete-outline" as const;
 
-export function OfflinePackCard({ compact = false }: { compact?: boolean }) {
+export function OfflinePackCard({
+  compact = false,
+  headless = false,
+}: {
+  compact?: boolean;
+  /** Mount only for the Wi-Fi-gated top-up check (Praticar slim
+   * row collapsed); renders nothing. */
+  headless?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
@@ -82,7 +90,7 @@ export function OfflinePackCard({ compact = false }: { compact?: boolean }) {
     [i18n.language],
   );
 
-  if (!snapshot) return null;
+  if (!snapshot || headless) return null;
 
   const statusKey = !snapshot.hasGoal
     ? "offlinePack.statusNoGoal"

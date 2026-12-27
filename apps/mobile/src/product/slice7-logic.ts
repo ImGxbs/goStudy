@@ -84,6 +84,22 @@ export interface Slice7Settings {
 
 export const EXTRA_TIME_OPTIONS = [0, 25, 50] as const;
 export const HOURS_PER_DAY_OPTIONS = [0.5, 1, 1.5, 2, 3, 4] as const;
+
+/**
+ * School-window presets (minutes from local midnight). Two presets
+ * share the 07:00 start (420) with different ends, so a window's
+ * identity is start+end — keying a list by `start` alone produced
+ * React's duplicate-key `420` console error on device (2026-12-27).
+ */
+export const SCHOOL_WINDOWS = [
+  { start: 7 * 60, end: 12 * 60 + 30 },
+  { start: 13 * 60, end: 18 * 60 },
+  { start: 7 * 60, end: 17 * 60 },
+] as const;
+
+export function schoolWindowKey(window: { start: number; end: number }): string {
+  return `${window.start}-${window.end}`;
+}
 export const MAX_FILTER_PRESETS = 12;
 
 export const DEFAULT_SLICE7_SETTINGS: Slice7Settings = {

@@ -73,7 +73,10 @@ export function PastExamsSection({
           setFailed(false);
         }
       })
-      .catch(() => {
+      .catch((error) => {
+        // Never silent again (2026-12-27): the catalog error
+        // screen carried no trace of why it failed locally.
+        logDiagnostic("error", "past_exam_catalog_load_failed", error);
         if (alive) setFailed(true);
       });
     return () => {

@@ -21,6 +21,13 @@ interface HeroCardProps {
   subtitle?: string | undefined;
   badgeLabel?: string | undefined;
   badgeIcon?: IconName | undefined;
+  /** Sketch A (Praticar): badges own the top row (principal left,
+   * trailing right, no icon tile) and progress dots sit beside
+   * the CTA. Default keeps the approved mockup hero untouched. */
+  badgeRow?: boolean | undefined;
+  trailingBadgeLabel?: string | undefined;
+  trailingBadgeIcon?: IconName | undefined;
+  progressDots?: { filled: number; total: number; label: string } | undefined;
   ctaLabel?: string | undefined;
   onPress?: (() => void | Promise<void>) | undefined;
   accessibilityLabel?: string | undefined;
@@ -48,6 +55,10 @@ export const HeroCard = memo(function HeroCard({
   subtitle,
   badgeLabel,
   badgeIcon,
+  badgeRow = false,
+  trailingBadgeLabel,
+  trailingBadgeIcon,
+  progressDots,
   ctaLabel,
   onPress,
   accessibilityLabel,
@@ -142,6 +153,14 @@ export const HeroCard = memo(function HeroCard({
           lineHeight: typography.label * typography.lineHeightMultiplier,
           fontWeight: "500",
         },
+        bottomRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: theme.spacing.md,
+        },
+        dots: { flexDirection: "row", alignItems: "center", gap: 7 },
+        dot: { width: 11, height: 11, borderRadius: 999 },
         cta: {
           alignSelf: "flex-start",
           maxWidth: "100%",
@@ -177,7 +196,7 @@ export const HeroCard = memo(function HeroCard({
     >
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <GlassIconTile area={area} icon={icon} />
+          {badgeRow ? null : <GlassIconTile area={area} icon={icon} />}
           {badgeLabel ? (
             <FeedbackPulse signal="pop" signalKey={badgeLabel} haptic={false}>
               <GlassSurface style={styles.badge} intensityScale={0.7}>
@@ -192,6 +211,18 @@ export const HeroCard = memo(function HeroCard({
               </GlassSurface>
             </FeedbackPulse>
           ) : null}
+          {trailingBadgeLabel ? (
+            <GlassSurface style={styles.badge} intensityScale={0.7}>
+              {trailingBadgeIcon ? (
+                <Icon
+                  name={trailingBadgeIcon}
+                  size={16}
+                  color={vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface}
+                />
+              ) : null}
+              <Text style={styles.badgeText}>{trailingBadgeLabel}</Text>
+            </GlassSurface>
+          ) : null}
         </View>
         <View style={styles.texts}>
           {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
@@ -204,9 +235,46 @@ export const HeroCard = memo(function HeroCard({
               color={vivid ? theme.colors.ctaSurface : area.accent}
             />
           ) : null}
-          {ctaLabel ? (
-            <View style={styles.cta}>
-              <Text style={styles.ctaText}>{ctaLabel}</Text>
+          {progressDots || ctaLabel ? (
+            <View style={styles.bottomRow}>
+              {progressDots ? (
+                <View
+                  style={styles.dots}
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={progressDots.label}
+                  accessibilityValue={{
+                    min: 0,
+                    max: progressDots.total,
+                    now: progressDots.filled,
+                  }}
+                >
+                  {Array.from({ length: progressDots.total }, (_, dotIndex) => (
+                    <View
+                      key={dotIndex}
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor:
+                            dotIndex < progressDots.filled
+                              ? vivid
+                                ? theme.colors.ctaSurface
+                                : area.accent
+                              : vivid
+                                ? theme.colors.badgeSurface
+                                : theme.colors.surfaceContainerHighest,
+                        },
+                      ]}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <View />
+              )}
+              {ctaLabel ? (
+                <View style={styles.cta}>
+                  <Text style={styles.ctaText}>{ctaLabel}</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>

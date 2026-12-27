@@ -32,6 +32,8 @@ import {
   mindMapFromSummary,
   parseAnkiText,
   printableOnePageHtml,
+  SCHOOL_WINDOWS,
+  schoolWindowKey,
   type DayPack,
   type ListenItem,
   type Slice7Settings,
@@ -361,12 +363,6 @@ export function ListenSection() {
 /* School-hours mode + day pack + printable sheet                      */
 /* ------------------------------------------------------------------ */
 
-const SCHOOL_WINDOWS = [
-  { start: 7 * 60, end: 12 * 60 + 30 },
-  { start: 13 * 60, end: 18 * 60 },
-  { start: 7 * 60, end: 17 * 60 },
-] as const;
-
 const bulletLine = (text: string) => ["•", text].join(" ");
 
 const hoursOptionLabel = (option: number) => `${String(option).replace(".", ",")}h`;
@@ -460,7 +456,7 @@ export function SchoolSection() {
           <View style={styles.rowActions}>
             {SCHOOL_WINDOWS.map((window) => (
               <Chip
-                key={window.start}
+                key={schoolWindowKey(window)}
                 label={t("slice7.schoolWindow", {
                   start: formatMinutes(window.start),
                   end: formatMinutes(window.end),
@@ -490,8 +486,8 @@ export function SchoolSection() {
         <SectionHeader title={t("slice7.dayPackTitle")} icon="bag-personal-outline" />
         <View style={styles.actions}>
           {pack ? (
-            pack.lines.map((line) => (
-              <Text key={line} style={styles.body}>
+            pack.lines.map((line, lineIndex) => (
+              <Text key={[lineIndex, line].join(":")} style={styles.body}>
                 {bulletLine(line)}
               </Text>
             ))

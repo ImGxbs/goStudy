@@ -145,14 +145,20 @@ import type { PreparedPastExam } from "../../practice/past-exams-service";
 import { navigatorEntries, pendingCount } from "./session-navigator-logic";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
+// Sketch A (Gabriel, 2026-12-27): one distinct icon per mode —
+// the five identical targets made the hub read as one repeated row.
 const MODE_ICONS: Record<PracticeMode, IconName> = {
-  daily: "target",
-  fixation: "target",
-  review: "target",
-  challenge: "target",
-  simulado: "target",
+  daily: "calendar-check-outline",
+  fixation: "pin-outline",
+  review: "history",
+  challenge: "lightning-bolt",
+  simulado: "timer-outline",
 };
 const TOOLS_ICON: IconName = "toolbox-outline";
+const OFFLINE_ICON: IconName = "cloud-download-outline";
+const PAST_EXAMS_TEST_ID = "practice-past-exams";
+const TOOLS_TEST_ID = "practice-tools";
+const OFFLINE_TOGGLE_TEST_ID = "practice-offline-toggle";
 const STREAK_ICON: IconName = "fire";
 const PAUSED_ICON: IconName = "pause-circle-outline";
 const STEM_ITEM_KEY = "stem";
@@ -661,7 +667,7 @@ function ModesHome({
   onOpenPastExams,
   onOpenTools,
 }: {
-  modesData: Pick<PracticeModesData, "dailyDoneToday" | "nearMilestone"> | null;
+  modesData: Pick<PracticeModesData, "dailyDoneToday" | "nearMilestone" | "streak"> | null;
   simuladoResume: { answered: number; total: number } | null;
   onResumeSimulado: () => void;
   onStart: (mode: PracticeMode) => void;
@@ -672,7 +678,14 @@ function ModesHome({
   const styles = useLearningStyles();
   const theme = useTheme();
   const dailyDoneToday = modesData?.dailyDoneToday ?? false;
-  const badgeLabel = t("declutter.principalBadge");
+  const streak = modesData?.streak ?? 0;
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  // Sketch A "Hoje primeiro" (Gabriel chose it 2026-12-27): bigger
+  // daily hero with 5 progress dots + real streak badge, 2x2 grid
+  // of the other four modes (distinct icon/area each), Provas
+  // anteriores as a wide highlighted card, Ferramentas + Offline
+  // sharing one slim row. Five approved modes and the island are
+  // untouched; every number shown is real or absent.
   return (
     <View style={styles.sections}>
       <HeroCard
@@ -681,15 +694,24 @@ function ModesHome({
         icon={MODE_ICONS.daily}
         title={t("practice.modes.dailyTitle")}
         subtitle={t("practice.modes.dailySubtitle")}
-        badgeLabel={badgeLabel}
+        badgeLabel={t("declutter.principalBadge")}
+        badgeRow
+        trailingBadgeLabel={streak > 0 ? t("homeLayout.streakChip", { count: streak }) : undefined}
+        trailingBadgeIcon={STREAK_ICON}
+        progressDots={{
+          filled: dailyDoneToday ? 5 : 0,
+          total: 5,
+          label: dailyDoneToday
+            ? t("practice.modes.dailyDotsDone")
+            : t("practice.modes.dailyDotsPending"),
+        }}
         ctaLabel={dailyDoneToday ? t("practice.modes.dailyAgain") : t("practice.modes.dailyStart")}
         onPress={() => onStart("daily")}
         testID="practice-mode-daily"
       />
-      <>
+      <View style={homeStyles.gridRow}>
         <FeatureCard
           area={theme.areas.study}
-          variant="row"
           icon={MODE_ICONS.fixation}
           title={t("practice.modes.fixationTitle")}
           subtitle={t("practice.modes.fixationSubtitle")}
@@ -698,16 +720,16 @@ function ModesHome({
         />
         <FeatureCard
           area={theme.areas.home}
-          variant="row"
           icon={MODE_ICONS.review}
           title={t("practice.modes.reviewTitle")}
           subtitle={t("practice.modes.reviewSubtitle")}
           onPress={() => onStart("review")}
           testID="practice-mode-review"
         />
+      </View>
+      <View style={homeStyles.gridRow}>
         <FeatureCard
           area={theme.areas.planning}
-          variant="row"
           icon={MODE_ICONS.challenge}
           title={t("practice.modes.challengeTitle")}
           subtitle={t("practice.modes.challengeSubtitle")}
@@ -716,13 +738,22 @@ function ModesHome({
         />
         <FeatureCard
           area={theme.areas.ai}
-          variant="row"
           icon={MODE_ICONS.simulado}
           title={t("practice.modes.simuladoTitle")}
           subtitle={t("practice.modes.simuladoSubtitle")}
           onPress={() => onStart("simulado")}
           testID="practice-mode-simulado"
         />
+      </View>
+      <View
+        style={[
+          homeStyles.pastExamsWrap,
+          {
+            borderColor: theme.areas.practice.accent,
+            borderRadius: theme.shape.card,
+          },
+        ]}
+      >
         <FeatureCard
           area={theme.areas.practice}
           variant="row"
@@ -730,9 +761,9 @@ function ModesHome({
           title={t("practice.pastExams.title")}
           subtitle={t("practice.pastExams.subtitle")}
           onPress={onOpenPastExams}
+          testID={PAST_EXAMS_TEST_ID}
         />
-      </>
-      <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
+      </View>
       {modesData?.nearMilestone ? <NearMilestoneLine milestone={modesData.nearMilestone} /> : null}
       {simuladoResume ? (
         <Card accessibilityLabel={t("retention.simuladoResumeTitle")}>
@@ -747,24 +778,80 @@ function ModesHome({
           />
         </Card>
       ) : null}
-      <Card accessibilityLabel={t("practice.modes.toolsTitle")}>
-        <ListRow
-          area={theme.areas.settings}
-          icon={TOOLS_ICON}
-          label={t("practice.modes.toolsTitle")}
-          subtitle={t("practice.modes.toolsSubtitle")}
-          onPress={onOpenTools}
-          testID="practice-tools"
-        />
-      </Card>
-      {/* Offline pack: count/size/status + 1-tap controls. Below
-          the five modes so the hero/grid stay exactly as approved;
-          mounting also triggers a Wi-Fi-gated top-up check, so it
-          waits for modes data instead of competing with cold hub. */}
-      {modesData ? <OfflinePackCard compact /> : null}
+      <View
+        style={[
+          homeStyles.toolsCard,
+          {
+            backgroundColor: theme.colors.surfaceContainerLow,
+            borderColor: theme.colors.outlineVariant,
+            borderRadius: theme.shape.card,
+          },
+        ]}
+      >
+        <View style={homeStyles.toolsRow}>
+          <Pressable
+            testID={TOOLS_TEST_ID}
+            onPress={onOpenTools}
+            accessibilityRole="button"
+            accessibilityLabel={t("practice.modes.toolsTitle")}
+            accessibilityHint={t("practice.modes.toolsSubtitle")}
+            style={homeStyles.toolsItem}
+          >
+            <Icon name={TOOLS_ICON} size={20} color={theme.areas.settings.accent} />
+            <Text style={[homeStyles.toolsLabel, { color: theme.colors.onSurface }]}>
+              {t("practice.modes.toolsTitle")}
+            </Text>
+          </Pressable>
+          <View
+            style={[homeStyles.toolsDivider, { backgroundColor: theme.colors.outlineVariant }]}
+          />
+          <Pressable
+            testID={OFFLINE_TOGGLE_TEST_ID}
+            onPress={() => setOfflineOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityLabel={t("offlinePack.title")}
+            accessibilityState={{ expanded: offlineOpen }}
+            style={homeStyles.toolsItem}
+          >
+            <Icon name={OFFLINE_ICON} size={20} color={theme.areas.practice.accent} />
+            <Text style={[homeStyles.toolsLabel, { color: theme.colors.onSurface }]}>
+              {t("practice.modes.offlineShort")}
+            </Text>
+            <Icon
+              name={offlineOpen ? "chevron-up" : "chevron-down"}
+              size={18}
+              color={theme.colors.onSurfaceMuted}
+            />
+          </Pressable>
+        </View>
+      </View>
+      {/* Offline pack controls expand under the slim row; mounting
+          triggers a Wi-Fi-gated top-up check, so it waits for
+          modes data instead of competing with the cold hub. */}
+      {modesData ? <OfflinePackCard compact headless={!offlineOpen} /> : null}
+      <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
     </View>
   );
 }
+
+const homeStyles = StyleSheet.create({
+  gridRow: { flexDirection: "row", gap: 12 },
+  pastExamsWrap: { borderWidth: 1.5, overflow: "hidden" },
+  toolsCard: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4, overflow: "hidden" },
+  toolsRow: { flexDirection: "row", alignItems: "center", minHeight: 48 },
+  toolsItem: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 8,
+  },
+  toolsDivider: { width: 1, alignSelf: "stretch", marginVertical: 8 },
+  toolsLabel: { fontSize: 15, fontWeight: "700", flexShrink: 1, minWidth: 0 },
+});
 
 function moduleSubtitle(subjectName: string, meta: string): string {
   return subjectName + " · " + meta;

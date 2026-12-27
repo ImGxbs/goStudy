@@ -9,6 +9,7 @@ jest.mock("../../practice/practice-service", () => ({
   // Never resolves: the cold hub must paint before modes data.
   loadPracticeModesData: jest.fn(() => new Promise(() => undefined)),
   prepareSession: jest.fn(() => new Promise(() => undefined)),
+  releaseSeedFillMemory: jest.fn(),
 }));
 
 jest.mock("../../practice/question-seed-logic", () => ({
@@ -40,5 +41,9 @@ describe("PracticeModes cold hub", () => {
     expect(screen.getByTestId("practice-mode-review")).toBeOnTheScreen();
     expect(screen.getByTestId("practice-mode-challenge")).toBeOnTheScreen();
     expect(screen.getByTestId("practice-mode-simulado")).toBeOnTheScreen();
+    // Sketch A: wide past-exams card + slim tools/offline row.
+    expect(screen.getByTestId("practice-past-exams")).toBeOnTheScreen();
+    expect(screen.getByTestId("practice-tools")).toBeOnTheScreen();
+    expect(screen.getByTestId("practice-offline-toggle")).toBeOnTheScreen();
   });
 });
