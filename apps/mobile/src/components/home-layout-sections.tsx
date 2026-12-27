@@ -408,10 +408,13 @@ const SubjectTile = memo(function SubjectTile({
   row,
   area,
   onPress,
+  detailed = false,
 }: {
   row: HomeSubjectRow;
   area: AreaTokens;
   onPress: () => void;
+  /** Estudar A+: current module + watched/total (or not started). */
+  detailed?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -420,8 +423,16 @@ const SubjectTile = memo(function SubjectTile({
   const press = usePressMotion({ haptic: "light" });
   // Print tile (Estudar): "9 aulas · 62%" / "6 aulas · novo" — the
   // percent only once something was watched, never a fake 0%.
-  const meta =
-    row.lessonsTotal > 0
+  const meta = detailed
+    ? [
+        row.moduleName,
+        row.lessonsWatched > 0
+          ? `${row.lessonsWatched}/${row.lessonsTotal}`
+          : t("declutter.subjectNotStarted"),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : row.lessonsTotal > 0
       ? row.fraction > 0
         ? `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${formatPercent(row.fraction, locale)}`
         : `${row.lessonsTotal} ${t("homeLayout.lessonsWord")} · ${t("homeLayout.newSubject")}`
@@ -443,7 +454,7 @@ const SubjectTile = memo(function SubjectTile({
           style={{
             // Print geometry (288px tall / 44px radius / 32px pad
             // at 920px wide, ~2.23x to a 412dp phone).
-            minHeight: 129,
+            minHeight: detailed ? 112 : 129,
             justifyContent: "space-between",
             gap: 13,
             padding: 14,
@@ -516,7 +527,7 @@ const SubjectTile = memo(function SubjectTile({
             >
               {meta}
             </Text>
-            {row.fraction > 0 ? (
+            {row.fraction > 0 || detailed ? (
               <View
                 accessibilityRole="progressbar"
                 accessibilityLabel={meta}
@@ -532,7 +543,7 @@ const SubjectTile = memo(function SubjectTile({
                   style={{
                     height: "100%",
                     width: `${Math.min(100, Math.max(0, row.fraction * 100))}%`,
-                    minWidth: 8,
+                    minWidth: row.fraction > 0 ? 8 : 0,
                     borderRadius: theme.shape.full,
                     backgroundColor: theme.colors.ctaSurface,
                   }}
@@ -551,12 +562,16 @@ export function SubjectTilesSection({
   onOpenSubject,
   onSeeAll,
   showSeeAll = true,
+  title,
+  detailed = false,
 }: {
   rows: HomeSubjectRow[];
   onOpenSubject: (subjectId: string) => void;
   onSeeAll: () => void;
-  /** Print hub (Estudar) has no "Ver todas" action; Home keeps it. */
   showSeeAll?: boolean;
+  /** Estudar A+ renames the grid to "Outras matérias". */
+  title?: string;
+  detailed?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -569,7 +584,7 @@ export function SubjectTilesSection({
   return (
     <View style={{ gap: 13 }}>
       <SectionHeader
-        title={t("homeLayout.subjects")}
+        title={title ?? t("homeLayout.subjects")}
         actionLabel={showSeeAll ? t("homeLayout.seeAllSubjects") : undefined}
         onAction={showSeeAll ? onSeeAll : undefined}
       />
@@ -581,6 +596,7 @@ export function SubjectTilesSection({
                 key={row.subject.id}
                 row={row}
                 area={areas[(rowIndex * 2 + index) % areas.length] ?? theme.areas.study}
+                detailed={detailed}
                 onPress={() => onOpenSubject(row.subject.id)}
               />
             ))}

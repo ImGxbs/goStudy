@@ -29,6 +29,10 @@ interface HeroCardProps {
   trailingBadgeIcon?: IconName | undefined;
   progressDots?: { filled: number; total: number; label: string } | undefined;
   ctaLabel?: string | undefined;
+  /** Optional second path beside the CTA (Estudar A+: Ver módulo).
+   * It is a real nested target; the card itself stays the primary. */
+  secondaryCtaLabel?: string | undefined;
+  onSecondaryPress?: (() => void | Promise<void>) | undefined;
   onPress?: (() => void | Promise<void>) | undefined;
   accessibilityLabel?: string | undefined;
   accessibilityHint?: string | undefined;
@@ -60,6 +64,8 @@ export const HeroCard = memo(function HeroCard({
   trailingBadgeIcon,
   progressDots,
   ctaLabel,
+  secondaryCtaLabel,
+  onSecondaryPress,
   onPress,
   accessibilityLabel,
   accessibilityHint,
@@ -182,6 +188,27 @@ export const HeroCard = memo(function HeroCard({
           flexShrink: 1,
           minWidth: 0,
         },
+        secondaryCta: {
+          minHeight: 48,
+          flexShrink: 1,
+          minWidth: 0,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingHorizontal: 18,
+          borderRadius: theme.shape.button,
+          backgroundColor: vivid ? theme.colors.badgeSurface : theme.colors.surfaceContainerHighest,
+          borderWidth: theme.effects.glassBorderWidth,
+          borderColor: theme.colors.outline,
+        },
+        secondaryCtaText: {
+          color: vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface,
+          fontSize: typography.label,
+          lineHeight: typography.label * typography.lineHeightMultiplier,
+          fontWeight: "800",
+          flexShrink: 1,
+          minWidth: 0,
+          textAlign: "center",
+        },
       }),
     [theme, typography, roles, vivid, titleColor, mutedColor, heroMinHeight, area.glassBorder],
   );
@@ -235,7 +262,7 @@ export const HeroCard = memo(function HeroCard({
               color={vivid ? theme.colors.ctaSurface : area.accent}
             />
           ) : null}
-          {progressDots || ctaLabel ? (
+          {progressDots || ctaLabel || secondaryCtaLabel ? (
             <View style={styles.bottomRow}>
               {progressDots ? (
                 <View
@@ -267,13 +294,26 @@ export const HeroCard = memo(function HeroCard({
                     />
                   ))}
                 </View>
-              ) : (
+              ) : secondaryCtaLabel ? null : (
                 <View />
               )}
               {ctaLabel ? (
                 <View style={styles.cta}>
                   <Text style={styles.ctaText}>{ctaLabel}</Text>
                 </View>
+              ) : null}
+              {secondaryCtaLabel && onSecondaryPress ? (
+                <Pressable
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    void onSecondaryPress();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={secondaryCtaLabel}
+                  style={styles.secondaryCta}
+                >
+                  <Text style={styles.secondaryCtaText}>{secondaryCtaLabel}</Text>
+                </Pressable>
               ) : null}
             </View>
           ) : null}

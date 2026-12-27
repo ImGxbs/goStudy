@@ -56,6 +56,8 @@ export default tseslint.config(
             "regular",
             // RN pointerEvents identifier for sheet overlay hosts.
             "box-none",
+            // Maestro/RNTL selector identifier, not UI text.
+            "study-knowledge-web",
             "cta",
             "compact",
             "row",

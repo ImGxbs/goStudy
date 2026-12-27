@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { Lesson, Subject, Topic } from "@study-platform/core";
 
 import type { ContinueWatching } from "./auto-track-logic";
-import { selectReviewTarget, selectStudyHero, type StudyHeroInput } from "./study-hub-logic";
+import {
+  selectOtherSubjects,
+  selectReviewTarget,
+  selectStudyHero,
+  shouldShowContextualReview,
+  type StudyHeroInput,
+} from "./study-hub-logic";
 
 const base = {
   profileId: "p1",
@@ -142,5 +148,27 @@ describe("Revisão rápida target", () => {
 
   it("no subjects means no target (goal prompt)", () => {
     expect(selectReviewTarget(null, [], [])).toBeNull();
+  });
+});
+
+describe("Estudar A+ main screen composition", () => {
+  it("other subjects exclude the hero and keep learned order", () => {
+    const entries = [{ id: "mat" }, { id: "por" }, { id: "fis" }, { id: "bio" }, { id: "his" }];
+    expect(selectOtherSubjects(entries, "mat").map((entry) => entry.id)).toEqual([
+      "por",
+      "fis",
+      "bio",
+      "his",
+    ]);
+    expect(selectOtherSubjects(entries, null, 2).map((entry) => entry.id)).toEqual(["mat", "por"]);
+  });
+
+  it("contextual review only appears with a real module card count", () => {
+    expect(shouldShowContextualReview({ hasContinueEntry: true, flashcardCount: 5 })).toBe(true);
+    expect(shouldShowContextualReview({ hasContinueEntry: true, flashcardCount: 0 })).toBe(false);
+    expect(shouldShowContextualReview({ hasContinueEntry: true, flashcardCount: undefined })).toBe(
+      false,
+    );
+    expect(shouldShowContextualReview({ hasContinueEntry: false, flashcardCount: 5 })).toBe(false);
   });
 });

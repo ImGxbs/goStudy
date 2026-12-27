@@ -82,3 +82,31 @@ export function selectReviewTarget(
   if (!subject) return null;
   return { subject, topic: orderedModules(subject, topics, track)[0] ?? null };
 }
+
+/**
+ * Estudar A+ main screen only: the hero subject never repeats in
+ * the "Outras matérias" grid below it. Input order is the already
+ * learned order (in progress recent first, not started, completed);
+ * this only removes the hero and caps the 2x2 grid. The existing
+ * subjects section behind "Ver todas" is intentionally untouched.
+ */
+export function selectOtherSubjects<T extends { id: string }>(
+  entries: readonly T[],
+  heroSubjectId: string | null,
+  limit = 4,
+): T[] {
+  return entries.filter((entry) => entry.id !== heroSubjectId).slice(0, limit);
+}
+
+/**
+ * Contextual review on the main screen is real or absent: only a
+ * continue-watching module with a known flashcard count earns the
+ * card. First use / no cards / unknown count hides it instead of
+ * promising a generic review.
+ */
+export function shouldShowContextualReview(input: {
+  hasContinueEntry: boolean;
+  flashcardCount: number | null | undefined;
+}): boolean {
+  return input.hasContinueEntry && (input.flashcardCount ?? 0) > 0;
+}
