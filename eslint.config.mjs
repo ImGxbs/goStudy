@@ -58,6 +58,7 @@ export default tseslint.config(
             "box-none",
             // Maestro/RNTL selector identifier, not UI text.
             "study-knowledge-web",
+            "home-day-panel",
             "cta",
             "compact",
             "row",

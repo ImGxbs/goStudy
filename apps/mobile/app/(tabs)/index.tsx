@@ -13,19 +13,19 @@ import { BACK_PRIORITY } from "../../src/navigation/back-registry";
 import { useBackHandler } from "../../src/navigation/use-back-handler";
 import { HeroCard } from "../../src/components/hero-card";
 import { Icon, type IconName } from "../../src/components/icon";
-import { ResumeHero } from "../../src/components/refinement/home-cards";
+import { useResumeSubtitle } from "../../src/components/refinement/home-cards";
+import { HomeDayHero, HomeNowCard } from "../../src/components/home-day-hero";
+import { planHomeDay, type HomeDayStepKind } from "../../src/home/home-day-logic";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
 import { OnboardingCard } from "../../src/components/refinement/slice-c-cards";
 import { firstWinHomeMode, starterPackById } from "../../src/first-win/first-win-logic";
 import { recordFirstWinReturn, todayKey } from "../../src/first-win/first-win-service";
 import { nearMilestoneHeadline } from "../../src/components/retention/honest-milestones";
-import { StreakWeekCard } from "../../src/components/home-layout-sections";
 import {
   HomeFlashcardCarousel,
   HOME_CAROUSEL_LIMIT,
 } from "../../src/components/learning/home-flashcard-carousel";
 import {
-  continueLearningRows,
   firstName,
   greetingPeriod,
   homeNextStep,
@@ -70,18 +70,20 @@ import {
 } from "../../src/knowledge-web/knowledge-icons";
 
 /**
- * Home = ONLY today, and the print fold ends the screen (slice 1,
- * Gabriel 2026-12-24): greeting + gear; ONE hero (exact resume >
- * continue lesson > first-use goal > all-done; never empty);
- * "Para hoje" (Questões do dia, compact flashcard carousel
- * restored 2026-12-24 at Gabriel's request, next subject or
- * agenda); Sequência card. Below the fold there is at most ONE
- * quiet next-step line the app decides (homeNextStep) — no
- * second copy of Estudar/Praticar/Progresso sections: continue
- * rows, subject tiles, stat cards, retention and first-week arc
- * live in their tabs, nothing deleted.
- * Settings is the header gear again (its only entry was the cut
- * below-fold row).
+ * Home A+ (Gabriel, 2026-12-27): the Home's own job is to
+ * orchestrate the day. Greeting + weekday/streak subtitle; ONE
+ * "Seu dia" hero with the queue the app mounted from real state
+ * (exact resume > today's lesson > due flashcards > daily
+ * questions with their real done check) and one tap starting
+ * the next pending step — tapping a step starts that one first
+ * (adjusting is the exception, never a form). Below it the
+ * "Agora" card says why that step is next, then the preserved
+ * flashcard carousel with title/due count, and today's agenda
+ * line only when there is one today. The second subject and
+ * the passive streak card left the Home (Estudar/Progresso own
+ * them). First-use goal choice and Primeira vitória keep their
+ * single-hero screens; all-done is honest, never a new goal.
+ * Below the fold at most ONE quiet next-step line (homeNextStep).
  */
 
 interface LearningSummary {
@@ -119,6 +121,9 @@ export default function HomeScreen() {
   const [busyTrackId, setBusyTrackId] = useState<string | null>(null);
   const [refinement, setRefinement] = useState<RefinementData | null>(null);
   const [playerLesson, setPlayerLesson] = useState<Lesson | null>(null);
+  // Home A+ "ajustar": pending-step order override for this visit
+  // only; the app-mounted order returns on the next focus load.
+  const [dayOrder, setDayOrder] = useState<HomeDayStepKind[] | null>(null);
   // Android back closes the lesson player overlay first (the
   // Modal's onRequestClose does the same; this is idempotent).
   useBackHandler(
@@ -427,39 +432,95 @@ export default function HomeScreen() {
     else void openLesson(lesson).catch(() => undefined);
   };
 
-  // Para hoje third row (print): the next subject after the hero's,
-  // with its real module position and next-lesson duration.
-  const nextSubjectRow = useMemo(() => {
-    if (!refinement) return null;
-    const rows = continueLearningRows(
-      refinement.subjects,
-      refinement.topics,
-      refinement.lessons,
-      4,
-    );
-    const row = rows.find((entry) => entry.subject.id !== continueEntry?.subject.id) ?? null;
-    if (!row) return null;
-    const progress = subjectProgress(row.subject, refinement.topics, refinement.lessons);
-    const moduleLessons =
-      progress.modules.find((entry) => entry.topic.id === progress.currentModule?.id)?.lessons ??
-      [];
-    const lessonIndex = progress.nextLesson
-      ? moduleLessons.findIndex((lesson) => lesson.id === progress.nextLesson?.id)
-      : -1;
-    const parts = progress.nextLesson ? durationParts(progress.nextLesson.durationSeconds) : null;
-    return {
-      subjectId: row.subject.id,
-      subjectName: row.subject.name,
-      moduleName: progress.currentModule?.name ?? null,
-      title: [row.subject.name, progress.currentModule?.name].filter(Boolean).join(" · "),
-      current:
-        lessonIndex >= 0 ? lessonIndex + 1 : Math.min(row.lessonsWatched + 1, row.lessonsTotal),
-      total: moduleLessons.length > 0 ? moduleLessons.length : row.lessonsTotal,
-      minutes: parts ? parts.hours * 60 + parts.minutes : null,
-    };
-  }, [refinement, continueEntry?.subject.id]);
-
+  // Home A+: today's queue from real state. A lesson completed
+  // today is a checked step (the queue advances); otherwise the
+  // current lesson is pending. No second subject on Home.
+  const resumeSubtitle = useResumeSubtitle(distinctResume);
   const duration = continueEntry ? durationParts(continueEntry.lesson.durationSeconds) : null;
+  const lessonMinutes = duration ? duration.hours * 60 + duration.minutes : null;
+  const completedTodayLesson = useMemo(() => {
+    if (!refinement || !performance) return null;
+    const done = refinement.lessons.filter(
+      (lesson) =>
+        lesson.completedAt &&
+        localDateKey(new Date(lesson.completedAt), performance.timeZone) === performance.todayKey,
+    );
+    return done.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0] ?? null;
+  }, [refinement, performance]);
+  const dueCount = performance?.dueFlashcards ?? learning?.due ?? 0;
+  const dayPlan = planHomeDay({
+    hasResume: distinctResume !== null,
+    lesson: completedTodayLesson
+      ? { done: true, minutes: null }
+      : continueEntry
+        ? { done: false, minutes: lessonMinutes }
+        : null,
+    dueFlashcards: dueCount,
+    dailyDone: performance ? performance.dailyDoneToday : null,
+  });
+  // "Ajustar" rotates the pending order for this visit; done
+  // steps always read last with their check.
+  const pendingKinds = dayPlan.steps.filter((step) => step.status === "pending").map((s) => s.kind);
+  const orderedPendingKinds =
+    dayOrder &&
+    dayOrder.length === pendingKinds.length &&
+    dayOrder.every((k) => pendingKinds.includes(k))
+      ? dayOrder
+      : pendingKinds;
+  const orderedSteps = [
+    ...orderedPendingKinds
+      .map((kind) => dayPlan.steps.find((step) => step.kind === kind))
+      .filter((step): step is NonNullable<typeof step> => Boolean(step)),
+    ...dayPlan.steps.filter((step) => step.status === "done"),
+  ];
+  const nextStepDay = orderedSteps.find((step) => step.status === "pending") ?? null;
+  const startDayStep = (kind: HomeDayStepKind) => {
+    switch (kind) {
+      case "resume":
+        if (distinctResume) openResume(distinctResume);
+        break;
+      case "lesson":
+        openContinueLesson();
+        break;
+      case "flashcards":
+        openFlashcardsSection();
+        break;
+      case "daily":
+        openDaily();
+        break;
+    }
+  };
+  const lessonSubjectName = completedTodayLesson
+    ? (refinement?.subjects.find((subject) => subject.id === completedTodayLesson.subjectId)
+        ?.name ??
+      continueEntry?.subject.name ??
+      "")
+    : (continueEntry?.subject.name ?? "");
+  const dayStepLabel = (kind: HomeDayStepKind, status: "pending" | "done"): string => {
+    switch (kind) {
+      case "resume":
+        return resumeSubtitle ?? t("refinement.continueTitle");
+      case "lesson":
+        return !completedTodayLesson && lessonMinutes !== null
+          ? t("declutter.dayStepLessonMinutes", {
+              subject: lessonSubjectName,
+              minutes: lessonMinutes,
+            })
+          : t("declutter.dayStepLesson", { subject: lessonSubjectName });
+      case "flashcards":
+        return t("declutter.dayStepFlashcards", {
+          count: dueCount,
+          minutes: dayPlan.steps.find((step) => step.kind === "flashcards")?.minutes ?? 0,
+        });
+      case "daily":
+        return status === "done"
+          ? t("declutter.dayStepDailyDone")
+          : t("declutter.dayStepDaily", {
+              minutes: dayPlan.steps.find((step) => step.kind === "daily")?.minutes ?? 0,
+            });
+    }
+  };
+
   const agendaFirstTime = agenda?.first
     ? new Intl.DateTimeFormat(locale, {
         hour: "2-digit",
@@ -478,8 +539,10 @@ export default function HomeScreen() {
       : homeNextStep({
           preparing: Boolean(autoStatus && !autoStatus.progress.complete),
           newlyUnlocked: performance?.newlyUnlocked.length ?? 0,
-          agendaHiddenFromFold: Boolean(nextSubjectRow && agenda?.first && agendaFirstTime),
-          continueLessonPending: heroPlan.secondary === "continue" && continueEntry !== null,
+          // Agenda today is in the fold now (Home A+), never hidden.
+          agendaHiddenFromFold: false,
+          // The lesson is a queue step in the hero now.
+          continueLessonPending: false,
           nearMilestone: Boolean(refinement?.nearMilestone) && featuredState !== "continue",
           studyNowAvailable: heroPlan.secondary === "studyNow",
         });
@@ -663,70 +726,220 @@ export default function HomeScreen() {
             ].join(". ")}
           />
         );
+      default: {
+        // Home A+: resume/continue/all-done collapse into the
+        // mounted day. All-done only when every real step is
+        // done; otherwise the queue hero starts the next step.
+        if (dayPlan.allDone) {
+          return (
+            <HeroCard
+              area={theme.areas.practice}
+              icon="medal-outline"
+              eyebrow={t("declutter.dayEyebrow")}
+              title={t("declutter.dayAllDoneTitle")}
+              subtitle={t("declutter.dayAllDoneSubtitle")}
+              ctaLabel={t("declutter.dayAllDoneCta")}
+              onPress={openPracticeHub}
+              accessibilityLabel={[
+                t("declutter.dayAllDoneTitle"),
+                t("declutter.dayAllDoneSubtitle"),
+              ].join(". ")}
+            />
+          );
+        }
+        if (dayPlan.steps.length === 0 || !nextStepDay) {
+          return (
+            <HeroCard
+              area={theme.areas.practice}
+              icon="medal-outline"
+              title={t("declutter.allDoneTitle")}
+              subtitle={t("declutter.allDoneSubtitle")}
+              ctaLabel={t("declutter.allDoneCta")}
+              onPress={openPracticeHub}
+              accessibilityLabel={[
+                t("declutter.allDoneTitle"),
+                t("declutter.allDoneSubtitle"),
+              ].join(". ")}
+            />
+          );
+        }
+        const title =
+          dayPlan.doneCount > 0 ? t("declutter.dayTitleContinue") : t("declutter.dayTitle");
+        const pendingCount = orderedSteps.filter((step) => step.status === "pending").length;
+        const summaryLabel = [
+          t("declutter.dayPending", { count: pendingCount }),
+          dayPlan.doneCount > 0 ? t("declutter.dayDoneCount", { count: dayPlan.doneCount }) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const dayStepTitle = (step: (typeof orderedSteps)[number]): string => {
+          switch (step.kind) {
+            case "resume":
+              return resumeSubtitle ?? t("refinement.continueTitle");
+            case "lesson":
+              return t("declutter.dayStepLesson", { subject: lessonSubjectName });
+            case "flashcards":
+              return t("declutter.dayStepFlashcardsTitle", { count: dueCount });
+            case "daily":
+              return t("declutter.dailyQuestions");
+          }
+        };
+        const dayStepSubtitle = (step: (typeof orderedSteps)[number]): string | undefined => {
+          switch (step.kind) {
+            case "resume":
+              return t("declutter.dayStepResumeSubtitle");
+            case "lesson":
+              return step.status === "done"
+                ? completedTodayLesson?.title
+                : (continueEntry?.topic?.name ?? continueEntry?.lesson.title);
+            case "flashcards":
+              return t("declutter.dayStepFlashcardsSubtitle");
+            case "daily":
+              return step.status === "done"
+                ? t("declutter.dailyDone")
+                : t("declutter.dailyQuestionsSubtitle");
+          }
+        };
+        const dayStepIcon = (step: (typeof orderedSteps)[number]): IconName => {
+          switch (step.kind) {
+            case "resume":
+              return "history";
+            case "lesson":
+              return "play";
+            case "flashcards":
+              return "cards-outline";
+            case "daily":
+              return "calendar-check-outline";
+          }
+        };
+        return (
+          <HomeDayHero
+            eyebrow={t("declutter.dayEyebrow")}
+            minutesLabel={
+              dayPlan.pendingMinutes !== null
+                ? t("declutter.dayMinutesBadge", { minutes: dayPlan.pendingMinutes })
+                : undefined
+            }
+            title={title}
+            summaryLabel={summaryLabel}
+            items={orderedSteps.map((step) => ({
+              key: step.kind,
+              label: dayStepTitle(step),
+              subtitle: dayStepSubtitle(step),
+              chipLabel:
+                step.status === "done"
+                  ? t("declutter.dayDoneChip")
+                  : step.minutes !== null
+                    ? step.kind === "lesson"
+                      ? t("declutter.dayMinutes", { minutes: step.minutes })
+                      : t("declutter.dayMinutesApprox", { minutes: step.minutes })
+                    : undefined,
+              icon: dayStepIcon(step),
+              status: step.status,
+              current: step.kind === nextStepDay.kind,
+              onPress: step.status === "pending" ? () => startDayStep(step.kind) : undefined,
+            }))}
+            ctaLabel={t("declutter.dayStartCta")}
+            onPress={() => startDayStep(nextStepDay.kind)}
+            adjustLabel={orderedPendingKinds.length > 1 ? t("declutter.dayAdjust") : undefined}
+            onAdjust={
+              orderedPendingKinds.length > 1
+                ? () => setDayOrder([...orderedPendingKinds.slice(1), orderedPendingKinds[0]!])
+                : undefined
+            }
+            accessibilityLabel={[title, dayStepLabel(nextStepDay.kind, "pending")].join(". ")}
+          />
+        );
+      }
+    }
+  })();
+
+  // Home A+ subtitle: weekday · streak · today already counts
+  // (the passive streak card left the fold; Progresso owns it).
+  const homeSubtitle = (() => {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(new Date());
+    const parts = [weekday];
+    if (performance && performance.dailyStreak > 0) {
+      parts.push(t("declutter.streakSubtitle", { count: performance.dailyStreak }));
+    }
+    if (
+      performance &&
+      (performance.dailyDoneToday || performance.answeredToday > 0 || performance.minutesToday > 0)
+    ) {
+      parts.push(t("declutter.dayTodayCounts"));
+    }
+    return parts.join(" · ");
+  })();
+
+  // "Agora" card content for the next pending step.
+  const nowCard = (() => {
+    if (!nextStepDay || dayPlan.allDone) return null;
+    switch (nextStepDay.kind) {
       case "resume":
-        if (!distinctResume) return null;
-        return <ResumeHero resume={distinctResume} onPress={() => openResume(distinctResume)} />;
-      case "continue": {
+        return {
+          icon: "play" as IconName,
+          title: resumeSubtitle ?? t("refinement.continueTitle"),
+          subtitle: undefined,
+          progress: undefined,
+          reason: t("declutter.dayReasonResume"),
+        };
+      case "lesson": {
         if (!continueEntry) return null;
         const module = performance?.moduleProgress.find(
           (entry) => entry.moduleId === continueEntry.topic?.id,
         );
-        const minutes = duration ? duration.hours * 60 + duration.minutes : null;
         const current =
           module && module.lessonsTotal > 0
             ? Math.min(module.lessonsCompleted + 1, module.lessonsTotal)
             : null;
-        return (
-          <HeroCard
-            area={theme.areas.practice}
-            icon={
-              continueEntry.topic
-                ? profileModuleIcon(continueEntry.subject.name, continueEntry.topic.name)
-                : profileSubjectIcon(continueEntry.subject)
-            }
-            title={
-              [continueEntry.subject.name, continueEntry.topic?.name].filter(Boolean).join(" · ") ||
-              continueEntry.lesson.title
-            }
-            subtitle={
-              current !== null && module
-                ? minutes !== null
-                  ? t("declutter.lessonOfMinutes", {
-                      current,
-                      total: module.lessonsTotal,
-                      minutes,
-                    })
-                  : t("declutter.lessonOf", { current, total: module.lessonsTotal })
-                : minutes !== null
-                  ? t("declutter.lessonMinutes", { minutes })
-                  : continueEntry.lesson.title
-            }
-            badgeLabel={t("declutter.nowBadge")}
-            ctaLabel={t("declutter.continueLessonCta")}
-            onPress={openContinueLesson}
-            accessibilityLabel={[
-              t("declutter.continueWatching"),
-              continueEntry.subject.name,
-              continueEntry.lesson.title,
-            ].join(". ")}
-            accessibilityHint={t("hub.featuredHint")}
-          />
-        );
+        return {
+          icon: (continueEntry.topic
+            ? profileModuleIcon(continueEntry.subject.name, continueEntry.topic.name)
+            : profileSubjectIcon(continueEntry.subject)) as IconName,
+          title:
+            [continueEntry.subject.name, continueEntry.topic?.name].filter(Boolean).join(" · ") ||
+            continueEntry.lesson.title,
+          subtitle:
+            current !== null && module
+              ? lessonMinutes !== null
+                ? t("declutter.lessonOfMinutes", {
+                    current,
+                    total: module.lessonsTotal,
+                    minutes: lessonMinutes,
+                  })
+                : t("declutter.lessonOf", { current, total: module.lessonsTotal })
+              : lessonMinutes !== null
+                ? t("declutter.lessonMinutes", { minutes: lessonMinutes })
+                : continueEntry.lesson.title,
+          progress:
+            module && module.lessonsTotal > 0
+              ? {
+                  value: module.lessonsCompleted / module.lessonsTotal,
+                  label: t("declutter.lessonOf", {
+                    current: module.lessonsCompleted,
+                    total: module.lessonsTotal,
+                  }),
+                }
+              : undefined,
+          reason: t("declutter.dayReasonLesson"),
+        };
       }
-      case "allDone":
-        return (
-          <HeroCard
-            area={theme.areas.practice}
-            icon="medal-outline"
-            title={t("declutter.allDoneTitle")}
-            subtitle={t("declutter.allDoneSubtitle")}
-            ctaLabel={t("declutter.allDoneCta")}
-            onPress={openPracticeHub}
-            accessibilityLabel={[t("declutter.allDoneTitle"), t("declutter.allDoneSubtitle")].join(
-              ". ",
-            )}
-          />
-        );
+      case "flashcards":
+        return {
+          icon: "cards-outline" as IconName,
+          title: t("declutter.flashcardsToday"),
+          subtitle: t("declutter.flashcardsDueAction", { count: dueCount }),
+          progress: undefined,
+          reason: t("declutter.dayReasonFlashcards"),
+        };
+      case "daily":
+        return {
+          icon: "target" as IconName,
+          title: t("declutter.dailyQuestions"),
+          subtitle: t("declutter.dailyRowSubtitle"),
+          progress: undefined,
+          reason: t("declutter.dayReasonDaily"),
+        };
     }
   })();
 
@@ -740,7 +953,7 @@ export default function HomeScreen() {
             )
           : t("home.greetingNoProfile")
       }
-      subtitle={t("declutter.homeSubtitle")}
+      subtitle={homeSubtitle}
       showBrandIcon
       headerAction={{
         icon: "cog-outline",
@@ -810,31 +1023,38 @@ export default function HomeScreen() {
             ) : onboardingView === "goal" ? null : (
               hero
             )}
-            {/* Print fold (Início): "Para hoje" rows + Sequência
-                card, exactly in print order. Suppressed only while
-                goal choice / Primeira vitória session 1 own the
-                screen with a single hero. */}
+            {/* Home A+ fold: "Agora" (why this step is next),
+                preserved flashcard carousel with title/due
+                count, agenda only when it is today. Suppressed
+                only while goal choice / Primeira vitória
+                session 1 own the screen with a single hero. */}
             {onboardingView === "goal" || firstWinMode === "session1" ? null : (
               <>
+                {nowCard && nextStepDay ? (
+                  <View style={styles.printRows}>
+                    <SectionHeader title={t("declutter.dayNow")} subtitle={nowCard.reason} />
+                    <HomeNowCard
+                      icon={nowCard.icon}
+                      title={nowCard.title}
+                      subtitle={nowCard.subtitle}
+                      progress={nowCard.progress}
+                      onPress={() => startDayStep(nextStepDay.kind)}
+                    />
+                  </View>
+                ) : null}
                 <View style={styles.printRows}>
-                  <SectionHeader title={t("declutter.forToday")} />
-                  <FeatureCard
-                    variant="row"
-                    area={theme.areas.practice}
-                    icon="target"
-                    title={t("declutter.dailyQuestions")}
-                    subtitle={
-                      performance?.dailyDoneToday
-                        ? t("declutter.dailyDone")
-                        : t("declutter.dailyRowSubtitle")
+                  <SectionHeader
+                    title={t("declutter.flashcardsToday")}
+                    actionLabel={
+                      dueCount > 0
+                        ? t("declutter.flashcardsDueAction", { count: dueCount })
+                        : undefined
                     }
-                    onPress={openDaily}
+                    onAction={dueCount > 0 ? openFlashcardsSection : undefined}
                   />
-                  {/* Flashcard carousel restored (Gabriel,
+                  {/* Flashcard carousel preserved (Gabriel,
                       2026-12-24): compact snap row, front only,
-                      tap expands the real card with grades.
-                      Due cards come from the refinement load Home
-                      already does — no extra query, no lag. */}
+                      tap expands the real card with grades. */}
                   <HomeFlashcardCarousel
                     cards={dueFlashcards}
                     totalFlashcards={learning?.total ?? 0}
@@ -842,70 +1062,19 @@ export default function HomeScreen() {
                     onOpenSection={openFlashcardsSection}
                     onReviewed={handleFlashcardsReviewed}
                   />
-                  {nextSubjectRow ? (
-                    <FeatureCard
-                      variant="row"
-                      area={theme.areas.study}
-                      icon={
-                        nextSubjectRow.moduleName
-                          ? profileModuleIcon(nextSubjectRow.subjectName, nextSubjectRow.moduleName)
-                          : profileSubjectIcon({ name: nextSubjectRow.subjectName })
-                      }
-                      title={nextSubjectRow.title}
-                      subtitle={
-                        nextSubjectRow.minutes !== null
-                          ? t("declutter.lessonOfMinutes", {
-                              current: nextSubjectRow.current,
-                              total: nextSubjectRow.total,
-                              minutes: nextSubjectRow.minutes,
-                            })
-                          : t("declutter.lessonOf", {
-                              current: nextSubjectRow.current,
-                              total: nextSubjectRow.total,
-                            })
-                      }
-                      onPress={() =>
-                        router.navigate({
-                          pathname: "/study",
-                          params: {
-                            section: undefined,
-                            subjectId: nextSubjectRow.subjectId,
-                            lessonId: undefined,
-                          },
-                        })
-                      }
-                    />
-                  ) : (
+                  {agenda?.first && agendaFirstTime ? (
                     <FeatureCard
                       variant="row"
                       area={theme.areas.planning}
                       icon="calendar-today"
-                      title={t("declutter.agendaToday")}
-                      subtitle={
-                        agenda?.first && agendaFirstTime
-                          ? `${agendaFirstTime} · ${agenda.first.title}`
-                          : agenda && agenda.count > 0
-                            ? t("declutter.agendaTodayCount", { count: agenda.count })
-                            : t("declutter.agendaNone")
-                      }
+                      title={[agendaFirstTime, agenda.first.title].join(" · ")}
+                      subtitle={agenda.first.subjectName ?? t("declutter.agendaToday")}
                       onPress={() =>
                         router.navigate({ pathname: "/progress", params: { section: "agenda" } })
                       }
                     />
-                  )}
+                  ) : null}
                 </View>
-                {performance ? (
-                  <StreakWeekCard
-                    streakDays={performance.dailyStreak}
-                    weekFraction={performance.retentionSummary.weekly.fraction}
-                    onPress={() =>
-                      router.navigate({
-                        pathname: "/progress",
-                        params: { section: "performance" },
-                      })
-                    }
-                  />
-                ) : null}
               </>
             )}
 

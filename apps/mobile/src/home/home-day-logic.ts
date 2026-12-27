@@ -1,0 +1,100 @@
+/**
+ * Home A+ (Gabriel, 2026-12-27): the Home's own job is to
+ * orchestrate the day — one queue the app mounts from real state
+ * (exact resume first, then the current lesson, due flashcards,
+ * and today's daily questions with their real done state), one
+ * tap starts the next pending step. Nothing is invented: no due
+ * cards means no flashcard step, an unknown lesson duration means
+ * no total, and a finished daily shows a check instead of
+ * pretending it is still pending. Pure logic so the mounting
+ * rules are unit-tested without rendering.
+ */
+
+export type HomeDayStepKind = "resume" | "lesson" | "flashcards" | "daily";
+
+export interface HomeDayStep {
+  kind: HomeDayStepKind;
+  status: "pending" | "done";
+  /** Real/estimated minutes; null when unknown (never invented). */
+  minutes: number | null;
+  /** Due flashcard count (flashcards step only). */
+  count: number | null;
+}
+
+export interface HomeDayInput {
+  /** Exact resume waiting (retomada exata vem primeiro). */
+  hasResume: boolean;
+  /** Today's lesson: pending (next lesson) or already watched
+   * today (completedAt today — the queue advances instead of
+   * queueing the following lesson forever). Null = no lesson
+   * in today's plan. Minutes null = unknown duration. */
+  lesson: { done: boolean; minutes: number | null } | null;
+  /** Flashcards due now (real count). */
+  dueFlashcards: number;
+  /** Daily questions done today; null = unknown yet. */
+  dailyDone: boolean | null;
+}
+
+/** Daily questions estimate already shown in Praticar ("uns 4 min"). */
+export const HOME_DAY_DAILY_MINUTES = 4;
+
+/**
+ * Due-card estimate: ~20s a card, so 11 due reads "~4 min" like
+ * the approved sketch. It is always rendered with "~".
+ */
+export function flashcardMinutes(due: number): number {
+  return Math.max(1, Math.round(due / 3));
+}
+
+export interface HomeDayPlan {
+  steps: HomeDayStep[];
+  /** First pending step — what "Começar agora" starts. */
+  next: HomeDayStep | null;
+  /** Every mounted step is done (hero becomes "tudo em dia"). */
+  allDone: boolean;
+  /** Sum of pending minutes; null if any pending step is unknown. */
+  pendingMinutes: number | null;
+  doneCount: number;
+}
+
+export function planHomeDay(input: HomeDayInput): HomeDayPlan {
+  const steps: HomeDayStep[] = [];
+  if (input.hasResume) {
+    steps.push({ kind: "resume", status: "pending", minutes: null, count: null });
+  }
+  if (input.lesson) {
+    steps.push({
+      kind: "lesson",
+      status: input.lesson.done ? "done" : "pending",
+      minutes: input.lesson.done ? null : input.lesson.minutes,
+      count: null,
+    });
+  }
+  if (input.dueFlashcards > 0) {
+    steps.push({
+      kind: "flashcards",
+      status: "pending",
+      minutes: flashcardMinutes(input.dueFlashcards),
+      count: input.dueFlashcards,
+    });
+  }
+  if (input.dailyDone !== null) {
+    steps.push({
+      kind: "daily",
+      status: input.dailyDone ? "done" : "pending",
+      minutes: input.dailyDone ? null : HOME_DAY_DAILY_MINUTES,
+      count: null,
+    });
+  }
+  const pending = steps.filter((step) => step.status === "pending");
+  return {
+    steps,
+    next: pending[0] ?? null,
+    allDone: steps.length > 0 && pending.length === 0,
+    pendingMinutes:
+      pending.length > 0 && pending.every((step) => step.minutes !== null)
+        ? pending.reduce((sum, step) => sum + (step.minutes ?? 0), 0)
+        : null,
+    doneCount: steps.length - pending.length,
+  };
+}
