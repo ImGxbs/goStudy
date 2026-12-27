@@ -125,7 +125,10 @@ export const Chip = memo(function Chip({
           gap: theme.spacing.xs,
           paddingHorizontal: size === "small" ? 12 : theme.components.chipPaddingHorizontal,
           paddingVertical: theme.spacing.xs,
-          borderRadius: theme.shape.chip,
+          borderRadius:
+            selected && theme.components.expressive
+              ? theme.components.chipSelectedRadius
+              : theme.shape.chip,
           borderCurve: theme.effects.cornerCurve,
           backgroundColor: palette.bg,
           borderWidth: 1,
@@ -134,9 +137,11 @@ export const Chip = memo(function Chip({
           // glass chips edge with the glass hairline; filled chips
           // border in their own fill when selected.
           borderColor: selected
-            ? theme.components.chipStyle === "glass"
-              ? theme.colors.glassBorder
-              : theme.colors.chipSelectedSurface
+            ? theme.components.expressive
+              ? "transparent"
+              : theme.components.chipStyle === "glass"
+                ? theme.colors.glassBorder
+                : theme.colors.chipSelectedSurface
             : theme.components.chipStyle === "glass"
               ? theme.colors.glassBorder
               : theme.colors.chipBorder,
@@ -161,7 +166,13 @@ export const Chip = memo(function Chip({
     <>
       {selected ? <Icon name="check" size={size === "small" ? 15 : 18} color={palette.fg} /> : null}
       {icon && !selected ? (
-        <Icon name={icon} size={size === "small" ? 15 : 18} color={palette.fg} />
+        <Icon
+          name={icon}
+          size={size === "small" ? 15 : 18}
+          color={
+            theme.components.expressive && !selected ? theme.colors.onSurfaceVariant : palette.fg
+          }
+        />
       ) : null}
       <Text style={styles.label}>{label}</Text>
     </>
@@ -238,7 +249,7 @@ export const Chip = memo(function Chip({
       >
         <Animated.View style={press.style}>
           <GlassSurface style={styles.chip} intensityScale={0.8}>
-            {pressed && theme.components.stateLayer ? (
+            {pressed && theme.components.stateLayer && !theme.components.expressive ? (
               <View
                 pointerEvents="none"
                 style={{

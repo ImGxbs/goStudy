@@ -62,8 +62,8 @@ export const AnswerPill = memo(function AnswerPill({
           pillStyles.label,
           {
             color: fg,
-            fontSize: theme.components.buttonLabelSize,
-            fontWeight: theme.components.buttonLabelWeight,
+            fontSize: theme.components.expressive ? 16 : theme.components.buttonLabelSize,
+            fontWeight: theme.components.expressive ? "700" : theme.components.buttonLabelWeight,
           },
         ]}
       >
@@ -74,6 +74,9 @@ export const AnswerPill = memo(function AnswerPill({
   return (
     <Pressable
       testID="answer-pill"
+      android_ripple={
+        theme.components.stateLayer && !disabled ? { color: theme.colors.statePressed } : undefined
+      }
       {...(disabled || busy ? {} : press.handlers)}
       onPress={onPress}
       disabled={disabled || busy}
@@ -91,7 +94,7 @@ export const AnswerPill = memo(function AnswerPill({
             // above the island is unchanged (Gabriel).
             minHeight: theme.components.responderHeight,
             borderRadius: theme.shape.button,
-            paddingHorizontal: useNativeLiquidGlass ? 0 : 24,
+            paddingHorizontal: useNativeLiquidGlass ? 0 : theme.components.expressive ? 16 : 24,
             backgroundColor: useNativeLiquidGlass
               ? "transparent"
               : disabled

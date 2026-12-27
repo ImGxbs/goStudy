@@ -65,10 +65,14 @@ export function TextField({
   const styles = StyleSheet.create({
     container: { gap: theme.spacing.xs },
     label: {
-      color: area ? area.onContainer : theme.colors.onSurface,
+      color: area
+        ? area.onContainer
+        : theme.components.expressive
+          ? theme.colors.onSurfaceVariant
+          : theme.colors.onSurface,
       fontSize: typography.label,
       lineHeight: typography.label * typography.lineHeightMultiplier,
-      fontWeight: "700",
+      fontWeight: theme.components.expressive ? "500" : "700",
     },
     field: {
       minHeight: 56,
@@ -78,11 +82,18 @@ export function TextField({
       // MD3 filled text field: surfaceContainerHighest, extraSmall
       // radius; Liquid Glass: translucent glass field; others keep
       // their large-radius filled container.
-      backgroundColor: theme.colors.surfaceContainerHighest,
-      borderRadius:
-        theme.components.cardStyle === "tonal" ? theme.shape.extraSmall : theme.shape.large,
+      backgroundColor: theme.components.expressive
+        ? theme.colors.surfaceContainer
+        : theme.colors.surfaceContainerHighest,
+      borderRadius: theme.components.expressive
+        ? multiline
+          ? theme.shape.extraLargeIncreased
+          : theme.components.textFieldRadius
+        : theme.components.cardStyle === "tonal"
+          ? theme.shape.extraSmall
+          : theme.shape.large,
       borderCurve: theme.effects.cornerCurve,
-      borderWidth: 1,
+      borderWidth: theme.components.expressive ? 2 : 1,
       // outline, not outlineVariant: the variant measured
       // 1.2-1.8:1 against the card (field boundary invisible in
       // daylight). Focus/error recolor the same 1dp border, so
@@ -91,9 +102,11 @@ export function TextField({
         ? theme.colors.error
         : focused
           ? theme.colors.primary
-          : theme.effects.translucent
-            ? theme.colors.glassBorder
-            : theme.colors.outline,
+          : theme.components.expressive
+            ? "transparent"
+            : theme.effects.translucent
+              ? theme.colors.glassBorder
+              : theme.colors.outline,
       overflow: "hidden" as const,
       paddingHorizontal: theme.spacing.md,
     },
@@ -136,7 +149,15 @@ export function TextField({
         <GlassSurface style={styles.field} intensityScale={0.8}>
           {icon ? (
             <View style={multiline ? { paddingTop: theme.spacing.sm } : undefined}>
-              <Icon name={icon} size={20} color={theme.colors.onSurfaceMuted} />
+              <Icon
+                name={icon}
+                size={20}
+                color={
+                  theme.components.expressive
+                    ? theme.colors.onSurfaceVariant
+                    : theme.colors.onSurfaceMuted
+                }
+              />
             </View>
           ) : null}
           <TextInput

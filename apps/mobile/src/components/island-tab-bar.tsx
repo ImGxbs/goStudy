@@ -106,8 +106,13 @@ const IslandTab = memo(function IslandTab({
   // in every theme (Gabriel, 2026-12-24): Material keeps its
   // wide tonal island concept and larger glyph, but the label
   // sits INSIDE the indicator, never below an icon-only pill.
-  const color = focused ? theme.colors.onIslandSelected : theme.colors.onSurfaceMuted;
-  const labelColor = color;
+  const expressive = theme.components.expressive;
+  const color = focused
+    ? theme.colors.onIslandSelected
+    : expressive
+      ? theme.colors.onSurfaceVariant
+      : theme.colors.onSurfaceMuted;
+  const labelColor = focused && expressive ? theme.colors.secondary : color;
   const labelSize =
     theme.components.navigationIconSize > 19
       ? Math.max(11, typography.caption)
@@ -134,17 +139,20 @@ const IslandTab = memo(function IslandTab({
         label: {
           fontSize: labelSize,
           lineHeight: labelSize * 1.15,
-          fontWeight: focused ? "700" : "600",
+          fontWeight: expressive ? (focused ? "700" : "500") : focused ? "700" : "600",
           textAlign: "center",
           maxWidth: "100%",
         },
       }),
-    [theme, labelSize, focused],
+    [theme, labelSize, focused, expressive],
   );
   return (
     <Pressable
       testID={testID}
       {...press.handlers}
+      android_ripple={
+        theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+      }
       style={{ flex: 1 }}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -153,7 +161,7 @@ const IslandTab = memo(function IslandTab({
       accessibilityState={{ selected: focused }}
     >
       <Animated.View style={[styles.tab, press.style]}>
-        <PressGlow press={press} color={color} />
+        {expressive ? null : <PressGlow press={press} color={color} />}
         <Animated.View
           style={{
             alignItems: "center",
@@ -426,10 +434,10 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   const jellyOutput: number[] = [];
   for (let index = 0; index < state.routes.length; index += 1) {
     jellyInput.push(index);
-    jellyOutput.push(islandJellyScaleX(index, reduced));
+    jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index, reduced));
     if (index < state.routes.length - 1) {
       jellyInput.push(index + 0.5);
-      jellyOutput.push(islandJellyScaleX(index + 0.5, reduced));
+      jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index + 0.5, reduced));
     }
   }
   const styles = useMemo(

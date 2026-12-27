@@ -71,18 +71,21 @@ export const ListRow = memo(function ListRow({
     () =>
       StyleSheet.create({
         row: {
-          minHeight: RHYTHM.navRowHeight,
+          backgroundColor:
+            theme.components.expressive && selected ? theme.colors.primaryContainer : "transparent",
+          minHeight: theme.components.expressive ? 56 : RHYTHM.navRowHeight,
           flexDirection: "row",
           alignItems: "center",
-          gap: 14,
-          paddingVertical: 12,
+          gap: theme.components.expressive ? 16 : 14,
+          paddingVertical: theme.components.expressive ? 8 : 12,
+          paddingHorizontal: theme.components.expressive ? 16 : 0,
         },
         badge: {
           // Print row tile: 96px = 43dp, radius 28px = 13dp,
           // filled with the area gradient (see render below).
-          width: 43,
-          height: 43,
-          borderRadius: theme.shape.tile,
+          width: theme.components.expressive ? 40 : 43,
+          height: theme.components.expressive ? 40 : 43,
+          borderRadius: theme.components.expressive ? theme.shape.full : theme.shape.tile,
           borderCurve: theme.effects.cornerCurve,
           borderWidth: badgeTint && !selected ? 1 : 0,
           borderColor: badgeTint?.borderColor ?? "transparent",
@@ -177,6 +180,9 @@ export const ListRow = memo(function ListRow({
     <Pressable
       testID={testID}
       {...press.handlers}
+      android_ripple={
+        theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+      }
       onPress={onPress}
       accessibilityRole={toggle ? "switch" : "button"}
       accessibilityLabel={accessibilityLabel ?? [label, subtitle, value].filter(Boolean).join(": ")}
@@ -229,8 +235,18 @@ function ThemeSwitch({ on }: { on: boolean }) {
     >
       <View
         style={{
-          width: on && style === "material" ? 24 : 24,
-          height: 24,
+          width:
+            style === "material"
+              ? on
+                ? theme.components.switchHandleOn
+                : theme.components.switchHandleOff
+              : 24,
+          height:
+            style === "material"
+              ? on
+                ? theme.components.switchHandleOn
+                : theme.components.switchHandleOff
+              : 24,
           borderRadius: 12,
           backgroundColor: on
             ? style === "material"
@@ -263,22 +279,42 @@ export function NavGroup({ children }: { children: ReactNode }) {
   const items = Children.toArray(children).filter(isValidElement);
   // Identity prints: each navigation row is its own dark card with
   // breathing room, not one grouped surface with hairlines.
+  const expressive = theme.components.expressive;
   return (
-    <View style={{ gap: 12 }}>
-      {items.map((child) => (
+    <View style={{ gap: expressive ? 2 : 12 }}>
+      {items.map((child, index) => (
         <GlassSurface
           key={child.key}
           style={{
             // Print row card: radius 44px = 20dp, flat surface,
             // 16dp side inset, row itself carries the 75dp floor.
-            borderRadius: theme.shape.card,
+            borderTopLeftRadius: expressive
+              ? index === 0
+                ? theme.components.listOuterRadius
+                : theme.components.listInnerRadius
+              : theme.shape.card,
+            borderTopRightRadius: expressive
+              ? index === 0
+                ? theme.components.listOuterRadius
+                : theme.components.listInnerRadius
+              : theme.shape.card,
+            borderBottomLeftRadius: expressive
+              ? index === items.length - 1
+                ? theme.components.listOuterRadius
+                : theme.components.listInnerRadius
+              : theme.shape.card,
+            borderBottomRightRadius: expressive
+              ? index === items.length - 1
+                ? theme.components.listOuterRadius
+                : theme.components.listInnerRadius
+              : theme.shape.card,
             borderCurve: theme.effects.cornerCurve,
             borderWidth: theme.effects.cardBorderWidth,
             borderColor: theme.effects.translucent
               ? theme.colors.glassBorder
               : theme.colors.outlineVariant,
             backgroundColor: theme.colors.surfaceContainerLow,
-            paddingHorizontal: 16,
+            paddingHorizontal: expressive ? 0 : 16,
             overflow: "hidden",
           }}
         >

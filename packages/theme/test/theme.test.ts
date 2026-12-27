@@ -273,7 +273,9 @@ describe("Stage 10 themes", () => {
       // Appearance only: spacing and motion (layout/behavior) are
       // byte-identical across themes; only color/type/shape/effects vary.
       expect(theme.spacing).toEqual(initialDarkTheme.spacing);
-      expect(theme.motion).toEqual(initialDarkTheme.motion);
+      // Material carries its own motion-physics scheme; every other
+      // theme keeps the shared motion byte-identical.
+      if (!theme.id.startsWith("material-")) expect(theme.motion).toEqual(initialDarkTheme.motion);
       expect(theme.subjectPalette.length).toBeGreaterThanOrEqual(6);
       expect(theme.typography.body).toBeGreaterThanOrEqual(15);
       expect(theme.typography.caption).toBeGreaterThanOrEqual(12);
@@ -442,15 +444,15 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
     expect(dark.error).toBe("#FFB4AB");
   });
 
-  it("Material 3 shape/elevation/state-layer/type/component tokens are MD3", () => {
+  it("Material 3 Expressive shape/elevation/state-layer/type/component tokens", () => {
     for (const theme of [materialLightTheme, materialDarkTheme]) {
       expect(theme.shape.extraSmall).toBe(4);
       expect(theme.shape.small).toBe(8);
       expect(theme.shape.medium).toBe(12);
       expect(theme.shape.large).toBe(16);
       expect(theme.shape.extraLarge).toBe(28);
-      expect(theme.shape.card).toBe(16);
-      expect(theme.shape.chip).toBe(8);
+      expect(theme.shape.card).toBe(12);
+      expect(theme.shape.chip).toBe(12);
       expect(theme.shape.button).toBe(theme.shape.full);
       expect(theme.elevation).toEqual({
         level0: 0,
@@ -609,7 +611,7 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
       "#FB923C",
       "#A3E635",
     ];
-    for (const theme of [oneUiDark, liquidGlassTheme, materialDarkTheme]) {
+    for (const theme of [oneUiDark, liquidGlassTheme]) {
       expect(theme.subjectPalette, theme.id).toEqual(pinnedPalette);
       expect(theme.colors.background, theme.id).not.toBe(goStudyBrand.background);
     }

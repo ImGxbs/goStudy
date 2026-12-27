@@ -7,6 +7,7 @@
  * subtle selection squash; no entrance animation (seen on every
  * question, so it stays instant).
  */
+import { useState } from "react";
 import { Animated, Pressable, StyleSheet } from "react-native";
 
 import { usePressMotion } from "../motion";
@@ -29,29 +30,69 @@ export function IconButton({
 }) {
   const theme = useTheme();
   const press = usePressMotion({ haptic: "selection" });
+  const [pressed, setPressed] = useState(false);
+  const expressive = theme.components.expressive;
   return (
     <Pressable
       {...press.handlers}
+      onPressIn={(event) => {
+        setPressed(true);
+        press.handlers.onPressIn(event);
+      }}
+      onPressOut={() => {
+        setPressed(false);
+        press.handlers.onPressOut();
+      }}
+      android_ripple={
+        theme.components.stateLayer
+          ? { color: theme.colors.statePressed, borderless: true }
+          : undefined
+      }
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, busy }}
-      hitSlop={2}
+      hitSlop={expressive ? 4 : 2}
     >
       <Animated.View
         style={[
           styles.button,
-          {
-            backgroundColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipSurface,
-            borderColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipBorder,
-          },
+          expressive
+            ? {
+                width: theme.components.iconButtonSize,
+                height: theme.components.iconButtonSize,
+                minWidth: theme.components.iconButtonSize,
+                minHeight: theme.components.iconButtonSize,
+                borderRadius: pressed
+                  ? theme.components.iconButtonPressedRadius
+                  : selected
+                    ? theme.components.iconButtonSquareRadius
+                    : theme.shape.full,
+                backgroundColor: selected ? theme.colors.secondaryContainer : "transparent",
+                borderColor: "transparent",
+                borderWidth: 0,
+              }
+            : {
+                backgroundColor: selected
+                  ? theme.colors.chipSelectedSurface
+                  : theme.colors.chipSurface,
+                borderColor: selected ? theme.colors.chipSelectedSurface : theme.colors.chipBorder,
+              },
           press.style,
         ]}
       >
         <Icon
           name={icon}
-          size={22}
-          color={selected ? theme.colors.onChipSelectedSurface : theme.colors.onChipSurface}
+          size={expressive ? 24 : 22}
+          color={
+            expressive
+              ? selected
+                ? theme.colors.onSecondaryContainer
+                : theme.colors.onSurfaceVariant
+              : selected
+                ? theme.colors.onChipSelectedSurface
+                : theme.colors.onChipSurface
+          }
         />
       </Animated.View>
     </Pressable>

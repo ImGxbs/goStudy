@@ -97,6 +97,9 @@ export function Card({
     <Entrance>
       <Pressable
         {...press.handlers}
+        android_ripple={
+          theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
+        }
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}

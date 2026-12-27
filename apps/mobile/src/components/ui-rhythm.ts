@@ -54,15 +54,15 @@ export const TABULAR_NUMBERS: Pick<TextStyle, "fontVariant"> = {
 
 export interface TypeRoles {
   /** Hero title (print 46-50px = 21dp at default scale), 800. */
-  hero: { fontSize: number; lineHeight: number; fontWeight: "800" };
+  hero: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
   /** SectionHeader title: print 40px = 18/800 at default scale. */
-  section: { fontSize: number; lineHeight: number; fontWeight: "800" };
+  section: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
   /** Compact card / list-row title: print 37px = 17/700. */
-  cardTitle: { fontSize: number; lineHeight: number; fontWeight: "700" };
+  cardTitle: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
   /** Meta / caption line: print 29-30px = 13/600. */
   meta: { fontSize: number; lineHeight: number; fontWeight: "600" };
   /** Big stat number: print 52px = 23, extra-bold, tabular. */
-  statValue: { fontSize: number; lineHeight: number; fontWeight: "800" };
+  statValue: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
 }
 
 /**
@@ -86,6 +86,39 @@ export function typeRoles(typography: TypographyTokens): TypeRoles {
 }
 
 function computeTypeRoles(typography: TypographyTokens): TypeRoles {
+  // Material 3 Expressive scale (displayLarge 57): emphasized roles
+  // for hero/section/stat, bodyLarge for card/list titles. No 800.
+  if (typography.scale.displayLarge.fontSize >= 50) {
+    const e = typography.emphasizedScale;
+    const b = typography.scale;
+    return {
+      hero: {
+        fontSize: e.headlineSmall.fontSize,
+        lineHeight: e.headlineSmall.lineHeight,
+        fontWeight: e.headlineSmall.fontWeight,
+      },
+      section: {
+        fontSize: e.titleMedium.fontSize,
+        lineHeight: e.titleMedium.lineHeight,
+        fontWeight: e.titleMedium.fontWeight,
+      },
+      cardTitle: {
+        fontSize: b.bodyLarge.fontSize,
+        lineHeight: b.bodyLarge.lineHeight,
+        fontWeight: b.bodyLarge.fontWeight,
+      },
+      meta: {
+        fontSize: b.bodySmall.fontSize,
+        lineHeight: b.bodySmall.lineHeight,
+        fontWeight: "600",
+      },
+      statValue: {
+        fontSize: e.headlineMedium.fontSize,
+        lineHeight: e.headlineMedium.lineHeight,
+        fontWeight: e.headlineMedium.fontWeight,
+      },
+    };
+  }
   const heroSize = typography.heading + 4;
   const sectionSize = typography.label + 4;
   const cardTitleSize = typography.label + 3;

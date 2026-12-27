@@ -91,8 +91,23 @@ export function useTypography(): TypographyTokens {
     // Heading caps too: it titles half-width grid cards, where
     // 19sp x 1.3 broke single words ("Flashcards") mid-word.
     const displayScale = Math.min(scale, 1.15);
+    const scaleType = (scaleMap: typeof t.scale) =>
+      Object.fromEntries(
+        Object.entries(scaleMap).map(([role, style]) => {
+          const factor =
+            role.startsWith("display") || role.startsWith("headline") || role === "titleLarge"
+              ? displayScale
+              : scale;
+          return [
+            role,
+            { ...style, fontSize: style.fontSize * factor, lineHeight: style.lineHeight * factor },
+          ];
+        }),
+      ) as typeof t.scale;
     return {
       ...t,
+      scale: scaleType(t.scale),
+      emphasizedScale: scaleType(t.emphasizedScale),
       lineHeightMultiplier: easyReading
         ? Math.max(t.lineHeightMultiplier, 1.55)
         : t.lineHeightMultiplier,

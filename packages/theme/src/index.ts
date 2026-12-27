@@ -71,6 +71,20 @@ export interface ColorTokens {
   inversePrimary: string;
   scrim: string;
   shadow: string;
+  onBackground: string;
+  surfaceTint: string;
+  primaryFixed: string;
+  primaryFixedDim: string;
+  onPrimaryFixed: string;
+  onPrimaryFixedVariant: string;
+  secondaryFixed: string;
+  secondaryFixedDim: string;
+  onSecondaryFixed: string;
+  onSecondaryFixedVariant: string;
+  tertiaryFixed: string;
+  tertiaryFixedDim: string;
+  onTertiaryFixed: string;
+  onTertiaryFixedVariant: string;
   /** MD3 state layers: hover 8%, focus/pressed 10% overlays. */
   stateHover: string;
   stateFocus: string;
@@ -94,6 +108,30 @@ export interface ColorTokens {
   chipSelectedSurface: string;
   onChipSelectedSurface: string;
 }
+
+export type MaterialTypeRole =
+  | "displayLarge"
+  | "displayMedium"
+  | "displaySmall"
+  | "headlineLarge"
+  | "headlineMedium"
+  | "headlineSmall"
+  | "titleLarge"
+  | "titleMedium"
+  | "titleSmall"
+  | "bodyLarge"
+  | "bodyMedium"
+  | "bodySmall"
+  | "labelLarge"
+  | "labelMedium"
+  | "labelSmall";
+export interface TypeStyleToken {
+  fontSize: number;
+  lineHeight: number;
+  fontWeight: "400" | "500" | "700";
+  letterSpacing: number;
+}
+export type MaterialTypeScale = Record<MaterialTypeRole, TypeStyleToken>;
 
 export interface TypographyTokens {
   fontFamily: string;
@@ -123,6 +161,10 @@ export interface TypographyTokens {
   letterSpacingBody: number;
   letterSpacingLabel: number;
   lineHeightMultiplier: number;
+  /** M3 Expressive: 15 baseline + 15 emphasized roles. Other themes
+      receive a derived scale; only Material carries official values. */
+  scale: MaterialTypeScale;
+  emphasizedScale: MaterialTypeScale;
 }
 
 export interface ShapeTokens {
@@ -133,6 +175,11 @@ export interface ShapeTokens {
   medium: number;
   large: number;
   extraLarge: number;
+  largeIncreased: number;
+  extraLargeIncreased: number;
+  extraExtraLarge: number;
+  /** M3 Expressive corner scale also names none=0. */
+  none: number;
   full: number;
   /* Semantic radii: components consume these so each theme's
      geometry is authentic (MD3 card=large 16 / chip=small 8,
@@ -251,6 +298,16 @@ export interface MotionTokens {
     /** M3 emphasized-accelerate (leaving). */
     accelerate: CubicBezier;
     standard: CubicBezier;
+  };
+  /** M3 Expressive motion physics. Spatial may overshoot; effects
+      (color/opacity) are critically damped and never overshoot. */
+  scheme: {
+    spatialFast: SpringTokens;
+    spatialDefault: SpringTokens;
+    spatialSlow: SpringTokens;
+    effectsFast: SpringTokens;
+    effectsDefault: SpringTokens;
+    effectsSlow: SpringTokens;
   };
   spring: {
     /** Tactile press release (Duolingo bounce, controlled). */
@@ -423,6 +480,23 @@ export interface ComponentTokens {
   stateLayer: boolean;
   /** Toggle-row switch visual; "none" keeps the print row. */
   switchStyle: "none" | "one-ui" | "material" | "ios" | "flat";
+  /** True only for Material 3 Expressive; components branch on this
+      capability token, never on theme id. */
+  expressive: boolean;
+  buttonSizes: { xs: number; s: number; m: number; l: number; xl: number };
+  buttonPressedRadius: number;
+  buttonSquareRadius: number;
+  chipSelectedRadius: number;
+  progressTrackHeight: number;
+  textFieldRadius: number;
+  listInnerRadius: number;
+  listOuterRadius: number;
+  switchHandleOff: number;
+  switchHandleOn: number;
+  switchHandlePressed: number;
+  iconButtonSize: number;
+  iconButtonSquareRadius: number;
+  iconButtonPressedRadius: number;
 }
 
 export interface AreaTokens {
@@ -496,6 +570,20 @@ type NewColorKeys =
   | "inversePrimary"
   | "scrim"
   | "shadow"
+  | "onBackground"
+  | "surfaceTint"
+  | "primaryFixed"
+  | "primaryFixedDim"
+  | "onPrimaryFixed"
+  | "onPrimaryFixedVariant"
+  | "secondaryFixed"
+  | "secondaryFixedDim"
+  | "onSecondaryFixed"
+  | "onSecondaryFixedVariant"
+  | "tertiaryFixed"
+  | "tertiaryFixedDim"
+  | "onTertiaryFixed"
+  | "onTertiaryFixedVariant"
   | "stateHover"
   | "stateFocus"
   | "statePressed"
@@ -536,6 +624,20 @@ function completeColors(seed: ColorSeed, dark: boolean): ColorTokens {
     inversePrimary: seed.primary,
     scrim: "#000000",
     shadow: "#000000",
+    onBackground: seed.onSurface,
+    surfaceTint: seed.primary,
+    primaryFixed: seed.primaryContainer,
+    primaryFixedDim: seed.primaryContainer,
+    onPrimaryFixed: seed.onPrimaryContainer,
+    onPrimaryFixedVariant: seed.onPrimaryContainer,
+    secondaryFixed: seed.secondaryContainer,
+    secondaryFixedDim: seed.secondaryContainer,
+    onSecondaryFixed: seed.onSecondaryContainer,
+    onSecondaryFixedVariant: seed.onSecondaryContainer,
+    tertiaryFixed: seed.tertiaryContainer ?? seed.secondaryContainer,
+    tertiaryFixedDim: seed.tertiaryContainer ?? seed.secondaryContainer,
+    onTertiaryFixed: seed.onTertiaryContainer ?? seed.onSecondaryContainer,
+    onTertiaryFixedVariant: seed.onTertiaryContainer ?? seed.onSecondaryContainer,
     stateHover: state(0.08),
     stateFocus: state(0.1),
     statePressed: state(0.1),
@@ -559,12 +661,27 @@ function completeColors(seed: ColorSeed, dark: boolean): ColorTokens {
   };
 }
 
-type NewShapeKeys = "extraSmall" | "card" | "hero" | "chip" | "button" | "island" | "tile";
+type NewShapeKeys =
+  | "extraSmall"
+  | "largeIncreased"
+  | "extraLargeIncreased"
+  | "extraExtraLarge"
+  | "none"
+  | "card"
+  | "hero"
+  | "chip"
+  | "button"
+  | "island"
+  | "tile";
 export type ShapeSeed = Omit<ShapeTokens, NewShapeKeys> & Partial<Pick<ShapeTokens, NewShapeKeys>>;
 
 function completeShape(seed: ShapeSeed): ShapeTokens {
   return {
     extraSmall: Math.round(seed.small * 0.6),
+    largeIncreased: Math.round((seed.large + seed.extraLarge) / 2),
+    extraLargeIncreased: seed.extraLarge + 4,
+    extraExtraLarge: seed.extraLarge + 20,
+    none: 0,
     card: seed.extraLarge,
     hero: seed.extraLarge,
     chip: seed.full,
@@ -592,10 +709,37 @@ type NewTypographyKeys =
   | "letterSpacingDisplay"
   | "letterSpacingTitle"
   | "letterSpacingBody"
-  | "letterSpacingLabel";
+  | "letterSpacingLabel"
+  | "scale"
+  | "emphasizedScale";
 export type TypographySeed = Omit<TypographyTokens, NewTypographyKeys> &
   Partial<Pick<TypographyTokens, NewTypographyKeys>>;
 
+function derivedTypeScale(seed: TypographySeed): MaterialTypeScale {
+  const style = (fontSize: number, weight: TypeStyleToken["fontWeight"]): TypeStyleToken => ({
+    fontSize,
+    lineHeight: Math.round(fontSize * seed.lineHeightMultiplier),
+    fontWeight: weight,
+    letterSpacing: 0,
+  });
+  return {
+    displayLarge: style(seed.display, "400"),
+    displayMedium: style(seed.display, "400"),
+    displaySmall: style(seed.display, "400"),
+    headlineLarge: style(seed.title, "400"),
+    headlineMedium: style(seed.headline ?? seed.title, "400"),
+    headlineSmall: style(seed.heading, "400"),
+    titleLarge: style(seed.heading, "400"),
+    titleMedium: style(seed.body, "500"),
+    titleSmall: style(seed.label, "500"),
+    bodyLarge: style(seed.body, "400"),
+    bodyMedium: style(seed.label, "400"),
+    bodySmall: style(seed.caption, "400"),
+    labelLarge: style(seed.label, "500"),
+    labelMedium: style(seed.caption, "500"),
+    labelSmall: style(Math.max(11, seed.caption - 1), "500"),
+  };
+}
 function completeTypography(seed: TypographySeed): TypographyTokens {
   const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
   const stem = clamp(seed.body + 1, 16, 18);
@@ -612,6 +756,8 @@ function completeTypography(seed: TypographySeed): TypographyTokens {
     letterSpacingTitle: -0.3,
     letterSpacingBody: 0,
     letterSpacingLabel: 0.1,
+    scale: derivedTypeScale(seed),
+    emphasizedScale: derivedTypeScale(seed),
     ...seed,
   };
 }
@@ -683,6 +829,21 @@ function completeComponents(seed?: Partial<ComponentTokens>): ComponentTokens {
     responderHeight: 52,
     stateLayer: false,
     switchStyle: "none",
+    expressive: false,
+    buttonSizes: { xs: 32, s: 40, m: 56, l: 96, xl: 136 },
+    buttonPressedRadius: 12,
+    buttonSquareRadius: 12,
+    chipSelectedRadius: 999,
+    progressTrackHeight: 12,
+    textFieldRadius: 20,
+    listInnerRadius: 20,
+    listOuterRadius: 20,
+    switchHandleOff: 24,
+    switchHandleOn: 24,
+    switchHandlePressed: 28,
+    iconButtonSize: 48,
+    iconButtonSquareRadius: 12,
+    iconButtonPressedRadius: 8,
     ...seed,
   };
 }
@@ -907,6 +1068,14 @@ export const initialDarkTheme: Theme = {
       decelerate: [0.05, 0.7, 0.1, 1],
       accelerate: [0.3, 0, 0.8, 0.15],
       standard: [0.2, 0, 0, 1],
+    },
+    scheme: {
+      spatialFast: { damping: 18, stiffness: 420, mass: 0.9 },
+      spatialDefault: { damping: 24, stiffness: 260, mass: 1 },
+      spatialSlow: { damping: 24, stiffness: 200, mass: 1 },
+      effectsFast: { damping: 40, stiffness: 800, mass: 1 },
+      effectsDefault: { damping: 40, stiffness: 400, mass: 1 },
+      effectsSlow: { damping: 40, stiffness: 200, mass: 1 },
     },
     spring: {
       press: { damping: 18, stiffness: 420, mass: 0.9 },
@@ -1250,6 +1419,7 @@ interface ThemeSeed {
   elevation?: ElevationSeed;
   effects?: EffectSeed;
   components?: Partial<ComponentTokens>;
+  motion?: MotionTokens;
   subjectPalette?: readonly string[];
 }
 
@@ -1292,7 +1462,7 @@ function makeTheme(seed: ThemeSeed): Theme {
     shape: seed.shape ? completeShape(seed.shape) : initialDarkTheme.shape,
     spacing: initialDarkTheme.spacing,
     elevation: seed.elevation ? completeElevation(seed.elevation) : initialDarkTheme.elevation,
-    motion: initialDarkTheme.motion,
+    motion: seed.motion ?? initialDarkTheme.motion,
     effects: seed.effects ? completeEffects(seed.effects, seed.dark) : initialDarkTheme.effects,
     components: completeComponents(seed.components),
     subjectPalette: seed.subjectPalette ?? (seed.dark ? darkPalette : lightPalette),
@@ -1880,8 +2050,170 @@ export const liquidGlassLightTheme = makeTheme({
   ),
 });
 
+/* ------------------------------------------------------------------ */
+/* Material 3 Expressive (Google criteria, researched 2026-12-26    */
+/* from design.google, m3.material.io and Android Developers).      */
+/* Expressive is an expansion of M3: emphasized type, motion        */
+/* physics, expanded shape scale, vibrant/dynamic color and         */
+/* updated components. Hero moments stay rare (1-2 per product);    */
+/* reading surfaces (question stem/alternatives) never become       */
+/* decorative shape-library canvases.                               */
+/* ------------------------------------------------------------------ */
+
+const materialTypeScale: MaterialTypeScale = {
+  displayLarge: { fontSize: 57, lineHeight: 64, fontWeight: "400", letterSpacing: -0.25 },
+  displayMedium: { fontSize: 45, lineHeight: 52, fontWeight: "400", letterSpacing: 0 },
+  displaySmall: { fontSize: 36, lineHeight: 44, fontWeight: "400", letterSpacing: 0 },
+  headlineLarge: { fontSize: 32, lineHeight: 40, fontWeight: "400", letterSpacing: 0 },
+  headlineMedium: { fontSize: 28, lineHeight: 36, fontWeight: "400", letterSpacing: 0 },
+  headlineSmall: { fontSize: 24, lineHeight: 32, fontWeight: "400", letterSpacing: 0 },
+  titleLarge: { fontSize: 22, lineHeight: 28, fontWeight: "400", letterSpacing: 0 },
+  titleMedium: { fontSize: 16, lineHeight: 24, fontWeight: "500", letterSpacing: 0.15 },
+  titleSmall: { fontSize: 14, lineHeight: 20, fontWeight: "500", letterSpacing: 0.1 },
+  bodyLarge: { fontSize: 16, lineHeight: 24, fontWeight: "400", letterSpacing: 0.5 },
+  bodyMedium: { fontSize: 14, lineHeight: 20, fontWeight: "400", letterSpacing: 0.25 },
+  bodySmall: { fontSize: 12, lineHeight: 16, fontWeight: "400", letterSpacing: 0.4 },
+  labelLarge: { fontSize: 14, lineHeight: 20, fontWeight: "500", letterSpacing: 0.1 },
+  labelMedium: { fontSize: 12, lineHeight: 16, fontWeight: "500", letterSpacing: 0.5 },
+  labelSmall: { fontSize: 11, lineHeight: 16, fontWeight: "500", letterSpacing: 0.5 },
+};
+
+/** Emphasized = same size/line-height, one weight step up
+    (400->500, 500->700). Never 800 as the Material voice. */
+const materialEmphasizedTypeScale: MaterialTypeScale = Object.fromEntries(
+  Object.entries(materialTypeScale).map(([role, style]) => [
+    role,
+    { ...style, fontWeight: style.fontWeight === "400" ? "500" : "700" },
+  ]),
+) as MaterialTypeScale;
+
 /**
- * Material Design 3, dark baseline (seed #6750A4): exact MD3 tonal
+ * Motion physics converted from the official damping-ratio /
+ * stiffness pairs (mass 1, damping coefficient = 2*zeta*sqrt(k)):
+ * spatial fast zeta .6 k800, default .8 k380, slow .8 k200;
+ * effects fast/default/slow zeta 1.0 k3800/1600/800.
+ */
+const materialMotion: MotionTokens = {
+  ...initialDarkTheme.motion,
+  scheme: {
+    spatialFast: { damping: 33.94, stiffness: 800, mass: 1 },
+    spatialDefault: { damping: 31.19, stiffness: 380, mass: 1 },
+    spatialSlow: { damping: 22.63, stiffness: 200, mass: 1 },
+    effectsFast: { damping: 123.29, stiffness: 3800, mass: 1 },
+    effectsDefault: { damping: 80, stiffness: 1600, mass: 1 },
+    effectsSlow: { damping: 56.57, stiffness: 800, mass: 1 },
+  },
+  spring: {
+    press: { damping: 33.94, stiffness: 800, mass: 1 },
+    pop: { damping: 33.94, stiffness: 800, mass: 1 },
+    gentle: { damping: 31.19, stiffness: 380, mass: 1 },
+  },
+  // Shape morph carries press feedback; squash stays near-invisible
+  // and there is no Duolingo depth-collapse shift in Material.
+  press: { scale: 0.99, translateY: 0, heroScale: 0.995 },
+  intent: {
+    ...initialDarkTheme.motion.intent,
+    press: {
+      ...initialDarkTheme.motion.intent.press,
+      curve: "emphasized",
+      maxScaleDeviation: 0.01,
+    },
+    selection: { ...initialDarkTheme.motion.intent.selection, maxScaleDeviation: 0.01 },
+    card: { ...initialDarkTheme.motion.intent.card, curve: "emphasized", spring: "gentle" },
+    transition: { ...initialDarkTheme.motion.intent.transition, curve: "emphasized" },
+    celebration: { ...initialDarkTheme.motion.intent.celebration, curve: "emphasized" },
+  },
+};
+
+const materialShape: ShapeSeed = {
+  none: 0,
+  extraSmall: 4,
+  small: 8,
+  medium: 12,
+  large: 16,
+  largeIncreased: 20,
+  extraLarge: 28,
+  extraLargeIncreased: 32,
+  extraExtraLarge: 48,
+  full: 999,
+  // Expressive card = medium 12; hero/sheet tier = 32.
+  card: 12,
+  hero: 32,
+  // Filter/input chip unselected = 12, selected morphs to full.
+  chip: 12,
+  button: 999,
+  island: 999,
+  tile: 12,
+};
+
+const materialComponents: Partial<ComponentTokens> = {
+  cardStyle: "tonal",
+  segmentedStyle: "segmented",
+  chipStyle: "outlined",
+  dynamicColor: "material-you",
+  expressive: true,
+  // Small button is the default: 40dp, 16dp horizontal padding
+  // (24dp is no longer recommended), labelLarge 14/500.
+  buttonHeight: 40,
+  buttonPaddingHorizontal: 16,
+  buttonLabelSize: 14,
+  buttonLabelWeight: "500",
+  buttonSizes: { xs: 32, s: 40, m: 56, l: 96, xl: 136 },
+  buttonPressedRadius: 12,
+  buttonSquareRadius: 12,
+  chipHeight: 32,
+  chipPaddingHorizontal: 8,
+  chipLabelWeight: "500",
+  chipSelectedRadius: 999,
+  progressTrackHeight: 4,
+  textFieldRadius: 999,
+  listInnerRadius: 4,
+  listOuterRadius: 16,
+  switchHandleOff: 16,
+  switchHandleOn: 24,
+  switchHandlePressed: 28,
+  iconButtonSize: 40,
+  iconButtonSquareRadius: 12,
+  iconButtonPressedRadius: 8,
+  navigationBorderWidth: 0,
+  // Gabriel's approved wide tonal island, full-segment indicator
+  // covering icon + label: kept, not reverted to stock bar.
+  islandMargin: 16,
+  islandMinHeight: 68,
+  islandPadding: 6,
+  tabMinHeight: 56,
+  navigationIconSize: 24,
+  navigationIconSlotHeight: 32,
+  screenMargin: 16,
+  cardPadding: 16,
+  // Responder = filled medium button (56dp) above the island.
+  responderHeight: 56,
+  stateLayer: true,
+  switchStyle: "material",
+};
+
+const materialTypography: Partial<TypographyTokens> = {
+  // Roboto is the Material voice; on Samsung "System" resolves to
+  // One UI Sans, which is not Material. Device check still required.
+  fontFamily: "Roboto",
+  display: 36,
+  title: 28,
+  heading: 22,
+  headline: 28,
+  body: 16,
+  label: 14,
+  caption: 12,
+  letterSpacingDisplay: 0,
+  letterSpacingTitle: 0,
+  letterSpacingBody: 0.5,
+  letterSpacingLabel: 0.1,
+  lineHeightMultiplier: 1.5,
+  scale: materialTypeScale,
+  emphasizedScale: materialEmphasizedTypeScale,
+};
+
+/**
+ * Material 3 Expressive, dark (seed #6750A4 fallback): exact MD3 tonal (seed #6750A4): exact MD3 tonal
  * roles — primary #D0BCFF, surface-container ladder
  * #0F0D13/#1D1B20/#211F26/#2B2930/#36343B, outline #938F99 /
  * outlineVariant #49454F — flat tonal cards (no gradients, no
@@ -1893,36 +2225,9 @@ export const materialDarkTheme = makeTheme({
   nameKey: "settings.themeMaterialDark",
   descriptionKey: "settings.themeMaterialDarkDesc",
   dark: true,
-  // MD3 type scale: displaySmall 36 / headlineMedium 28 /
-  // titleLarge 22 / bodyLarge 16 (+0.5) / labelLarge 14 (+0.1).
-  typography: {
-    display: 36,
-    title: 28,
-    heading: 22,
-    headline: 28,
-    body: 16,
-    label: 14,
-    caption: 12,
-    letterSpacingDisplay: 0,
-    letterSpacingTitle: 0,
-    letterSpacingBody: 0.5,
-    letterSpacingLabel: 0.1,
-    lineHeightMultiplier: 1.5,
-  },
-  shape: {
-    extraSmall: 4,
-    small: 8,
-    medium: 12,
-    large: 16,
-    extraLarge: 28,
-    full: 999,
-    card: 16,
-    hero: 28,
-    chip: 8,
-    button: 999,
-    island: 999,
-    tile: 12,
-  },
+  typography: materialTypography,
+  shape: materialShape,
+  motion: materialMotion,
   elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
   effects: {
     decorativeIconOpacity: 0,
@@ -1934,37 +2239,17 @@ export const materialDarkTheme = makeTheme({
     shadowRadius: 8,
     shadowOffsetY: 2,
   },
-  components: {
-    cardStyle: "tonal",
-    segmentedStyle: "segmented",
-    chipStyle: "outlined",
-    dynamicColor: "material-you",
-    // MD3 specs: button 40dp + labelLarge 14/500 + 24dp padding,
-    // chip 32dp outlined, screen margin 16, card padding 16.
-    // Island keeps the Material tonal concept at corrected
-    // proportions: 68dp capsule, symmetric corners, full-segment
-    // indicator covering icon + label (Gabriel, 2026-12-24).
-    // Visual heights keep >=48dp targets via hitSlop.
-    buttonHeight: 40,
-    buttonPaddingHorizontal: 24,
-    buttonLabelSize: 14,
-    buttonLabelWeight: "500",
-    chipHeight: 32,
-    chipPaddingHorizontal: 16,
-    chipLabelWeight: "500",
-    navigationBorderWidth: 0,
-    islandMargin: 16,
-    islandMinHeight: 68,
-    islandPadding: 6,
-    tabMinHeight: 56,
-    navigationIconSize: 23,
-    navigationIconSlotHeight: 32,
-    screenMargin: 16,
-    cardPadding: 16,
-    responderHeight: 56,
-    stateLayer: true,
-    switchStyle: "material",
-  },
+  components: materialComponents,
+  subjectPalette: [
+    "#D0BCFF",
+    "#CCC2DC",
+    "#EFB8C8",
+    "#D0BCFF",
+    "#CCC2DC",
+    "#EFB8C8",
+    "#D0BCFF",
+    "#CCC2DC",
+  ],
   colors: {
     background: "#141218",
     surface: "#141218",
@@ -2014,6 +2299,20 @@ export const materialDarkTheme = makeTheme({
     inverseSurface: "#E6E0E9",
     inverseOnSurface: "#322F35",
     inversePrimary: "#6750A4",
+    onBackground: "#E6E0E9",
+    surfaceTint: "#D0BCFF",
+    primaryFixed: "#EADDFF",
+    primaryFixedDim: "#D0BCFF",
+    onPrimaryFixed: "#21005D",
+    onPrimaryFixedVariant: "#4F378B",
+    secondaryFixed: "#E8DEF8",
+    secondaryFixedDim: "#CCC2DC",
+    onSecondaryFixed: "#1D192B",
+    onSecondaryFixedVariant: "#4A4458",
+    tertiaryFixed: "#FFD8E4",
+    tertiaryFixedDim: "#EFB8C8",
+    onTertiaryFixed: "#31111D",
+    onTertiaryFixedVariant: "#633B48",
     stateHover: "rgba(230,224,233,0.08)",
     stateFocus: "rgba(230,224,233,0.10)",
     statePressed: "rgba(230,224,233,0.10)",
@@ -2026,7 +2325,7 @@ export const materialDarkTheme = makeTheme({
     outlinedButtonBorder: "#938F99",
     chipSurface: "transparent",
     onChipSurface: "#CAC4D0",
-    chipBorder: "#938F99",
+    chipBorder: "#49454F",
     chipSelectedSurface: "#4A4458",
     onChipSelectedSurface: "#E8DEF8",
   },
@@ -2037,9 +2336,9 @@ export const materialDarkTheme = makeTheme({
       home: [["#4F378B", "#4F378B"], "#D0BCFF"],
       study: [["#4A4458", "#4A4458"], "#CCC2DC"],
       practice: [["#633B48", "#633B48"], "#EFB8C8"],
-      planning: [["#93000A", "#93000A"], "#FFB4AB"],
+      planning: [["#2B2930", "#2B2930"], "#CCC2DC"],
       settings: [["#2B2930", "#2B2930"], "#CAC4D0"],
-      ai: [["#381E72", "#381E72"], "#D0BCFF"],
+      ai: [["#4F378B", "#4F378B"], "#D0BCFF"],
     },
     "#EADDFF",
     "#CAC4D0",
@@ -2050,7 +2349,7 @@ export const materialDarkTheme = makeTheme({
 });
 
 /**
- * Material Design 3, light baseline (seed #6750A4): primary
+ * Material 3 Expressive, light (seed #6750A4): primary
  * #6750A4, surface #FEF7FF, container ladder
  * #FFFFFF/#F7F2FA/#F3EDF7/#ECE6F0/#E6E0E9, outline #79747E /
  * outlineVariant #CAC4D0. Filled button = primary, tonal =
@@ -2063,34 +2362,9 @@ export const materialLightTheme = makeTheme({
   nameKey: "settings.themeMaterialLight",
   descriptionKey: "settings.themeMaterialLightDesc",
   dark: false,
-  typography: {
-    display: 36,
-    title: 28,
-    heading: 22,
-    headline: 28,
-    body: 16,
-    label: 14,
-    caption: 12,
-    letterSpacingDisplay: 0,
-    letterSpacingTitle: 0,
-    letterSpacingBody: 0.5,
-    letterSpacingLabel: 0.1,
-    lineHeightMultiplier: 1.5,
-  },
-  shape: {
-    extraSmall: 4,
-    small: 8,
-    medium: 12,
-    large: 16,
-    extraLarge: 28,
-    full: 999,
-    card: 16,
-    hero: 28,
-    chip: 8,
-    button: 999,
-    island: 999,
-    tile: 12,
-  },
+  typography: materialTypography,
+  shape: materialShape,
+  motion: materialMotion,
   elevation: { level0: 0, level1: 1, level2: 3, level3: 6, level4: 8, level5: 12 },
   effects: {
     decorativeIconOpacity: 0,
@@ -2102,37 +2376,17 @@ export const materialLightTheme = makeTheme({
     shadowRadius: 8,
     shadowOffsetY: 2,
   },
-  components: {
-    cardStyle: "tonal",
-    segmentedStyle: "segmented",
-    chipStyle: "outlined",
-    dynamicColor: "material-you",
-    // MD3 specs: button 40dp + labelLarge 14/500 + 24dp padding,
-    // chip 32dp outlined, screen margin 16, card padding 16.
-    // Island keeps the Material tonal concept at corrected
-    // proportions: 68dp capsule, symmetric corners, full-segment
-    // indicator covering icon + label (Gabriel, 2026-12-24).
-    // Visual heights keep >=48dp targets via hitSlop.
-    buttonHeight: 40,
-    buttonPaddingHorizontal: 24,
-    buttonLabelSize: 14,
-    buttonLabelWeight: "500",
-    chipHeight: 32,
-    chipPaddingHorizontal: 16,
-    chipLabelWeight: "500",
-    navigationBorderWidth: 0,
-    islandMargin: 16,
-    islandMinHeight: 68,
-    islandPadding: 6,
-    tabMinHeight: 56,
-    navigationIconSize: 23,
-    navigationIconSlotHeight: 32,
-    screenMargin: 16,
-    cardPadding: 16,
-    responderHeight: 56,
-    stateLayer: true,
-    switchStyle: "material",
-  },
+  components: materialComponents,
+  subjectPalette: [
+    "#6750A4",
+    "#625B71",
+    "#7D5260",
+    "#6750A4",
+    "#625B71",
+    "#7D5260",
+    "#6750A4",
+    "#625B71",
+  ],
   colors: {
     background: "#FEF7FF",
     surface: "#FEF7FF",
@@ -2182,6 +2436,20 @@ export const materialLightTheme = makeTheme({
     inverseSurface: "#322F35",
     inverseOnSurface: "#F5EFF7",
     inversePrimary: "#D0BCFF",
+    onBackground: "#1D1B20",
+    surfaceTint: "#6750A4",
+    primaryFixed: "#EADDFF",
+    primaryFixedDim: "#D0BCFF",
+    onPrimaryFixed: "#21005D",
+    onPrimaryFixedVariant: "#4F378B",
+    secondaryFixed: "#E8DEF8",
+    secondaryFixedDim: "#CCC2DC",
+    onSecondaryFixed: "#1D192B",
+    onSecondaryFixedVariant: "#4A4458",
+    tertiaryFixed: "#FFD8E4",
+    tertiaryFixedDim: "#EFB8C8",
+    onTertiaryFixed: "#31111D",
+    onTertiaryFixedVariant: "#633B48",
     stateHover: "rgba(29,27,32,0.08)",
     stateFocus: "rgba(29,27,32,0.10)",
     statePressed: "rgba(29,27,32,0.10)",
@@ -2194,7 +2462,7 @@ export const materialLightTheme = makeTheme({
     outlinedButtonBorder: "#79747E",
     chipSurface: "transparent",
     onChipSurface: "#49454F",
-    chipBorder: "#79747E",
+    chipBorder: "#CAC4D0",
     chipSelectedSurface: "#E8DEF8",
     onChipSelectedSurface: "#1D192B",
   },
@@ -2203,9 +2471,9 @@ export const materialLightTheme = makeTheme({
       home: [["#EADDFF", "#EADDFF"], "#6750A4"],
       study: [["#E8DEF8", "#E8DEF8"], "#625B71"],
       practice: [["#FFD8E4", "#FFD8E4"], "#7D5260"],
-      planning: [["#FFDAD6", "#FFDAD6"], "#BA1A1A"],
+      planning: [["#ECE6F0", "#ECE6F0"], "#625B71"],
       settings: [["#ECE6F0", "#ECE6F0"], "#49454F"],
-      ai: [["#D8C2FF", "#D8C2FF"], "#6750A4"],
+      ai: [["#EADDFF", "#EADDFF"], "#6750A4"],
     },
     "#21005D",
     "#49454F",
@@ -2581,7 +2849,7 @@ export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMa
     outlinedButtonBorder: "@android:color/system_neutral2_400",
     chipSurface: "transparent",
     onChipSurface: "@android:color/system_neutral2_200",
-    chipBorder: "@android:color/system_neutral2_400",
+    chipBorder: "@android:color/system_neutral2_700",
     chipSelectedSurface: "@android:color/system_accent2_700",
     onChipSelectedSurface: "@android:color/system_accent2_100",
     ctaSurface: "@android:color/system_accent1_200",
@@ -2633,7 +2901,7 @@ export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMa
     outlinedButtonBorder: "@android:color/system_neutral2_500",
     chipSurface: "transparent",
     onChipSurface: "@android:color/system_neutral2_700",
-    chipBorder: "@android:color/system_neutral2_500",
+    chipBorder: "@android:color/system_neutral2_100",
     chipSelectedSurface: "@android:color/system_accent2_100",
     onChipSelectedSurface: "@android:color/system_accent2_900",
     ctaSurface: "@android:color/system_accent1_600",
@@ -2644,6 +2912,95 @@ export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMa
     inverseOnSurface: "@android:color/system_neutral1_50",
     inversePrimary: "@android:color/system_accent1_200",
   },
+};
+
+/**
+ * Android 14+ (API 34) exact Material role resources. Unlike the
+ * API 31-33 tonal-palette approximation above, these are the
+ * system's own resolved roles (including the user's contrast
+ * setting), so surface-container steps and fixed roles do not
+ * collapse. Fixed roles intentionally have no dark/light suffix:
+ * they keep the same tone in both appearances.
+ */
+function exactAndroidRoles(appearance: "dark" | "light"): DynamicRoleMap {
+  const role = (name: string) => `@android:color/system_${name}_${appearance}`;
+  const fixed = (name: string) => `@android:color/system_${name}`;
+  return {
+    primary: role("primary"),
+    onPrimary: role("on_primary"),
+    primaryContainer: role("primary_container"),
+    onPrimaryContainer: role("on_primary_container"),
+    secondary: role("secondary"),
+    onSecondary: role("on_secondary"),
+    secondaryContainer: role("secondary_container"),
+    onSecondaryContainer: role("on_secondary_container"),
+    tertiary: role("tertiary"),
+    onTertiary: role("on_tertiary"),
+    tertiaryContainer: role("tertiary_container"),
+    onTertiaryContainer: role("on_tertiary_container"),
+    error: role("error"),
+    onError: role("on_error"),
+    errorContainer: role("error_container"),
+    onErrorContainer: role("on_error_container"),
+    background: role("background"),
+    onBackground: role("on_background"),
+    surface: role("surface"),
+    onSurface: role("on_surface"),
+    surfaceVariant: role("surface_variant"),
+    onSurfaceVariant: role("on_surface_variant"),
+    onSurfaceMuted: role("on_surface_variant"),
+    surfaceDim: role("surface_dim"),
+    surfaceBright: role("surface_bright"),
+    surfaceContainerLowest: role("surface_container_lowest"),
+    surfaceContainerLow: role("surface_container_low"),
+    surfaceContainer: role("surface_container"),
+    surfaceContainerHigh: role("surface_container_high"),
+    surfaceContainerHighest: role("surface_container_highest"),
+    surfaceElevated: role("surface_container"),
+    outline: role("outline"),
+    outlineVariant: role("outline_variant"),
+    divider: role("outline_variant"),
+    inverseSurface: role("inverse_surface"),
+    inverseOnSurface: role("inverse_on_surface"),
+    inversePrimary: role("inverse_primary"),
+    surfaceTint: role("primary"),
+    primaryFixed: fixed("primary_fixed"),
+    primaryFixedDim: fixed("primary_fixed_dim"),
+    onPrimaryFixed: fixed("on_primary_fixed"),
+    onPrimaryFixedVariant: fixed("on_primary_fixed_variant"),
+    secondaryFixed: fixed("secondary_fixed"),
+    secondaryFixedDim: fixed("secondary_fixed_dim"),
+    onSecondaryFixed: fixed("on_secondary_fixed"),
+    onSecondaryFixedVariant: fixed("on_secondary_fixed_variant"),
+    tertiaryFixed: fixed("tertiary_fixed"),
+    tertiaryFixedDim: fixed("tertiary_fixed_dim"),
+    onTertiaryFixed: fixed("on_tertiary_fixed"),
+    onTertiaryFixedVariant: fixed("on_tertiary_fixed_variant"),
+    islandSurface: role("surface_container"),
+    islandSelected: role("secondary_container"),
+    onIslandSelected: role("on_secondary_container"),
+    filledButton: role("primary"),
+    onFilledButton: role("on_primary"),
+    tonalButton: role("secondary_container"),
+    onTonalButton: role("on_secondary_container"),
+    onOutlinedButton: role("primary"),
+    outlinedButtonBorder: role("outline"),
+    onChipSurface: role("on_surface_variant"),
+    chipBorder: role("outline_variant"),
+    chipSelectedSurface: role("secondary_container"),
+    onChipSelectedSurface: role("on_secondary_container"),
+    ctaSurface: role("primary"),
+    onCtaSurface: role("on_primary"),
+    badgeSurface: role("secondary_container"),
+    onBadgeSurface: role("on_secondary_container"),
+    glassSurface: role("surface_container_highest"),
+    glassBorder: role("outline_variant"),
+    onGlass: role("on_surface"),
+  };
+}
+export const ANDROID_DYNAMIC_ROLES_EXACT: { dark: DynamicRoleMap; light: DynamicRoleMap } = {
+  dark: exactAndroidRoles("dark"),
+  light: exactAndroidRoles("light"),
 };
 
 /**

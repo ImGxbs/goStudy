@@ -2,6 +2,7 @@ import { DynamicColorIOS, PlatformColor } from "react-native";
 
 import {
   ANDROID_DYNAMIC_ROLES,
+  ANDROID_DYNAMIC_ROLES_EXACT,
   IOS_SYSTEM_ROLES,
   ONE_UI_DYNAMIC_ROLES,
   type ColorTokens,
@@ -70,9 +71,12 @@ export function applyDynamicColors(
       if (typeof platformVersion !== "number" || platformVersion < 31) return theme;
       const roles =
         mode === "material-you"
-          ? ANDROID_DYNAMIC_ROLES[theme.dark ? "dark" : "light"]
+          ? platformVersion >= 34
+            ? ANDROID_DYNAMIC_ROLES_EXACT[theme.dark ? "dark" : "light"]
+            : ANDROID_DYNAMIC_ROLES[theme.dark ? "dark" : "light"]
           : ONE_UI_DYNAMIC_ROLES[theme.dark ? "dark" : "light"];
-      return applyRoles(theme, roles);
+      const dynamic = applyRoles(theme, roles);
+      return mode === "material-you" ? applyDynamicAreas(dynamic) : dynamic;
     }
     // ios-system (Liquid Glass): tint family from UIColor system
     // colors, which adapt to light/dark and Increase Contrast.
@@ -127,6 +131,91 @@ export function applyReduceTransparency(theme: Theme, reduceTransparency: boolea
       blurIntensity: 0,
       ambientColors: [],
       ambientOpacity: 0,
+    },
+  };
+}
+
+/**
+ * Material area cards follow the wallpaper scheme as container /
+ * on-container pairs (never error for planning, never a static
+ * rainbow): home/ai primary, study secondary, practice tertiary,
+ * planning/settings neutral surface containers. Gradient stops stay
+ * static because Material renders flat tonal surfaces; the dynamic
+ * container/on/accent values are plain RN colors.
+ */
+function applyDynamicAreas(theme: Theme): Theme {
+  const c = theme.colors;
+  const area = (
+    base: Theme["areas"]["home"],
+    container: string,
+    onContainer: string,
+    onContainerMuted: string,
+    accent: string,
+  ) => ({
+    ...base,
+    container,
+    onContainer,
+    onContainerMuted,
+    accent,
+    glassSurface: c.surfaceContainerHighest,
+    glassBorder: c.outlineVariant,
+    decorative: onContainer,
+  });
+  return {
+    ...theme,
+    subjectPalette: [
+      c.primary,
+      c.secondary,
+      c.tertiary,
+      c.primary,
+      c.secondary,
+      c.tertiary,
+      c.primary,
+      c.secondary,
+    ],
+    areas: {
+      home: area(
+        theme.areas.home,
+        c.primaryContainer,
+        c.onPrimaryContainer,
+        c.onPrimaryContainer,
+        c.primary,
+      ),
+      study: area(
+        theme.areas.study,
+        c.secondaryContainer,
+        c.onSecondaryContainer,
+        c.onSecondaryContainer,
+        c.secondary,
+      ),
+      practice: area(
+        theme.areas.practice,
+        c.tertiaryContainer,
+        c.onTertiaryContainer,
+        c.onTertiaryContainer,
+        c.tertiary,
+      ),
+      planning: area(
+        theme.areas.planning,
+        c.surfaceContainerHigh,
+        c.onSurface,
+        c.onSurfaceVariant,
+        c.secondary,
+      ),
+      settings: area(
+        theme.areas.settings,
+        c.surfaceContainerHigh,
+        c.onSurface,
+        c.onSurfaceVariant,
+        c.onSurfaceVariant,
+      ),
+      ai: area(
+        theme.areas.ai,
+        c.primaryContainer,
+        c.onPrimaryContainer,
+        c.onPrimaryContainer,
+        c.primary,
+      ),
     },
   };
 }

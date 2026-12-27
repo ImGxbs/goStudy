@@ -52,13 +52,13 @@ describe("M11 golden-path invariants", () => {
       expect(responderHeight, theme.id).toBeGreaterThanOrEqual(48);
     }
     expect(read("src/components/app-button.tsx")).toContain(
-      "minHeight: theme.components.buttonHeight",
+      "minHeight: buttonHeight",
     );
     expect(read("src/components/app-button.tsx")).toContain("hitSlop={Math.max(0, (48 -");
     expect(read("src/components/chip.tsx")).toContain("theme.components.chipHeight");
     expect(read("src/components/chip.tsx")).toContain("hitSlop={");
     // Direction A: nav rows read the 56dp floor from RHYTHM.
-    expect(read("src/components/list-row.tsx")).toContain("minHeight: RHYTHM.navRowHeight");
+    expect(read("src/components/list-row.tsx")).toContain("RHYTHM.navRowHeight");
     expect(read("src/components/ui-rhythm.ts")).toContain("navRowHeight: 75");
     expect(read("src/components/text-field.tsx")).toContain("minHeight: 56");
     expect(read("src/components/learning/shared.tsx")).toContain("minHeight: 59");

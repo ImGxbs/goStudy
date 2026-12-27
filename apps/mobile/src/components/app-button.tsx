@@ -30,6 +30,9 @@ interface AppButtonProps {
    * mid-word in a narrow button.
    */
   compact?: boolean | undefined;
+  /** M3 Expressive button size (XS 32 / S 40 / M 56 / L 96 / XL 136). */
+  size?: "xs" | "s" | "m" | "l" | "xl" | undefined;
+  shape?: "round" | "square" | undefined;
   testID?: string | undefined;
 }
 
@@ -56,6 +59,8 @@ export const AppButton = memo(function AppButton({
   accessibilityHint,
   accessibilityLabel,
   compact = false,
+  size,
+  shape = "round",
   testID,
 }: AppButtonProps) {
   const theme = useTheme();
@@ -123,6 +128,10 @@ export const AppButton = memo(function AppButton({
         // print gradient (brandGradientEnabled is default-only).
         { ...palette, border: theme.colors.glassBorder }
       : palette;
+  const expressive = theme.components.expressive;
+  const buttonHeight =
+    expressive && size ? theme.components.buttonSizes[size] : theme.components.buttonHeight;
+  const labelSize = expressive && size ? { xs: 14, s: 14, m: 16, l: 22, xl: 28 }[size] : null;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -130,12 +139,18 @@ export const AppButton = memo(function AppButton({
           // Per-theme geometry token: print 56, MD3 40 (labelLarge),
           // One UI 52, Liquid Glass 50, minimalist 48. Heights
           // under 48 keep the touch target via hitSlop below.
-          minHeight: theme.components.buttonHeight,
+          minHeight: buttonHeight,
           justifyContent: "center",
           alignItems: "center",
           paddingHorizontal: narrow ? theme.spacing.xs : theme.components.buttonPaddingHorizontal,
           paddingVertical: theme.spacing.sm,
-          borderRadius: theme.shape.button,
+          borderRadius: expressive
+            ? pressed
+              ? theme.components.buttonPressedRadius
+              : selected || shape === "square"
+                ? theme.components.buttonSquareRadius
+                : theme.shape.button
+            : theme.shape.button,
           borderCurve: theme.effects.cornerCurve,
           backgroundColor: effectivePalette.bg,
           borderWidth: 1,
@@ -157,11 +172,11 @@ export const AppButton = memo(function AppButton({
           // Liquid Glass 17/600, minimalist 15/600.
           fontSize: narrow
             ? typography.label
-            : typography.label * (theme.components.buttonLabelSize / 14),
+            : (labelSize ?? typography.label * (theme.components.buttonLabelSize / 14)),
           lineHeight:
             (narrow
               ? typography.label
-              : typography.label * (theme.components.buttonLabelSize / 14)) *
+              : (labelSize ?? typography.label * (theme.components.buttonLabelSize / 14))) *
             typography.lineHeightMultiplier,
           fontWeight: theme.components.buttonLabelWeight,
           letterSpacing: typography.letterSpacingLabel,
@@ -170,7 +185,20 @@ export const AppButton = memo(function AppButton({
           minWidth: 0,
         },
       }),
-    [theme, typography, narrow, effectivePalette.bg, effectivePalette.fg, effectivePalette.border],
+    [
+      theme,
+      typography,
+      narrow,
+      effectivePalette.bg,
+      effectivePalette.fg,
+      effectivePalette.border,
+      buttonHeight,
+      labelSize,
+      pressed,
+      selected,
+      shape,
+      expressive,
+    ],
   );
   return (
     <Pressable
@@ -188,7 +216,7 @@ export const AppButton = memo(function AppButton({
       android_ripple={
         theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
       }
-      hitSlop={Math.max(0, (48 - theme.components.buttonHeight) / 2)}
+      hitSlop={Math.max(0, (48 - buttonHeight) / 2)}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
@@ -218,13 +246,13 @@ export const AppButton = memo(function AppButton({
               />
             </>
           ) : null}
-          {pressed && theme.components.stateLayer && !disabled ? (
+          {pressed && theme.components.stateLayer && !expressive && !disabled ? (
             <View
               style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.statePressed }]}
               pointerEvents="none"
             />
           ) : null}
-          <PressGlow press={press} color={effectivePalette.fg} />
+          {expressive ? null : <PressGlow press={press} color={effectivePalette.fg} />}
           <View style={styles.row}>
             {busy ? (
               <StatusMark status={LOADING_STATUS} label={label} size={22} />

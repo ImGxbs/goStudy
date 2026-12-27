@@ -48,7 +48,7 @@ export function Segmented<T extends string>({
     if (!selectedLayout) return;
     const config = reduced
       ? { duration: 100, useNativeDriver: false }
-      : { friction: 7, tension: 150, useNativeDriver: false };
+      : { ...theme.motion.scheme.spatialFast, useNativeDriver: false };
     const animations = [
       reduced
         ? Animated.timing(thumbX, { toValue: selectedLayout.x, ...config })
@@ -59,7 +59,7 @@ export function Segmented<T extends string>({
     ];
     animations.forEach((a) => a.start());
     return () => animations.forEach((a) => a.stop());
-  }, [reduced, selectedLayout, thumbWidth, thumbX]);
+  }, [reduced, selectedLayout, thumbWidth, thumbX, theme]);
   const styles = StyleSheet.create({
     // Transparent over the ambient glass background; explicit theme
     // background elsewhere so no default-white layer shows under chips.
@@ -195,7 +195,7 @@ function Segment<T extends string>({
     label: {
       color: fg,
       fontSize: typography.label,
-      fontWeight: "500",
+      fontWeight: selected && theme.components.expressive ? "700" : "500",
       letterSpacing: typography.letterSpacingLabel,
     },
   });
@@ -220,7 +220,9 @@ function Segment<T extends string>({
       onLayout={(event) => onLayout(event.nativeEvent.layout.x, event.nativeEvent.layout.width)}
     >
       <View style={styles.segment}>
-        {pressed ? <View style={styles.stateLayer} pointerEvents="none" /> : null}
+        {pressed && !theme.components.expressive ? (
+          <View style={styles.stateLayer} pointerEvents="none" />
+        ) : null}
         {selected ? <Icon name="check" size={18} color={fg} /> : null}
         {option.icon && !selected ? <Icon name={option.icon} size={18} color={fg} /> : null}
         <Text style={styles.label}>{option.label}</Text>

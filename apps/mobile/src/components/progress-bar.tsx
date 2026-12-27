@@ -59,7 +59,15 @@ export const ProgressBar = memo(function ProgressBar({
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
-      style={[styles.track, { backgroundColor: theme.colors.surfaceVariant }]}
+      style={[
+        styles.track,
+        {
+          height: theme.components.progressTrackHeight,
+          backgroundColor: theme.components.expressive
+            ? theme.colors.secondaryContainer
+            : theme.colors.surfaceVariant,
+        },
+      ]}
     >
       <Animated.View style={[styles.fill, { transform: [{ scaleX: animated }] }]}>
         {color || !theme.effects.brandGradientEnabled ? (
@@ -75,6 +83,20 @@ export const ProgressBar = memo(function ProgressBar({
           />
         )}
       </Animated.View>
+      {theme.components.expressive && clamped > 0 && clamped < 1 ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            right: 0,
+            top: 0,
+            width: 4,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: color ?? theme.colors.primary,
+          }}
+        />
+      ) : null}
     </View>
   );
 });

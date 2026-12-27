@@ -292,3 +292,62 @@ label sizes/weights, switch style, state-layer flag).
 - **Switches**: toggle rows render the authentic switch per
   system (One UI pill, MD3 52x32 with check thumb, iOS green,
   minimalist flat); the print theme keeps its text-only row.
+
+## Material 3 Expressive (2026-12-26)
+
+Gabriel required Material at Google's own criterion: real Material 3
+Expressive, researched first from design.google (expressive research),
+m3.material.io (get-started, usability/applying, component specs) and
+Android Developers (Compose Material 3, Typography/Shapes, R.color).
+Expressive is an expansion of M3, not a new system. Research findings
+that drive the implementation: 46 studies / 18k+ participants; color,
+shape, size, motion and containment guide attention (key elements found
+up to 4x faster); hero moments stay rare (1-2 per product); breaking
+familiar patterns hurts usability.
+
+Implemented token-first (`components.expressive`, only Material themes;
+other themes keep prior tokens/motion):
+
+- **Color:** semantic roles only, incl. fixed roles, onBackground and
+  surfaceTint. Android 14+ uses the system's exact role resources
+  (`system_primary_dark`, `system_surface_container_high_light`, fixed
+  roles unsuffixed, user contrast included); Android 12-13 keeps the
+  documented tonal-palette approximation. Area cards are dynamic
+  container/on-container pairs (home/ai primary, study secondary,
+  practice tertiary, planning/settings neutral surface containers —
+  never error). Subject accents rotate primary/secondary/tertiary.
+- **Type:** 15 baseline + 15 emphasized roles (same size/line-height,
+  one weight step up, never 800), Roboto voice. Question reading scale
+  unchanged (stem 16-18sp).
+- **Shape:** none 0 / 4 / 8 / 12 / 16 / largeIncreased 20 / 28 /
+  extraLargeIncreased 32 / extraExtraLarge 48 / full. Card 12, hero 32,
+  filter chip 12 -> full when selected. The 35-shape library is not
+  sprayed over reading surfaces.
+- **Motion physics:** spatial fast/default/slow (zeta .6/.8/.8,
+  stiffness 800/380/200, may overshoot) and effects fast/default/slow
+  (zeta 1.0, stiffness 3800/1600/800, never overshoot), converted to RN
+  spring damping coefficients at mass 1. No jelly/glow/squash in
+  Material; shape morph + ripple/state layer carry press feedback
+  (ripple is the state layer, no duplicate overlay).
+- **Components:** buttons XS/S/M/L/XL 32/40/56/96/136, small default
+  with 16dp padding, round/square + pressed/selected morph; Responder
+  stays above the island as a filled medium 56dp button; chips
+  outlineVariant + morph; connected segmented control with spatial-fast
+  thumb; segmented lists (inner 4 / outer 16, selected
+  primaryContainer); switch 52x32, handle 16 off / 24 on / 28 pressed;
+  expressive filled text field (surfaceContainer, fully rounded, no
+  active indicator, label onSurfaceVariant); progress 4dp,
+  secondaryContainer track + stop indicator; standard icon buttons
+  40dp container / 48dp target, square when selected, 8dp pressed.
+- **Navigation adaptation (approved, not stock):** Gabriel's wide tonal
+  island and full-segment indicator covering icon + label stay. Active
+  label is emphasized in `secondary`, inactive label medium in
+  onSurfaceVariant, filled active icon, spatial-fast indicator, ripple
+  per tab.
+
+Limits / device proof still required: Roboto resolution on the Galaxy
+S24+ (One UI Sans must not silently win), exact dynamic roles and
+wallpaper changes, light/dark, large font/TalkBack/reduced motion,
+60/90/120Hz and a weak phone, question surfaces without regression.
+Icons remain MaterialCommunityIcons, not variable Material Symbols.
+No push/build without Gabriel's explicit approval.

@@ -65,13 +65,14 @@ colors:
     error-container: "#68152A"
     on-error-container: "#FFCAD2"
   areas:
-    home:     { gradient: ["#075985", "#1E3A8A"], accent: "#7DD3FC", on-container-muted: "#7DD3FC" }
-    study:    { gradient: ["#047857", "#065F46"], accent: "#6EE7B7", on-container-muted: "#C1F5E0" }
+    home: { gradient: ["#075985", "#1E3A8A"], accent: "#7DD3FC", on-container-muted: "#7DD3FC" }
+    study: { gradient: ["#047857", "#065F46"], accent: "#6EE7B7", on-container-muted: "#C1F5E0" }
     practice: { gradient: ["#BE185D", "#831843"], accent: "#F9A8D4", on-container-muted: "#FCD4EA" }
     planning: { gradient: ["#C2410C", "#7C2D12"], accent: "#FDBA74", on-container-muted: "#FEEDDB" }
     settings: { gradient: ["#0F766E", "#134E4A"], accent: "#5EEAD4", on-container-muted: "#B7F6EC" }
-    ai:       { gradient: ["#6D28D9", "#4C1D95"], accent: "#C4B5FD", on-container-muted: "#D3C8FE" }
-  subject-palette: ["#7DD3FC", "#6EE7B7", "#FDBA74", "#F9A8D4", "#C4B5FD", "#5EEAD4", "#FF8C00", "#FF2D96"]
+    ai: { gradient: ["#6D28D9", "#4C1D95"], accent: "#C4B5FD", on-container-muted: "#D3C8FE" }
+  subject-palette:
+    ["#7DD3FC", "#6EE7B7", "#FDBA74", "#F9A8D4", "#C4B5FD", "#5EEAD4", "#FF8C00", "#FF2D96"]
 typography:
   font-family: "NotoSans"
   font-files: "apps/mobile/assets/fonts/ (Regular, Medium, SemiBold, Bold; embutida, offline)"
@@ -113,7 +114,19 @@ effects:
   shadow-opacity: 0
 motion:
   duration-ms: { instant: 100, short: 150, medium: 300, long: 500, celebration: 450 }
-  intent-ms: { press: 100, selection: 180, feedback: 300, shake: 250, card: 300, flip: 320, entrance: 240, transition: 260, ambient: 1600, celebration: 520 }
+  intent-ms:
+    {
+      press: 100,
+      selection: 180,
+      feedback: 300,
+      shake: 250,
+      card: 300,
+      flip: 320,
+      entrance: 240,
+      transition: 260,
+      ambient: 1600,
+      celebration: 520,
+    }
   curves:
     one-ui: [0.22, 0.25, 0, 1]
     emphasized: [0.2, 0, 0, 1]
@@ -183,7 +196,7 @@ nunca culpa, nunca vende.
   Acompanha a taxa da tela (60/90/120Hz+), degrada efeito em aparelho
   fraco em vez de travar, só transform/opacity no driver nativo.
 - **Temas mudam aparência apenas** — hierarquia, navegação e comportamento
-  fixos. Liquid Glass translúcido real, Material 3 tonal fiel, One UI
+  fixos. Liquid Glass translúcido real, Material 3 Expressive fiel ao critério Google (ver docs/THEMING.md), One UI
   squircle, Minimalista plano; o monograma não muda em nenhum.
 
 ## Voz

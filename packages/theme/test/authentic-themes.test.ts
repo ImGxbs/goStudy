@@ -73,11 +73,13 @@ describe("authentic themes: no print leak (slice 4)", () => {
     expect(liquidGlassTheme.effects.blurIntensity).toBeGreaterThan(0);
   });
 
-  it("font is per theme: Noto Sans only in the print theme, System elsewhere", () => {
+  it("font is per theme: Noto Sans print, Roboto Material, System elsewhere", () => {
     expect(initialDarkTheme.typography.fontFamily).toBe("NotoSans");
     for (const theme of themes) {
       if (theme.id === initialDarkTheme.id) continue;
-      expect(theme.typography.fontFamily, theme.id).toBe("System");
+      expect(theme.typography.fontFamily, theme.id).toBe(
+        theme.id.startsWith("material-") ? "Roboto" : "System",
+      );
     }
   });
 
@@ -119,12 +121,12 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
     });
   });
 
-  it("Material geometry is MD3: button 40/labelLarge, chip 32 outlined, island 68 capsule full-segment", () => {
+  it("Material geometry is M3 Expressive: button 40/labelLarge, chip 32 outlined, island 68 capsule full-segment", () => {
     for (const theme of [materialDarkTheme, materialLightTheme]) {
       expect(theme.components).toMatchObject({
         dynamicColor: "material-you",
         buttonHeight: 40,
-        buttonPaddingHorizontal: 24,
+        buttonPaddingHorizontal: 16,
         buttonLabelSize: 14,
         buttonLabelWeight: "500",
         chipHeight: 32,
@@ -135,7 +137,7 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
         islandMinHeight: 68,
         islandPadding: 6,
         tabMinHeight: 56,
-        navigationIconSize: 23,
+        navigationIconSize: 24,
         navigationIconSlotHeight: 32,
         screenMargin: 16,
         stateLayer: true,
@@ -143,8 +145,8 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
       });
       // Symmetric capsule corners, never the asymmetric 28dp bar.
       expect(theme.shape.island).toBe(999);
-      expect(theme.shape.chip).toBe(8);
-      expect(theme.shape.card).toBe(16);
+      expect(theme.shape.chip).toBe(12);
+      expect(theme.shape.card).toBe(12);
       expect(theme.effects.stateLayerOpacity.pressed).toBe(0.1);
     }
   });
