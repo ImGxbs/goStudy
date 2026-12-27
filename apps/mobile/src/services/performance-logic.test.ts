@@ -7,7 +7,11 @@ import {
   evolutionBuckets,
   examTrend,
   levelState,
+  moduleCoverage,
   overallAccuracy,
+  performancePeriod,
+  rankAccuracyGroups,
+  subjectReading,
   pickRecommendation,
   recommendations,
   retentionStats,
@@ -137,6 +141,111 @@ describe("weak points", () => {
     ];
     const [point] = weakPoints(attempts, "subject", NOW);
     expect(point?.improvement).toBeCloseTo(0.75);
+  });
+});
+
+describe("Desempenho A+ period summary", () => {
+  it("period numbers only count attempts inside the window; trend needs evidence on both sides", () => {
+    const attempts: AttemptFact8[] = [
+      // Previous 30d window (before 2026-11-22): 2/10 correct.
+      ...Array.from({ length: 10 }, (_, i) =>
+        attempt({
+          answeredAt: "2026-11-10T12:00:00.000Z",
+          isCorrect: i < 2,
+          score: i < 2 ? 1 : 0,
+        }),
+      ),
+      // Current 30d window: 8/10 correct.
+      ...Array.from({ length: 10 }, (_, i) => attempt({ isCorrect: i < 8, score: i < 8 ? 1 : 0 })),
+      // Outside both windows: never counted.
+      attempt({ answeredAt: "2026-01-10T12:00:00.000Z", isCorrect: false, score: 0 }),
+    ];
+    const period = performancePeriod(attempts, NOW, 30, {
+      exams: [
+        {
+          finishedAt: "2026-12-20T12:00:00.000Z",
+          score: 0.7,
+          correctCount: 7,
+          totalQuestions: 10,
+          name: "Simulado",
+        },
+        {
+          finishedAt: "2026-10-01T12:00:00.000Z",
+          score: 0.4,
+          correctCount: 4,
+          totalQuestions: 10,
+          name: "Antigo",
+        },
+      ],
+      reviews: [
+        { reviewedAt: "2026-12-21T12:00:00.000Z", grade: "good" },
+        { reviewedAt: "2026-10-01T12:00:00.000Z", grade: "again" },
+      ],
+    });
+    expect(period.examTrend).toMatchObject({ finished: 1, averageScore: 0.7 });
+    expect(period.retention).toMatchObject({ reviews: 1, retention: 1 });
+    expect(period.overall).toMatchObject({ answered: 10, correct: 8, accuracy: 0.8 });
+    expect(period.trend).toBeCloseTo(0.6);
+    expect(period.bySubject[0]).toMatchObject({ key: "math", answered: 10 });
+
+    // 7d window has current answers but no previous-window evidence.
+    const week = performancePeriod(attempts, NOW, 7);
+    expect(week.overall.answered).toBe(10);
+    expect(week.trend).toBeNull();
+  });
+
+  it("ranking keeps low-evidence groups out; reading names strongest/weakest only with evidence", () => {
+    const attempts: AttemptFact8[] = [
+      ...Array.from({ length: 10 }, (_, i) =>
+        attempt({ subjectId: "port", moduleId: "interp", isCorrect: i < 9, score: i < 9 ? 1 : 0 }),
+      ),
+      ...Array.from({ length: 10 }, (_, i) => attempt({ isCorrect: i < 4, score: i < 4 ? 1 : 0 })),
+      ...Array.from({ length: 3 }, () =>
+        attempt({ subjectId: "bio", moduleId: "cells", isCorrect: false, score: 0 }),
+      ),
+    ];
+    const period = performancePeriod(attempts, NOW, 30, {
+      exams: [
+        {
+          finishedAt: "2026-12-20T12:00:00.000Z",
+          score: 0.7,
+          correctCount: 7,
+          totalQuestions: 10,
+          name: "Simulado",
+        },
+        {
+          finishedAt: "2026-10-01T12:00:00.000Z",
+          score: 0.4,
+          correctCount: 4,
+          totalQuestions: 10,
+          name: "Antigo",
+        },
+      ],
+      reviews: [
+        { reviewedAt: "2026-12-21T12:00:00.000Z", grade: "good" },
+        { reviewedAt: "2026-10-01T12:00:00.000Z", grade: "again" },
+      ],
+    });
+    expect(period.examTrend).toMatchObject({ finished: 1, averageScore: 0.7 });
+    expect(period.retention).toMatchObject({ reviews: 1, retention: 1 });
+    const { ranked, lowEvidence } = rankAccuracyGroups(period.bySubject, NOW);
+    expect(ranked.map((group) => group.key)).toEqual(["math", "port"]);
+    expect(lowEvidence.map((group) => group.key)).toEqual(["bio"]);
+    const reading = subjectReading(period.bySubject);
+    expect(reading.strongest?.key).toBe("port");
+    expect(reading.weakest?.key).toBe("math");
+    expect(subjectReading([])).toEqual({ strongest: null, weakest: null });
+  });
+
+  it("module coverage counts started/completed honestly", () => {
+    expect(
+      moduleCoverage([
+        { lessonsTotal: 8, lessonsCompleted: 8 },
+        { lessonsTotal: 5, lessonsCompleted: 2 },
+        { lessonsTotal: 4, lessonsCompleted: 0 },
+        { lessonsTotal: 0, lessonsCompleted: 0 },
+      ]),
+    ).toEqual({ total: 3, started: 2, completed: 1, inProgress: 1, notStarted: 1 });
   });
 });
 

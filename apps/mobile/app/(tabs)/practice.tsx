@@ -149,6 +149,10 @@ export default function PracticeScreen() {
     keyword?: string;
     resume?: string;
     start?: string;
+    /** Progresso A+C: fresh-session nonce so a hero tap always
+     * starts a new session, even if this tab kept the old one. */
+    nonce?: string;
+    count?: string;
     kind?: string;
   }>();
   // M8-lite: cached snapshot first (per profile), versioned loads —
@@ -239,7 +243,11 @@ export default function PracticeScreen() {
     // render real local data still skeleton until it lands.
     if (section === null) {
       return (
-        <Screen transitionKey={section ?? "hub"} title={t("practice.title")} subtitle={t("practice.body")}>
+        <Screen
+          transitionKey={section ?? "hub"}
+          title={t("practice.title")}
+          subtitle={t("practice.body")}
+        >
           <PracticeModes
             data={null}
             onChanged={onChanged}
@@ -567,6 +575,7 @@ export default function PracticeScreen() {
           ) : null}
           {section === "daily" ? (
             <PracticeModes
+              key={moduleParams.nonce}
               data={data}
               onChanged={onChanged}
               onOpenTools={() => open("tools")}
@@ -578,6 +587,7 @@ export default function PracticeScreen() {
           ) : null}
           {section === "fixation" ? (
             <PracticeModes
+              key={moduleParams.nonce}
               data={data}
               onChanged={onChanged}
               onOpenTools={() => open("tools")}
@@ -585,6 +595,8 @@ export default function PracticeScreen() {
                 router.navigate({ pathname: "/study", params: { section: "catalog" } })
               }
               autoStartFixationSubjectId={moduleParams.moduleSubjectId ?? null}
+              autoStartFixationTopicId={moduleParams.moduleTopicId ?? null}
+              autoStartFixationCount={moduleParams.count === "5" ? 5 : undefined}
             />
           ) : null}
           {section === "knowledge" ? (
@@ -608,6 +620,7 @@ export default function PracticeScreen() {
           ) : null}
           {section === "flashcards" ? (
             <FlashcardsSection
+              key={moduleParams.nonce}
               data={data}
               run={run}
               onChanged={onChanged}

@@ -1,7 +1,8 @@
 /**
- * Progresso tab (declutter, Gabriel approved 2026-12-22; formerly
- * the Planejamento tab, Stage 7): Desempenho first, then Agenda /
- * Pomodoro / Metas / Tarefas; Sessões, Lembretes, the next-module
+ * Progresso tab (A+C mix, Gabriel approved 2026-12-27; formerly
+ * the Planejamento tab, Stage 7): corrective hero of today +
+ * week + level/achievements + milestone, Agenda / Pomodoro /
+ * Metas / Tarefas in one thin row; Sessões, Lembretes, the next-module
  * suggestion and Configurações live behind a discreet "Mais" toggle.
  * All data is real local SQLite data via planning-service; the
  * timer display derives from persisted timestamps, so backgrounding
@@ -16,9 +17,9 @@
  * by-subject). Editing a task from the agenda opens the tasks
  * section where the form lives. Timer/notification logic unchanged.
  */
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, StyleSheet, Vibration, View } from "react-native";
+import { Alert, AppState, Pressable, StyleSheet, Vibration, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -73,7 +74,6 @@ import {
   type PlanningData,
 } from "../../services/planning-service";
 import { loadPerformanceData, type PerformanceData } from "../../services/performance-service";
-import { getLearningStats } from "../../services/learning-service";
 import { AgendaPlanLine } from "../retention/retention-cards";
 import {
   expandTaskOccurrences,
@@ -86,7 +86,11 @@ import {
   saveOccurrenceEdit,
   setOccurrenceDone,
 } from "../../refinement/refinement2d-service";
-import { PerformanceSection, ProgressPrintHub } from "../performance/performance-section";
+import {
+  PerformanceSection,
+  type PerformanceDestination,
+} from "../performance/performance-section";
+import { ProgressAcHub } from "../performance/progress-ac-hub";
 import { FocusEntryCard } from "../refinement/slice-c-cards";
 import { BackupReminderCard } from "../refinement/slice-d-cards";
 import { ExamGoalSection } from "../refinement/exam-goal";
@@ -174,7 +178,20 @@ export function PlanningScreen() {
   ] as const);
   const [data, setData] = useState<PlanningData | null>(null);
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
-  const [flashcardsReviewed, setFlashcardsReviewed] = useState<number | null>(null);
+  // Which Desempenho page is showing (null = summary). Owned here
+  // so entry points that name a destination — the hub's Conquistas
+  // card, Home's achievement notice (?destination=achievements) —
+  // land straight on it instead of the summary (Gabriel,
+  // 2026-12-27). Leaving the section clears the aux param, and
+  // opening the summary explicitly resets this to null.
+  const [performanceDestination, setPerformanceDestination] =
+    useState<PerformanceDestination | null>(null);
+  const routeParams = useLocalSearchParams<{ destination?: string }>();
+  useEffect(() => {
+    if (section === "performance" && routeParams.destination === "achievements") {
+      setPerformanceDestination("achievements");
+    }
+  }, [section, routeParams.destination]);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const runningRef = useRef(false);
@@ -232,11 +249,6 @@ export function PlanningScreen() {
   const reload = useCallback(async () => {
     void loadPerformanceData()
       .then(setPerformance)
-      .catch(() => undefined);
-    void getLearningStats()
-      .then((stats) =>
-        setFlashcardsReviewed(stats ? Math.max(0, stats.flashcards - stats.newFlashcards) : null),
-      )
       .catch(() => undefined);
     let result: PlanningData | null;
     try {
@@ -717,6 +729,32 @@ export function PlanningScreen() {
     // Row text must shrink/wrap beside the icon, never push past
     // the card edge at large font scales.
     noticeText: { flex: 1 },
+    // Progresso A+C: planning tools as one thin row of real
+    // >=48dp targets under the milestone, not four equal rows.
+    toolsRow: { flexDirection: "row", gap: theme.spacing.sm },
+    tool: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 52,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+      paddingHorizontal: 4,
+      paddingVertical: theme.spacing.sm,
+      borderRadius: theme.shape.card,
+      borderCurve: theme.effects.cornerCurve,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      borderWidth: theme.effects.cardBorderWidth,
+      borderColor: theme.effects.translucent
+        ? theme.colors.glassBorder
+        : theme.colors.outlineVariant,
+    },
+    toolText: {
+      color: theme.colors.onSurface,
+      fontSize: typography.caption + 1,
+      fontWeight: "700",
+      textAlign: "center",
+    },
   });
 
   const confirmDelete = (body: string, onConfirm: () => Promise<void>) => {
@@ -932,7 +970,6 @@ export function PlanningScreen() {
   const phasePulseKey = [timer.phase, timer.cycle, timer.status].join("-");
   const pendingTasks = data.tasks.filter((task) => task.status !== "done").length;
   const timerMeta = `${statusLabel} · ${formatClock(clockMs)}`;
-  const agendaSubtitle = `${t("planning.viewDay")} · ${t("planning.viewWeek")}`;
   const tasksMeta = t("planning.pendingCount", { count: pendingTasks });
   const goalsMeta = t("planning.goalsCount", { count: data.goals.length });
   const phaseTotalMinutes =
@@ -1580,50 +1617,62 @@ export function PlanningScreen() {
 
         {section === null ? (
           <>
-            {/* Print fold: week hero + 2x2 stats + próximo marco. */}
-            <ProgressPrintHub
+            {/* Progresso A+C (Gabriel approved the mix 2026-12-27):
+                corrective hero + week + level/achievements +
+                milestone; tools in one thin row below. */}
+            <ProgressAcHub
               performance={performance}
-              flashcardsReviewed={flashcardsReviewed}
-              onOpenPerformance={() => open("performance")}
+              onOpenPerformance={() => {
+                setPerformanceDestination(null);
+                open("performance");
+              }}
+              onOpenAchievements={() => {
+                setPerformanceDestination("achievements");
+                open("performance");
+              }}
             />
-            {/* Below the print fold: the real hub rows. */}
-            <View style={{ gap: 13 }}>
-              <FeatureCard
-                variant="row"
-                area={theme.areas.home}
-                icon="calendar-month-outline"
-                title={t("planning.agendaTitle")}
-                subtitle={agendaSubtitle}
-                meta={formatDay(anchor)}
-                onPress={() => open("agenda")}
-              />
-              <FeatureCard
-                variant="row"
-                area={theme.areas.planning}
-                icon="timer-outline"
-                title={t("planning.timerTitle")}
-                subtitle={phaseLabel}
-                meta={timerMeta}
-                onPress={() => open("timer")}
-              />
-              <FeatureCard
-                variant="row"
-                area={theme.areas.ai}
-                icon="target"
-                title={t("planning.goalsTitle")}
-                subtitle={t("planning.newGoal")}
-                meta={goalsMeta}
-                onPress={() => open("goals")}
-              />
-              <FeatureCard
-                variant="row"
-                area={theme.areas.study}
-                icon="format-list-checks"
-                title={t("planning.tasksTitle")}
-                subtitle={t("planning.newTask")}
-                meta={tasksMeta}
-                onPress={() => open("tasks")}
-              />
+            <View style={ui.toolsRow}>
+              {(
+                [
+                  {
+                    section: "agenda",
+                    icon: "calendar-month-outline",
+                    title: t("planning.agendaTitle"),
+                    meta: formatDay(anchor),
+                  },
+                  {
+                    section: "timer",
+                    icon: "timer-outline",
+                    title: t("planning.timerTitle"),
+                    meta: timerMeta,
+                  },
+                  {
+                    section: "goals",
+                    icon: "target",
+                    title: t("planning.goalsTitle"),
+                    meta: goalsMeta,
+                  },
+                  {
+                    section: "tasks",
+                    icon: "format-list-checks",
+                    title: t("planning.tasksTitle"),
+                    meta: tasksMeta,
+                  },
+                ] as const
+              ).map((tool) => (
+                <Pressable
+                  key={tool.section}
+                  onPress={() => open(tool.section)}
+                  accessibilityRole="button"
+                  accessibilityLabel={[tool.title, tool.meta].join(". ")}
+                  style={({ pressed }) => [ui.tool, pressed ? { opacity: 0.75 } : null]}
+                >
+                  <Icon name={tool.icon} size={20} color={theme.colors.onSurfaceMuted} />
+                  <Text style={ui.toolText} numberOfLines={2}>
+                    {tool.title}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
             {/* Everything else behind a discreet "Mais" toggle. */}
             <AppButton
@@ -2139,7 +2188,11 @@ export function PlanningScreen() {
             {section === "exam-goal" ? <ExamGoalSection /> : null}
             {section === "performance" ? (
               performance ? (
-                <PerformanceSection data={performance} />
+                <PerformanceSection
+                  data={performance}
+                  destination={performanceDestination}
+                  onDestinationChange={setPerformanceDestination}
+                />
               ) : (
                 <Card>
                   <Text style={styles.body}>{t("profiles.loading")}</Text>

@@ -46,7 +46,13 @@ import {
   type QuestionCandidate,
 } from "@study-platform/discovery";
 
-import { FIXATION_COUNT, FIXATION_QUOTA, quotaDeficit, type PracticeMode } from "./practice-logic";
+import {
+  FIXATION_COUNT,
+  FIXATION_SHORT_COUNT,
+  fixationQuotaFor,
+  quotaDeficit,
+  type PracticeMode,
+} from "./practice-logic";
 import { seedCountKey } from "./seed-count-logic";
 
 /* Fixação loading-loop fix (2026-12-23, external ETEC user) -------
@@ -91,11 +97,12 @@ export const FIXATION_AI_SKIP_AT = 5;
  */
 export function planFixationNeeds(
   drawn: readonly { difficulty: Difficulty }[],
-  options: { relaxHard?: boolean } = {},
+  options: { relaxHard?: boolean; count?: number | undefined } = {},
 ): { difficulty: Difficulty; count: number }[] {
-  const missing = Math.max(0, FIXATION_COUNT - drawn.length);
+  const target = options.count === FIXATION_SHORT_COUNT ? FIXATION_SHORT_COUNT : FIXATION_COUNT;
+  const missing = Math.max(0, target - drawn.length);
   if (missing === 0) return [];
-  const deficit = quotaDeficit(drawn, FIXATION_QUOTA);
+  const deficit = quotaDeficit(drawn, fixationQuotaFor(target));
   const needs: { difficulty: Difficulty; count: number }[] = [];
   let left = missing;
   for (const difficulty of ["easy", "medium", "hard"] as Difficulty[]) {
@@ -117,8 +124,16 @@ export function planFixationNeeds(
  * the session. At have + allowance >= 10 the single capped AI
  * question is exactly the missing one, so it runs.
  */
-export function shouldSkipFixationAi(have: number, aiAllowance = 1): boolean {
-  return have >= FIXATION_AI_SKIP_AT && have + Math.max(0, aiAllowance) < FIXATION_COUNT;
+export function shouldSkipFixationAi(
+  have: number,
+  aiAllowance = 1,
+  target: number = FIXATION_COUNT,
+): boolean {
+  // Short corrective session (target 5): the same logic scaled —
+  // skip only with a usable partial AI cannot complete (have 3,
+  // allowance 1 -> 4 < 5 skip; have 4 -> AI completes, run).
+  const skipAt = target === FIXATION_SHORT_COUNT ? 3 : FIXATION_AI_SKIP_AT;
+  return have >= skipAt && have + Math.max(0, aiAllowance) < target;
 }
 
 /* Novelty fill trigger (repetition fix, part A) -----------------------

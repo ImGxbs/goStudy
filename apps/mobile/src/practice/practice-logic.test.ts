@@ -83,6 +83,16 @@ describe("Fixação draw", () => {
     expect(drawn.filter((item) => item.difficulty === "hard")).toHaveLength(1);
   });
 
+  it("short corrective session (Progresso A+C): 5 questions, 3/1/1, one hard", () => {
+    const items = pool("mat", { easy: 9, medium: 8, hard: 6 });
+    const drawn = drawFixation(items, "mat", "seed-short", { count: 5 });
+    expect(drawn).toHaveLength(5);
+    expect(difficulties(drawn)).toEqual(["easy", "easy", "easy", "medium", "hard"]);
+    expect(targetCountFor("fixation", 5)).toBe(5);
+    expect(targetCountFor("fixation", undefined)).toBe(10);
+    expect(targetCountFor("fixation", 7)).toBe(10);
+  });
+
   it("never adds a second hard when easy/medium run out", () => {
     const items = pool("mat", { easy: 2, medium: 1, hard: 9 });
     const drawn = drawFixation(items, "mat", "seed-2");

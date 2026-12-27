@@ -355,6 +355,11 @@ export default tseslint.config(
             "flashcard-flip",
             "flashcard-next",
             "profile-import-password",
+            // Progresso A+C hero testIDs.
+            "progress-hero-weak",
+            "progress-hero-flashcards",
+            "progress-hero-daily",
+            "progress-hero-done",
             "switch", // accessibility role identifier
           ],
         },

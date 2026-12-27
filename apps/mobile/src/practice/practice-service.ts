@@ -1113,6 +1113,7 @@ function drawForMode(
         : pool;
       const questions = expandDrawToGroups(
         drawFixation(scopedPool, selection.subjectId, seed, {
+          count: targetCountFor(mode, selection.count),
           ...calibration,
           discriminationIds,
           priorityOf: institution
@@ -1121,7 +1122,7 @@ function drawForMode(
           lastSeenAtById: data.lastSeenAtByQuestionId,
         }),
         scopedPool,
-        targetCountFor(mode),
+        targetCountFor(mode, selection.count),
       );
       return {
         questions,
@@ -1359,7 +1360,7 @@ function fillNeeds(
       // from the fresh subset makes repeats open replacement
       // slots on top of any shortfall.
       const relaxHard = isVestibulinhoTrack(selection.trackId ?? data.goalTrackId);
-      for (const planned of planFixationNeeds(fresh, { relaxHard })) {
+      for (const planned of planFixationNeeds(fresh, { relaxHard, count: selection.count })) {
         push(
           needFor(
             data,
@@ -2254,12 +2255,13 @@ async function prepareSessionWithinBudget(
           eligiblePool(data, mode, selection),
           fixationSubjectId,
           adjacentProfileSubjectIds(data, fixationSubjectId),
+          target,
         ) >=
         target;
     const fixationAiSkip =
       mode === "fixation" &&
       (localTopUpCompletes ||
-        shouldSkipFixationAi(Math.min(target, drawn.length + filledCount), aiAllowance));
+        shouldSkipFixationAi(Math.min(target, drawn.length + filledCount), aiAllowance, target));
     /* Novelty-only fill of an already-full session never burns
        the AI chain: AI is the last resort for COMPLETING a
        session, not a novelty substitute for a seen official
@@ -2382,6 +2384,7 @@ async function prepareSessionWithinBudget(
         selection.topicId ? [] : adjacentProfileSubjectIds(data, fixationSubjectId),
         seed,
         {
+          count: target,
           priorityOf: institution
             ? (question) => bancaPriority(institution, question.banca)
             : undefined,

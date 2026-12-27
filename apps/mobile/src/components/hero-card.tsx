@@ -38,6 +38,9 @@ interface HeroCardProps {
   accessibilityHint?: string | undefined;
   /** Optional x/y progress bar under the subtitle (continue signal). */
   progress?: { value: number; label: string } | undefined;
+  /** Progresso A+C: queue line under the CTA ("depois: ...").
+   * Opt-in; existing heroes render exactly as before. */
+  footerLabel?: string | undefined;
   gradient?: readonly [string, string] | undefined;
   /** Maestro/RNTL selector (slice 5); no behavior change. */
   testID?: string | undefined;
@@ -70,6 +73,7 @@ export const HeroCard = memo(function HeroCard({
   accessibilityLabel,
   accessibilityHint,
   progress,
+  footerLabel,
   gradient,
   testID,
 }: HeroCardProps) {
@@ -200,6 +204,14 @@ export const HeroCard = memo(function HeroCard({
           borderWidth: theme.effects.glassBorderWidth,
           borderColor: theme.colors.outline,
         },
+        footer: {
+          color: mutedColor,
+          fontSize: typography.caption + 1,
+          lineHeight: (typography.caption + 1) * typography.lineHeightMultiplier,
+          fontWeight: "500",
+          flexShrink: 1,
+          minWidth: 0,
+        },
         secondaryCtaText: {
           color: vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface,
           fontSize: typography.label,
@@ -317,6 +329,7 @@ export const HeroCard = memo(function HeroCard({
               ) : null}
             </View>
           ) : null}
+          {footerLabel ? <Text style={styles.footer}>{footerLabel}</Text> : null}
         </View>
       </View>
     </GradientSurface>

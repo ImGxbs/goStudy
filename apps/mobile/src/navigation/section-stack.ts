@@ -130,6 +130,7 @@ export const sectionStacks = new SectionStackStore();
 export const SECTION_AUX_PARAMS = [
   "start",
   "resume",
+  "destination",
   "questionId",
   "moduleSubjectId",
   "moduleTopicId",

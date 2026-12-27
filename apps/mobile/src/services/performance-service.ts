@@ -52,6 +52,7 @@ import {
   examTrend,
   levelState,
   overallAccuracy,
+  performancePeriod,
   recommendations,
   retentionStats,
   studyStreak,
@@ -88,6 +89,31 @@ import { getAppDatabase } from "./profile-service";
 
 export interface NamedGroup extends AccuracyGroup {
   name: string;
+}
+
+/** Module accuracy group with its owning subject (Train-5 target). */
+export interface ModuleGroup extends NamedGroup {
+  subjectId: string;
+  subjectName: string;
+}
+
+/**
+ * Desempenho A+ period slice (7/30/90 days): every accuracy
+ * number on the summary and its ranking page comes from here,
+ * so the period selector never relabels all-time numbers.
+ */
+export interface PerformancePeriodData {
+  days: 7 | 30 | 90;
+  overall: AccuracyGroup;
+  trend: number | null;
+  bySubject: NamedGroup[];
+  byModule: ModuleGroup[];
+  byOrigin: NamedGroup[];
+  byDifficulty: NamedGroup[];
+  weakSubjects: (WeakPoint & { name: string })[];
+  weakModules: (WeakPoint & { name: string; subjectName: string; subjectId: string })[];
+  examTrend: ExamTrend;
+  retention: RetentionStats;
 }
 
 export interface ModuleProgress {
@@ -149,6 +175,8 @@ export interface PerformanceData {
   byOrigin: NamedGroup[];
   byDifficulty: NamedGroup[];
   evolution: Record<7 | 30 | 90, EvolutionBucket[]>;
+  /** Desempenho A+: period-filtered accuracy slices. */
+  periods: Record<7 | 30 | 90, PerformancePeriodData>;
   weakSubjects: (WeakPoint & { name: string })[];
   weakModules: (WeakPoint & { name: string; subjectName: string; subjectId: string })[];
   examTrend: ExamTrend;
@@ -339,6 +367,39 @@ async function loadPerformanceDataUncached(): Promise<PerformanceData | null> {
   const weakSubjectPoints = weakPoints(attemptFacts, "subject", now);
   const weakModulePoints = weakPoints(attemptFacts, "module", now);
 
+  const periodData = (days: 7 | 30 | 90): PerformancePeriodData => {
+    const period = performancePeriod(attemptFacts, now, days, {
+      exams: facts.exams,
+      reviews: facts.reviews,
+    });
+    return {
+      days,
+      overall: period.overall,
+      trend: period.trend,
+      bySubject: named(period.bySubject, (key) => subjectName.get(key) ?? key),
+      byModule: period.byModule.map((group) => ({
+        ...group,
+        name: topicsById.get(group.key)?.name ?? group.key,
+        subjectId: topicsById.get(group.key)?.subjectId ?? "",
+        subjectName: subjectName.get(topicsById.get(group.key)?.subjectId ?? "") ?? "",
+      })),
+      byOrigin: named(period.byOrigin, (key) => key),
+      byDifficulty: named(period.byDifficulty, (key) => key),
+      weakSubjects: period.weakSubjects.map((point) => ({
+        ...point,
+        name: subjectName.get(point.key) ?? point.key,
+      })),
+      weakModules: period.weakModules.map((point) => ({
+        ...point,
+        name: topicsById.get(point.key)?.name ?? point.key,
+        subjectName: subjectName.get(topicsById.get(point.key)?.subjectId ?? "") ?? "",
+        subjectId: topicsById.get(point.key)?.subjectId ?? "",
+      })),
+      examTrend: period.examTrend,
+      retention: period.retention,
+    };
+  };
+
   const moduleProgress: ModuleProgress[] = moduleFacts
     .map((module) => {
       const group = byModule.find((entry) => entry.key === module.moduleId);
@@ -468,6 +529,7 @@ async function loadPerformanceDataUncached(): Promise<PerformanceData | null> {
       30: evolutionBuckets(facts, 30, now, timeZone),
       90: evolutionBuckets(facts, 90, now, timeZone),
     },
+    periods: { 7: periodData(7), 30: periodData(30), 90: periodData(90) },
     weakSubjects: weakSubjectPoints.map((point) => ({
       ...point,
       name: subjectName.get(point.key) ?? point.key,

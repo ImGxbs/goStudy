@@ -513,8 +513,13 @@ export default function HomeScreen() {
             count === 1
               ? t("performance.achievementUnlocked")
               : t("performance.achievementsUnlockedMany", { count }),
+          // Straight to the achievements page, not the Desempenho
+          // summary (Gabriel, 2026-12-27).
           onPress: () =>
-            router.navigate({ pathname: "/progress", params: { section: "performance" } }),
+            router.navigate({
+              pathname: "/progress",
+              params: { section: "performance", destination: "achievements" },
+            }),
         };
       }
       case "agenda": {

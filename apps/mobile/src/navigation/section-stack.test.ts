@@ -80,6 +80,7 @@ describe("section swap params", () => {
     expect(params.section).toBeUndefined();
     expect(params.start).toBeUndefined();
     expect(params.resume).toBeUndefined();
+    expect(params.destination).toBeUndefined();
     expect(params.questionId).toBeUndefined();
     expect(params.moduleSubjectId).toBeUndefined();
     expect(params.moduleTopicId).toBeUndefined();

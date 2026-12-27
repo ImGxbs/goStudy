@@ -405,6 +405,172 @@ export function pickRecommendation(
   return slots[count % slots.length] as Recommendation;
 }
 
+/* Desempenho A+ period summary (Gabriel approved 2026-12-27) ---------- */
+
+/**
+ * One period of the Desempenho summary: the 7/30/90-day selector
+ * drives the whole screen, so every accuracy number on it (hero,
+ * weak-point action, ranking tabs) comes from attempts inside the
+ * window — never an all-time number wearing a period label. The
+ * trend compares against the previous equal-length window and is
+ * only reported when both sides carry enough graded evidence;
+ * otherwise it is null and the UI says nothing instead of
+ * inventing a direction from two answers.
+ */
+export interface PerformancePeriod {
+  days: 7 | 30 | 90;
+  overall: AccuracyGroup;
+  /** Accuracy delta vs the previous equal window; null w/o evidence. */
+  trend: number | null;
+  bySubject: AccuracyGroup[];
+  byModule: AccuracyGroup[];
+  byOrigin: AccuracyGroup[];
+  byDifficulty: AccuracyGroup[];
+  weakSubjects: WeakPoint[];
+  weakModules: WeakPoint[];
+  /** Exams finished inside the window (trend vs earlier in-window). */
+  examTrend: ExamTrend;
+  /** Flashcard reviews inside the window. */
+  retention: RetentionStats;
+}
+
+export function performancePeriod(
+  attempts: readonly AttemptFact8[],
+  now: Date,
+  days: 7 | 30 | 90,
+  extras?: { exams?: readonly ExamFact[]; reviews?: readonly ReviewFact[] },
+): PerformancePeriod {
+  const windowMs = days * 86_400_000;
+  const inWindow = (attempt: AttemptFact8, fromMs: number, toMs: number) => {
+    const at = Date.parse(attempt.answeredAt);
+    return Number.isFinite(at) && at >= fromMs && at < toMs;
+  };
+  const current = attempts.filter((attempt) =>
+    inWindow(attempt, now.getTime() - windowMs, now.getTime() + 1),
+  );
+  const previous = attempts.filter((attempt) =>
+    inWindow(attempt, now.getTime() - 2 * windowMs, now.getTime() - windowMs),
+  );
+  const overall = overallAccuracy(current);
+  const previousOverall = overallAccuracy(previous);
+  const trend =
+    overall.accuracy !== null &&
+    previousOverall.accuracy !== null &&
+    overall.graded >= WEAK_POINT_MIN_GRADED &&
+    previousOverall.graded >= WEAK_POINT_MIN_GRADED
+      ? overall.accuracy - previousOverall.accuracy
+      : null;
+  return {
+    days,
+    overall,
+    trend,
+    bySubject: accuracyGroups(current, (a) => a.subjectId),
+    byModule: accuracyGroups(current, (a) => a.moduleId),
+    byOrigin: accuracyGroups(current, (a) => a.origin),
+    byDifficulty: accuracyGroups(current, (a) => a.difficulty),
+    weakSubjects: weakPoints(current, "subject", now),
+    weakModules: weakPoints(current, "module", now),
+    examTrend: examTrend(
+      (extras?.exams ?? []).filter(
+        (exam) =>
+          exam.finishedAt !== null &&
+          inWindow(
+            { answeredAt: exam.finishedAt } as AttemptFact8,
+            now.getTime() - windowMs,
+            now.getTime() + 1,
+          ),
+      ),
+    ),
+    retention: retentionStats(
+      (extras?.reviews ?? []).filter((review) =>
+        inWindow(
+          { answeredAt: review.reviewedAt } as AttemptFact8,
+          now.getTime() - windowMs,
+          now.getTime() + 1,
+        ),
+      ),
+    ),
+  };
+}
+
+/**
+ * "Onde erro mais" ranking: trusted groups (enough graded
+ * evidence) most urgent first — error rate weighted by log
+ * volume and recency, the same urgency idea as weakPoints but
+ * without dropping strong groups, so the ranking still answers
+ * when nothing is weak. Low-evidence groups stay out of the
+ * ranking entirely and are returned separately for the honest
+ * "ainda sem evidência" block.
+ */
+export function rankAccuracyGroups<T extends AccuracyGroup>(
+  groups: readonly T[],
+  now: Date,
+): { ranked: T[]; lowEvidence: T[] } {
+  const withAccuracy = groups.filter((group) => group.accuracy !== null && group.graded > 0);
+  const urgency = (group: T) => {
+    const lastMs = group.lastAnsweredAt ? Date.parse(group.lastAnsweredAt) : 0;
+    const ageDays = Math.max(0, (now.getTime() - lastMs) / 86_400_000);
+    const recencyWeight = 1 / (1 + ageDays / 30);
+    return (1 - (group.accuracy ?? 0)) * Math.log2(1 + group.graded) * (0.5 + 0.5 * recencyWeight);
+  };
+  return {
+    ranked: withAccuracy
+      .filter((group) => group.graded >= WEAK_POINT_MIN_GRADED)
+      .sort((a, b) => urgency(b) - urgency(a) || a.key.localeCompare(b.key)),
+    lowEvidence: withAccuracy
+      .filter((group) => group.graded < WEAK_POINT_MIN_GRADED)
+      .sort((a, b) => b.graded - a.graded || a.key.localeCompare(b.key)),
+  };
+}
+
+/**
+ * One-line reading of the period ("Português puxa pra cima;
+ * Matemática segura"): the strongest and weakest subjects with
+ * enough evidence. Null sides when the evidence is not there —
+ * the UI omits the phrase instead of naming a subject from a
+ * handful of answers.
+ */
+export function subjectReading<T extends AccuracyGroup>(
+  groups: readonly T[],
+): {
+  strongest: T | null;
+  weakest: T | null;
+} {
+  const trusted = groups.filter(
+    (group) => group.accuracy !== null && group.graded >= WEAK_POINT_MIN_GRADED,
+  );
+  if (trusted.length === 0) return { strongest: null, weakest: null };
+  const byAccuracy = [...trusted].sort(
+    (a, b) => (b.accuracy ?? 0) - (a.accuracy ?? 0) || b.graded - a.graded,
+  );
+  const strongest = byAccuracy[0] as T;
+  const weakestCandidate = byAccuracy[byAccuracy.length - 1] as T;
+  return {
+    strongest,
+    weakest: weakestCandidate.key === strongest.key ? null : weakestCandidate,
+  };
+}
+
+/** Module coverage counts for the "Matérias e módulos" card/page. */
+export function moduleCoverage(
+  modules: readonly { lessonsTotal: number; lessonsCompleted: number }[],
+): { total: number; started: number; completed: number; inProgress: number; notStarted: number } {
+  const withLessons = modules.filter((module) => module.lessonsTotal > 0);
+  const completed = withLessons.filter(
+    (module) => module.lessonsCompleted >= module.lessonsTotal,
+  ).length;
+  const inProgress = withLessons.filter(
+    (module) => module.lessonsCompleted > 0 && module.lessonsCompleted < module.lessonsTotal,
+  ).length;
+  return {
+    total: withLessons.length,
+    started: completed + inProgress,
+    completed,
+    inProgress,
+    notStarted: withLessons.length - completed - inProgress,
+  };
+}
+
 /* XP, levels, streaks ---------------------------------------------------- */
 
 export const XP_RULES = {

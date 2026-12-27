@@ -395,6 +395,14 @@ describe("Fixação loading-loop regression (ETEC thin pool)", () => {
     // skipping there produced 9-question Fixação sessions.
     expect(shouldSkipFixationAi(9)).toBe(false);
     expect(shouldSkipFixationAi(9, 0)).toBe(true);
+    // Short corrective session (target 5): same logic scaled.
+    expect(planFixationNeeds([], { count: 5 })).toEqual([
+      { difficulty: "easy", count: 3 },
+      { difficulty: "medium", count: 1 },
+      { difficulty: "hard", count: 1 },
+    ]);
+    expect(shouldSkipFixationAi(3, 1, 5)).toBe(true);
+    expect(shouldSkipFixationAi(4, 1, 5)).toBe(false);
   });
 });
 

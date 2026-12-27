@@ -92,6 +92,19 @@ export interface PoolQuestion {
 
 export const FIXATION_COUNT = 10;
 export const FIXATION_QUOTA: Record<Difficulty, number> = { easy: 5, medium: 4, hard: 1 };
+/**
+ * Progresso A+C corrective hero (Gabriel approved the mix
+ * 2026-12-27): "Treinar 5 questões" restricted to the weak
+ * point. Same Fixação ladder shape, short form — easy->hard,
+ * still at most one hard (the last). The Praticar Fixação mode
+ * itself stays 10; only an explicit count=5 selection is short.
+ */
+export const FIXATION_SHORT_COUNT = 5;
+export const FIXATION_SHORT_QUOTA: Record<Difficulty, number> = { easy: 3, medium: 1, hard: 1 };
+
+export function fixationQuotaFor(count: number): Record<Difficulty, number> {
+  return count === FIXATION_SHORT_COUNT ? FIXATION_SHORT_QUOTA : FIXATION_QUOTA;
+}
 export const REVIEW_MAX = 20;
 export const REVIEW_MIN_TARGET = 15;
 export const CHALLENGE_COUNTS = [5, 10] as const;
@@ -113,7 +126,7 @@ export function targetCountFor(mode: PracticeMode, chosen?: number): number {
     case "daily":
       return 5;
     case "fixation":
-      return FIXATION_COUNT;
+      return chosen === FIXATION_SHORT_COUNT ? FIXATION_SHORT_COUNT : FIXATION_COUNT;
     case "review":
       return REVIEW_MAX;
     case "challenge":
@@ -652,6 +665,8 @@ export interface FixationDrawOptions<T extends PoolQuestion> extends DrawCalibra
    * first exposure — the caller only passes seen topics.
    */
   discriminationIds?: readonly string[] | undefined;
+  /** Session size: 10 (mode) or 5 (Progresso corrective hero). */
+  count?: number | undefined;
 }
 
 export function drawFixation<T extends PoolQuestion>(
@@ -662,7 +677,7 @@ export function drawFixation<T extends PoolQuestion>(
 ): T[] {
   const deduped = dedupPool(pool.filter((q) => q.subjectId === subjectId));
   const scoped = deduped.pool;
-  const picks = takeQuota(scoped, FIXATION_QUOTA, seed, 1, {
+  const picks = takeQuota(scoped, fixationQuotaFor(options.count ?? FIXATION_COUNT), seed, 1, {
     ...options,
     lastSeenAtById: remapLastSeenAt(deduped.idRemap, options.lastSeenAtById),
   });
@@ -725,13 +740,14 @@ export function topUpFixation<T extends PoolQuestion>(
   subjectId: string,
   adjacentSubjectIds: readonly string[],
   seed: string,
-  options: DrawCalibration<T> = {},
+  options: DrawCalibration<T> & { count?: number | undefined } = {},
 ): FixationTopUp<T> {
-  const questions = [...drawn].slice(0, FIXATION_COUNT);
+  const target = options.count === FIXATION_SHORT_COUNT ? FIXATION_SHORT_COUNT : FIXATION_COUNT;
+  const questions = [...drawn].slice(0, target);
   let difficultyRelaxedCount = 0;
   let adjacentCount = 0;
   const usedAdjacent: string[] = [];
-  if (questions.length >= FIXATION_COUNT) {
+  if (questions.length >= target) {
     return { questions, difficultyRelaxedCount, adjacentCount, adjacentSubjectIds: usedAdjacent };
   }
   const takenIds = new Set(questions.map((q) => q.id));
@@ -757,7 +773,7 @@ export function topUpFixation<T extends PoolQuestion>(
     ...options,
     lastSeenAtById: remapLastSeenAt(sameDeduped.idRemap, options.lastSeenAtById),
   })) {
-    if (questions.length >= FIXATION_COUNT) break;
+    if (questions.length >= target) break;
     if (question.difficulty === "hard" && hardAlready + difficultyRelaxedCount >= 1) {
       difficultyRelaxedCount += 1;
     }
@@ -767,7 +783,7 @@ export function topUpFixation<T extends PoolQuestion>(
   // 2) Adjacent subjects, nearest first; inside each, easier
   // difficulties lead so the ladder shape survives.
   for (const adjacentId of adjacentSubjectIds) {
-    if (questions.length >= FIXATION_COUNT) break;
+    if (questions.length >= target) break;
     if (adjacentId === subjectId) continue;
     const adjacentDeduped = dedupPool(pool.filter((q) => q.subjectId === adjacentId));
     const adjacent = adjacentDeduped.pool.filter((q) => !isTaken(q));
@@ -784,7 +800,7 @@ export function topUpFixation<T extends PoolQuestion>(
     });
     let usedHere = 0;
     for (const question of ordered) {
-      if (questions.length >= FIXATION_COUNT) break;
+      if (questions.length >= target) break;
       if (isTaken(question)) continue;
       take(question);
       adjacentCount += 1;
@@ -809,10 +825,14 @@ export function fixationTopUpAvailable<T extends PoolQuestion>(
   pool: readonly T[],
   subjectId: string,
   adjacentSubjectIds: readonly string[],
+  count?: number,
 ): number {
-  const missing = Math.max(0, FIXATION_COUNT - drawn.length);
+  const target = count === FIXATION_SHORT_COUNT ? FIXATION_SHORT_COUNT : FIXATION_COUNT;
+  const missing = Math.max(0, target - drawn.length);
   if (missing === 0) return 0;
-  const probe = topUpFixation(drawn, pool, subjectId, adjacentSubjectIds, "topup-probe");
+  const probe = topUpFixation(drawn, pool, subjectId, adjacentSubjectIds, "topup-probe", {
+    count: target,
+  });
   return Math.min(missing, probe.questions.length - drawn.length);
 }
 

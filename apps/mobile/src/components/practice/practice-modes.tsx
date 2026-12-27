@@ -234,6 +234,10 @@ interface PracticeModesProps {
   /** Automatic AI: generated questions open Fixação on the subject
    * immediately (1 tap total, no setup/preview). */
   autoStartFixationSubjectId?: string | null | undefined;
+  /** Progresso A+C corrective hero: restrict the short session to
+   * the weak module and draw 5 instead of the mode's 10. */
+  autoStartFixationTopicId?: string | null | undefined;
+  autoStartFixationCount?: number | undefined;
   /** Teia: direct 10-question concept/module session, no hub. */
   autoStartKnowledge?:
     | {
@@ -253,6 +257,8 @@ export function PracticeModes({
   autoResume = false,
   autoStartDaily = false,
   autoStartFixationSubjectId = null,
+  autoStartFixationTopicId = null,
+  autoStartFixationCount,
   autoStartKnowledge = null,
 }: PracticeModesProps) {
   const { t } = useTranslation();
@@ -431,8 +437,12 @@ export function PracticeModes({
   useEffect(() => {
     if (!autoStartFixationSubjectId || fixationStarted.current) return;
     fixationStarted.current = true;
-    void start("fixation", { subjectId: autoStartFixationSubjectId });
-  }, [autoStartFixationSubjectId, start]);
+    void start("fixation", {
+      subjectId: autoStartFixationSubjectId,
+      ...(autoStartFixationTopicId ? { topicId: autoStartFixationTopicId } : {}),
+      ...(autoStartFixationCount ? { count: autoStartFixationCount } : {}),
+    });
+  }, [autoStartFixationSubjectId, autoStartFixationTopicId, autoStartFixationCount, start]);
 
   const knowledgeStarted = useRef(false);
   useEffect(() => {
