@@ -117,3 +117,25 @@ export const SAFE_FALLBACK_THEME_ID = "initial-dark";
 export function shouldOfferSafeTheme(themeId: string): boolean {
   return themeId !== SAFE_FALLBACK_THEME_ID;
 }
+
+/**
+ * Replace the alpha of an rgba()/hex color, keeping its RGB.
+ * Used by GlassSheet: the frosted sheet tint (0.68) relies on the
+ * native backdrop blur for legibility, so where no blur exists
+ * (Expo Go, low-end) the same tint is boosted to near-opaque.
+ * Unparseable colors pass through unchanged.
+ */
+export function withAlpha(color: string, alpha: number): string {
+  const clamped = Math.max(0, Math.min(1, alpha));
+  const rgba =
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.exec(
+      color.trim(),
+    );
+  if (rgba) return `rgba(${rgba[1]},${rgba[2]},${rgba[3]},${clamped})`;
+  const hex = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(color.trim())?.[1];
+  if (hex) {
+    const channel = (offset: number) => parseInt(hex.slice(offset, offset + 2), 16);
+    return `rgba(${channel(0)},${channel(2)},${channel(4)},${clamped})`;
+  }
+  return color;
+}

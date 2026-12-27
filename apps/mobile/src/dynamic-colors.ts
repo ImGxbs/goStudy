@@ -124,6 +124,7 @@ export function applyReduceTransparency(theme: Theme, reduceTransparency: boolea
       tonalButton: solidHigh,
       outlinedButtonSurface: solid,
       badgeSurface: solidHigh,
+      sheetSurface: solid,
     },
     effects: {
       ...theme.effects,

@@ -86,6 +86,15 @@ import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-li
  *    no specular rim, no system glass, no native blur). Only the
  *    floating functional layer passes "functional": island, Now
  *    Bar, Responder, sticky bar, sheet shell, floating actions.
+ * 8. Drawers + floating buttons (2026-12-27, Gabriel: only the
+ *    island followed the Apple standard; drawers and some buttons
+ *    should too): sheet shells (GlassSheet), FAB, return pill and
+ *    the buttons that live on that floating layer (sheet primary =
+ *    glass-prominent tint, sheet close = regular glass circle)
+ *    opt into the same native AGSL lens as the island. Content
+ *    inside a sheet (chips, cells, rows) stays standard material —
+ *    no glass stacked on glass. Expo Go keeps the regular-glass
+ *    fallback: near-opaque sheet fill + specular light catch.
  */
 
 type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
@@ -203,10 +212,19 @@ interface GlassSurfaceProps {
    */
   nativeBlur?: boolean | undefined;
   /**
-   * Opt into the local Android AGSL Liquid Glass module. Island only;
-   * never list/card surfaces (capture + shader budget).
+   * Opt into the local Android AGSL Liquid Glass module. Floating
+   * functional layer only (island, Now Bar, FAB, return pill,
+   * sheet shell, sheet buttons); never list/card surfaces
+   * (capture + shader budget).
    */
   nativeLiquidGlass?: boolean | undefined;
+  /** Backdrop blur radius (dp) for the native lens. Sheets pass a
+      strong frost (16); small controls keep the 5dp default. */
+  glassBlurRadius?: number | undefined;
+  /** Lens refraction strength for the native lens (default 1). */
+  glassRefraction?: number | undefined;
+  /** Specular rim width (dp) for the native lens (default ~1). */
+  glassRimWidth?: number | undefined;
   /** Specular top-edge highlight (glass light catch). */
   specular?: boolean | undefined;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -230,6 +248,9 @@ export function GlassSurface({
   intensityScale = 1,
   nativeBlur = false,
   nativeLiquidGlass = false,
+  glassBlurRadius = 5,
+  glassRefraction = 1,
+  glassRimWidth,
   specular = true,
   onLayout,
   accessibilityRole,
@@ -266,11 +287,12 @@ export function GlassSurface({
     return () => cancelAnimationFrame(frame);
   }, [useBlur]);
   // Perf: the specular gradient is one LinearGradient per glass
-  // surface; a hub mounts dozens. Only the static native-blur
-  // surfaces (header action, sticky bar) keep the light-catch
-  // line — scrolling cards keep their bright glass border.
+  // surface; a hub mounts dozens. Only the floating functional
+  // layer keeps the light-catch line (island fallback, sticky bar,
+  // FAB, return pill, sheet shell, sheet buttons — a handful per
+  // screen, never scrolling cards).
   const specularLine =
-    effects.translucent && functional && specular && nativeBlur && !lowEnd ? (
+    effects.translucent && functional && specular && !lowEnd ? (
       <LinearGradient
         colors={["transparent", theme.colors.specular, "transparent"]}
         start={{ x: 0, y: 0 }}
@@ -415,10 +437,29 @@ export function GlassSurface({
             cornerRadius={
               typeof flatStyle?.borderRadius === "number" ? flatStyle.borderRadius : 999
             }
+            topCornerRadius={
+              typeof flatStyle?.borderTopLeftRadius === "number"
+                ? flatStyle.borderTopLeftRadius
+                : typeof flatStyle?.borderTopRightRadius === "number"
+                  ? flatStyle.borderTopRightRadius
+                  : typeof flatStyle?.borderRadius === "number"
+                    ? flatStyle.borderRadius
+                    : 999
+            }
+            bottomCornerRadius={
+              typeof flatStyle?.borderBottomLeftRadius === "number"
+                ? flatStyle.borderBottomLeftRadius
+                : typeof flatStyle?.borderBottomRightRadius === "number"
+                  ? flatStyle.borderBottomRightRadius
+                  : typeof flatStyle?.borderRadius === "number"
+                    ? flatStyle.borderRadius
+                    : 999
+            }
             tintColor={tint}
             dark={theme.dark}
-            refraction={1}
-            blurRadius={5}
+            refraction={glassRefraction}
+            blurRadius={glassBlurRadius}
+            rimWidth={glassRimWidth}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />

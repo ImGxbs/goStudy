@@ -30,6 +30,8 @@ import {
   type TextStyle,
 } from "react-native";
 import { Text } from "./app-text";
+import { FUNCTIONAL_GLASS } from "./glass-logic";
+import { GlassSurface } from "./glass-surface";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -277,10 +279,12 @@ function RichImage({
       justifyContent: "center",
     },
     fullscreenImage: zoomedImageSize(window.width, window.height, zoomScale),
-    expandButton: {
+    expandButtonPosition: {
       position: "absolute",
       bottom: theme.spacing.sm,
       right: theme.spacing.sm,
+    },
+    expandButton: {
       minHeight: 48,
       flexDirection: "row",
       alignItems: "center",
@@ -290,10 +294,12 @@ function RichImage({
       backgroundColor: "rgba(0,0,0,0.62)",
     },
     expandLabel: { color: FULLSCREEN_CLOSE_COLOR, fontSize: 13, fontWeight: "800" },
-    closeButton: {
+    closeButtonPosition: {
       position: "absolute",
       top: theme.spacing.lg,
       right: theme.spacing.md,
+    },
+    closeButton: {
       width: 48,
       height: 48,
       borderRadius: 24,
@@ -411,11 +417,16 @@ function RichImage({
             accessibilityRole="button"
             accessibilityLabel={expandLabel}
             accessibilityHint={t("common.imageZoomHint")}
-            style={styles.expandButton}
+            style={styles.expandButtonPosition}
             hitSlop={4}
           >
-            <Icon name="magnify" size={20} color={FULLSCREEN_CLOSE_COLOR} />
-            <Text style={styles.expandLabel}>{t("common.imageExpandBadge")}</Text>
+            {/* Clear glass over media (Apple) + dark dimming fill;
+                fallback specular/rim only — in-scroll, never native
+                capture. */}
+            <GlassSurface material={FUNCTIONAL_GLASS} style={styles.expandButton}>
+              <Icon name="magnify" size={20} color={FULLSCREEN_CLOSE_COLOR} />
+              <Text style={styles.expandLabel}>{t("common.imageExpandBadge")}</Text>
+            </GlassSurface>
           </Pressable>
         ) : null}
       </View>
@@ -469,10 +480,16 @@ function RichImage({
               onPress={() => setFullscreen(false)}
               accessibilityRole="button"
               accessibilityLabel={t("common.imageCloseFullscreen")}
-              style={styles.closeButton}
+              style={styles.closeButtonPosition}
               hitSlop={8}
             >
-              <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
+              <GlassSurface
+                material={FUNCTIONAL_GLASS}
+                nativeLiquidGlass
+                style={styles.closeButton}
+              >
+                <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
+              </GlassSurface>
             </Pressable>
           </View>
         </Modal>

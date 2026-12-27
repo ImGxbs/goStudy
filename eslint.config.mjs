@@ -51,6 +51,11 @@ export default tseslint.config(
             "ai",
             // Icon names, variants and accessibility roles are identifiers, not UI text.
             "primary",
+            // Liquid Glass button style identifiers (.glass/.glassProminent).
+            "prominent",
+            "regular",
+            // RN pointerEvents identifier for sheet overlay hosts.
+            "box-none",
             "cta",
             "compact",
             "row",

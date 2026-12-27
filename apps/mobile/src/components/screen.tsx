@@ -925,7 +925,7 @@ export function Screen({
             accessibilityLabel={returnPill.label}
           >
             <Animated.View style={pillPress.style}>
-              <GlassSurface material={FUNCTIONAL_GLASS} style={styles.returnPill}>
+              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.returnPill}>
                 <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
                 <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
               </GlassSurface>
@@ -954,7 +954,7 @@ export function Screen({
             accessibilityLabel={fab.label}
           >
             <Animated.View style={fabPress.style}>
-              <GlassSurface material={FUNCTIONAL_GLASS} style={styles.fab}>
+              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.fab}>
                 <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
                 <Text style={styles.fabLabel}>{fab.label}</Text>
               </GlassSurface>

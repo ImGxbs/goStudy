@@ -12,15 +12,7 @@
  * (timer, question map, answer key only at the end).
  */
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -50,8 +42,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
-import { FUNCTIONAL_GLASS } from "../glass-logic";
-import { GlassSurface } from "../glass-surface";
+import { GlassSheet } from "../glass-sheet";
 import { SectionBack } from "../hub";
 import { Icon } from "../icon";
 import { IconButton } from "../icon-button";
@@ -383,24 +374,6 @@ export function PastExamsSection({
           fontSize: typography.label,
           textAlign: "center",
         },
-        backdrop: {
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: "rgba(0,0,0,0.55)",
-        },
-        sheet: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          borderTopLeftRadius: theme.shape.large,
-          borderTopRightRadius: theme.shape.large,
-          padding: theme.spacing.lg,
-          gap: theme.spacing.sm,
-        },
         sheetHeader: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
       }),
     [theme, typography],
@@ -483,123 +456,113 @@ export function PastExamsSection({
   };
 
   const detailsSheet = details ? (
-    <Modal
-      visible
-      animationType="slide"
-      transparent
-      onRequestClose={() => setDetails(null)}
-      accessibilityViewIsModal
-    >
-      <Pressable
-        style={local.backdrop}
-        onPress={() => setDetails(null)}
-        accessibilityLabel={t("practice.close")}
-      />
-      <GlassSurface
-        material={FUNCTIONAL_GLASS}
-        style={{ ...local.sheet, backgroundColor: theme.colors.surfaceContainerLow }}
-      >
-        <View style={local.sheetHeader}>
-          <Text style={[styles.heading, { flex: 1, minWidth: 0 }]} accessibilityRole="header">
-            {details.title}
-          </Text>
-          <IconButton icon="close" label={t("practice.close")} onPress={() => setDetails(null)} />
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Chip
-            label={
-              details.complete
-                ? t("practice.pastExams.completeBadge")
-                : t("practice.pastExams.partialBadge")
-            }
-            icon={details.complete ? "check-circle" : "alert-circle-outline"}
-            tone={details.complete ? "success" : "warning"}
-            size="small"
-          />
-          <Chip
-            label={t("practice.pastExams.coverage", {
-              available: details.available,
-              expected: details.expected ?? details.available + details.missingNumbers.length,
-              percent: formatPercent(details.coverage, locale),
-            })}
-            icon="format-list-numbered"
-            size="small"
-          />
-          {details.annulledNumbers.length > 0 ? (
-            <Chip
-              label={t("practice.pastExams.annulledBadge", {
-                count: details.annulledNumbers.length,
-              })}
-              icon="alert-circle-outline"
-              tone="warning"
-              size="small"
-            />
-          ) : null}
-          <Chip
-            label={t(
-              pastExamTimeLimitSeconds(details).kind === "official"
-                ? "practice.pastExams.timeOfficial"
-                : pastExamTimeLimitSeconds(details).kind === "proportional"
-                  ? "practice.pastExams.timeProportional"
-                  : "practice.pastExams.timeTraining",
-              {
-                duration: formatPastExamDuration(
-                  Math.round(pastExamTimeLimitSeconds(details).seconds / 60),
-                ),
-              },
-            )}
-            icon="timer-outline"
-            size="small"
-          />
-        </View>
+    <GlassSheet visible onClose={() => setDetails(null)} closeLabel={t("practice.close")}>
+      <View style={local.sheetHeader}>
+        <Text style={[styles.heading, { flex: 1, minWidth: 0 }]} accessibilityRole="header">
+          {details.title}
+        </Text>
+        <IconButton
+          icon="close"
+          label={t("practice.close")}
+          glass
+          onPress={() => setDetails(null)}
+        />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Chip
+          label={
+            details.complete
+              ? t("practice.pastExams.completeBadge")
+              : t("practice.pastExams.partialBadge")
+          }
+          icon={details.complete ? "check-circle" : "alert-circle-outline"}
+          tone={details.complete ? "success" : "warning"}
+          size="small"
+        />
+        <Chip
+          label={t("practice.pastExams.coverage", {
+            available: details.available,
+            expected: details.expected ?? details.available + details.missingNumbers.length,
+            percent: formatPercent(details.coverage, locale),
+          })}
+          icon="format-list-numbered"
+          size="small"
+        />
         {details.annulledNumbers.length > 0 ? (
-          <MetaLine
-            parts={[
-              t("practice.pastExams.annulledBody", {
-                numbers: details.annulledNumbers.join(", "),
-              }),
-            ]}
+          <Chip
+            label={t("practice.pastExams.annulledBadge", {
+              count: details.annulledNumbers.length,
+            })}
+            icon="alert-circle-outline"
+            tone="warning"
+            size="small"
           />
         ) : null}
+        <Chip
+          label={t(
+            pastExamTimeLimitSeconds(details).kind === "official"
+              ? "practice.pastExams.timeOfficial"
+              : pastExamTimeLimitSeconds(details).kind === "proportional"
+                ? "practice.pastExams.timeProportional"
+                : "practice.pastExams.timeTraining",
+            {
+              duration: formatPastExamDuration(
+                Math.round(pastExamTimeLimitSeconds(details).seconds / 60),
+              ),
+            },
+          )}
+          icon="timer-outline"
+          size="small"
+        />
+      </View>
+      {details.annulledNumbers.length > 0 ? (
         <MetaLine
           parts={[
-            details.complete
-              ? t("practice.pastExams.completeBody")
-              : t("practice.pastExams.partialBody", {
-                  missing: details.missingNumbers.length,
-                  numbers: details.missingNumbers.slice(0, 8).join(", "),
-                  more:
-                    details.missingNumbers.length > 8
-                      ? t("practice.pastExams.missingMore", {
-                          count: details.missingNumbers.length - 8,
-                        })
-                      : "",
-                }),
+            t("practice.pastExams.annulledBody", {
+              numbers: details.annulledNumbers.join(", "),
+            }),
           ]}
         />
+      ) : null}
+      <MetaLine
+        parts={[
+          details.complete
+            ? t("practice.pastExams.completeBody")
+            : t("practice.pastExams.partialBody", {
+                missing: details.missingNumbers.length,
+                numbers: details.missingNumbers.slice(0, 8).join(", "),
+                more:
+                  details.missingNumbers.length > 8
+                    ? t("practice.pastExams.missingMore", {
+                        count: details.missingNumbers.length - 8,
+                      })
+                    : "",
+              }),
+        ]}
+      />
+      <AppButton
+        label={
+          startingId === details.id
+            ? t("practice.pastExams.preparing")
+            : t("practice.pastExams.start")
+        }
+        icon="play"
+        variant="primary"
+        glass="prominent"
+        busy={startingId === details.id}
+        disabled={startingId !== null}
+        onPress={() => void start(details)}
+      />
+      {details.sourceUrl ? (
         <AppButton
-          label={
-            startingId === details.id
-              ? t("practice.pastExams.preparing")
-              : t("practice.pastExams.start")
-          }
-          icon="play"
-          variant="primary"
-          busy={startingId === details.id}
-          disabled={startingId !== null}
-          onPress={() => void start(details)}
+          label={t("practice.pastExams.officialSource")}
+          icon="open-in-new"
+          variant="ghost"
+          compact
+          onPress={() => void Linking.openURL(details.sourceUrl!).catch(() => undefined)}
         />
-        {details.sourceUrl ? (
-          <AppButton
-            label={t("practice.pastExams.officialSource")}
-            icon="open-in-new"
-            variant="ghost"
-            compact
-            onPress={() => void Linking.openURL(details.sourceUrl!).catch(() => undefined)}
-          />
-        ) : null}
-      </GlassSurface>
-    </Modal>
+      ) : null}
+    </GlassSheet>
   ) : null;
 
   if (failed) {

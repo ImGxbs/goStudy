@@ -293,6 +293,55 @@ label sizes/weights, switch style, state-layer flag).
   system (One UI pill, MD3 52x32 with check thumb, iOS green,
   minimalist flat); the print theme keeps its text-only row.
 
+## Liquid Glass drawers + floating buttons (2026-12-27)
+
+Gabriel approved the 0.3.1 APK, then corrected the scope: even at
+Apple's standard, only the island followed it — drawers and some
+buttons should too. Apple criterion applied (HIG Materials /
+Liquid Glass): glass belongs to the floating functional layer
+(tab bar, toolbar, sheet, popover, alert, floating controls);
+content uses standard materials; regular variant for large
+text-heavy surfaces (more opaque as elements grow), clear only
+over rich media with dimming; one tinted prominent action per
+view; no glass stacked on glass; Reduce Transparency solidifies.
+
+- **Drawer shell (`GlassSheet`)**: question-map and past-exam
+  details drawers share one shell — regular glass, native AGSL
+  lens in a native build, grabber, top-only radius. Chips/cells/
+  rows inside stay standard material.
+- **Device correction (same day)**: Gabriel on the rebuilt APK:
+  "Não está liquid glass, apenas o botão azul ficou". Root cause
+  was structural, not tuning: the sheet lived in an RN `Modal`,
+  a separate Android window, so the native backdrop capture drew
+  only that window's dim layer over the erased background — a
+  uniform near-black bitmap whose refraction is invisible — and
+  the 0.92 near-opaque tint painted over the rest. Only the
+  saturated prominent button read as glass. Fix: sheets portal
+  to `GlassSheetHostProvider` at the app root, in the SAME window
+  as the content behind them; `sheetSurface` is a frosted tint
+  (0.68 dark / 0.74 light) over a strong 16dp backdrop blur
+  (legibility from blur, not alpha), wider 2dp specular rim,
+  lighter 0.38 dim (the dim is part of the captured backdrop),
+  and the sheet close is a light regular-glass circle instead of
+  the dark island fill. Expo Go / low-end have no backdrop blur,
+  so there the tint alpha is boosted back to 0.92 — question
+  text must not read through (the original drawer complaint).
+- **Buttons on that layer**: sheet primary = glass-prominent
+  tint (`AppButton glass="prominent"`, one per drawer), sheet
+  close = regular glass circle (`IconButton glass`), FAB and
+  return pill take the native lens like the island, figure
+  expand/close over media = clear glass + dark dimming. In-flow
+  buttons, scrolling header controls and content cards unchanged.
+- **Native capture per window root**: sheets share the app root
+  with the island, so large drawer captures are downscaled
+  (0.25), slow (350ms; the dimmed backdrop is static while open)
+  and exempt from degradation — a costly drawer capture can
+  never kill the island's lens. Sticky bar keeps ambient blur
+  (top bar + bottom island union would capture the whole screen).
+- Limit: only a native build on the S24+ proves refraction,
+  legibility and frame cost; Expo Go shows the regular-glass
+  fallback. No build/push without Gabriel's explicit approval.
+
 ## Material 3 Expressive (2026-12-26)
 
 Gabriel required Material at Google's own criterion: real Material 3

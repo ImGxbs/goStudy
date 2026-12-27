@@ -14,10 +14,8 @@
  */
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
-import { FUNCTIONAL_GLASS } from "../glass-logic";
-import { GlassSurface } from "../glass-surface";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
@@ -77,6 +75,8 @@ import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
+import { GlassSheet } from "../glass-sheet";
+import { IconButton } from "../icon-button";
 import { HeroCard } from "../hero-card";
 import { SectionBack } from "../hub";
 import { Icon, type IconName } from "../icon";
@@ -1405,17 +1405,9 @@ const headerStyles = StyleSheet.create({
 });
 
 const navigatorStyles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
-  sheet: {
-    maxHeight: "82%",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 20,
-    gap: 14,
-  },
+  sheet: { maxHeight: "82%" },
   sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   sheetTitle: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "800" },
-  close: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   gridScroll: { flexGrow: 0 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 4 },
   cell: {
@@ -2312,102 +2304,82 @@ function NavigatorSheet({
   const entries = navigatorEntries(total, currentIndex, answeredIndexes, pendingOnly);
   const pending = pendingCount(total, answeredIndexes);
   return (
-    <Modal
+    <GlassSheet
       visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
-      accessibilityViewIsModal
+      onClose={onClose}
+      closeLabel={t("practice.close")}
+      style={navigatorStyles.sheet}
     >
-      <Pressable
-        style={navigatorStyles.backdrop}
-        onPress={onClose}
-        accessibilityLabel={t("practice.close")}
+      <View style={navigatorStyles.sheetHeader}>
+        <Text
+          style={[navigatorStyles.sheetTitle, { color: theme.colors.onSurface }]}
+          accessibilityRole="header"
+        >
+          {t("practice.modes.navigatorTitle", { pending })}
+        </Text>
+        <IconButton icon="close" label={t("practice.close")} glass onPress={onClose} />
+      </View>
+      <Chip
+        label={t("practice.modes.navigatorPendingOnly")}
+        icon="filter-variant"
+        selected={pendingOnly}
+        onPress={onTogglePendingOnly}
       />
-      <GlassSurface
-        material={FUNCTIONAL_GLASS}
-        style={{ ...navigatorStyles.sheet, backgroundColor: theme.colors.surfaceContainerLow }}
-      >
-        <View style={navigatorStyles.sheetHeader}>
-          <Text
-            style={[navigatorStyles.sheetTitle, { color: theme.colors.onSurface }]}
-            accessibilityRole="header"
-          >
-            {t("practice.modes.navigatorTitle", { pending })}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t("practice.close")}
-            hitSlop={8}
-            style={navigatorStyles.close}
-          >
-            <Icon name="close" size={24} color={theme.colors.onSurface} />
-          </Pressable>
-        </View>
-        <Chip
-          label={t("practice.modes.navigatorPendingOnly")}
-          icon="filter-variant"
-          selected={pendingOnly}
-          onPress={onTogglePendingOnly}
-        />
-        <ScrollView style={navigatorStyles.gridScroll}>
-          <View style={navigatorStyles.grid}>
-            {entries.map((entry) => (
-              <Pressable
-                key={entry.index}
-                onPress={() => onSelect(entry.index)}
-                accessibilityRole="button"
-                accessibilityLabel={[
-                  t("practice.modes.progress", { current: entry.index + 1, total }),
-                  t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
-                ].join(". ")}
-                accessibilityState={{ selected: entry.current }}
+      <ScrollView style={navigatorStyles.gridScroll}>
+        <View style={navigatorStyles.grid}>
+          {entries.map((entry) => (
+            <Pressable
+              key={entry.index}
+              onPress={() => onSelect(entry.index)}
+              accessibilityRole="button"
+              accessibilityLabel={[
+                t("practice.modes.progress", { current: entry.index + 1, total }),
+                t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
+              ].join(". ")}
+              accessibilityState={{ selected: entry.current }}
+              style={[
+                navigatorStyles.cell,
+                {
+                  backgroundColor: entry.current
+                    ? theme.colors.primaryContainer
+                    : entry.answered
+                      ? theme.colors.successContainer
+                      : theme.colors.surfaceContainerHigh,
+                  borderColor: entry.current
+                    ? theme.colors.islandSelected
+                    : theme.colors.outlineVariant,
+                },
+              ]}
+            >
+              <Text
                 style={[
-                  navigatorStyles.cell,
+                  navigatorStyles.cellLabel,
                   {
-                    backgroundColor: entry.current
-                      ? theme.colors.primaryContainer
+                    color: entry.current
+                      ? theme.colors.onPrimaryContainer
                       : entry.answered
-                        ? theme.colors.successContainer
-                        : theme.colors.surfaceContainerHigh,
-                    borderColor: entry.current
-                      ? theme.colors.islandSelected
-                      : theme.colors.outlineVariant,
+                        ? theme.colors.onSuccessContainer
+                        : theme.colors.onSurface,
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    navigatorStyles.cellLabel,
-                    {
-                      color: entry.current
-                        ? theme.colors.onPrimaryContainer
-                        : entry.answered
-                          ? theme.colors.onSuccessContainer
-                          : theme.colors.onSurface,
-                    },
-                  ]}
-                >
-                  {entry.index + 1}
-                </Text>
-                {entry.answered ? (
-                  <Icon name="check" size={14} color={theme.colors.success} />
-                ) : null}
-              </Pressable>
-            ))}
-          </View>
-        </ScrollView>
-        <AppButton
-          label={t("practice.modes.finishSimulado")}
-          icon="flag-checkered"
-          variant="primary"
-          busy={finishBusy}
-          disabled={finishDisabled}
-          onPress={onFinish}
-        />
-      </GlassSurface>
-    </Modal>
+                {entry.index + 1}
+              </Text>
+              {entry.answered ? <Icon name="check" size={14} color={theme.colors.success} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+      <AppButton
+        label={t("practice.modes.finishSimulado")}
+        icon="flag-checkered"
+        variant="primary"
+        glass="prominent"
+        busy={finishBusy}
+        disabled={finishDisabled}
+        onPress={onFinish}
+      />
+    </GlassSheet>
   );
 }
 

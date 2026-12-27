@@ -46,6 +46,7 @@ import { AppButton } from "../app-button";
 import { EmphasisBudgetProvider, GradientSurface } from "../gradient-surface";
 import { resolveMotion } from "../../motion-logic";
 import { Icon } from "../icon";
+import { IconButton } from "../icon-button";
 import { RichText } from "../rich-text";
 import {
   gradeThrowDirection,
@@ -519,14 +520,6 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
           fontSize: typography.label,
           fontWeight: "800",
         },
-        closeButton: {
-          width: 48,
-          height: 48,
-          borderRadius: theme.shape.full,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: theme.colors.badgeSurface,
-        },
         closeSpacer: { width: 48, height: 48 },
         textScroll: { flex: 1 },
         textContent: { flexGrow: 1, justifyContent: "center", paddingVertical: theme.spacing.md },
@@ -769,16 +762,13 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                             {[index + 1, cards.length].join(" / ")}
                           </Text>
                         </View>
-                        <Pressable
+                        <IconButton
                           testID="flashcard-close"
-                          style={styles.closeButton}
+                          icon="close"
+                          label={t("practice.close")}
+                          glass
                           onPress={onClose}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("practice.close")}
-                          hitSlop={8}
-                        >
-                          <Icon name="close" size={24} color={theme.colors.onBadgeSurface} />
-                        </Pressable>
+                        />
                       </View>
                       <ScrollView
                         style={styles.textScroll}

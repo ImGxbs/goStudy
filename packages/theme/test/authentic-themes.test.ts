@@ -73,6 +73,23 @@ describe("authentic themes: no print leak (slice 4)", () => {
     expect(liquidGlassTheme.effects.blurIntensity).toBeGreaterThan(0);
   });
 
+  it("Liquid Glass drawer shell is regular glass: frosted tint, never clear, never opaque paint", () => {
+    // Gabriel 2026-12-27, twice: first question text read through
+    // the drawers, then the 0.92 near-opaque fix erased the glass
+    // ("Não está liquid glass, apenas o botão azul ficou"). The
+    // tint must stay translucent enough for the blurred backdrop
+    // to show (legibility comes from the 16dp blur, not alpha),
+    // while remaining more opaque than the island; clear is only
+    // for controls over rich media.
+    for (const theme of [liquidGlassTheme, liquidGlassLightTheme]) {
+      expect(alphaOf(theme.colors.sheetSurface)).toBeGreaterThanOrEqual(0.65);
+      expect(alphaOf(theme.colors.sheetSurface)).toBeLessThanOrEqual(0.75);
+      expect(alphaOf(theme.colors.sheetSurface)).toBeGreaterThan(
+        alphaOf(theme.colors.islandSurface),
+      );
+    }
+  });
+
   it("font is per theme: Noto Sans print, Roboto Material, System elsewhere", () => {
     expect(initialDarkTheme.typography.fontFamily).toBe("NotoSans");
     for (const theme of themes) {

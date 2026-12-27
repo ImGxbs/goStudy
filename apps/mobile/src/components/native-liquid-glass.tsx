@@ -16,10 +16,15 @@ export interface NativeLiquidGlassViewProps {
   children?: ReactNode;
   style?: ViewStyle | undefined;
   cornerRadius: number;
+  /** Drawer shells round only the top corners; bottom stays square
+      against the screen edge. Defaults to cornerRadius. */
+  topCornerRadius?: number | undefined;
+  bottomCornerRadius?: number | undefined;
   tintColor: string;
   dark: boolean;
   refraction?: number | undefined;
   blurRadius?: number | undefined;
+  rimWidth?: number | undefined;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
   accessibilityRole?: AccessibilityRole | undefined;
   pointerEvents?: "auto" | "none" | "box-none" | "box-only" | undefined;

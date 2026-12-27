@@ -6,6 +6,7 @@ import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { PressGlow, usePressMotion } from "../motion";
 
 import { useTheme, useTypography } from "../theme-context";
+import { FUNCTIONAL_GLASS } from "./glass-logic";
 import { GlassSurface } from "./glass-surface";
 import { goStudyBrand } from "@study-platform/theme";
 import { Icon, type IconName } from "./icon";
@@ -33,6 +34,14 @@ interface AppButtonProps {
   /** M3 Expressive button size (XS 32 / S 40 / M 56 / L 96 / XL 136). */
   size?: "xs" | "s" | "m" | "l" | "xl" | undefined;
   shape?: "round" | "square" | undefined;
+  /**
+   * Floating-layer glass style (Apple: .glass / .glassProminent).
+   * Only for buttons that live on the floating functional layer —
+   * a sheet's primary action (prominent, tinted) or a floating
+   * action (regular). In-flow buttons stay standard material and
+   * must not pass this. No visual change outside Liquid Glass.
+   */
+  glass?: "prominent" | "regular" | undefined;
   testID?: string | undefined;
 }
 
@@ -61,6 +70,7 @@ export const AppButton = memo(function AppButton({
   compact = false,
   size,
   shape = "round",
+  glass,
   testID,
 }: AppButtonProps) {
   const theme = useTheme();
@@ -115,19 +125,28 @@ export const AppButton = memo(function AppButton({
   // matrix-tested) — still visibly inactive via surface + border +
   // accessibilityState, never by washing the text out. Busy keeps
   // full contrast (spinner + busy state carry the signal).
+  const glassActive = glass !== undefined && theme.effects.translucent && !disabled;
   const effectivePalette = disabled
     ? {
         bg: theme.colors.surfaceContainerHighest,
         fg: theme.colors.onSurfaceMuted,
         border: theme.colors.outlineVariant,
       }
-    : theme.effects.translucent && effective !== "ghost"
-      ? // Liquid Glass: the filled/tonal/outlined button is tinted
-        // standard material (Apple content layer: an in-flow button
-        // is not floating glass) with one hairline — never the opaque
-        // print gradient (brandGradientEnabled is default-only).
-        { ...palette, border: theme.colors.glassBorder }
-      : palette;
+    : glassActive && glass === "regular"
+      ? // Regular glass button on the floating layer: frosted
+        // island fill, monochrome label, glass hairline.
+        {
+          bg: theme.colors.islandSurface,
+          fg: theme.colors.onSurface,
+          border: theme.colors.glassBorder,
+        }
+      : theme.effects.translucent && effective !== "ghost"
+        ? // Liquid Glass: the filled/tonal/outlined button is tinted
+          // standard material (Apple content layer: an in-flow button
+          // is not floating glass) with one hairline — never the opaque
+          // print gradient (brandGradientEnabled is default-only).
+          { ...palette, border: theme.colors.glassBorder }
+        : palette;
   const expressive = theme.components.expressive;
   const buttonHeight =
     expressive && size ? theme.components.buttonSizes[size] : theme.components.buttonHeight;
@@ -226,7 +245,12 @@ export const AppButton = memo(function AppButton({
       onLayout={(event) => setMeasuredWidth(event.nativeEvent.layout.width)}
     >
       <Animated.View style={press.style}>
-        <GlassSurface style={styles.button} intensityScale={0.8}>
+        <GlassSurface
+          style={styles.button}
+          intensityScale={0.8}
+          material={glassActive ? FUNCTIONAL_GLASS : undefined}
+          nativeLiquidGlass={glassActive}
+        >
           {effective === "primary" && !disabled && theme.effects.brandGradientEnabled ? (
             <>
               <LinearGradient

@@ -9,6 +9,7 @@ import {
   shouldOfferSafeTheme,
   shouldUseNativeBlur,
   shouldUseNativeLiquidGlass,
+  withAlpha,
   type NativeBlurInput,
   type NativeLiquidGlassInput,
 } from "./glass-logic";
@@ -60,7 +61,7 @@ const nativeGlass: NativeLiquidGlassInput = {
   failed: false,
 };
 
-describe("shouldUseNativeLiquidGlass (island + Responder prototype)", () => {
+describe("shouldUseNativeLiquidGlass (floating functional layer)", () => {
   it("allows Android 12+ only when the local module is in the build", () => {
     expect(shouldUseNativeLiquidGlass(nativeGlass)).toBe(true);
     expect(shouldUseNativeLiquidGlass({ ...nativeGlass, platformVersion: 31 })).toBe(true);
@@ -211,5 +212,79 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     expect(screen).not.toContain("styles.backButton} intensityScale");
     expect(screen).not.toContain("styles.headerAction} intensityScale");
     expect(screen.match(/material={FUNCTIONAL_GLASS}/g)?.length).toBe(3);
+    // FAB + return pill take the native lens like the island; the
+    // sticky bar keeps ambient blur (a top bar + bottom island
+    // union would capture nearly the whole screen every frame).
+    expect(screen.match(/nativeLiquidGlass style=/g)?.length).toBe(2);
+  });
+
+  it("drawers share one regular-glass shell; sheet buttons take glass styles", () => {
+    const sheet = readFileSync(join(process.cwd(), "src/components/glass-sheet.tsx"), "utf8");
+    expect(sheet).toContain("material={FUNCTIONAL_GLASS}");
+    expect(sheet).toContain("nativeLiquidGlass");
+    expect(sheet).toContain("theme.colors.sheetSurface");
+    expect(sheet).toContain("borderBottomLeftRadius: 0");
+    // Device regression 2026-12-27 ("Não está liquid glass, apenas
+    // o botão azul ficou"): an RN Modal is a separate Android
+    // window, so the native backdrop capture saw only the dim
+    // layer — a uniform bitmap with invisible refraction. The
+    // sheet must portal into the app window, with strong blur +
+    // wide rim, and boost alpha only where no blur exists.
+    expect(sheet).not.toContain("animationType");
+    expect(sheet).toContain("GlassSheetHostProvider");
+    expect(sheet).toContain("glassBlurRadius={16}");
+    expect(sheet).toContain("glassRimWidth={2}");
+    expect(sheet).toContain("withAlpha(theme.colors.sheetSurface, 0.92)");
+    const layout = readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
+    expect(layout).toContain("<GlassSheetHostProvider>");
+    for (const file of ["practice/practice-modes.tsx", "practice/past-exams.tsx"]) {
+      const source = readFileSync(join(process.cwd(), "src/components", file), "utf8");
+      expect(source).toContain("<GlassSheet");
+      expect(source).toContain('glass="prominent"');
+      expect(source).toMatch(/glass\s+onPress/);
+      // No hand-rolled translucent drawer shell left behind.
+      expect(source).not.toContain("surfaceContainerLow }}");
+    }
+    const appButton = readFileSync(join(process.cwd(), "src/components/app-button.tsx"), "utf8");
+    expect(appButton).toContain("nativeLiquidGlass={glassActive}");
+    const iconButton = readFileSync(join(process.cwd(), "src/components/icon-button.tsx"), "utf8");
+    expect(iconButton).toContain("nativeLiquidGlass={glassActive}");
+  });
+
+  it("native capture is per window root; large drawer captures cannot degrade the island", () => {
+    const kotlin = readFileSync(
+      join(
+        process.cwd(),
+        "modules/liquid-glass/android/src/main/java/app/gostudy/liquidglass/GoStudyLiquidGlassView.kt",
+      ),
+      "utf8",
+    );
+    expect(kotlin).toContain("private class RootState");
+    expect(kotlin).toContain("fun snapshot(root: View?)");
+    expect(kotlin).toContain("fun isDegraded(root: View?)");
+    expect(kotlin).toContain("states.remove(root)?.bitmap?.recycle()");
+    // Large drawer shells capture rarely/at lower scale; their
+    // backdrop (dimmed app content) is static while open, and
+    // their cost must never degrade the shared root/island.
+    expect(kotlin).toContain("largeSurface -> 350L");
+    expect(kotlin).toContain("if (largeSurface) scale = min(scale, 0.25f)");
+    expect(kotlin).toContain("!largeSurface && state.captureCostEmaMs > 20.0");
+    expect(kotlin).toContain("rimWidthPx");
+    // Drawer radius is top-only in clip, rim and shader SDF.
+    expect(kotlin).toContain("radiusTop");
+    expect(kotlin).toContain("p.y < 0.0 ? radiusTop : radiusBottom");
+  });
+});
+
+describe("withAlpha (sheet fallback legibility)", () => {
+  it("boosts rgba alpha keeping RGB", () => {
+    expect(withAlpha("rgba(20,30,50,0.68)", 0.92)).toBe("rgba(20,30,50,0.92)");
+    expect(withAlpha("rgba(248,250,253,0.72)", 0.92)).toBe("rgba(248,250,253,0.92)");
+  });
+  it("handles hex and passes unparseable colors through", () => {
+    expect(withAlpha("#141e32", 0.5)).toBe("rgba(20,30,50,0.5)");
+    expect(withAlpha("@android:color/system_neutral1_900", 0.92)).toBe(
+      "@android:color/system_neutral1_900",
+    );
   });
 });

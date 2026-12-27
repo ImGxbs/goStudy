@@ -107,6 +107,11 @@ export interface ColorTokens {
   chipBorder: string;
   chipSelectedSurface: string;
   onChipSelectedSurface: string;
+  /** Drawer/sheet shell. Liquid Glass regular variant: larger
+      text-heavy functional surfaces are more opaque than the
+      island so content behind never fights the sheet's own text
+      (Apple: larger elements more opaque, regular not clear). */
+  sheetSurface: string;
 }
 
 export type MaterialTypeRole =
@@ -599,7 +604,8 @@ type NewColorKeys =
   | "onChipSurface"
   | "chipBorder"
   | "chipSelectedSurface"
-  | "onChipSelectedSurface";
+  | "onChipSelectedSurface"
+  | "sheetSurface";
 
 export type ColorSeed = Omit<ColorTokens, NewColorKeys> & Partial<Pick<ColorTokens, NewColorKeys>>;
 
@@ -657,6 +663,7 @@ function completeColors(seed: ColorSeed, dark: boolean): ColorTokens {
     chipBorder: seed.outline,
     chipSelectedSurface: seed.islandSelected,
     onChipSelectedSurface: seed.onIslandSelected,
+    sheetSurface: seed.surface,
     ...seed,
   };
 }
@@ -1874,6 +1881,15 @@ export const liquidGlassTheme = makeTheme({
     chipBorder: "rgba(255,255,255,0.30)",
     chipSelectedSurface: "rgba(0,90,210,0.92)",
     onChipSelectedSurface: "#FFFFFF",
+    // Regular glass sheet (drawers): frosted tint over a strong
+    // backdrop blur (16dp in GlassSheet), NOT near-opaque paint.
+    // 0.92 alpha (2026-12-27 device) erased the refraction
+    // entirely — Gabriel: "Não está liquid glass, apenas o botão
+    // azul ficou". At 0.68 the blurred luminance/color of the
+    // content behind shows through while the blur (not the tint)
+    // keeps question text illegible. Expo Go / low-end have no
+    // blur, so GlassSheet boosts this alpha there (withAlpha).
+    sheetSurface: "rgba(20,30,50,0.68)",
   },
   // Translucent vivid glass gradients: color tints the glass while
   // the ambient background and blur remain visible through the card.
@@ -2032,6 +2048,7 @@ export const liquidGlassLightTheme = makeTheme({
     chipBorder: "rgba(16,36,62,0.40)",
     chipSelectedSurface: "rgba(0,90,210,0.95)",
     onChipSelectedSurface: "#FFFFFF",
+    sheetSurface: "rgba(248,250,253,0.74)",
   },
   areas: makeAreas(
     {
@@ -2827,6 +2844,7 @@ export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMa
     surfaceBright: "@android:color/system_neutral1_700",
     surfaceContainerLowest: "@android:color/system_neutral1_1000",
     surfaceContainerLow: "@android:color/system_neutral1_900",
+    sheetSurface: "@android:color/system_neutral1_900",
     surfaceContainer: "@android:color/system_neutral1_800",
     surfaceContainerHigh: "@android:color/system_neutral1_800",
     surfaceContainerHighest: "@android:color/system_neutral1_700",
@@ -2879,6 +2897,7 @@ export const ANDROID_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMa
     surfaceBright: "@android:color/system_neutral1_10",
     surfaceContainerLowest: "@android:color/system_neutral1_0",
     surfaceContainerLow: "@android:color/system_neutral1_50",
+    sheetSurface: "@android:color/system_neutral1_50",
     surfaceContainer: "@android:color/system_neutral1_50",
     surfaceContainerHigh: "@android:color/system_neutral1_100",
     surfaceContainerHighest: "@android:color/system_neutral1_100",
@@ -2953,6 +2972,7 @@ function exactAndroidRoles(appearance: "dark" | "light"): DynamicRoleMap {
     surfaceBright: role("surface_bright"),
     surfaceContainerLowest: role("surface_container_lowest"),
     surfaceContainerLow: role("surface_container_low"),
+    sheetSurface: role("surface_container_low"),
     surfaceContainer: role("surface_container"),
     surfaceContainerHigh: role("surface_container_high"),
     surfaceContainerHighest: role("surface_container_highest"),

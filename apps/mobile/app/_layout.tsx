@@ -14,6 +14,7 @@ import { changeLocale, initI18n } from "@study-platform/i18n";
 import { getTheme } from "@study-platform/theme";
 
 import { DatabaseRecoveryScreen } from "../src/components/db-recovery-screen";
+import { GlassSheetHostProvider } from "../src/components/glass-sheet";
 import { AppErrorBoundary } from "../src/components/error-boundary";
 import { trackPathname } from "../src/components/hub";
 import { effectiveDurationMs } from "../src/motion-logic";
@@ -307,7 +308,14 @@ export default function RootLayout() {
                 BlurTargetView put every BlurView inside its own
                 target and crashed Liquid Glass. Each Screen mounts
                 a sibling ambient target instead (glass-surface). */}
-              <RootNavigator />
+              {/* Glass sheets portal here, in the app window: in
+                  an RN Modal (separate window) the native glass
+                  backdrop capture saw only the dim layer and the
+                  sheet rendered as flat opaque paint (device,
+                  2026-12-27). */}
+              <GlassSheetHostProvider>
+                <RootNavigator />
+              </GlassSheetHostProvider>
             </ReducedMotionProvider>
           </ThemeProvider>
         </AppErrorBoundary>

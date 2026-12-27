@@ -30,8 +30,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Clean-room Android Liquid Glass prototype for exactly two floating
- * controls: the island and the Responder pill.
+ * Clean-room Android Liquid Glass for the floating functional
+ * layer only: island, Now Bar, Responder pill, FAB, return pill,
+ * drawer/sheet shells and the buttons that live on them (sheet
+ * primary/close). Content surfaces never opt in.
  *
  * Android has no backdrop material before the future backdrop
  * RenderEffect APIs, so this view captures only the union of the
@@ -58,19 +60,33 @@ import kotlin.math.roundToInt
  * foreground sibling) for the software draw, restoring visibility
  * before the hardware traversal.
  *
- * The capture is shared by island + Responder, throttled, adaptively
- * downscaled, and permanently degraded to the translucent tint if it
- * repeatedly misses the frame budget. Expo Go never loads this code;
- * the JS wrapper keeps the previous fallback there.
+ * The capture is shared per window root, throttled and adaptively
+ * downscaled — large drawer shells capture at lower scale and a
+ * slower interval because their backdrop (the dimmed app content
+ * behind the sheet) is static while the sheet is open. Sheets
+ * MUST live in the app window (GlassSheetHostProvider portal):
+ * in an RN Modal window the capture saw only the dim layer over
+ * the erased background, a uniform bitmap whose refraction is
+ * invisible — the sheet rendered as flat opaque paint on device
+ * (2026-12-27). Large-surface captures never degrade the root:
+ * they are rare and amortized, and degrading would kill the
+ * island's lens for the session. Small controls still degrade
+ * the root to the translucent tint if capture repeatedly misses
+ * the frame budget. Expo Go never loads this code; the JS
+ * wrapper keeps the fallback there.
  */
 class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext) {
 
   private var cornerRadiusDp = 999f
+  private var topCornerRadiusDp: Float? = null
+  private var bottomCornerRadiusDp: Float? = null
+  internal var attachedRoot: View? = null
   private var tintColor: Int = Color.argb(150, 2, 6, 18)
   private var dark = true
   private var refraction = 1f
   private var blurRadiusDp = 5f
+  private var rimWidthDp: Float? = null
   private var effectDirty = true
 
   // Any avoids loading API 31/33 types on older Android versions.
@@ -99,6 +115,18 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     invalidate()
   }
 
+  fun setTopCornerRadiusDp(radius: Float?) {
+    topCornerRadiusDp = radius?.coerceAtLeast(0f)
+    effectDirty = true
+    invalidate()
+  }
+
+  fun setBottomCornerRadiusDp(radius: Float?) {
+    bottomCornerRadiusDp = radius?.coerceAtLeast(0f)
+    effectDirty = true
+    invalidate()
+  }
+
   fun setTintColor(color: String) {
     tintColor = try {
       Color.parseColor(color)
@@ -122,7 +150,13 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   fun setBlurRadiusDp(value: Float) {
-    blurRadiusDp = value.coerceIn(0f, 24f)
+    blurRadiusDp = value.coerceIn(0f, 32f)
+    effectDirty = true
+    invalidate()
+  }
+
+  fun setRimWidthDp(value: Float?) {
+    rimWidthDp = value?.coerceIn(0.5f, 6f)
     effectDirty = true
     invalidate()
   }
@@ -131,6 +165,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    attachedRoot = rootView
     BackdropCaptureCoordinator.register(this)
     val tree = viewTreeObserver
     if (tree.isAlive) {
@@ -205,24 +240,35 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     if (width <= 0 || height <= 0) return
 
     val radiusPx = min(dp(cornerRadiusDp), min(width, height) / 2f)
+    // Drawer shells round only the top corners (square against the
+    // screen edge below); pills/island keep one symmetric radius.
+    val topRadiusPx = min(dp(topCornerRadiusDp ?: cornerRadiusDp), min(width, height) / 2f)
+    val bottomRadiusPx = min(dp(bottomCornerRadiusDp ?: cornerRadiusDp), min(width, height) / 2f)
     clipPath.reset()
-    clipPath.addRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), radiusPx, radiusPx, Path.Direction.CW)
+    clipPath.addRoundRect(
+      RectF(0f, 0f, width.toFloat(), height.toFloat()),
+      floatArrayOf(
+        topRadiusPx, topRadiusPx, topRadiusPx, topRadiusPx,
+        bottomRadiusPx, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx,
+      ),
+      Path.Direction.CW,
+    )
 
     // Translucent tint first: this is also the complete fallback if
     // capture is unavailable, degraded, or the canvas is software.
     fallbackPaint.color = tintColor
     canvas.drawPath(clipPath, fallbackPaint)
 
-    val snapshot = BackdropCaptureCoordinator.snapshot()
+    val snapshot = BackdropCaptureCoordinator.snapshot(rootView)
     // Single edge owner (0.3 double-border bug): on API 33+ the
     // AGSL shader draws the Fresnel/specular rim, so the stroke
     // below must not stack a second parallel outline inside it.
     // The stroke remains the only rim where the shader cannot run
     // (Android 12 blur tier, software canvas, degraded capture).
     var shaderOwnsRim = false
-    if (snapshot != null && !BackdropCaptureCoordinator.degraded) {
+    if (snapshot != null && !BackdropCaptureCoordinator.isDegraded(rootView)) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
-        drawBackdropWithRenderNode(canvas, snapshot, radiusPx)
+        drawBackdropWithRenderNode(canvas, snapshot, topRadiusPx, bottomRadiusPx)
         shaderOwnsRim = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
       } else {
         drawBackdropBitmap(canvas, snapshot)
@@ -234,10 +280,11 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       rimPaint.color = if (dark) Color.argb(96, 255, 255, 255) else Color.argb(140, 255, 255, 255)
       val inset = rimPaint.strokeWidth / 2f
       val rimPath = Path()
+      val rimTop = max(0f, topRadiusPx - inset)
+      val rimBottom = max(0f, bottomRadiusPx - inset)
       rimPath.addRoundRect(
         RectF(inset, inset, width - inset, height - inset),
-        max(0f, radiusPx - inset),
-        max(0f, radiusPx - inset),
+        floatArrayOf(rimTop, rimTop, rimTop, rimTop, rimBottom, rimBottom, rimBottom, rimBottom),
         Path.Direction.CW,
       )
       canvas.drawPath(rimPath, rimPaint)
@@ -268,7 +315,8 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   private fun drawBackdropWithRenderNode(
     canvas: Canvas,
     snapshot: BackdropCaptureCoordinator.Snapshot,
-    radiusPx: Float,
+    topRadiusPx: Float,
+    bottomRadiusPx: Float,
   ) {
     val margin = dp(BACKDROP_MARGIN_DP).roundToInt()
     val nodeWidth = width + margin * 2
@@ -301,7 +349,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       // effect on API 33+; blur-only API 31-32 only needs prop edits.
       node.setRenderEffect(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          liquidGlassEffect(nodeWidth, nodeHeight, margin.toFloat(), radiusPx)
+          liquidGlassEffect(nodeWidth, nodeHeight, margin.toFloat(), topRadiusPx, bottomRadiusPx)
         } else {
           blurEffect()
         },
@@ -328,7 +376,8 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     nodeWidth: Int,
     nodeHeight: Int,
     marginPx: Float,
-    radiusPx: Float,
+    topRadiusPx: Float,
+    bottomRadiusPx: Float,
   ): RenderEffect {
     val shader = (runtimeShader as? RuntimeShader) ?: RuntimeShader(LIQUID_GLASS_AGSL).also {
       runtimeShader = it
@@ -336,7 +385,8 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     shader.setFloatUniform("size", nodeWidth.toFloat(), nodeHeight.toFloat())
     shader.setFloatUniform("glassOrigin", marginPx, marginPx)
     shader.setFloatUniform("glassSize", width.toFloat(), height.toFloat())
-    shader.setFloatUniform("radius", radiusPx)
+    shader.setFloatUniform("radiusTop", topRadiusPx)
+    shader.setFloatUniform("radiusBottom", bottomRadiusPx)
     shader.setFloatUniform("bevel", min(dp(20f), min(width, height) / 2f))
     shader.setFloatUniform("refractionPx", dp(14f) * refraction)
     shader.setFloatUniform("dispersionPx", dp(2.2f) * refraction)
@@ -349,6 +399,9 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     )
     shader.setFloatUniform("saturation", if (dark) 1.18f else 1.10f)
     shader.setFloatUniform("specularStrength", if (dark) 0.85f else 0.65f)
+    // Sheets pass a wider rim: at the default ~1dp the specular
+    // edge of a full-width drawer was nearly invisible on device.
+    shader.setFloatUniform("rimWidthPx", dp(rimWidthDp ?: 1f))
 
     val material = RenderEffect.createRuntimeShaderEffect(shader, "content")
     val blur = blurEffect() ?: return material
@@ -405,19 +458,23 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       uniform float2 size;
       uniform float2 glassOrigin;
       uniform float2 glassSize;
-      uniform float radius;
+      uniform float radiusTop;
+      uniform float radiusBottom;
       uniform float bevel;
       uniform float refractionPx;
       uniform float dispersionPx;
       uniform float4 tint;
       uniform float saturation;
       uniform float specularStrength;
+      uniform float rimWidthPx;
 
       half4 main(float2 coord) {
         float2 center = glassOrigin + glassSize * 0.5;
         float2 p = coord - center;
         float2 halfSize = glassSize * 0.5;
-        float r = min(radius, min(halfSize.x, halfSize.y));
+        // Drawer shells: rounded top, square bottom. Picking the
+        // radius by hemisphere keeps one SDF for both shapes.
+        float r = min(p.y < 0.0 ? radiusTop : radiusBottom, min(halfSize.x, halfSize.y));
         float2 innerHalf = max(halfSize - float2(r), float2(0.0));
         float2 closest = clamp(p, -innerHalf, innerHalf);
         float2 delta = p - closest;
@@ -459,7 +516,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
         color.rgb = mix(color.rgb, tint.rgb, tintAlpha);
         color.a = max(color.a, tintAlpha);
 
-        float rim = smoothstep(-3.0, 0.0, sdf);
+        float rim = smoothstep(-rimWidthPx, 0.0, sdf);
         float topLight = clamp(-normal.y, 0.0, 1.0);
         float bottomShade = clamp(normal.y, 0.0, 1.0);
         color.rgb += float3(rim * (0.16 + 0.52 * topLight) * specularStrength);
@@ -474,25 +531,34 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
 internal object BackdropCaptureCoordinator {
   data class Snapshot(val bitmap: Bitmap, val rect: Rect, val scale: Float, val version: Long)
 
+  /**
+   * One capture state per window root. Sheets portal into the app
+   * window (a Modal window's capture contains only its dim layer
+   * — flat paint on device, 2026-12-27), so a drawer shares the
+   * island's root: large-surface captures are downscaled, slow
+   * and exempt from degradation so they can never kill the
+   * island's lens.
+   */
+  private class RootState {
+    var bitmap: Bitmap? = null
+    var captureRect = Rect()
+    var captureScale = 0.5f
+    var version = 0L
+    var lastCaptureAtMs = 0L
+    var captureCostEmaMs = 0.0
+    var expensiveFrames = 0
+    var degraded = false
+    var retryScheduled = false
+  }
+
   private val views: MutableSet<GoStudyLiquidGlassView> =
     Collections.newSetFromMap(WeakHashMap<GoStudyLiquidGlassView, Boolean>())
+  private val states: MutableMap<View, RootState> =
+    Collections.synchronizedMap(WeakHashMap<View, RootState>())
 
   @Volatile
   var capturing: Boolean = false
     private set
-
-  @Volatile
-  var degraded: Boolean = false
-    private set
-
-  private var bitmap: Bitmap? = null
-  private var captureRect = Rect()
-  private var captureScale = 0.5f
-  private var version = 0L
-  private var lastCaptureAtMs = 0L
-  private var captureCostEmaMs = 0.0
-  private var expensiveFrames = 0
-  private var retryScheduled = false
 
   fun register(view: GoStudyLiquidGlassView) {
     views.add(view)
@@ -500,35 +566,31 @@ internal object BackdropCaptureCoordinator {
 
   fun unregister(view: GoStudyLiquidGlassView) {
     views.remove(view)
+    val root = view.attachedRoot ?: return
+    view.attachedRoot = null
+    // Last glass view of a window (drawer closed): free its
+    // backdrop bitmap instead of holding a modal-sized capture.
+    if (views.none { it.attachedRoot === root }) {
+      states.remove(root)?.bitmap?.recycle()
+    }
   }
 
-  fun snapshot(): Snapshot? {
-    val current = bitmap ?: return null
-    if (current.isRecycled || captureRect.isEmpty) return null
-    return Snapshot(current, Rect(captureRect), captureScale, version)
+  fun snapshot(root: View?): Snapshot? {
+    if (root == null) return null
+    val state = states[root] ?: return null
+    val current = state.bitmap ?: return null
+    if (current.isRecycled || state.captureRect.isEmpty) return null
+    return Snapshot(current, Rect(state.captureRect), state.captureScale, state.version)
   }
+
+  fun isDegraded(root: View?): Boolean = root?.let { states[it]?.degraded } ?: false
 
   fun captureIfNeeded(root: View?) {
-    if (root == null || capturing || degraded) return
+    if (root == null || capturing) return
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     if (!root.isAttachedToWindow || root.width <= 0 || root.height <= 0) return
-
-    val now = SystemClock.uptimeMillis()
-    val minIntervalMs = if (captureCostEmaMs > 10.0) 33L else 16L
-    val elapsed = now - lastCaptureAtMs
-    if (lastCaptureAtMs != 0L && elapsed < minIntervalMs) {
-      if (!retryScheduled) {
-        retryScheduled = true
-        root.postDelayed(
-          {
-            retryScheduled = false
-            root.invalidate()
-          },
-          minIntervalMs - elapsed,
-        )
-      }
-      return
-    }
+    val state = states.getOrPut(root) { RootState() }
+    if (state.degraded) return
 
     val active = views.filter { view ->
       view.isAttachedToWindow &&
@@ -554,14 +616,46 @@ internal object BackdropCaptureCoordinator {
     val requested = union ?: return
     if (!requested.intersect(0, 0, root.width, root.height) || requested.isEmpty) return
 
-    val scale = when {
-      captureCostEmaMs > 14.0 -> 0.25f
-      captureCostEmaMs > 8.0 -> 0.35f
+    // A drawer shell covers most of the window and its backdrop
+    // (dimmed app content) is static while it is open, so large
+    // unions capture rarely and at lower scale; small floating
+    // controls keep frame-rate capture so content refracts live
+    // while scrolling beneath them.
+    val areaFraction =
+      (requested.width().toFloat() * requested.height()) /
+        max(1f, root.width.toFloat() * root.height)
+    val largeSurface = areaFraction > 0.35f
+
+    val now = SystemClock.uptimeMillis()
+    val minIntervalMs = when {
+      largeSurface -> 350L
+      state.captureCostEmaMs > 10.0 -> 33L
+      else -> 16L
+    }
+    val elapsed = now - state.lastCaptureAtMs
+    if (state.lastCaptureAtMs != 0L && elapsed < minIntervalMs) {
+      if (!state.retryScheduled) {
+        state.retryScheduled = true
+        root.postDelayed(
+          {
+            state.retryScheduled = false
+            root.invalidate()
+          },
+          minIntervalMs - elapsed,
+        )
+      }
+      return
+    }
+
+    var scale = when {
+      state.captureCostEmaMs > 14.0 -> 0.25f
+      state.captureCostEmaMs > 8.0 -> 0.35f
       else -> 0.5f
     }
+    if (largeSurface) scale = min(scale, 0.25f)
     val bitmapWidth = max(1, ceil(requested.width() * scale).toInt())
     val bitmapHeight = max(1, ceil(requested.height() * scale).toInt())
-    val target = obtainBitmap(bitmapWidth, bitmapHeight)
+    val target = obtainBitmap(state, bitmapWidth, bitmapHeight)
 
     val startedAt = SystemClock.uptimeMillis()
     // Hide each dedicated wrapper (childless glass backdrop +
@@ -582,13 +676,13 @@ internal object BackdropCaptureCoordinator {
       canvas.translate(-requested.left.toFloat(), -requested.top.toFloat())
       canvas.clipRect(requested)
       root.draw(canvas)
-      captureRect = Rect(requested)
-      captureScale = scale
-      version += 1
-      lastCaptureAtMs = now
+      state.captureRect = Rect(requested)
+      state.captureScale = scale
+      state.version += 1
+      state.lastCaptureAtMs = now
     } catch (_: RuntimeException) {
       // A backdrop failure must never take navigation down with it.
-      degraded = true
+      state.degraded = true
     } finally {
       capturing = false
       wrappers.forEachIndexed { index, wrapper ->
@@ -606,21 +700,25 @@ internal object BackdropCaptureCoordinator {
     for (view in active) view.invalidateSubtree()
 
     val costMs = (SystemClock.uptimeMillis() - startedAt).toDouble()
-    captureCostEmaMs = if (captureCostEmaMs == 0.0) costMs else captureCostEmaMs * 0.82 + costMs * 0.18
-    if (captureCostEmaMs > 20.0) {
-      expensiveFrames += 1
-      if (expensiveFrames >= 20) degraded = true
-    } else {
-      expensiveFrames = 0
+    state.captureCostEmaMs =
+      if (state.captureCostEmaMs == 0.0) costMs else state.captureCostEmaMs * 0.82 + costMs * 0.18
+    // Large (drawer) captures are rare and amortized; counting
+    // them here would degrade the shared app root — and with it
+    // the island's lens — after a few seconds of an open sheet.
+    if (!largeSurface && state.captureCostEmaMs > 20.0) {
+      state.expensiveFrames += 1
+      if (state.expensiveFrames >= 20) state.degraded = true
+    } else if (!largeSurface) {
+      state.expensiveFrames = 0
     }
   }
 
-  private fun obtainBitmap(width: Int, height: Int): Bitmap {
-    val existing = bitmap
+  private fun obtainBitmap(state: RootState, width: Int, height: Int): Bitmap {
+    val existing = state.bitmap
     if (existing != null && !existing.isRecycled && existing.width == width && existing.height == height) {
       return existing
     }
     existing?.recycle()
-    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { state.bitmap = it }
   }
 }

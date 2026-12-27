@@ -13,6 +13,12 @@ class GoStudyLiquidGlassModule : Module() {
       Prop("cornerRadius") { view: GoStudyLiquidGlassView, radius: Double ->
         view.setCornerRadiusDp(radius.toFloat())
       }
+      Prop("topCornerRadius") { view: GoStudyLiquidGlassView, radius: Double ->
+        view.setTopCornerRadiusDp(radius.toFloat())
+      }
+      Prop("bottomCornerRadius") { view: GoStudyLiquidGlassView, radius: Double ->
+        view.setBottomCornerRadiusDp(radius.toFloat())
+      }
       Prop("tintColor") { view: GoStudyLiquidGlassView, color: String ->
         view.setTintColor(color)
       }
@@ -24,6 +30,9 @@ class GoStudyLiquidGlassModule : Module() {
       }
       Prop("blurRadius") { view: GoStudyLiquidGlassView, blurRadius: Double ->
         view.setBlurRadiusDp(blurRadius.toFloat())
+      }
+      Prop("rimWidth") { view: GoStudyLiquidGlassView, rimWidth: Double? ->
+        view.setRimWidthDp(rimWidth?.toFloat())
       }
     }
   }
