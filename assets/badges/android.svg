@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="111" height="24" role="img" aria-label="Android: APK">
+  <title>Android: APK</title>
+  <clipPath id="r"><rect width="111" height="24" rx="6"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="69" height="24" fill="#150F1F"/>
+    <rect x="69" width="42" height="24" fill="#2F9E63"/>
+  </g>
+  <g fill="#FFFFFF" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
+    <text x="34.5" y="16">Android</text>
+    <text x="90.0" y="16" font-weight="bold">APK</text>
+  </g>
+</svg>

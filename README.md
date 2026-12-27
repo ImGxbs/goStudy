@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-0.3.1-FF2D96?style=flat-square&labelColor=150F1F" alt="versão 0.3.1">
-  <img src="https://img.shields.io/badge/Android-APK-59DB8F?style=flat-square&labelColor=150F1F" alt="Android APK">
-  <img src="https://img.shields.io/badge/dados-no%20aparelho-7DD3FC?style=flat-square&labelColor=150F1F" alt="dados no aparelho">
-  <img src="https://img.shields.io/badge/conta-nenhuma-C4B5FD?style=flat-square&labelColor=150F1F" alt="nenhuma conta">
+  <img src="assets/badges/versao.svg" alt="versão 0.3.1">
+  <img src="assets/badges/android.svg" alt="Android APK">
+  <img src="assets/badges/dados.svg" alt="dados no aparelho">
+  <img src="assets/badges/conta.svg" alt="nenhuma conta">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="https://img.shields.io/badge/Baixar%20o%20APK-0.3.1-FFFFFF?style=for-the-badge&labelColor=913CFF" alt="Baixar o APK 0.3.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="assets/badges/baixar-apk.svg" alt="Baixar o APK 0.3.1"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">todas as releases</a>
 </p>
 

@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.1-FF2D96?style=flat-square&labelColor=150F1F" alt="version 0.3.1">
-  <img src="https://img.shields.io/badge/Android-APK-59DB8F?style=flat-square&labelColor=150F1F" alt="Android APK">
-  <img src="https://img.shields.io/badge/data-on%20device-7DD3FC?style=flat-square&labelColor=150F1F" alt="data on device">
-  <img src="https://img.shields.io/badge/account-none-C4B5FD?style=flat-square&labelColor=150F1F" alt="no account">
+  <img src="assets/badges/version.svg" alt="version 0.3.1">
+  <img src="assets/badges/android.svg" alt="Android APK">
+  <img src="assets/badges/data.svg" alt="data on device">
+  <img src="assets/badges/account.svg" alt="no account">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="https://img.shields.io/badge/Download%20the%20APK-0.3.1-FFFFFF?style=for-the-badge&labelColor=913CFF" alt="Download the APK 0.3.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="assets/badges/download-apk.svg" alt="Download the APK 0.3.1"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">all releases</a>
 </p>
 
