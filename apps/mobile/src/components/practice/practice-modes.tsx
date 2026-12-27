@@ -586,7 +586,12 @@ export function PracticeModes({
       );
     case "pastExams":
       return (
-        <PastExamsSection data={modesData.practice} onBack={backHome} onStart={startPastExam} />
+        <PastExamsSection
+          data={modesData.practice}
+          onBack={backHome}
+          onStart={startPastExam}
+          onResume={() => void openResume()}
+        />
       );
     case "setup":
       return (

@@ -8,12 +8,20 @@ authorized by this document; Gabriel tests first.
 
 - Entry card "Provas anteriores" in Praticar, below Simulado (the
   five approved modes are unchanged; this is not a sixth drawn mode).
-- Catalog with search and board filter, sorted by coverage, then
-  recency, then size. Each card shows: complete vs partial
-  reconstruction badge, available/expected questions with percent,
-  timer kind (official / proportional / training), a coverage bar,
-  the exact count and first missing original numbers, and the
-  official booklet link when provenance carries one.
+- Two-screen catalog (Gabriel, 2026-12-27): screen 1 chooses the
+  board — complete-booklet count, token search ("ETEC 2024" jumps
+  straight to results), Continuar only with a real resumable
+  session, grid of the fully-complete boards (every booklet
+  complete; counts derived from the catalog, last used board
+  first), and "Outras bancas" for partial boards, labeled amber.
+  Tapping a board opens its page (screen 2): breadcrumb, year
+  search, Completas/Todas/year chips, compact recent-first rows
+  with real status (Continuar/Feita/Em andamento/Não iniciada
+  from resume + exam history), an info sheet with coverage,
+  annulled/missing numbers, timer kind and official source, and
+  direct play. Back (on-screen, gesture, Android) unwinds one
+  level and preserves the entry search. Partial is never
+  disguised: rows and the info sheet state available/expected.
 - Starting a booklet materializes its questions through the normal
   save path (dedup + provenance), creates a real exam record, and
   opens the existing simulado session: original order, timer with

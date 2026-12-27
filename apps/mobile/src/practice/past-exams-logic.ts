@@ -469,3 +469,114 @@ export function formatPastExamDuration(minutes: number): string {
   if (hours === 0) return `${rest}min`;
   return rest === 0 ? `${hours}h` : `${hours}h${String(rest).padStart(2, "0")}`;
 }
+
+/* Two-screen catalog (Gabriel, 2026-12-27) -------------------------
+ * Screen 1 chooses a board; screen 2 chooses the booklet.
+ * A board is "complete" only when every catalog booklet of that
+ * board is complete — counts are always derived from the real
+ * catalog, never hardcoded. Partial boards stay behind "Outras
+ * bancas" with their partial booklets labeled, never disguised.
+ */
+
+export interface PastExamBoard<T> {
+  name: string;
+  /** Booklets, most recent first. */
+  entries: PastExamEntry<T>[];
+  total: number;
+  completeCount: number;
+  partialCount: number;
+  /** Every booklet of this board is complete. */
+  allComplete: boolean;
+}
+
+/** Familiar order for the fully-complete boards; learned order wins. */
+const COMPLETE_BOARD_ORDER = [
+  "ETEC",
+  "ENEM",
+  "UPE",
+  "FUVEST",
+  "UNICAMP",
+  "EsPCEx",
+  "COTUCA",
+  "COTIL",
+];
+
+/** Most recent first: year desc, then edition desc (2025/2 > 2025/1). */
+export function sortPastExamEntriesRecent<T>(
+  entries: readonly PastExamEntry<T>[],
+): PastExamEntry<T>[] {
+  return [...entries].sort(
+    (a, b) =>
+      (b.year ?? 0) - (a.year ?? 0) ||
+      b.editionLabel.localeCompare(a.editionLabel, undefined, { numeric: true }) ||
+      b.title.localeCompare(a.title, undefined, { numeric: true }),
+  );
+}
+
+export function groupPastExamBoards<T>(
+  entries: readonly PastExamEntry<T>[],
+  lastUsedAtByBoard: ReadonlyMap<string, number> = new Map(),
+): { completeBoards: PastExamBoard<T>[]; otherBoards: PastExamBoard<T>[] } {
+  const byBoard = new Map<string, PastExamEntry<T>[]>();
+  for (const entry of entries) {
+    byBoard.set(entry.bancaNome, [...(byBoard.get(entry.bancaNome) ?? []), entry]);
+  }
+  const boards: PastExamBoard<T>[] = [...byBoard.entries()].map(([name, boardEntries]) => {
+    const completeCount = boardEntries.filter((entry) => entry.complete).length;
+    return {
+      name,
+      entries: sortPastExamEntriesRecent(boardEntries),
+      total: boardEntries.length,
+      completeCount,
+      partialCount: boardEntries.length - completeCount,
+      allComplete: completeCount === boardEntries.length,
+    };
+  });
+  const learned = (board: PastExamBoard<T>) => lastUsedAtByBoard.get(board.name) ?? 0;
+  const completeBoards = boards
+    .filter((board) => board.allComplete)
+    .sort(
+      (a, b) =>
+        learned(b) - learned(a) ||
+        COMPLETE_BOARD_ORDER.indexOf(a.name) - COMPLETE_BOARD_ORDER.indexOf(b.name) ||
+        a.name.localeCompare(b.name),
+    );
+  const otherBoards = boards
+    .filter((board) => !board.allComplete)
+    .sort((a, b) => learned(b) - learned(a) || a.name.localeCompare(b.name));
+  return { completeBoards, otherBoards };
+}
+
+function normalizePastExamSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Token search: every typed token must appear, so "ETEC 2024"
+ * and "ENEM dia 2" jump straight to the matching booklets.
+ * Empty query returns everything, most recent first.
+ */
+export function searchPastExams<T>(
+  entries: readonly PastExamEntry<T>[],
+  query: string,
+): PastExamEntry<T>[] {
+  const tokens = normalizePastExamSearch(query).split(" ").filter(Boolean);
+  const sorted = sortPastExamEntriesRecent(entries);
+  if (tokens.length === 0) return sorted;
+  return sorted.filter((entry) => {
+    const words = normalizePastExamSearch(
+      `${entry.title} ${entry.bancaNome} ${entry.editionLabel} ${entry.year ?? ""}`,
+    ).split(" ");
+    // Numeric tokens match a whole word ("dia 2" must not match
+    // the 2 inside 2024); text tokens may be a word prefix.
+    return tokens.every((token) =>
+      /^\d+$/.test(token) ? words.includes(token) : words.some((word) => word.startsWith(token)),
+    );
+  });
+}

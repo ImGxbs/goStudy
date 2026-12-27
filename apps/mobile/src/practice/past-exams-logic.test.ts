@@ -759,3 +759,71 @@ describe("booklets that did not open (2026-12-26)", () => {
     expect((unicamp.payload as { options: string[] }).options[3]).not.toContain("PROPOSTA");
   }, 60_000);
 });
+
+describe("two-screen catalog grouping (2026-12-27)", () => {
+  const entry = (bancaNome: string, year: number, editionLabel: string, complete: boolean) =>
+    ({
+      id: `${bancaNome}-${editionLabel}`,
+      bancaNome,
+      year,
+      editionLabel,
+      title: `${bancaNome} ${editionLabel}`,
+      slots: [],
+      available: complete ? 50 : 30,
+      expected: 50,
+      firstNumber: 1,
+      missingNumbers: complete ? [] : [31],
+      annulledNumbers: [],
+      complete,
+      coverage: complete ? 1 : 0.6,
+      durationMinutes: 240,
+      sourceUrl: null,
+    }) as never;
+
+  it("splits fully-complete boards from partial ones with real counts", async () => {
+    const { groupPastExamBoards } = await import("./past-exams-logic");
+    const { completeBoards, otherBoards } = groupPastExamBoards([
+      entry("ETEC", 2024, "2024/1", true),
+      entry("ETEC", 2025, "2025/2", true),
+      entry("ETEC", 2025, "2025/1", true),
+      entry("PAS UnB", 2024, "2024 Etapa 1", false),
+      entry("PAS UnB", 2023, "2023 Etapa 1", true),
+    ]);
+    expect(completeBoards.map((board) => board.name)).toEqual(["ETEC"]);
+    expect(completeBoards[0]).toMatchObject({ total: 3, completeCount: 3, partialCount: 0 });
+    // Most recent first inside the board: 2025/2 before 2025/1.
+    expect(completeBoards[0]!.entries.map((item) => item.editionLabel)).toEqual([
+      "2025/2",
+      "2025/1",
+      "2024/1",
+    ]);
+    expect(otherBoards.map((board) => board.name)).toEqual(["PAS UnB"]);
+    expect(otherBoards[0]).toMatchObject({ total: 2, completeCount: 1, partialCount: 1 });
+  });
+
+  it("puts the last used board first (learned order, no setting)", async () => {
+    const { groupPastExamBoards } = await import("./past-exams-logic");
+    const { completeBoards } = groupPastExamBoards(
+      [entry("ETEC", 2025, "2025/1", true), entry("ENEM", 2025, "2025 Dia 1", true)],
+      new Map([["ENEM", 123]]),
+    );
+    expect(completeBoards.map((board) => board.name)).toEqual(["ENEM", "ETEC"]);
+  });
+
+  it("token search jumps straight to matching booklets", async () => {
+    const { searchPastExams } = await import("./past-exams-logic");
+    const entries = [
+      entry("ETEC", 2024, "2024/1", true),
+      entry("ETEC", 2025, "2025/1", true),
+      entry("ENEM", 2024, "2024 Dia 2 Azul", true),
+      entry("ENEM", 2024, "2024 Dia 1 Azul", true),
+    ];
+    expect(searchPastExams(entries, "ETEC 2024").map((item) => item.title)).toEqual([
+      "ETEC 2024/1",
+    ]);
+    expect(searchPastExams(entries, "enem dia 2").map((item) => item.title)).toEqual([
+      "ENEM 2024 Dia 2 Azul",
+    ]);
+    expect(searchPastExams(entries, "")).toHaveLength(4);
+  });
+});
