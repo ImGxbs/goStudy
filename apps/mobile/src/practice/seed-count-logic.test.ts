@@ -91,8 +91,8 @@ describe("precomputed seed counts", () => {
       }
 
       const actual = adjustedSeedCountBuckets(precomputed, []);
-      expect(QUESTION_SEED_COUNT_TOTAL).toBe(23_949);
-      expect(candidates.filter((candidate) => candidate.annulled)).toHaveLength(40);
+      expect(QUESTION_SEED_COUNT_TOTAL).toBe(27_461);
+      expect(candidates.filter((candidate) => candidate.annulled)).toHaveLength(166);
       expect(actual.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(QUESTION_SEED_COUNT_TOTAL);
       expect(new Map(actual.map((bucket) => [bucketKey(bucket), bucket.count]))).toEqual(expected);
     },

@@ -609,3 +609,87 @@ push of code/seed/figures, no build, no next board.
   (`manifest.json`, `gabarito.json`, `extract.py`,
   `ocr_extract.py`, `assemble.py`, `apply.py`, `audit.py`;
   dry-run by default except explicit `--write`).
+
+## UPE complete booklets (2026-12-26, local only)
+
+- Scope: SSA1/SSA2/SSA3, dia 1 and dia 2, processo/ingresso
+  2013-2027 — 90 official booklets, 135 catalog booklets
+  counting dia 1 Inglês/Espanhol variants (common slots stored
+  once). Old discipline format: SSA1/2 44/46, SSA3 42 (+
+  redação, not reconstructed) / 58; integrated format rolls out
+  SSA1 from 2023, SSA2 from 2024, SSA3 from 2025 (45/45;
+  SSA3 dia 2 = 50). Durations 240 min (SSA1/2) and 270 min
+  (SSA3). The 2021 SSA2 dia 2 reaplicação booklet is not
+  included.
+- Rows: 855 partial rows replaced by 4,464 stored rows, then
+  the retry of the 4 partial catalog entries (Gabriel,
+  2026-12-26) added 20 rows, and the complete copy Gabriel
+  supplied for 2022 SSA2 dia 2 added the last 9: 4,493 stored
+  rows (6,153 catalog slots counting both dia 1 language
+  variants). Seed is now 27,627 (official 20,566 incl. 166
+  annulled, unofficial 7,061; 27,461 countable). UPE rows
+  live in chunk 17, license index 11.
+- Completeness: 135/135 catalog booklets complete. Retry:
+  2026 SSA2 dia 2 completed 45/45 (Q27/Q35 by visual
+  transcription of the official scan; contaminated neighbours
+  Q26/Q34/Q28/Q36 repaired the same way, Q34 annulled,
+  Q28 subject corrected to fisica) and 2025 SSA3 dia 1
+  completed Inglês 45/45 and Espanhol 45/45 (11 missing slots
+  recovered; shifted/contaminated neighbours Q10-Q14, Inglês
+  Q18/Q20/Q22/Q23 and Espanhol Q18-Q20 repaired by visual
+  transcription, every slot checked against the official
+  definitive gabarito). 2022 SSA2 dia 2 completed 46/46:
+  the official processo2022 PDF is truncated on the UPE
+  server (pages 20-32 blank) and its text layer garbles
+  Q1-30; text Q31-46 came from the official UPE mirror
+  (ppgpeh.upe.br), and Gabriel supplied a complete
+  re-typeset copy (33 pages, SHA-256 in the manifest)
+  whose text matches the mirror token-for-token on Q31-46.
+  Q1-30 were re-extracted clean from the copy (official
+  figure crops kept), the 9 figure slots (32, 34, 35, 37,
+  38, 40, 43, 44, 45) cropped from the copy, and Q44's
+  command line transcribed from the rendered page. No slot
+  was invented to fill it.
+- Gabaritos: official definitive keys for all 90 booklets;
+  126 annulled rows (170 catalog annulled slots counting
+  common dia 1 slots in both variants), no invented key.
+  Three double answers preserved: 2027 SSA1 dia 2 Q36 (A/B),
+  2027 SSA2 dia 1 Q43 (C/E), 2027 SSA3 dia 1 Inglês Q20
+  (D/E).
+- Figures: 4,236 UPE figure references in rows (prompt +
+  options), 3,911 unique WebP crops, every referenced file
+  exists locally in
+  `figures/`. **They do not render in Expo Go until Gabriel
+  separately authorizes pushing only the referenced UPE
+  figures** (no code/seed push, no build implied).
+- Formatting: 3,391/4,493 UPE rows carry detected booklet
+  emphasis (3,024 bold, 1,284 italic, 606 underline; overlaps
+  allowed). Graphic/equation alternatives ship as labeled
+  figure crops of the official page; no alternative text was
+  invented. Shared base texts attach to dependent questions.
+  Honest limits: most of 2025 SSA3 dia 1 and 2026 SSA2 dia 2
+  still comes from OCR (RapidOCR) of image-only scans, with
+  most accents and emphasis unrecoverable and not invented —
+  only the retry-recovered slots and repaired neighbours
+  (36 rows) are visual transcriptions with real accents and
+  emphasis; 2025 SSA2 dia 2 mixes a text layer with image
+  pages OCRed the same way. 2022 SSA2 dia 2 Q31-46 come
+  from the official mirror's text layer and Q1-30 plus the
+  9 figure crops from the complete copy Gabriel supplied,
+  cross-checked against the mirror and the gabarito.
+- Subject: by provenance wording, structural discipline
+  ranges on 3,481 rows, area-restricted classifier on 986
+  rows and editorial/retry reading on 17 rows — classifier
+  and editorial subjects are inference, not editorial reading
+  slot by slot. Secondary subject on 197 rows.
+  Module/subtopic remain inferred at runtime.
+- Gate: `past-exams-gate.test.ts` on the completed seed
+  reports 494 catalog booklets, 335 complete, 23,251 slots
+  validated, 0 failures.
+- Pipeline: `tools/upe-complete-2026-12-26/`
+  (`manifest.json` with exact official URLs + SHA-256 + bytes,
+  `gabarito.json`, `extract.py`, `ocr_extract.py`,
+  `assemble.py`, `apply.py`, `audit.py`,
+  `retry-integrate-2026-12-26.py`,
+  `complete-2022-ssa2-dia2-uploaded.py`; dry-run by default
+  except explicit `--write`).

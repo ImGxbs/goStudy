@@ -125,6 +125,8 @@ function humanizeEdition(groupKey: string, bancaNome: string, year: number | nul
     if (token === "primeira") return "1ª";
     if (token === "segunda") return "2ª";
     if (token === "fase") return "fase";
+    const ssa = token.match(/^ssa([123])$/);
+    if (ssa) return `SSA ${ssa[1]}`;
     const etapa = token.match(/^etapa([123])$/);
     if (etapa) return `Etapa ${etapa[1]}`;
     const sem = token.match(/^([12])s$/);
@@ -236,6 +238,29 @@ function knownFormat(
       return { expected: 45, durationMinutes: 270, firstNumber: 1 };
     return null;
   }
+  if (bancaNome === "UPE") {
+    // Cover/gabarito-verified formats (2026-12-26), by processo
+    // year: old per-discipline SSA1/2 44/46 (240 min) and SSA3
+    // 42+redação/58 (270 min) until SSA1 integrated in 2023,
+    // SSA2 in 2024 and SSA3 in 2025 (45/45, SSA3 45/50).
+    // Dia1 foreign-language variants are separate groups
+    // (…-dia1-ingles / …-dia1-espanhol) joining the base group.
+    const ssa = Number(groupKey.match(/ssa([123])/)?.[1] ?? NaN);
+    const day2 = /-dia2(?:-|$)/.test(groupKey);
+    const integrated =
+      (ssa === 1 && year >= 2023) || (ssa === 2 && year >= 2024) || (ssa === 3 && year >= 2025);
+    if (integrated) {
+      return {
+        expected: ssa === 3 && day2 ? 50 : 45,
+        durationMinutes: ssa === 3 ? 270 : 240,
+        firstNumber: 1,
+      };
+    }
+    if (ssa === 3) {
+      return { expected: day2 ? 58 : 42, durationMinutes: 270, firstNumber: 1 };
+    }
+    return { expected: day2 ? 46 : 44, durationMinutes: 240, firstNumber: 1 };
+  }
   const format = KNOWN_FORMATS[bancaNome];
   if (!format) return null;
   return { ...format, firstNumber: format.firstNumber ?? 1 };
@@ -277,14 +302,19 @@ export function buildPastExamCatalog<T>(
     return ref ? [{ candidate, ref }] : [];
   });
   // Foreign-language variants (ENEM inglês/espanhol, EsPCEx
-  // 2005 idioma): common slots live once in the base group;
+  // 2005 idioma, UPE SSA dia1): common slots live once in the base group;
   // each variant carries only its own slots. A real booklet is
   // base+one variant, so common candidates join every variant
   // booklet and the base alone is not listed. ENEM 2009 has no
   // variant groups and stays base-only.
   const variantsByBase = new Map<string, string[]>();
   for (const { candidate, ref } of parsed) {
-    if (candidate.bancaNome !== "ENEM" && candidate.bancaNome !== "EsPCEx") continue;
+    if (
+      candidate.bancaNome !== "ENEM" &&
+      candidate.bancaNome !== "EsPCEx" &&
+      candidate.bancaNome !== "UPE"
+    )
+      continue;
     const m = ref.groupKey.match(/^(.*)-(ingles|espanhol)$/);
     if (m) variantsByBase.set(m[1]!, [...(variantsByBase.get(m[1]!) ?? []), ref.groupKey]);
   }
@@ -308,7 +338,9 @@ export function buildPastExamCatalog<T>(
   };
   for (const { candidate, ref } of parsed) {
     const variants =
-      candidate.bancaNome === "ENEM" || candidate.bancaNome === "EsPCEx"
+      candidate.bancaNome === "ENEM" ||
+      candidate.bancaNome === "EsPCEx" ||
+      candidate.bancaNome === "UPE"
         ? variantsByBase.get(ref.groupKey)
         : undefined;
     if (variants?.length) for (const v of [...new Set(variants)]) addToGroup(v, candidate, ref);

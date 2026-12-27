@@ -779,9 +779,18 @@ export function mergedQuestionReason(
     // EsPCEx base-text heading (2026-12-26): "Leia o texto
     // abaixo e responda à questão 28" names its own slot.
     .replace(/responda [àa] \*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
-    .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "");
+    .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
+    .replace(/serv\w+ de base [àa] \*{0,2}quest[aã]o\s*0*\d{1,3}\*{0,2}/gi, "");
   if (/\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(statement)) return "merged-questions";
-  if (opts.some((option) => /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(option)))
+  if (
+    opts.some((option) =>
+      /\bquest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\b/i.test(
+        option
+          .replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, "")
+          .replace(/serv\w+ de base [àa] \*{0,2}quest[aã]o\s*0*\d{1,3}\*{0,2}/gi, ""),
+      ),
+    )
+  )
     return "merged-questions";
   // One sequential alternatives run inside the statement, any marker
   // style: the own alternatives are never inside the statement.

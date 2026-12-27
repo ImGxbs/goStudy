@@ -520,9 +520,99 @@ describe("EsPCEx complete booklets (2026-12-26)", () => {
     const rows = seed.filter((c) => c.bancaNome === "EsPCEx");
     expect(rows).toHaveLength(2117);
     expect(rows.filter((c) => c.annulled)).toHaveLength(11);
-    expect(
-      rows.every((c) => (c.payload as { options: string[] }).options.length === 5),
-    ).toBe(true);
+    expect(rows.every((c) => (c.payload as { options: string[] }).options.length === 5)).toBe(true);
+  }, 60_000);
+});
+
+describe("UPE complete booklets (2026-12-26)", () => {
+  it("135 UPE catalog booklets, 134 complete and 1 honestly partial (retry 2026-12-26)", async () => {
+    const { loadQuestionSeedCandidates } = await import("./question-seed-logic");
+    const seed = await loadQuestionSeedCandidates();
+    const catalog = buildPastExamCatalog(
+      seed
+        .filter((c) => c.provenanceTier === "official" && !c.merged)
+        .map((c) => ({
+          item: c.externalId,
+          externalId: c.externalId,
+          bancaNome: c.bancaNome,
+          year: c.year,
+          sourceUrl: c.sourceUrl,
+          annulled: c.annulled === true,
+        })),
+    );
+    const upe = catalog.filter((e) => e.bancaNome === "UPE");
+    // SSA1/SSA2/SSA3 dia 1 (Inglês + Espanhol variants) and dia 2,
+    // processo 2013-2027: 15 years x 9 catalog booklets.
+    expect(upe).toHaveLength(135);
+    expect(upe.filter((e) => e.complete)).toHaveLength(135);
+    expect(upe.reduce((sum, e) => sum + e.available, 0)).toBe(6153);
+    // 126 annulled rows; common dia1 slots count in both
+    // language-variant booklets, so the catalog sum is 170.
+    expect(upe.reduce((sum, e) => sum + e.annulledNumbers.length, 0)).toBe(170);
+    const byId = new Map(upe.map((e) => [e.id, e]));
+    // Old discipline format.
+    expect(byId.get("upe-2013-ssa3-dia2")).toMatchObject({
+      available: 58,
+      expected: 58,
+      durationMinutes: 270,
+      complete: true,
+    });
+    // Integrated transition: SSA1 from 2023, SSA2 from 2024,
+    // SSA3 from 2025.
+    expect(byId.get("upe-2023-ssa1-dia1-ingles")).toMatchObject({
+      available: 45,
+      expected: 45,
+      durationMinutes: 240,
+      complete: true,
+    });
+    expect(byId.get("upe-2023-ssa2-dia1-ingles")).toMatchObject({
+      available: 44,
+      expected: 44,
+      complete: true,
+    });
+    expect(byId.get("upe-2024-ssa3-dia1-espanhol")).toMatchObject({
+      available: 42,
+      expected: 42,
+      durationMinutes: 270,
+      complete: true,
+    });
+    expect(byId.get("upe-2027-ssa3-dia2")).toMatchObject({
+      available: 50,
+      expected: 50,
+      durationMinutes: 270,
+      complete: true,
+    });
+    // Retry (Gabriel, 2026-12-26): the two image-only scans
+    // completed by visual transcription; 2022 SSA2 dia 2
+    // completed 46/46 from the official UPE mirror text plus
+    // the complete copy Gabriel supplied (9 figure crops).
+    expect(byId.get("upe-2022-ssa2-dia2")).toMatchObject({
+      available: 46,
+      expected: 46,
+      durationMinutes: 240,
+      complete: true,
+    });
+    expect(byId.get("upe-2022-ssa2-dia2")!.missingNumbers).toEqual([]);
+    expect(byId.get("upe-2025-ssa3-dia1-ingles")).toMatchObject({
+      available: 45,
+      expected: 45,
+      complete: true,
+    });
+    expect(byId.get("upe-2025-ssa3-dia1-espanhol")).toMatchObject({
+      available: 45,
+      expected: 45,
+      complete: true,
+    });
+    expect(byId.get("upe-2026-ssa2-dia2")).toMatchObject({
+      available: 45,
+      expected: 45,
+      complete: true,
+    });
+    expect(byId.get("upe-2026-ssa2-dia2")!.missingNumbers).toEqual([]);
+    const rows = seed.filter((c) => c.bancaNome === "UPE");
+    expect(rows).toHaveLength(4493);
+    expect(rows.filter((c) => c.annulled)).toHaveLength(126);
+    expect(rows.every((c) => (c.payload as { options: string[] }).options.length === 5)).toBe(true);
   }, 60_000);
 });
 

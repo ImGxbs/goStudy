@@ -191,3 +191,30 @@ and figure/table text lives in the WebP crops. No emphasis
 was invented. Figures render only after Gabriel authorizes
 pushing the referenced EsPCEx figure files; no push/build is
 authorized by this document.
+
+## UPE emphasis (2026-12-26, local only)
+
+UPE SSA1/SSA2/SSA3 booklets, processo 2013-2027, were
+re-extracted from official PDFs with span font/flags and
+drawn-line underline detection, except the image-only scans
+2025 SSA3 dia 1 and 2026 SSA2 dia 2 (and the image pages of
+2025 SSA2 dia 2), which entered via OCR with most accents and
+all emphasis unrecoverable and not invented. The retry of the
+4 partial catalog entries (Gabriel, 2026-12-26) recovered the
+missing slots of those two scans and repaired their
+contaminated neighbours by visual transcription of the
+rendered official pages, with real accents and emphasis
+(36 rows), integrated 7 text-complete 2022 SSA2 dia 2
+slots from the official UPE mirror text, and completed
+that booklet 46/46 from the complete copy Gabriel supplied
+(Q1-30 re-extracted clean, 9 figure crops). Exact local
+audit of the 4,493 rows: **3,391 rows** carry detected
+emphasis — 3,024 with bold, 1,284 with italic and 606 with
+underline
+(a row can carry more than one). Detected emphasis is not a
+claim that every printed run survived: equation fragments
+ship as labeled figure crops of the official page, and
+figure/table text lives in the WebP crops. No emphasis was
+invented. Figures render only after Gabriel authorizes
+pushing the referenced UPE figure files; no push/build is
+authorized by this document.

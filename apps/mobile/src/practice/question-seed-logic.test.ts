@@ -237,6 +237,7 @@ describe("seed chunk gzip integrity", () => {
       () => import("./question-seed/chunk-14"),
       () => import("./question-seed/chunk-15"),
       () => import("./question-seed/chunk-16"),
+      () => import("./question-seed/chunk-17"),
     ];
     let totalRows = 0;
     for (const load of loaders) {
@@ -283,8 +284,8 @@ describe("embedded seed", () => {
       expect(new Set(urls.map((u) => u.url)).size).toBe(urls.length);
       return urls;
     });
-    expect(imageRefs).toHaveLength(4555);
-    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(4135);
+    expect(imageRefs).toHaveLength(7843);
+    expect(new Set(imageRefs.map((u) => u.url)).size).toBe(7098);
     expect(
       imageRefs.every(
         (u) =>
@@ -294,7 +295,7 @@ describe("embedded seed", () => {
           ),
       ),
     ).toBe(true);
-    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(3819);
+    expect(candidates.filter((c) => c.prompt.includes("![")).length).toBe(6192);
     expect(
       candidates
         .filter((c) => c.provenanceTier === "unofficial")
@@ -318,7 +319,12 @@ describe("embedded seed", () => {
         (c) =>
           c.type === "multiple_choice" &&
           (c.payload as { options: string[] }).options.some((o) =>
-            /\bquest[aã]o\s*0*\d{1,3}\b/i.test(o),
+            // Legitimate cross-reference ("maior que o da
+            // questão 22", UPE 2013 SSA3 dia2 Q23) is not a
+            // swallowed neighbour heading.
+            /\bquest[aã]o\s*0*\d{1,3}\b/i.test(
+              o.replace(/\b(?:na|da|a)\s+\*{0,2}quest[aã]o\s*\(?\s*0*\d{1,3}\s*\)?\*{0,2}/gi, ""),
+            ),
           ),
       ),
     ).toHaveLength(0);

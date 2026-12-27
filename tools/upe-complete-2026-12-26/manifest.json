@@ -1,0 +1,4415 @@
+[
+ {
+  "key": "2013-ssa1-dia1",
+  "year": 2013,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA1/PROVA_SERIADO_1_ANO_CADERNO_I_Primeiro_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA1/GABARITO_SSA1_1_DIA_DEFINITIVO_correto.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa1-dia1-gabarito.pdf",
+  "sha256": "470cea26f791932c873d1bc91834e28c37c8dad7e8cc1364b5302279ec18bf86",
+  "bytes": 1553765,
+  "gabaritoSha256": "5edf94efdf40f0c872baf2118cffde79a7f9a6e42a0f92239db5276ebe7aae8e",
+  "gabaritoBytes": 55990,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2013-ssa1-dia2",
+  "year": 2013,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA1/PROVA_SERIADO_1_ANO_CADERNO_II_Segundo_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA1/GABARITO_SSA_1_SEGUNDO_DIA_DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa1-dia2-gabarito.pdf",
+  "sha256": "b332b3d6fc3acbab6e3bd3b69cc0fcfdea8d692527f9b2cb15bf321515d7f427",
+  "bytes": 4253871,
+  "gabaritoSha256": "9a937de555a2094f888095ad6ac58288a045cc4501ce762e3169771d86ff48d5",
+  "gabaritoBytes": 54744,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2013-ssa2-dia1",
+  "year": 2013,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA2/PROVA_SERIADO_2_ANO_CADERNO_I_Primeiro_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA2/GABARITO_SERIADO_2_ANO_1_DIA_DEFINITIVO_correto.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa2-dia1-gabarito.pdf",
+  "sha256": "5aa6164c49f4354b3a21a7123e138c69480d785ce49293e9ba135ea8cb48f8c9",
+  "bytes": 2335583,
+  "gabaritoSha256": "1e1d48d2f610d0ddd63a5fe5e883ff8f4c276243d22b93213c4831d24adcda29",
+  "gabaritoBytes": 136382,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2013-ssa2-dia2",
+  "year": 2013,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA2/PROVA_SERIADO_2_ANO_CADERNO_II_Segundo_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA2/GABARITO_SSA_2_2_dia_DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa2-dia2-gabarito.pdf",
+  "sha256": "1e4d8bc631f23a0a26d10512302b1f8e4027f995fac07b3cf4a3311b53dd8cc4",
+  "bytes": 5301722,
+  "gabaritoSha256": "3521da14032b04ef8c1a92b8fafee2c818d09e80a914aab2671b7ffa1d15147a",
+  "gabaritoBytes": 56995,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2013-ssa3-dia1",
+  "year": 2013,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA3/PROVA_SERIADO_3_ANO_CADERNO_I_Primeiro_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA3/GABARITO_SERIADO_3_definitivo_1_DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa3-dia1-gabarito.pdf",
+  "sha256": "f689fe9858d327945723828cc405c2747e9e92cd90f858918df1eca0d2a37fa3",
+  "bytes": 1966203,
+  "gabaritoSha256": "4fb38ae6c0b253fad35080ed945caa94d037a5c752fc5c00585a5d8eb37dca8e",
+  "gabaritoBytes": 56528,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": "Caderno inclui proposta de Redação (não objetiva, fora de expected)."
+ },
+ {
+  "key": "2013-ssa3-dia2",
+  "year": 2013,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA3/PROVA SERIADO_3_ANO_CADERNO_II_Segundo dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2013/Arquivos/SSA3/GABARITO_SERIADO_3_definitivo_2_dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2013-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2013-ssa3-dia2-gabarito.pdf",
+  "sha256": "cc7d975d9971ea8784b28a2421af39394a0321e3da558d3eb28d663864ae4efe",
+  "bytes": 3445036,
+  "gabaritoSha256": "594162bbab0e94c715b39ea0fb01c0660897a91d9c8659498493d09f811fa9d9",
+  "gabaritoBytes": 60018,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2014-ssa1-dia1",
+  "year": 2014,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA1/SSA-1 Composição 1 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA1/GABARITO DEFINITIVO SSA1 - 1º DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa1-dia1-gabarito.pdf",
+  "sha256": "9b6bf59528fe99ac028fb4c14df15c4abf82f94628c232e228f08980bb0b2ddd",
+  "bytes": 7245233,
+  "gabaritoSha256": "4e99b60ea432ef07235fb8bad380c86c7f8c503b053fd106749c92608c894585",
+  "gabaritoBytes": 56087,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2014-ssa1-dia2",
+  "year": 2014,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA1/SSA 1º 2 dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA1/GABARITO DEFINITIVO SSA 1 - SEGUNDO DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa1-dia2-gabarito.pdf",
+  "sha256": "5426b1f1eeb5422cf23fb56af94f911c9e96a9c674a6f1155a6d67dfb0251eaa",
+  "bytes": 10220487,
+  "gabaritoSha256": "d1a3679e1d873949374f3d2a5e5c65b7f994b661ed84ed657c0858c462dfaf45",
+  "gabaritoBytes": 54878,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2014-ssa2-dia1",
+  "year": 2014,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA2/SSA 2º 1 dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA2/GABARITO DEFINITIVO SSA2 - 1º DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa2-dia1-gabarito.pdf",
+  "sha256": "5f71c072a60303f5901f4503f46ef1432e87bb1af2c4b8ffaba5b80338cad48b",
+  "bytes": 5355299,
+  "gabaritoSha256": "4a0f3c9149610261c0ee85ac8e444cffb32c1b1d75ebed9f71abcb61e88c9d72",
+  "gabaritoBytes": 58023,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2014-ssa2-dia2",
+  "year": 2014,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA2/SSA 2º 2 dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA2/GABARITO DEFINITIVO SSA 2 - SEGUNDO DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa2-dia2-gabarito.pdf",
+  "sha256": "8e488cc70b25823b4ff28f156b1ac55bfa1577f1c6e54b749b923bd85dcdd248",
+  "bytes": 4711927,
+  "gabaritoSha256": "2e35cba44a442b951c8f22910771aa59c94c6d828e4ed27c402dadd6b0c0711a",
+  "gabaritoBytes": 74135,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2014-ssa3-dia1",
+  "year": 2014,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA3/SSA 3º 1 dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA3/GABARITO SERIADO 3º ANO 1º DIA.DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa3-dia1-gabarito.pdf",
+  "sha256": "32e3eb1c108f3e8b64ddf7ec7fac2b6bc0f6c0daeb2576a893cc99023b2cc1d9",
+  "bytes": 7110736,
+  "gabaritoSha256": "f874b83c03fef62d3d770599beb887e001bb0c52c60fb9d6d57934f047e50b3e",
+  "gabaritoBytes": 56611,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": "Caderno inclui proposta de Redação (não objetiva, fora de expected). Cabeçalho interno do gabarito grafado 'GABARITO DEFINITO 2014' (sic)."
+ },
+ {
+  "key": "2014-ssa3-dia2",
+  "year": 2014,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA3/SSA 3 2º dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2014/Arquivos/SSA3/GABARITO SERIADO 3º  2º dia.DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2014-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2014-ssa3-dia2-gabarito.pdf",
+  "sha256": "a1178c8f57ed24fce7301d7fd7776b40b1edf70744885f6476c1148fb3f10dca",
+  "bytes": 8850382,
+  "gabaritoSha256": "9a165fb22dc764e2fc05d9fdb2baec6aa0ce4f008ca138911f6cefd6fcc3ef55",
+  "gabaritoBytes": 60127,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2015-ssa1-dia1",
+  "year": 2015,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa1/PROVA SSA 1 - 1 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa1/Gabarito DEFINITIVO SSA-1 1º dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa1-dia1-gabarito.pdf",
+  "sha256": "e121e410c9bfd10935a73cd3b2e1ae2c3a82e7a64dd17fa913008ab6b1e6b3d3",
+  "bytes": 4726281,
+  "gabaritoSha256": "a1ce19bb673e10318a9235f99c472a06e97c084e8526bf99b772ed522f02f2d7",
+  "gabaritoBytes": 205212,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2015-ssa1-dia2",
+  "year": 2015,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa1/PROVA SSA 1 - 2 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa1/Gabarito DEFINITIVO SSA-1 2º dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa1-dia2-gabarito.pdf",
+  "sha256": "d98a790982db36fc49ea01cbe04e1f49887072a4db8e34f1a817ac599329c87f",
+  "bytes": 8763847,
+  "gabaritoSha256": "544d73373d4c237956afdba76db305ab8d1e18f8c2f4bd59b22cdb1b05a1da83",
+  "gabaritoBytes": 203682,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2015-ssa2-dia1",
+  "year": 2015,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa2/PROVA SSA 2 - 1 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa2/GabaritoDEFNITIVO SSA-2 1 dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa2-dia1-gabarito.pdf",
+  "sha256": "848e66a1ef888ceb0394e491d23532843a2d623bfd1bcbc6c50c8df49a4f321f",
+  "bytes": 6820241,
+  "gabaritoSha256": "f2033cc160f9b3f95d8ea50c262802d29f2c657a73da54ae271cff4c2c4e725a",
+  "gabaritoBytes": 221385,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2015-ssa2-dia2",
+  "year": 2015,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa2/PROVA SSA 2 - 2 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa2/Gabarito DEFINITIVO SSA-2 2 dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa2-dia2-gabarito.pdf",
+  "sha256": "c35dd821dc9fa0d8ad91c9a258b1718570d8e4515f658c085853569f89c258bd",
+  "bytes": 6770982,
+  "gabaritoSha256": "927611515b9ee0bb9215899e2ed63900b5d3e06e423b8298cbe58903dc04c591",
+  "gabaritoBytes": 217768,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2015-ssa3-dia1",
+  "year": 2015,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa3/caderno_de_provas_ssa3.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa3/Gabarito DEFINITIVO SSA-3 1º dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa3-dia1-gabarito.pdf",
+  "sha256": "bf7b0296276df39a815c494e657c71b9788b8082971bf71f21025c85f76a98ce",
+  "bytes": 6145336,
+  "gabaritoSha256": "9ac3f5fd5026b62985a59b1a688ceb51201b6c1562312d39a4ecad2b18e67fd3",
+  "gabaritoBytes": 209597,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": "Caderno inclui proposta de Redação (não objetiva, fora de expected). Prova linkada na página oficial como caderno_de_provas_ssa3.pdf; capa confirma CADERNO DE PROVA - 1º DIA."
+ },
+ {
+  "key": "2015-ssa3-dia2",
+  "year": 2015,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa3/SSA 3 - 2 Dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2015/arquivos/ssa3/Gabarito DEFINITIVO SSA-3 2º dia.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2015-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2015-ssa3-dia2-gabarito.pdf",
+  "sha256": "5107588bf76fd1e8c6821485ef6d32fc99f76108b03e532833965c6319d80aef",
+  "bytes": 12976150,
+  "gabaritoSha256": "1de661420047396d30218db37e9fdb852437924cba5f7756f2f45d7306c68087",
+  "gabaritoBytes": 210233,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2016-ssa1-dia1",
+  "year": 2016,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa1/PROVA_SSA_1_1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa1/GABARITO_DEFINITIVO_SSA1_1DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa1-dia1-gabarito.pdf",
+  "sha256": "2bc21a28ac5bfdceb492fcdfcc54a57d29139773b67fb6e893189da1fe744dd9",
+  "bytes": 3801043,
+  "gabaritoSha256": "c5f0d3ae264b399144eae688a96246da12634416e89b2b79c8cc43d71680b217",
+  "gabaritoBytes": 135318,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2016-ssa1-dia2",
+  "year": 2016,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa1/PROVA-SSA1-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa1/GABARITO_DEFINITIVO_SSA1_2DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa1-dia2-gabarito.pdf",
+  "sha256": "0a2552b733eb28ada476b373df759645c87bfb436ea7867cfe78a8e647f34f8b",
+  "bytes": 5766693,
+  "gabaritoSha256": "e56a437924c2bafddf59a309c51360df920e042bde06896945ce349cb9202018",
+  "gabaritoBytes": 130678,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2016-ssa2-dia1",
+  "year": 2016,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa2/PROVA-SSA2-1-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa2/GABARITO_DEFINITIVO_SSA2_1DIA .pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa2-dia1-gabarito.pdf",
+  "sha256": "774b92204660bf3d9971fec2246d8156d556d3a1efb207a0d0990b7bb2621b62",
+  "bytes": 2423226,
+  "gabaritoSha256": "1be339b7784b09f740be7de90e5adfe2006f10c2914823c437f04069c169db35",
+  "gabaritoBytes": 133710,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2016-ssa2-dia2",
+  "year": 2016,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa2/PROVA_SSA2_2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa2/GABARITO_DEFINITIVO_SSA2_2DIA.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa2-dia2-gabarito.pdf",
+  "sha256": "fa20a5b15fff78282ca0732c7a6d2ecdce0cc4c871e04f9e1da5f7528e9ded1e",
+  "bytes": 3000863,
+  "gabaritoSha256": "51e3f48f35eedb0ce1621e8bfe21d4a3dc21fa0d64c72d62bee518d3732298b7",
+  "gabaritoBytes": 131891,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": null
+ },
+ {
+  "key": "2016-ssa3-dia1",
+  "year": 2016,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa3/PROVA-SSA3-2016-1-dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa3/SSA3_1_DIA_GABARITO_DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa3-dia1-gabarito.pdf",
+  "sha256": "47ddb80bc3abefa13329d22f555ca064231349fb61dd248abd459a90ab5fe524",
+  "bytes": 2290459,
+  "gabaritoSha256": "e423ba68d2e27c9126b21880f2d8212291c5fa91e5dd65344160d0dd02ff2557",
+  "gabaritoBytes": 225222,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": "Caderno inclui proposta de Redação (não objetiva, fora de expected)."
+ },
+ {
+  "key": "2016-ssa3-dia2",
+  "year": 2016,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa3/PROVA-SSA3-2-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2016/arquivos/ssa3/SSA3_2_DIA_GABARITO_DEFINITIVO.pdf",
+  "gabaritoStatus": "definitivo",
+  "localFile": "era2013-2016/pdfs/2016-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2013-2016/pdfs/2016-ssa3-dia2-gabarito.pdf",
+  "sha256": "56b773c7218ba33f5481ffe84d6deae4c090fd5987990982dfa6bfbbe23c20b0",
+  "bytes": 2560054,
+  "gabaritoSha256": "2c7ea92ea28c1dd561786901b0455f353eaef69555c22016c3231b669a6fda14",
+  "gabaritoBytes": 226454,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "pages": 32,
+  "notes": "PDF oficial nomeado SSA3_2_DIA_GABARITO_DEFINITIVO.pdf, embora o cabeçalho interno diga apenas 'GABARITO 2º DIA'."
+ },
+ {
+  "key": "2017-ssa1-dia1",
+  "year": 2017,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA1/prova-SSA%201-1dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA1/SSA_1_1_DIA_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa1-dia1-gabarito-definitivo.pdf",
+  "sha256": "570e256ea66d59012fdee0c4a8aaf3a5e167d7a17c8f2a44b6d7e1ff5d009926",
+  "bytes": 1997295,
+  "gabaritoSha256": "d55946108df5695ea99e8215d4894fc940cc59510a571698d1c85964dcb372ba",
+  "gabaritoBytes": 232122,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 63004,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "18",
+   "27",
+   "32"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2017-ssa1-dia2",
+  "year": 2017,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA1/PROVA-SSA1-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA1/SSA_1_2_DIA_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa1-dia2-gabarito-definitivo.pdf",
+  "sha256": "0c8fcba16f831fa5aae7292120ec3b5416997698927ae9368a8a61a09e0afb70",
+  "bytes": 2641809,
+  "gabaritoSha256": "61c327905bfb8e610f0e9cedce5bb660e22b0a90512d00fe420462db0bad61ed",
+  "gabaritoBytes": 222246,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 48950,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [
+   "1",
+   "9",
+   "23",
+   "24"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2017-ssa2-dia1",
+  "year": 2017,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA2/PROVA-SSA2-1dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA2/SSA_2_1_dia_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa2-dia1-gabarito-definitivo.pdf",
+  "sha256": "81d5faed793e5a40792884096621960e45bec242d9bc8da4cda3ecb58ba35644",
+  "bytes": 1770542,
+  "gabaritoSha256": "1dfe562525bd7e72aa0d7ec1cebbdbf4e882de728d8238c1c785e723466cf825",
+  "gabaritoBytes": 225476,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 66394,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "25"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2017-ssa2-dia2",
+  "year": 2017,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA2/PROVA-SSA2-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA2/SSA_2_2_DIA_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa2-dia2-gabarito-definitivo.pdf",
+  "sha256": "c3fd34411ab4ecaa508ecb3131ba68a2b41435201cb14272fad0003f52e81dd8",
+  "bytes": 1791506,
+  "gabaritoSha256": "1a3fb3d10ad56126a2a9183c9a7300907a094f1dcaf6c81bdda9e821983d10d6",
+  "gabaritoBytes": 233145,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 57334,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [],
+  "notes": []
+ },
+ {
+  "key": "2017-ssa3-dia1",
+  "year": 2017,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA3/PROVA_SSA_3_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA3/SSA3_2017_1_DIA_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa3-dia1-gabarito-definitivo.pdf",
+  "sha256": "d39ede85c83bf06881bf33fa7a120573de0e80c1c308d6eaaa739f6e27fb0053",
+  "bytes": 8188031,
+  "gabaritoSha256": "d8b5e9c4b82ce4a01c384393e89814176cc9a16cd04f6f6e77f80c80bedbf091",
+  "gabaritoBytes": 233586,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 72000,
+  "pages": 32,
+  "gabaritoEntries": 52,
+  "anuladas": [
+   "17"
+  ],
+  "notes": [
+   "Além das 42 objetivas há Redação (0-10) no caderno; expected conta só objetivas."
+  ]
+ },
+ {
+  "key": "2017-ssa3-dia2",
+  "year": 2017,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA3/PROVA_SSA_3_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2017/arquivos/SSA3/SSA_3_2017_2_DIA_GABARITO_DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2017-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2017-ssa3-dia2-gabarito-definitivo.pdf",
+  "sha256": "46fea2fa57d0f9794b9c63fddad5e4dda3d9ee868d8d5e721709ff6a07fa6b14",
+  "bytes": 10972636,
+  "gabaritoSha256": "0b478f60ce476857e093baea6ab9ba77fe93d7558db99b144a88ff8dfc47805d",
+  "gabaritoBytes": 235264,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 71700,
+  "pages": 32,
+  "gabaritoEntries": 58,
+  "anuladas": [
+   "39"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2018-ssa1-dia1",
+  "year": 2018,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA1/CADERNO_DE_PROVAS_SSA_1_1_dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA1/GABARITO-DEFINITIVO-SSA1-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa1-dia1-gabarito-definitivo.pdf",
+  "sha256": "fe76d9532ce58961c6405d6a780a6bb0f86279ac41b1d61c23fd0242cf607c53",
+  "bytes": 1567412,
+  "gabaritoSha256": "e8fdca3fa0cb41a3b5dc11701ec48a4aaf357a3eb0a430e5d1d47e98e35ad39e",
+  "gabaritoBytes": 211624,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 62522,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "2",
+   "12",
+   "31"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2018-ssa1-dia2",
+  "year": 2018,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA1/CADERNO_DE_PROVAS_SSA_1_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA1/GABARITO-DEFINITIVO-SSA1-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa1-dia2-gabarito-definitivo.pdf",
+  "sha256": "ba7303578e9c868685c65c7d1cef2f9fc568c9062d704b47543a03127ba6953c",
+  "bytes": 2051704,
+  "gabaritoSha256": "8dd0d0e9089554f1601ef930dd035b96cd1b24621138c77dbd4b3c7262dce004",
+  "gabaritoBytes": 210460,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 52143,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [
+   "45"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2018-ssa2-dia1",
+  "year": 2018,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA2/CADERNO_DE_PROVAS_SSA_2_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA2/GABARITO-DEFINITIVO-SSA2-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa2-dia1-gabarito-definitivo.pdf",
+  "sha256": "6f5131402d19da5c181a70b3f96c46556c35bc7ebc8cc34afe9a210cbcbce270",
+  "bytes": 1420956,
+  "gabaritoSha256": "8a0e1adb69a311d9bae4997a1fc3197cf58b4626830772c31d298685a6380f23",
+  "gabaritoBytes": 205534,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 64446,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "33-ingles"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2018-ssa2-dia2",
+  "year": 2018,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA2/caderno-de-provas-SSA2-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA2/GABARITO-DEFINITIVO-SSA2-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa2-dia2-gabarito-definitivo.pdf",
+  "sha256": "b60d4b69e7105aa8e5a5d4e61542ecbd77393a75bb62b9a1283b1126a4be5232",
+  "bytes": 1904369,
+  "gabaritoSha256": "1aaa93fc911085d4e397b27bd797ad9c5929faf05b7b31a89ad8412e3ee197f7",
+  "gabaritoBytes": 205377,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 61418,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [
+   "9",
+   "18"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2018-ssa3-dia1",
+  "year": 2018,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA3/CADERNO-DE-PROVAS-SSA3-2018-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA3/GABARITO-DEFINITIVO-SSA3-2018-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa3-dia1-gabarito-definitivo.pdf",
+  "sha256": "db5b6e7a15768a80dc5f771bfa791c06c7c0a0d550294da0b240bb484fff68e4",
+  "bytes": 1856193,
+  "gabaritoSha256": "d11e88d2fcfefef3c16c428f6bca869be174c77983e66f84d7747ddd9940f0be",
+  "gabaritoBytes": 202849,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 67691,
+  "pages": 32,
+  "gabaritoEntries": 52,
+  "anuladas": [],
+  "notes": [
+   "Além das 42 objetivas há Redação (0-10) no caderno; expected conta só objetivas."
+  ]
+ },
+ {
+  "key": "2018-ssa3-dia2",
+  "year": 2018,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA3/CADERNO_PROVAS_SSA_3_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2018/arquivos/SSA3/GABARITO-DEFINITIVO-SSA3-2018-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2018-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2018-ssa3-dia2-gabarito-definitivo.pdf",
+  "sha256": "8db60d704942703db6d3c621a68cd195223ed0f8c456b099170483bcd85e5d5f",
+  "bytes": 2374217,
+  "gabaritoSha256": "3a27b70dca9f4ad887ee60ca512d3cf967eae6f251f113e92c4918af841ec5c4",
+  "gabaritoBytes": 203198,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 66188,
+  "pages": 32,
+  "gabaritoEntries": 58,
+  "anuladas": [
+   "2",
+   "26",
+   "43"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2019-ssa1-dia1",
+  "year": 2019,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA1/CADERNO-SSA-1-1-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA1/GABARITO-DEFINITIVO-SSA1-2019-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa1-dia1-gabarito-definitivo.pdf",
+  "sha256": "f4028ebb341750163f2d613f4b9cdb8d13921c01b4718fb3192866c963c3cab6",
+  "bytes": 5386990,
+  "gabaritoSha256": "22ff04061d4d9e4dbc5875d7ed73381fbd6fdcf016e010cb964b3bb9f85f7865",
+  "gabaritoBytes": 221608,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 55230,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "12",
+   "28"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2019-ssa1-dia2",
+  "year": 2019,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA1/CADERNO-SSA1-2-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA1/GABARITO-DEFINITIVO-SSA1-2019-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa1-dia2-gabarito-definitivo.pdf",
+  "sha256": "43c4078a8ecf4c7d9d7e4109dddc77012376450f11105d4a8e3f951e46feac39",
+  "bytes": 6120178,
+  "gabaritoSha256": "66c792391436280a6f9cdc9de26d1cc03150f8e5e9ac09986a583e18f17705b7",
+  "gabaritoBytes": 222165,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 53506,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [],
+  "notes": []
+ },
+ {
+  "key": "2019-ssa2-dia1",
+  "year": 2019,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA2/CADERNO-SSA2-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA2/Gabarito-Definitivo-SSA2-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa2-dia1-gabarito-definitivo.pdf",
+  "sha256": "f5543fe76bfb35ef41f0b8f5106b7cf11a7d5738ae5e4c3180a57c71a88747c1",
+  "bytes": 6752068,
+  "gabaritoSha256": "68e77a0b30e37f78a00a08298beeac0bde6a7cf73f4f8aef14514283b2f004b7",
+  "gabaritoBytes": 220289,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 59244,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "9",
+   "10",
+   "11",
+   "17",
+   "21"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2019-ssa2-dia2",
+  "year": 2019,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA2/CADERNO-SSA2-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA2/Gabarito-Definitivo-SSA2-2dia.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa2-dia2-gabarito-definitivo.pdf",
+  "sha256": "5790f022cb5371cd89be89e943e04b69693a99ab640a3094bb73a3c15586ef57",
+  "bytes": 6217442,
+  "gabaritoSha256": "5ae78e2922d3901112119f1ea7c05da279c7bb29fddf33479afa0a012cdbae8e",
+  "gabaritoBytes": 221548,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 53564,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [],
+  "notes": []
+ },
+ {
+  "key": "2019-ssa3-dia1",
+  "year": 2019,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA3/CADERNO-SSA3-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA3/GABARITO-DEFINITIVO-RETIFICADO-SSA3-1-DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa3-dia1-gabarito-definitivo.pdf",
+  "sha256": "5634d972b9d1088f03ee003173d8fece873d76bd503965febefff3d64fae91d2",
+  "bytes": 7731240,
+  "gabaritoSha256": "7db71093d100436f5c69cf92e7c7d2a884bb3d76d80d5a7d0eecb244dd30f49d",
+  "gabaritoBytes": 223236,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 69002,
+  "pages": 32,
+  "gabaritoEntries": 52,
+  "anuladas": [],
+  "notes": [
+   "Gabarito definitivo RETIFICADO (arquivo oficial GABARITO-DEFINITIVO-RETIFICADO-SSA3-1-DIA.pdf).",
+   "Além das 42 objetivas há Redação (0-10) no caderno; expected conta só objetivas."
+  ]
+ },
+ {
+  "key": "2019-ssa3-dia2",
+  "year": 2019,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA3/CADERNO_SSA_3_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2019/arquivos/SSA3/GABARITO-DEFINITIVO-SSA3-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2019-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2019-ssa3-dia2-gabarito-definitivo.pdf",
+  "sha256": "a6235f64897795dbee8fcfe64095126fb99057b5f62a24b6ccd108b162c5e186",
+  "bytes": 8512212,
+  "gabaritoSha256": "401b46eafb38669cad19819c717085ceb02a3890670ad760ad652a35d8ac9c52",
+  "gabaritoBytes": 222670,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 63345,
+  "pages": 32,
+  "gabaritoEntries": 58,
+  "anuladas": [
+   "20"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2020-ssa1-dia1",
+  "year": 2020,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa1/PROVA-SSA1-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa1/SSA1-1-DIA-GABARITO-DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa1-dia1-gabarito-definitivo.pdf",
+  "sha256": "ebb9a1da3edf6a9dc7f75077b485e4ad63b03fcf04b12fd81128c5cd65eade45",
+  "bytes": 6816310,
+  "gabaritoSha256": "3e36c17b70fac24c079bd6ee4367657f4369149b661d5cba5949308bfdb3430f",
+  "gabaritoBytes": 213047,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 61966,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [
+   "19",
+   "27",
+   "30"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2020-ssa1-dia2",
+  "year": 2020,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa1/PROVA-SSA-1-FASE-2-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa1/SSA1-2-DIA-GABARITO-DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa1-dia2-gabarito-definitivo.pdf",
+  "sha256": "81432e9373fd6d17fbc34b864e97df35c7101c2d201f86b6a98aceb0245eff08",
+  "bytes": 5919109,
+  "gabaritoSha256": "72a643f0b7d589b354bfdf10a21c72bc18317a64fbf2704498dfb1dd25821b9c",
+  "gabaritoBytes": 214963,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 49373,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [],
+  "notes": [
+   "No índice oficial há também GABARITO-DEFINITIVO-SSA-1-2-DIA.pdf cujo conteúdo é GABARITO PRELIMINAR; usado SSA1-2-DIA-GABARITO-DEFINITIVO.pdf (conteúdo DEFINITIVO; difere do preliminar nas Q16-Q18)."
+  ]
+ },
+ {
+  "key": "2020-ssa2-dia1",
+  "year": 2020,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa2/PROVA-SSA2-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa2/SSA2-1-DIA-GABARITO-DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa2-dia1-gabarito-definitivo.pdf",
+  "sha256": "d5d3e5ce7a771650f2762f042614a6d3f6ababd06be62d758e18c99dc7e9f7fe",
+  "bytes": 5662555,
+  "gabaritoSha256": "8b080494d762a63a3c4018f28ade2ccf67c1f98697099af311663d46a7489549",
+  "gabaritoBytes": 197861,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Inglês",
+    "range": "33-38"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 65903,
+  "pages": 32,
+  "gabaritoEntries": 50,
+  "anuladas": [],
+  "notes": []
+ },
+ {
+  "key": "2020-ssa2-dia2",
+  "year": 2020,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa2/PROVA-SSA2-FASE-2-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa2/SSA2-2-DIA-GABARITO-DEFINITIVO.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa2-dia2-gabarito-definitivo.pdf",
+  "sha256": "87dc588bbdc241d25ee2a46d6e0b58936588803b4331b5fec8e2f6981b7f553f",
+  "bytes": 7711420,
+  "gabaritoSha256": "1ad2935bf6b40df29432f2c3dbd448e6b9ecf25ac9a96ae846ed2c583415d69a",
+  "gabaritoBytes": 198100,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 50375,
+  "pages": 32,
+  "gabaritoEntries": 46,
+  "anuladas": [
+   "8"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2020-ssa3-dia1",
+  "year": 2020,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa3/SSA3-FASE-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-1DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa3-dia1-gabarito-definitivo.pdf",
+  "sha256": "61f203f37d67c12749407dedd10630594f6d9045498dad52943803d6635fd5ce",
+  "bytes": 7554560,
+  "gabaritoSha256": "125cd154e4befe32073f10883b2b0f74b46c74487ae55e03d2721fad59bb5fd8",
+  "gabaritoBytes": 225694,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Inglês",
+    "range": "25-34"
+   },
+   {
+    "subject": "Espanhol",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 71238,
+  "pages": 32,
+  "gabaritoEntries": 52,
+  "anuladas": [
+   "15"
+  ],
+  "notes": [
+   "Além das 42 objetivas há Redação (0-10) no caderno; expected conta só objetivas."
+  ]
+ },
+ {
+  "key": "2020-ssa3-dia2",
+  "year": 2020,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa3/PROVA-SSA3-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2020/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-2DIA.pdf",
+  "localFile": "era2017-2020/pdfs/2020-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2017-2020/pdfs/2020-ssa3-dia2-gabarito-definitivo.pdf",
+  "sha256": "55b2c74cf1fabda1f393726e4a83c2abd9a3f8868222ddcf2f16701f650b5fbf",
+  "bytes": 8063220,
+  "gabaritoSha256": "5b26852425872890d657710d5643ec033b7d077bf080af62c56cb7251463d004",
+  "gabaritoBytes": 218299,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "textLayer": true,
+  "textChars": 66754,
+  "pages": 32,
+  "gabaritoEntries": 58,
+  "anuladas": [
+   "34"
+  ],
+  "notes": []
+ },
+ {
+  "key": "2021-ssa1-dia1",
+  "year": 2021,
+  "ssa": "ssa1",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa1/CADERNO-DE-PROVAS-1FASE-1dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa1/GABARITO_DEFINITIVO_ATUALIZADO-SSA1_1_DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa1-dia1-gabarito.pdf",
+  "sha256": "e034bf9c0c33e05e8225f4f82a155e670dee7db4327b46c797aa186b8b95512a",
+  "bytes": 8418007,
+  "gabaritoSha256": "6857974740dfac3adbc5f8c4960cf70ebd76e96164f1db754d9ee42d6e7c1515",
+  "gabaritoBytes": 232960,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 59938,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2021-ssa1-dia2",
+  "year": 2021,
+  "ssa": "ssa1",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa1/CADERNO-DE-PROVAS-1FASE-2dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa1/GABARITO-DEFINITIVO-ATUALIZADO-SSA1-2DIA-17022021.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa1-dia2-gabarito.pdf",
+  "sha256": "2feb963da86fd22296bfffb45ac2f6a3d386f5f04afb16702e48332eb2354c8b",
+  "bytes": 7582813,
+  "gabaritoSha256": "c60fef4008c301f2ec06ebd9a6534a6c52bdcd7235fc7abf7718e7ba473f0a17",
+  "gabaritoBytes": 231194,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 52776,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2021-ssa2-dia1",
+  "year": 2021,
+  "ssa": "ssa2",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa2/Caderno-de-provas-2FASE-1dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-1DIA-12022021.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa2-dia1-gabarito.pdf",
+  "sha256": "ddb60449a7721bd37c9c34ca9cf317624c6fc19d788ae302a3488613c9367338",
+  "bytes": 6324215,
+  "gabaritoSha256": "8db9261007ce855f64a7b866cb56557193b8fe3423740fcd460cd995d0e72e30",
+  "gabaritoBytes": 250100,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 63510,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2021-ssa2-dia2",
+  "year": 2021,
+  "ssa": "ssa2",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa2/caderno-de-provas-2FASE-2dia.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-2DIA-12022021.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa2-dia2-gabarito.pdf",
+  "sha256": "cfe8139a079fa60ea556be7b2e4edf10d8d7d5ef5663a5cc53a1a5c5cb8979bc",
+  "bytes": 16452087,
+  "gabaritoSha256": "5008ac2d96f525a426c6ec634a4d82a2b13504d5bbcc2a5efb5774b27b237626",
+  "gabaritoBytes": 251329,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 56486,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2021-ssa3-dia1",
+  "year": 2021,
+  "ssa": "ssa3",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa3/CADERNO-DE-PROVAS-3FASE-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-1DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa3-dia1-gabarito.pdf",
+  "sha256": "a2f8aa1d908fc9b067e3a2e126dacb2129bd030435cf4e6c64db37e8c57f07c1",
+  "bytes": 9167448,
+  "gabaritoSha256": "3d415ff3ed7280bb7ad5c8c941477b791c156939ee85aedc71009b074e0c1c9e",
+  "gabaritoBytes": 243762,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 77814,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2021-ssa3-dia2",
+  "year": 2021,
+  "ssa": "ssa3",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa3/CADERNO-DE-PROVAS-3FASE-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2021/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-2DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2021-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2021-ssa3-dia2-gabarito.pdf",
+  "sha256": "3101ae1cf04ab86e4ff1647a7cc4b085c59dd86e68ed13aee519c2fda6fe5875",
+  "bytes": 23121551,
+  "gabaritoSha256": "9dbfaf34f63fc7c01f251594c57289371cdcb181e1f70bfb2e0dec779369f403",
+  "gabaritoBytes": 238755,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 57012,
+  "zeroTextPages": [
+   2
+  ],
+  "pages": 32,
+  "notes": "páginas sem camada de texto (<50 chars): [2]",
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2022-ssa1-dia1",
+  "year": 2022,
+  "ssa": "ssa1",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa1/CADERNO-DE-PROVAS-SSA1-1DIA-29-10.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-1-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa1-dia1-gabarito.pdf",
+  "sha256": "82253caac8bada2f071b20ee08907396263a7ff25758c33a46c8cf27f1e5c7c6",
+  "bytes": 8407831,
+  "gabaritoSha256": "1163f679235cfe3fec516e5a87a5c14b522065e24cd5b7cfa4d9dd1030a2c558",
+  "gabaritoBytes": 233319,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 64990,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2022-ssa1-dia2",
+  "year": 2022,
+  "ssa": "ssa1",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa1/CADERNO-DE-PROVAS-SSA1-2-DIA27-10_ok.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-2-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa1-dia2-gabarito.pdf",
+  "sha256": "245c440f36bbee8426cef88057fd01fb07d51e801a7fb93388bb2f6d054995af",
+  "bytes": 7163401,
+  "gabaritoSha256": "910e980b88c631439ce88d42663f5314d0200eb37e388aa2a55cf0fbce221eb2",
+  "gabaritoBytes": 232015,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 53259,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2022-ssa2-dia1",
+  "year": 2022,
+  "ssa": "ssa2",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa2/CADERNO-DE-PROVAS-SSA2-1DIA-29-10.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2%20-1-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa2-dia1-gabarito.pdf",
+  "sha256": "c7a030a3ce78aa49ac3b263d8e0b881e1300956f574d90876823d0d00347566b",
+  "bytes": 14393577,
+  "gabaritoSha256": "22b3576131f486dfc2383b1733695d5eac393ac9d0d5307f7b96f2a72d95d0dd",
+  "gabaritoBytes": 212451,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 63460,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2022-ssa2-dia2",
+  "year": 2022,
+  "ssa": "ssa2",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa2/CADERNO-DE-PROVAS-SSA2-2DIA-29-10.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-2-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa2-dia2-gabarito.pdf",
+  "sha256": "19c7d347815e27aa06193661dbed83af57a984a5c935105629654631fbda48d7",
+  "bytes": 1327104,
+  "gabaritoSha256": "b379fe9163ed37192ee23e4d2ebc4d654768f835fcb9ae89658eaa51846d92bd",
+  "gabaritoBytes": 237609,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 39295,
+  "zeroTextPages": [
+   2,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32
+  ],
+  "pages": 32,
+  "notes": "Official processo2022 PDF truncated on the UPE server (1327104 bytes, no %%EOF, pages 20-32 blank) with a garbled text layer for Q1-30. Completed 2026-12-26 from the official UPE mirror text (Q31-46) plus a complete re-typeset copy supplied by Gabriel (suppliedCopy): Q1-30 re-extracted clean, figure slots Q32/34/35/37/38/40/43/44/45 cropped from the copy, Q44 command transcribed from the rendered page. Booklet complete 46/46, 240 min.",
+  "textLayerNote": "partial",
+  "mirrorUrl": "https://ppgpeh.upe.br/images/CADERNO_DE_PROVAS_SSA_2__2_DIA_29_10-compactado.pdf",
+  "suppliedCopy": {
+   "file": "prova-ssa-2-2022-dia-1-ssa-2-2o-dia-2022_8_6a8a.pdf",
+   "sha256": "3616e21006f017246ac8d90e940eff26c0f81a8a73e886f4c1994ef22ef435e6",
+   "bytes": 3879053,
+   "pages": 33,
+   "note": "Complete re-typeset copy supplied by Gabriel 2026-12-26 (Guia); Q31-46 mirror text matches token-for-token; Q1-30 re-extracted from it, 9 figure crops rendered from it."
+  }
+ },
+ {
+  "key": "2022-ssa3-dia1",
+  "year": 2022,
+  "ssa": "ssa3",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-1DIA-29-10.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-1-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa3-dia1-gabarito.pdf",
+  "sha256": "4354d0dd5254ac94167b9aac42307f3870d055b88cdbb7875a70043161e8c453",
+  "bytes": 15102985,
+  "gabaritoSha256": "dcc676106e841afeffee3523f761a7732caac8e2d7d967095612130f396a4211",
+  "gabaritoBytes": 240696,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 79835,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2022-ssa3-dia2",
+  "year": 2022,
+  "ssa": "ssa3",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-2DIA-29-10.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2022/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-2-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2022-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2022-ssa3-dia2-gabarito.pdf",
+  "sha256": "1de5cd091a7a3ba5be25a84dbd7972a1a269cafd3f06f04deb47f74227616f90",
+  "bytes": 14388243,
+  "gabaritoSha256": "f108b263c29f1737a6ea918fb4a29b61d808ba1e07128af3c11887525df80444",
+  "gabaritoBytes": 239989,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 59029,
+  "zeroTextPages": [
+   2
+  ],
+  "pages": 32,
+  "notes": "páginas sem camada de texto (<50 chars): [2]",
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa1-dia1",
+  "year": 2023,
+  "ssa": "ssa1",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa1/CADERNO-DE-PROVAS-SSA1-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-1-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa1-dia1-gabarito.pdf",
+  "sha256": "e75c54f1e539830d601b0bcb2655ecf01876207f39beafaa954a11aad04ce192",
+  "bytes": 11232061,
+  "gabaritoSha256": "f4a1ef6c95c91bbfd3b61077c3510f4bf19c65c27bf5ed40a9260223d10a90bd",
+  "gabaritoBytes": 417893,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "20-23",
+  "subjects": [
+   {
+    "subject": "Linguagens e suas Tecnologias",
+    "range": "1-23"
+   },
+   {
+    "subject": "Ciências Humanas e Sociais Aplicadas",
+    "range": "24-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 90817,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa1-dia2",
+  "year": 2023,
+  "ssa": "ssa1",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa1/CADERNO-DE-PROVAS-SSA1-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-2-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa1-dia2-gabarito.pdf",
+  "sha256": "b7c004e6035cea160f54edf8c28fba0ef5b5ea1b72ffa9d091ee0b0ec0e0596a",
+  "bytes": 11609950,
+  "gabaritoSha256": "6489e6adc609d1380b77e8494cfc13f9a81c5016fc281acd36cb81983cdbdee1",
+  "gabaritoBytes": 442777,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Matemática e suas Tecnologias",
+    "range": "1-22"
+   },
+   {
+    "subject": "Ciências da Natureza e suas Tecnologias",
+    "range": "23-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 48627,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa2-dia1",
+  "year": 2023,
+  "ssa": "ssa2",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa2/CADERNO-DE-PROVAS-SSA2-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-1-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa2-dia1-gabarito.pdf",
+  "sha256": "5210d8cfa87b005314dfc80ce11ab608e94bf16fd49c5830e5a179a1cbcc9b86",
+  "bytes": 9741717,
+  "gabaritoSha256": "acdc3e5f641c253783ea3ad46d84b131524d73d1e21f7f02ca9dc6a3971fb864",
+  "gabaritoBytes": 457241,
+  "expected": 44,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "33-38",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-22"
+   },
+   {
+    "subject": "Física",
+    "range": "23-32"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "33-38"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "39-44"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 73425,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa2-dia2",
+  "year": 2023,
+  "ssa": "ssa2",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa2/CADERNO-DE-PROVAS-SSA2-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-2-DIA.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa2-dia2-gabarito.pdf",
+  "sha256": "cc1927318dc49753964394087569d26e2f8eaddb635bcb6273921b0d140d7640",
+  "bytes": 14672177,
+  "gabaritoSha256": "f2e0319af797f31f443d94491f2765db1e65c484368f804693a0ebcd0f74cf13",
+  "gabaritoBytes": 457528,
+  "expected": 46,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "História",
+    "range": "21-30"
+   },
+   {
+    "subject": "Geografia",
+    "range": "31-40"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "41-46"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 61036,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa3-dia1",
+  "year": 2023,
+  "ssa": "ssa3",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-1DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-1-DIA-2023.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa3-dia1-gabarito.pdf",
+  "sha256": "7eb304891fa0b154a94d8a2d7dc7b83b934dc3bf30d36d72fe77df68a46a290e",
+  "bytes": 14568091,
+  "gabaritoSha256": "7b09f9369bf26ffaf811132a77a1493d67ecd17c9602c9cc47ada761d2dd16f0",
+  "gabaritoBytes": 121579,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 82140,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2023-ssa3-dia2",
+  "year": 2023,
+  "ssa": "ssa3",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-2DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2023/arquivos/ssa3/GABARITO-DEFINITIVO-SSA3-2-DIA-2023.pdf",
+  "localFile": "era2021-2024/pdfs/2023-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2023-ssa3-dia2-gabarito.pdf",
+  "sha256": "7332618dcb600e849c46bf0d270a1905cfcdc8cd26932f9ef80c19bee23cd68d",
+  "bytes": 13625879,
+  "gabaritoSha256": "b93b9082475fd934da072b33b0926c512e3497b3f4faec41aae6b60a914e3a58",
+  "gabaritoBytes": 121844,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 66764,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa1-dia1",
+  "year": 2024,
+  "ssa": "ssa1",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa1/SSA1-1DIA-CADERNO-DE-PROVAS.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-1DIA-27-12.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa1-dia1-gabarito.pdf",
+  "sha256": "6a2e71ce30ae528d7b3e759d827d6bd782f4ccf4c3cd52e8e094df69a7d5c39c",
+  "bytes": 20913145,
+  "gabaritoSha256": "4ea89f6825ad05ad99bc1df78e68e118b97d5f0287fbd3562c2a751051befbd1",
+  "gabaritoBytes": 259092,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "20-23",
+  "subjects": [
+   {
+    "subject": "Linguagens e suas Tecnologias",
+    "range": "1-23"
+   },
+   {
+    "subject": "Ciências Humanas e Sociais Aplicadas",
+    "range": "24-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 75602,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa1-dia2",
+  "year": 2024,
+  "ssa": "ssa1",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa1/SSA1-2DIA-CADERNO-DE-PROVAS.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa1/GABARITO-DEFINITIVO-SSA1-2DIA-27-12.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa1-dia2-gabarito.pdf",
+  "sha256": "c4dab0ba64517e76c3cc72a4e7460faff741ff1f53408bb858940d827772ed83",
+  "bytes": 12741587,
+  "gabaritoSha256": "6b88095b8c324dc5f432717983f0c83cba229c3c93628f80179c7d0a2faf2b5b",
+  "gabaritoBytes": 259273,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Matemática e suas Tecnologias",
+    "range": "1-22"
+   },
+   {
+    "subject": "Ciências da Natureza e suas Tecnologias",
+    "range": "23-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 51205,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa2-dia1",
+  "year": 2024,
+  "ssa": "ssa2",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa2/SSA2-1DIA-CADERNO-DE-PROVAS.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-1DIA-27-12.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa2-dia1-gabarito.pdf",
+  "sha256": "568295f490d8b3179ae16487ae3b93600c5a0abca42bc8845002c287817a46c0",
+  "bytes": 16624362,
+  "gabaritoSha256": "bac0f7297b56e02f5fb130f45886e6c5468a9eb1efca382287fd3e840a37d7a1",
+  "gabaritoBytes": 265971,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "18-23",
+  "subjects": [
+   {
+    "subject": "Linguagens e suas Tecnologias",
+    "range": "1-23"
+   },
+   {
+    "subject": "Ciências Humanas e Sociais Aplicadas",
+    "range": "24-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 83290,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa2-dia2",
+  "year": 2024,
+  "ssa": "ssa2",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa2/SSA2-2DIA-CADERNO-DE-PROVAS.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa2/GABARITO-DEFINITIVO-SSA2-2DIA-27-12.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa2-dia2-gabarito.pdf",
+  "sha256": "e384ddbfafcb1f58a951315b2fc6425ddf1cdffd3b64ba5afd612eb2f8e471c8",
+  "bytes": 14343763,
+  "gabaritoSha256": "10b52603506df4f5160bd9e6bcda20363a00cbf62e81cb1b6ed5b221b69aba25",
+  "gabaritoBytes": 266522,
+  "expected": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Matemática e suas Tecnologias",
+    "range": "1-22"
+   },
+   {
+    "subject": "Ciências da Natureza e suas Tecnologias",
+    "range": "23-45"
+   }
+  ],
+  "format": "integrada-por-area",
+  "textLayer": true,
+  "textChars": 52109,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa3-dia1",
+  "year": 2024,
+  "ssa": "ssa3",
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-1-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa3/GABARITO-DEFINITIVO-3-FASE-1DIA-2024.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa3-dia1-gabarito.pdf",
+  "sha256": "f64ef3d2f322622e8052f62ddb3d62caf4a1f25ed92f4c820bf7f650e2b5fc87",
+  "bytes": 11626775,
+  "gabaritoSha256": "57c364dfa329e0cf4d3542a26c1a7578681671c43df9d8cecf1c37846fa46191",
+  "gabaritoBytes": 480243,
+  "expected": 42,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "25-34",
+  "subjects": [
+   {
+    "subject": "Língua Portuguesa",
+    "range": "1-12"
+   },
+   {
+    "subject": "Matemática",
+    "range": "13-24"
+   },
+   {
+    "subject": "Língua Estrangeira (Inglês/Espanhol)",
+    "range": "25-34"
+   },
+   {
+    "subject": "Filosofia",
+    "range": "35-42"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 81578,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2024-ssa3-dia2",
+  "year": 2024,
+  "ssa": "ssa3",
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa3/CADERNO-DE-PROVAS-SSA3-2-DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2024/arquivos/ssa3/SSA3-GABARITO-DEFINITIVO-SSA3-2-DIA-2024.pdf",
+  "localFile": "era2021-2024/pdfs/2024-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2021-2024/pdfs/2024-ssa3-dia2-gabarito.pdf",
+  "sha256": "a9ce58c3eaa864dcbaad0f85992eeb03a97fcc139dcabb6b6ff03a62ca033d8f",
+  "bytes": 16144897,
+  "gabaritoSha256": "61d62866bea1df4f033deef825f6fae084f588ad3b827c14fcd441edf9c83ada",
+  "gabaritoBytes": 482461,
+  "expected": 58,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "subjects": [
+   {
+    "subject": "Biologia",
+    "range": "1-10"
+   },
+   {
+    "subject": "Química",
+    "range": "11-20"
+   },
+   {
+    "subject": "Física",
+    "range": "21-30"
+   },
+   {
+    "subject": "História",
+    "range": "31-40"
+   },
+   {
+    "subject": "Geografia",
+    "range": "41-50"
+   },
+   {
+    "subject": "Sociologia",
+    "range": "51-58"
+   }
+  ],
+  "format": "por-disciplina",
+  "textLayer": true,
+  "textChars": 71092,
+  "zeroTextPages": [],
+  "pages": 32,
+  "notes": null,
+  "textLayerNote": "full"
+ },
+ {
+  "key": "2025-ssa1-dia1",
+  "year": 2025,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa1_2025/CADERNO_DE_PROVAS_-_SSA_1_-_DIA-1_-_20241208.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa1_2025/GABARITO_DEFINITIVO-SSA1-1_DIA_20250103.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa1-dia1-gabarito.pdf",
+  "sha256": "a45dfc4c02125f2b063b4595dc1061f9fbd07ccea4096aa2067e938a53b03650",
+  "bytes": 4738999,
+  "originalProvaSha256": "4aa44ba9f1e182e364bf6a7e123b7f548d7e05f143799cf5b5b7e0613605854a",
+  "originalProvaBytes": 27826844,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "9060116fcc5ae7bc71f8e443b89fe8dd67ecc31de9a0a626014fec7d77732270",
+  "gabaritoBytes": 271829,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "20-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       20,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (72665 caracteres extraídos)",
+  "textChars": 72665,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2025-ssa1-dia2",
+  "year": 2025,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa1_2025/CADERNO_DE_PROVAS_-_SSA_1_2_DIA_20241215.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa1_2025/GABARITO_DEFINITIVO-SSA1-2_DIA_20250103.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa1-dia2-gabarito.pdf",
+  "sha256": "de7f6b8f2de82d3228bc6907dd8c9f03704d9d7c69ddaf3e1c4682c7d41c7492",
+  "bytes": 1542277,
+  "originalProvaSha256": "afb28a4b7f769fc64e2f2c9a937339415f58af46b1196dcda2b7df74ebf41de5",
+  "originalProvaBytes": 16475744,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "f956dd716bc9fa533e044e9aa136fa63fa6c665686c6a20fd14544ee10b2cf79",
+  "gabaritoBytes": 272101,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (52894 caracteres extraídos)",
+  "textChars": 52894,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2025-ssa2-dia1",
+  "year": 2025,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa2_2025/CADERNO_DE_PROVAS_-_SSA_2_1_DIA_20241208.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa2_2025/GABARITO_DEFINITIVO-_SSA2-1_DIA_20250103.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa2-dia1-gabarito.pdf",
+  "sha256": "9a47ae54a56cbfde77ff1a3b38d757f65428957c93021259379d653a4dfbc360",
+  "bytes": 2424886,
+  "originalProvaSha256": "e9646381575bd669a1a9cd94c5bbf5eb219c48c9d4379f96944197fab3e679c3",
+  "originalProvaBytes": 19343548,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "4ccc6286a69dd182f8d4966ab63480512bc91e7af75d6cfb19ecdda989a8e0b8",
+  "gabaritoBytes": 271947,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (58790 caracteres extraídos)",
+  "textChars": 58790,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2025-ssa2-dia2",
+  "year": 2025,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa2_2025/CADERNO_DE_PROVAS_-_SSA_2_2_DIA_20241215.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa2_2025/GABARITO_DEFINITIVO_-_SSA2-2%20DIA_20250103.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa2-dia2-gabarito.pdf",
+  "sha256": "916860294e8289174066142fe73ce670ee0678bd2040f1f270a2da51ade89e04",
+  "bytes": 3628834,
+  "originalProvaSha256": "c215073139c444d01b917bd78b1ba67b78a3db1e40bae028acbcf7decd26ce41",
+  "originalProvaBytes": 15970311,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "8a0a605c2eac9dbb3e27131e0063d04915079f7c2c5bf1b69e866431bdcff8d6",
+  "gabaritoBytes": 255614,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (41931 caracteres extraídos)",
+  "textChars": 41931,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2025-ssa3-dia1",
+  "year": 2025,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa3_2025/CADERNO_DE_PROVAS_-_SSA_3_2025_-_1_DIA_20241117.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa3_2025/GABARITO_DEFINITIVO_-_SSA_3_1_DIA_-_2025_20241211.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa3-dia1-gabarito.pdf",
+  "sha256": "b5291e90b4d7bba5d884d51bacdb10b670da82cd02fb455e220570039c99b67f",
+  "bytes": 19894120,
+  "originalProvaSha256": "6d6f335459776262f12b7b8d4a718f9bd977725dff796299df5eab287d41837a",
+  "originalProvaBytes": 48639590,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "bbf1e9125770184b493195007a7c3417b5290ed259b506c0b20c9a2095535524",
+  "gabaritoBytes": 450200,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": false,
+  "textLayerNote": "parcial/majoritariamente imagem (4250 caracteres; maioria das páginas sem texto extraível)",
+  "textChars": 4250,
+  "pages": 32,
+  "notes": "SSA3 dia1 inclui proposta de Redação além das 45 questões de múltipla escolha (instruções do caderno); expected=45 conta só múltipla escolha. Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2025-ssa3-dia2",
+  "year": 2025,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa3_2025/CADERNO_DE_PROVAS_-_SSA_3_2025_-_2_DIA_20241124.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2025/arquivos/ssa3_2025/GABARITO_DEFINITIVO_-_SSA_3_2_DIA_-_2025_20241211.pdf",
+  "localFile": "era2025-2027/pdfs/2025-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2025-ssa3-dia2-gabarito.pdf",
+  "sha256": "70f8a94651c1c567b764dd072e5647f297d58f6e843d69cd4bc2d47630e7c2bc",
+  "bytes": 1429222,
+  "originalProvaSha256": "f8f21a1a9db6ffe31e548820f3113fa9acd8f0d05932bb56d8cd01b66b0719a9",
+  "originalProvaBytes": 20683664,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "aed1d1e9616d37d38fadf5b23222d62d7fdde5612abf7eda05431cf34109af19",
+  "gabaritoBytes": 448043,
+  "gabaritoPages": 1,
+  "expected": 50,
+  "gabaritoCount": 50,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     24,
+     50
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (56600 caracteres extraídos)",
+  "textChars": 56600,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2026-ssa1-dia1",
+  "year": 2026,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa1_2026/202512071528_-_CADERNO_DE_PROVAS_-_SSA_1_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa1_2026/202601051300_-_GABARITO_DEFINITIVO_-_SSA_1_1_DIA-2026.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa1-dia1-gabarito.pdf",
+  "sha256": "228e0fb30ec18e1f371896e568f4c022b3d114ae8fee5eae9a9fd6d3c8f708fd",
+  "bytes": 3146751,
+  "originalProvaSha256": "bdad1d6eaf123a52c69281b0d59fe9ad7d8edd2d5a667e40b357c353d3b59474",
+  "originalProvaBytes": 13735377,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "e44c08a17e677405aaf24d3dda4b88814ff8064cb41c445707d9ef52f4af1595",
+  "gabaritoBytes": 97896,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "20-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       20,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (75661 caracteres extraídos)",
+  "textChars": 75661,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2026-ssa1-dia2",
+  "year": 2026,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa1_2026/202512141523_-_CADERNO_DE_PROVAS_-_SSA_1_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa1_2026/202601051303_-_GABARITO_DEFINITIVO-SSA1_2_DIA-2026.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa1-dia2-gabarito.pdf",
+  "sha256": "482d61411ed87b3994339965dcc23e0ce542d9c0253a16038ec7a78f659ee825",
+  "bytes": 1564967,
+  "originalProvaSha256": "912f87a4354fa3aadcd7c63cbf5a0ed9b5c10e7fb30a7f2cbfcf1bb16bd86a73",
+  "originalProvaBytes": 12320605,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "ceb524e092811eb6839c5db5afd5da4fcbb8748455f21325b5e248444187d1fa",
+  "gabaritoBytes": 131139,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (58049 caracteres extraídos)",
+  "textChars": 58049,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2026-ssa2-dia1",
+  "year": 2026,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa2_2026/202512072000_-_CADERNO_DE_PROVAS_-_SSA_2_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa2_2026/202601051305_-_GABARITO_DEFINITIVO_-_SSA_2_-_1_DIA_-_2026.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa2-dia1-gabarito.pdf",
+  "sha256": "597bbe24488b0bc56ffe7ae19b843c4ceada72bb3764f06b3bcc06bb9abdbe3b",
+  "bytes": 2724356,
+  "originalProvaSha256": "67c80beb9a2ab378764f1debfd8a5f60a2c3228cbca2ac903333f05b683990b0",
+  "originalProvaBytes": 12405421,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "d6df0de0d06b4c9d1304b8c1727355952761be0d5bf49cc63d176069e3ccf6e7",
+  "gabaritoBytes": 139243,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (73361 caracteres extraídos)",
+  "textChars": 73361,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2026-ssa2-dia2",
+  "year": 2026,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa2_2026/202512141958_-_CADERNO_DE_PROVAS_-_SSA_2_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/processo2026/arquivos/ssa2_2026/202601051307_-_GABARITO_DEFINITIVO_SSA_2_2_DIA_-_2026.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa2-dia2-gabarito.pdf",
+  "sha256": "c669cd4a9f600830bfb69dfa6c8dffe4a628ce2cba304ef958f0c6b5ff4d9b0a",
+  "bytes": 3466162,
+  "originalProvaSha256": "73499bbf068e08538d410921cbe3404bd353153eee79400bb787b1b7a85437f8",
+  "originalProvaBytes": 19203719,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "f06eae65d473436effb1140b9049b9034051af9ea9fb03fc990ebf279892be47",
+  "gabaritoBytes": 130935,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": false,
+  "textLayerNote": "sem camada de texto útil (630 caracteres, só campos da capa)",
+  "textChars": 630,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2026-ssa3-dia1",
+  "year": 2026,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2026/202511240834_-_CADERNO_DE_PROVAS_SSA_3_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2026/202512121831_-_GABARITO_DEFINITIVO_-_SSA_3_1_DIA.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa3-dia1-gabarito.pdf",
+  "sha256": "590213b278a6c004407012384f08df92ad06fe2853eeb72f8e6a27a510856842",
+  "bytes": 2374278,
+  "originalProvaSha256": "9d489a68084da90ad3cec6b0fd6ada03065b5d84b28fbded0e3ba46a5afbe68d",
+  "originalProvaBytes": 15152009,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "1f844b22686a1cec2c67e95ae5f58a49c05be8b759ccc8d5aea1f2cc6588581e",
+  "gabaritoBytes": 602081,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (83086 caracteres extraídos)",
+  "textChars": 83086,
+  "pages": 32,
+  "notes": "SSA3 dia1 inclui proposta de Redação além das 45 questões de múltipla escolha (instruções do caderno); expected=45 conta só múltipla escolha. Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2026-ssa3-dia2",
+  "year": 2026,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2026/202511301455_-_CADERNO_DE_PROVAS_SSA_3_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2026/202512121830_-_GABARITO_DEFINITIVO_-_SSA_3_-_2_DIA.pdf",
+  "localFile": "era2025-2027/pdfs/2026-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2026-ssa3-dia2-gabarito.pdf",
+  "sha256": "f9e967693de80516b61ea01cd7256b696300ae102815359c732c6fadd5e9fe6f",
+  "bytes": 1409910,
+  "originalProvaSha256": "9211a5dc0f59a32888f38449670e0fdce8d9889dea8c297425c993b364b8ae6c",
+  "originalProvaBytes": 14015389,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "7d5cd43e893bbe75dadb5cd9e197d38caf6df038c8f77d30e91309c599c48b2a",
+  "gabaritoBytes": 420929,
+  "gabaritoPages": 1,
+  "expected": 50,
+  "gabaritoCount": 50,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     24,
+     50
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (56470 caracteres extraídos)",
+  "textChars": 56470,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2027-ssa1-dia1",
+  "year": 2027,
+  "ssa": 1,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa1_2027/20261206_-_CADERNO_SSA_1_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa1_2027/20261223_-_Gabarito_Definitivo_-_SSA1_-_2027_-_DIA_1.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa1-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa1-dia1-gabarito.pdf",
+  "sha256": "5ef5c778e9bbb923ad5a783a82a25e4ff67215e60b2d5a723f68f0c86ebda94b",
+  "bytes": 4768305,
+  "originalProvaSha256": "f95eff629e571a56f1bb79337ef82fa50d25b05260aebad721a2ab4516d95fd5",
+  "originalProvaBytes": 36102532,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "b65d7316e7fb050aa0817d53c967b5c9f96679d4b367a1f1c49c049bc837051c",
+  "gabaritoBytes": 165384,
+  "gabaritoPages": 2,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "20-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       20,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": [
+     {
+      "name": "Geografia",
+      "questions": [
+       24,
+       26,
+       28,
+       30,
+       33,
+       35,
+       41,
+       45
+      ]
+     },
+     {
+      "name": "Ciências Humanas e Sociais Aplicadas (como impresso no gabarito)",
+      "questions": [
+       25,
+       29,
+       32,
+       36,
+       37,
+       40,
+       44
+      ]
+     },
+     {
+      "name": "História",
+      "questions": [
+       27,
+       31,
+       34,
+       38,
+       39,
+       42,
+       43
+      ]
+     }
+    ]
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (67337 caracteres extraídos)",
+  "textChars": 67337,
+  "pages": 32,
+  "notes": "Gabarito definitivo 2027 separa CHSA em Geografia/História/CHSA com questões intercaladas (listas em areas[1].subjects)."
+ },
+ {
+  "key": "2027-ssa1-dia2",
+  "year": 2027,
+  "ssa": 1,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa1_2027/20261213_-_CADERNO_SSA_1_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa1_2027/20261223_-_Gabarito_Definitivo_-_SSA1_-_2027_-_DIA_2.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa1-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa1-dia2-gabarito.pdf",
+  "sha256": "054c79cbcc9825659d3f82715ab4c6dcb37a36711510b5cd6df27c9aeb7890ab",
+  "bytes": 1446436,
+  "originalProvaSha256": "2bbb1ed85ae08be6f4c3e7c23c6e360801e9cf364f3717cf60cb80f8065796cf",
+  "originalProvaBytes": 7955193,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "420c7b861eb189acae8b411c2441c42bea929f00afad97cb3eea756e50ace97d",
+  "gabaritoBytes": 163824,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (49634 caracteres extraídos)",
+  "textChars": 49634,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2027-ssa2-dia1",
+  "year": 2027,
+  "ssa": 2,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa2_2027/20261206_-_CADERNO_SSA_2_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa2_2027/20261223_-_Gabarito_Definitivo_-_SSA2_-_2027_-_DIA_1.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa2-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa2-dia1-gabarito.pdf",
+  "sha256": "fa8bd80d5c1762de21448f6be4cb7af3bc4781c9e4f7d3ce12cca0efcfb5630a",
+  "bytes": 4233220,
+  "originalProvaSha256": "0b3c07341e4f7a9872189c2ec917fb6f71a0453c8273365715d57ec9fb972039",
+  "originalProvaBytes": 14863760,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "7da8d1c650fd0c75d91e8baa8d72bf0f3b89faaf53389f7dc6647ebe39a1929a",
+  "gabaritoBytes": 176114,
+  "gabaritoPages": 2,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": [
+     {
+      "name": "Geografia",
+      "questions": [
+       24,
+       28,
+       31,
+       34,
+       37,
+       40,
+       42,
+       44
+      ]
+     },
+     {
+      "name": "História",
+      "questions": [
+       25,
+       26,
+       29,
+       35,
+       36,
+       41,
+       43
+      ]
+     },
+     {
+      "name": "Ciências Humanas e Sociais Aplicadas (como impresso no gabarito)",
+      "questions": [
+       27,
+       30,
+       32,
+       33,
+       38,
+       39,
+       45
+      ]
+     }
+    ]
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (84565 caracteres extraídos)",
+  "textChars": 84565,
+  "pages": 32,
+  "notes": "Gabarito definitivo 2027 separa CHSA em Geografia/História/CHSA com questões intercaladas (listas em areas[1].subjects)."
+ },
+ {
+  "key": "2027-ssa2-dia2",
+  "year": 2027,
+  "ssa": 2,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa2_2027/20261213_-_CADERNO_SSA_2_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa2_2027/20261223_-_Gabarito_Definitivo_-_SSA2_-_2027_-_DIA_2.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa2-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa2-dia2-gabarito.pdf",
+  "sha256": "32cd35661aa8c125a415148baabd5f3faf3700e61fd53c0a6c3734d6ee7effa3",
+  "bytes": 1933593,
+  "originalProvaSha256": "2aa3bdc50decaf95fafbff323e4adc6ae4be16aee797982c189c39fa634cf2d8",
+  "originalProvaBytes": 17858643,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "f14e28d53257f3953eab375a532a4945976467b34b96e4e47c869e9eb371bd3a",
+  "gabaritoBytes": 174515,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 240,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     22
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     23,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (60299 caracteres extraídos)",
+  "textChars": 60299,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ },
+ {
+  "key": "2027-ssa3-dia1",
+  "year": 2027,
+  "ssa": 3,
+  "day": 1,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2027/20261101_-_CADERNO_SSA_3_-_1_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2027/20261110_-_Gabarito_Definitivo_-_SSA-3_2027_Dia_1.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa3-dia1-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa3-dia1-gabarito.pdf",
+  "sha256": "dd01106d0fe326ad1a95b4520cbf90217ced6e18edf794fc34428ee4f8681fb6",
+  "bytes": 3408917,
+  "originalProvaSha256": "f5533ee9f09239376c673fe5535d20ee6190a35b1dfe65dc0b0b8d4d3725afc2",
+  "originalProvaBytes": 34876895,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "5d2fc13ddd0845266993673287ca93fda6b7f1e1f5d884757b72d382d9391aa1",
+  "gabaritoBytes": 140983,
+  "gabaritoPages": 1,
+  "expected": 45,
+  "gabaritoCount": 45,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": "18-23",
+  "gabaritoFormat": "questões de língua estrangeira: 'ING=<letra|NULA|dupla>;ESP=<letra|NULA|dupla>'; demais: letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Linguagens e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": [
+     {
+      "name": "Língua Estrangeira — Inglês ou Espanhol (números duplicados)",
+      "range": [
+       18,
+       23
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Ciências Humanas e Sociais Aplicadas e suas Tecnologias",
+    "range": [
+     24,
+     45
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (75637 caracteres extraídos)",
+  "textChars": 75637,
+  "pages": 32,
+  "notes": "SSA3 dia1 inclui proposta de Redação além das 45 questões de múltipla escolha (instruções do caderno); expected=45 conta só múltipla escolha. Caderno/gabarito não separam disciplinas dentro das áreas (exceto língua estrangeira)."
+ },
+ {
+  "key": "2027-ssa3-dia2",
+  "year": 2027,
+  "ssa": 3,
+  "day": 2,
+  "provaUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2027/20261102_-_CADERNO_SSA_3_-_2_DIA.pdf",
+  "gabaritoUrl": "https://processodeingresso.upe.pe.gov.br/arquivos/ssa3_2027/20261110_-_Gabarito_Definitivo_-_SSA-3_2027_Dia_2.pdf",
+  "localFile": "era2025-2027/pdfs/2027-ssa3-dia2-prova.pdf",
+  "gabaritoLocalFile": "era2025-2027/pdfs/2027-ssa3-dia2-gabarito.pdf",
+  "sha256": "b1c1bcf5f6e4da1200983309f27c949a964510f06eb53ce3287bfc04e8a29c36",
+  "bytes": 1996265,
+  "originalProvaSha256": "dbe9e9a0071a758d1868f4ed1176f4e1f0c5df76dbb2dafe7524d83035fb3f65",
+  "originalProvaBytes": 16253613,
+  "optimizedLocalCopy": true,
+  "optimizationNote": "Cópia local otimizada (PyMuPDF rewrite_images 90dpi q52 + subset_fonts) por limite do /tmp compartilhado (512MB); texto/páginas preservados e conferidos. Original re-baixável por provaUrl e conferível por originalProvaSha256/originalProvaBytes. Gabarito local é o original sem otimização.",
+  "gabaritoSha256": "2bf2b2d6fefc7b275515749b1c8dd4c0b3af7f3875a290e06b0e26afa93b0cb9",
+  "gabaritoBytes": 140816,
+  "gabaritoPages": 1,
+  "expected": 50,
+  "gabaritoCount": 50,
+  "alternatives": 5,
+  "durationMinutes": 270,
+  "languageVariantRange": null,
+  "gabaritoFormat": "letra, 'NULA' (anulada) ou 'X/Y' (dupla)",
+  "areas": [
+   {
+    "name": "Matemática e suas Tecnologias",
+    "range": [
+     1,
+     23
+    ],
+    "subjects": []
+   },
+   {
+    "name": "Ciências da Natureza e suas Tecnologias",
+    "range": [
+     24,
+     50
+    ],
+    "subjects": []
+   }
+  ],
+  "textLayer": true,
+  "textLayerNote": "camada de texto presente (54560 caracteres extraídos)",
+  "textChars": 54560,
+  "pages": 32,
+  "notes": "Caderno/gabarito não separam disciplinas dentro das áreas."
+ }
+]

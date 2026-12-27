@@ -204,6 +204,25 @@
  * (11 annulled). Seed is now 23,989 (official 16,928 incl.
  * 40 annulled, unofficial 7,061); practice counts exclude
  * annulled (23,949 countable). EsPCEx rows live in chunk 16.
+ *
+ * UPE completion (Gabriel, 2026-12-26): SSA1/SSA2/SSA3 dia 1+2,
+ * processo 2013-2027 (90 booklets), re-extracted from official
+ * booklets + definitive gabaritos with emphasis and figure
+ * crops; 855 partial rows replaced by 4,464 rows (125 annulled,
+ * 3 double-answer). Retry of the 4 partial catalog entries
+ * (same day, Gabriel): 2026 SSA2 dia 2 complete 45/45 and
+ * 2025 SSA3 dia 1 complete Ingles/Espanhol 45/45 by visual
+ * transcription of the official scans, contaminated neighbours
+ * repaired the same way; 2022 SSA2 dia 2 gained the 7
+ * text-complete slots from the official UPE mirror; Gabriel
+ * then supplied a complete re-typeset copy (2026-12-26):
+ * Q1-30 re-extracted clean from it (the official text layer
+ * garbles them), the 9 figure slots completed with crops
+ * from the copy, booklet complete 46/46, UPE 135/135.
+ * UPE is now 4,493 rows (126 annulled). Seed is now 27,627
+ * (official 20,566 incl. 166 annulled, unofficial 7,061);
+ * practice counts exclude annulled (27,461 countable).
+ * UPE rows live in chunk 17, license index 11.
  */
 import { inflateRaw, normalizeSearchText, type Question, type Subject } from "@study-platform/core";
 import {
@@ -216,8 +235,8 @@ import { decodeBase64 } from "../services/base64";
 import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
-export const QUESTION_SEED_COUNT = 23_989;
-export const QUESTION_SEED_OFFICIAL_COUNT = 16_928;
+export const QUESTION_SEED_COUNT = 27_627;
+export const QUESTION_SEED_OFFICIAL_COUNT = 20_566;
 export const QUESTION_SEED_UNOFFICIAL_COUNT = 7_061;
 const SEED_EPOCH = "2026-12-24T00:00:00.000Z";
 
@@ -369,6 +388,7 @@ const SEED_LICENSES = [
   "Prova oficial UNICAMP (Comvest) · direitos da banca · estudo com atribuição",
   "Prova oficial COTIL · direitos da banca · estudo com atribuição",
   "Prova oficial EsPCEx · direitos da banca · estudo com atribuição",
+  "Prova oficial UPE (SSA) · direitos da banca · estudo com atribuição",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -577,6 +597,7 @@ const SEED_CHUNK_LOADERS: (() => Promise<Record<string, string>>)[] = [
   () => import("./question-seed/chunk-14"),
   () => import("./question-seed/chunk-15"),
   () => import("./question-seed/chunk-16"),
+  () => import("./question-seed/chunk-17"),
 ];
 
 export const QUESTION_SEED_CHUNK_COUNT = SEED_CHUNK_LOADERS.length;
