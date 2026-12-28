@@ -612,6 +612,11 @@ export const META_KEYS = {
   // presentation state; schema_meta is never exported. Key
   // suffixed per profile: `${META_KEYS.motionSeenPrefix}${profileId}`.
   motionSeenPrefix: "motion_seen_",
+  // Calendar A alert preferences (master switch + per-entry
+  // opt-out), per profile. Device-local; schema_meta is never
+  // exported. Key suffixed per profile:
+  // `${META_KEYS.calendarAlertPrefsPrefix}${profileId}`.
+  calendarAlertPrefsPrefix: "calendar_alert_prefs_",
 } as const;
 
 /**

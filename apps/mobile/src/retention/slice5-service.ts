@@ -43,6 +43,8 @@ import {
   planCalendarAlerts,
   suppressNudgeOnCalendarDays,
 } from "../content/slice6-logic";
+import { filterCalendarAlertsByPrefs } from "../content/calendar-a-logic";
+import { loadCalendarAlertPrefs } from "../content/calendar-alert-prefs-service";
 import { silenceDuringSchoolHours } from "../product/slice7-logic";
 import { loadSlice7Settings } from "../product/slice7-service";
 import { logBestEffortFailure } from "../services/diagnostics-service";
@@ -569,12 +571,18 @@ export async function syncRetentionNotification(performance: PerformanceData): P
     // Slice 6 calendar alerts first: they win their day in the
     // shared budget, and a suppressed nudge must not count as
     // ignored in decay accounting.
-    const calendarAlerts = planCalendarAlerts({
-      now: new Date(),
-      todayKey: performance.todayKey,
-      timeZone: performance.timeZone || deviceTimeZone(),
-      anchor: performance.retentionSummary.usualAnchor,
-    });
+    // Calendar A: the planner is unchanged (offsets, 1/day
+    // budget); the student's alert preferences only drop alerts
+    // they turned off (master switch / per-entry opt-out).
+    const calendarAlerts = filterCalendarAlertsByPrefs(
+      planCalendarAlerts({
+        now: new Date(),
+        todayKey: performance.todayKey,
+        timeZone: performance.timeZone || deviceTimeZone(),
+        anchor: performance.retentionSummary.usualAnchor,
+      }),
+      await loadCalendarAlertPrefs(),
+    );
     const plannedRaw = planRetentionNotification({
       now: new Date(),
       timeZone: performance.timeZone || deviceTimeZone(),
