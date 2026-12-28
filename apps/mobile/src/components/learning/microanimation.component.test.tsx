@@ -1,7 +1,8 @@
-/** Piloto B micro-animation surface: only inside AnswerKeyView
- * (post-answer) when the quadratic-function diagram matched,
- * labeled not-official, poster first with the download size on
- * the button — no player (and no WebView) before an explicit tap. */
+/** Piloto B/D micro-animation surface: only inside AnswerKeyView
+ * (post-answer) — quadratic when its diagram matched, MRU × MRUV
+ * via its conservative keyword+subject matcher — labeled
+ * not-official, poster first with download size/duration on the
+ * button, no player (and no WebView) before an explicit tap. */
 import { screen } from "@testing-library/react-native";
 import type { Question } from "@study-platform/core";
 import { QUESTION_FIELD_DEFAULTS } from "@study-platform/core";
@@ -74,5 +75,43 @@ describe("micro-animation in AnswerKeyView (post-answer only)", () => {
     expect(
       screen.queryByTestId("microanimation-funcao-quadratica-coeficientes"),
     ).not.toBeOnTheScreen();
+  });
+
+  it("shows the MRU × MRUV card with size/duration for a Física MRUV question", async () => {
+    await renderWithProviders(
+      <AnswerKeyView
+        question={question(
+          "Um móvel em MRUV parte do repouso com aceleração de 1 m/s². Qual é o deslocamento em 4 s?",
+        )}
+        subjectName="Física"
+      />,
+    );
+    expect(screen.getByTestId("microanimation-mru-mruv-graficos")).toBeOnTheScreen();
+    expect(screen.getByText(/MRU × MRUV: lendo os gráficos/)).toBeOnTheScreen();
+    expect(screen.getByText(/Animação original e simplificada/)).toBeOnTheScreen();
+    // Size + duration shown before any download; transcript available.
+    expect(screen.getByText(/Baixar e assistir \(0,8 MB · 33 s\)/)).toBeOnTheScreen();
+    expect(screen.getByTestId("microanimation-transcript-mru-mruv-graficos")).toBeOnTheScreen();
+    expect(
+      screen.queryByTestId("microanimation-funcao-quadratica-coeficientes"),
+    ).not.toBeOnTheScreen();
+  });
+
+  it("shows no MRU card for graph-only or wrong-subject prompts", async () => {
+    await renderWithProviders(
+      <AnswerKeyView
+        question={question("A área sob a curva no gráfico v × t representa qual grandeza?")}
+        subjectName="Física"
+      />,
+    );
+    expect(screen.queryByTestId("microanimation-mru-mruv-graficos")).not.toBeOnTheScreen();
+
+    await renderWithProviders(
+      <AnswerKeyView
+        question={question("Um móvel em MRU percorre 40 m em 5 s. Qual é a velocidade?")}
+        subjectName="Matemática"
+      />,
+    );
+    expect(screen.queryByTestId("microanimation-mru-mruv-graficos")).not.toBeOnTheScreen();
   });
 });

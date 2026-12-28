@@ -475,6 +475,8 @@ function LessonBlock({
       {playing ? (
         <LessonPlayer
           lesson={lesson}
+          subjectName={subject?.name}
+          moduleName={topic?.name}
           onClose={() => setPlaying(false)}
           onChanged={() => undefined}
         />

@@ -59,6 +59,8 @@ import {
   STACK_VERTICAL_FOLLOW,
 } from "./card-stack-logic";
 import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
+import { SupportDiagramView } from "./support-diagram";
+import { flashcardSupportDiagramId } from "./support-diagram-surfaces-logic";
 import { SubjectBadge } from "../subject-badge";
 
 const GRADES: FlashcardGrade[] = ["again", "hard", "good", "easy"];
@@ -595,6 +597,15 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
         closeSpacer: { width: 48, height: 48 },
         textScroll: { flex: 1 },
         textContent: { flexGrow: 1, justifyContent: "center", paddingVertical: theme.spacing.md },
+        // Back with a support diagram: answer first, diagram below
+        // at full card width; the face scrolls internally instead
+        // of shrinking the diagram (Piloto D spec).
+        textContentWithDiagram: {
+          flexGrow: 1,
+          justifyContent: "flex-start",
+          paddingVertical: theme.spacing.md,
+          gap: theme.spacing.md,
+        },
         front: {
           textAlign: "center",
           color: area.onContainer,
@@ -645,6 +656,16 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const frontDisplay = revealed
     ? clozeFilledText(card.front)
     : (parseCloze(card.front)?.blankedText ?? card.front);
+  // Piloto D: support diagram on the BACK only. The match prompt
+  // is the front as shown pre-reveal (cloze blanked, so the hidden
+  // answer cannot trigger it); the back text never enters the
+  // match. `revealed` false always yields null — the front face,
+  // pile peeks and Home carousel previews never carry a diagram.
+  const backDiagramId = flashcardSupportDiagramId({
+    front: parseCloze(card.front)?.blankedText ?? card.front,
+    subjectName: subjectName(card),
+    revealed,
+  });
   // Progress 0..1 = 0..180deg. The single surface swaps face at
   // profile, so the displayed angle jumps +90 -> -90 edge-on
   // (invisible) and keeps rising: angular velocity is continuous
@@ -854,13 +875,23 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                       </View>
                       <ScrollView
                         style={styles.textScroll}
-                        contentContainerStyle={styles.textContent}
+                        contentContainerStyle={
+                          backDiagramId ? styles.textContentWithDiagram : styles.textContent
+                        }
                         showsVerticalScrollIndicator={false}
                       >
                         <RichText
                           text={revealed ? card.back : frontDisplay}
                           style={revealed ? styles.back : styles.front}
                         />
+                        {/* Back only (backDiagramId is null on the
+                            front): labeled simplified/not-official,
+                            alt text, tap to enlarge. Its own
+                            Pressable inside the card's tap-to-flip
+                            Pressable — the inner press wins, so
+                            enlarging never flips the card back
+                            (same nesting as the close button). */}
+                        {backDiagramId ? <SupportDiagramView diagramId={backDiagramId} /> : null}
                       </ScrollView>
                       <View style={styles.hintRow}>
                         <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />

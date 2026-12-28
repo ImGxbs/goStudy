@@ -1,5 +1,6 @@
 /**
- * Support diagrams (Pilotos A+B, integrated 2026-12-27): original
+ * Support diagrams (Pilotos A+B 2026-12-27, Piloto D frente 1
+ * 2026-12-28): original
  * goStudy artwork, simplified, NEVER an official exam figure.
  *
  * Usage rule (inviolable, from the pilot): a diagram may only be
@@ -25,7 +26,11 @@ export type SupportDiagramId =
   | "celula-vegetal"
   | "vetores"
   | "escala-ph"
-  | "ciclo-trigonometrico";
+  | "ciclo-trigonometrico"
+  | "probabilidade"
+  | "solidos-geometricos"
+  | "calor-temperatura"
+  | "media-mediana-moda";
 
 export interface SupportDiagramMeta {
   id: SupportDiagramId;
@@ -55,6 +60,11 @@ const ORIGIN =
 const ORIGIN_B =
   "Arte original do goStudy (Piloto B, 2026-12-27), desenhada por " +
   "código local (SVG em assets/diagrams-src/) e otimizada com " +
+  "tools/optimize-asset.py. Nenhum material de terceiros.";
+const ORIGIN_D =
+  "Arte original do goStudy (Piloto D, frente 1 — diagramas por " +
+  "incidência, integrada 2026-12-28), desenhada por código local " +
+  "(SVG em assets/diagrams-src/) e otimizada com " +
   "tools/optimize-asset.py. Nenhum material de terceiros.";
 const LICENSE = "produção própria — diagrama simplificado, não é figura oficial de prova";
 const ATTRIBUTION = "Diagrama original goStudy · simplificado — não é figura oficial de prova";
@@ -368,6 +378,200 @@ export const SUPPORT_DIAGRAM_META: readonly SupportDiagramMeta[] = [
       "Ponto P = (cos θ, sen θ) descrito no subtítulo/alt text, sem rótulo na arte.",
     ],
   },
+  {
+    id: "probabilidade",
+    file: "probabilidade.webp",
+    width: 1080,
+    height: 1332,
+    title: { "pt-BR": "Probabilidade", "en-US": "Probability" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado de probabilidade sobre fundo escuro. Uma urna " +
+        "transparente contém 10 bolas: 3 rosas e 7 violetas. A legenda diz: 3 " +
+        "rosas são os casos favoráveis; 7 outras, 10 possíveis no total. Abaixo, " +
+        "a fórmula geral: P de evento igual a casos favoráveis dividido por " +
+        "casos possíveis. No exemplo, P de sair rosa igual a 3 décimos, igual a " +
+        "0,3, igual a 30 por cento. Um cartão destacado mostra o complemento: " +
+        "P de não sair rosa igual a 1 menos 3 décimos, igual a 7 décimos, igual " +
+        "a 70 por cento; e lembra que P sempre fica entre 0, impossível, e 1, " +
+        "certo. Rodapé: Diagrama de apoio do goStudy, simplificado, não é " +
+        "figura oficial de prova.",
+      "en-US":
+        "Simplified diagram of probability on a dark background, with " +
+        "Portuguese labels. A transparent urn holds 10 balls: 3 pink and 7 " +
+        "violet. The legend says the 3 pink ones are the favorable cases " +
+        "(“casos favoráveis”), out of 10 possible cases in total. Below, the " +
+        "general formula: P of an event equals favorable cases divided by " +
+        "possible cases. In the example, P of drawing pink equals 3 tenths, " +
+        "equals 0.3, equals 30 percent. A highlighted card shows the " +
+        "complement: P of not drawing pink equals 1 minus 3 tenths, equals " +
+        "7 tenths, equals 70 percent; and notes that P always lies between " +
+        "0, impossible, and 1, certain. Footer: goStudy support diagram, " +
+        "simplified, not an official exam figure.",
+    },
+    subjects: ["matematica"],
+    keywords: [
+      "probabilidade",
+      "casos favoráveis",
+      "espaço amostral",
+      "evento complementar",
+      "urna",
+    ],
+    origin: ORIGIN_D,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Só probabilidade clássica com casos equiprováveis: sem probabilidade condicional, Bayes, distribuição binomial ou espaço amostral não equiprovável.",
+      "Bolas idênticas exceto pela cor; sorteio sem reposição não discutido; frações com barra (3/10) em vez de fração empilhada.",
+      "Exemplo com 10 bolas de propósito (porcentagem direta) — em prova os totais variam. Incidência no banco: 275 questões (auditoria Piloto D).",
+    ],
+  },
+  {
+    id: "solidos-geometricos",
+    file: "solidos-geometricos.webp",
+    width: 1080,
+    height: 1404,
+    title: { "pt-BR": "Sólidos geométricos", "en-US": "Geometric solids" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado dos sólidos geométricos e seus volumes sobre " +
+        "fundo escuro, em cinco cartões. Prisma triangular violeta: V igual a " +
+        "A b vezes h, onde A b é a área da base e h é a altura. Pirâmide " +
+        "laranja de base quadrangular, com a altura h tracejada: V igual a A b " +
+        "vezes h dividido por 3, um terço do prisma de mesma base e altura. " +
+        "Cilindro azul com raio r marcado na base circular e altura h: V igual " +
+        "a pi vezes r ao quadrado vezes h. Cone rosa com altura h e raio r " +
+        "tracejados: V igual a pi vezes r ao quadrado vezes h dividido por 3, " +
+        "um terço do cilindro de mesma base e altura. Esfera verde com raio r " +
+        "do centro até a superfície: V igual a 4 vezes pi vezes r ao cubo " +
+        "dividido por 3, só depende do raio. Rodapé: Diagrama de apoio do " +
+        "goStudy, simplificado, não é figura oficial de prova.",
+      "en-US":
+        "Simplified diagram of geometric solids and their volumes on a dark " +
+        "background, with Portuguese labels, in five cards. Violet triangular " +
+        "prism (“prisma”): V equals A b times h, where A b is the base area " +
+        "and h is the height. Orange pyramid (“pirâmide”) with a quadrilateral " +
+        "base and dashed height h: V equals A b times h divided by 3, one " +
+        "third of the prism with the same base and height. Blue cylinder " +
+        "(“cilindro”) with radius r marked on the circular base and height " +
+        "h: V equals pi times r squared times h. Pink cone (“cone”) with " +
+        "dashed height h and radius r: V equals pi times r squared times h " +
+        "divided by 3, one third of the cylinder with the same base and " +
+        "height. Green sphere (“esfera”) with radius r from the center to " +
+        "the surface: V equals 4 times pi times r cubed divided by 3, " +
+        "depending only on the radius. Footer: goStudy support diagram, " +
+        "simplified, not an official exam figure.",
+    },
+    subjects: ["matematica"],
+    keywords: ["geometria espacial", "volume", "prisma", "pirâmide", "cilindro", "cone", "esfera"],
+    origin: ORIGIN_D,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Só volume: sem área lateral/total, tronco de cone/pirâmide, esfera inscrita/circunscrita ou relações de Euler.",
+      "Prisma triangular e pirâmide quadrangular como representantes — as fórmulas valem para qualquer base (só “Ab = área da base” está na arte).",
+      "h é sempre a altura perpendicular à base (sólido oblíquo não desenhado); desenhos sem escala entre si; sem unidades nem valor de π. Incidência: 185 questões.",
+    ],
+  },
+  {
+    id: "calor-temperatura",
+    file: "calor-temperatura.webp",
+    width: 1080,
+    height: 1404,
+    title: { "pt-BR": "Calor × temperatura", "en-US": "Heat vs. temperature" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado comparando calor e temperatura sobre fundo " +
+        "escuro. Dois cartões de definição: temperatura é a agitação média das " +
+        "partículas; calor é a energia transferida do quente para o frio. " +
+        "Abaixo, um corpo quente a 80 graus Celsius, laranja, com partículas " +
+        "bem agitadas, e um corpo frio a 20 graus Celsius, azul, com partículas " +
+        "quase paradas. Uma seta rosa rotulada calor, energia em trânsito, vai " +
+        "do corpo quente para o corpo frio. Um cartão explica: o fluxo " +
+        "continua até os dois ficarem na mesma temperatura, o equilíbrio " +
+        "térmico. Um aviso final diz: não existe calor guardado no corpo; o " +
+        "corpo tem energia interna, calor é só o nome da transferência. " +
+        "Rodapé: Diagrama de apoio do goStudy, simplificado, não é figura " +
+        "oficial de prova.",
+      "en-US":
+        "Simplified diagram comparing heat and temperature on a dark " +
+        "background, with Portuguese labels. Two definition cards: " +
+        "temperature (“temperatura”) is the average agitation of the " +
+        "particles; heat (“calor”) is the energy transferred from hot to " +
+        "cold. Below, a hot body at 80 degrees Celsius, in orange, with " +
+        "very agitated particles, and a cold body at 20 degrees Celsius, " +
+        "in blue, with almost still particles. A pink arrow labeled heat, " +
+        "energy in transit (“energia em trânsito”), goes from the hot body " +
+        "to the cold body. A card explains: the flow continues until both " +
+        "reach the same temperature, thermal equilibrium (“equilíbrio " +
+        "térmico”). A final note says: there is no heat stored in a body; " +
+        "the body has internal energy, heat is only the name of the " +
+        "transfer. Footer: goStudy support diagram, simplified, not an " +
+        "official exam figure.",
+    },
+    subjects: ["fisica", "quimica", "ciencias", "ciencias da natureza"],
+    keywords: [
+      "calor",
+      "temperatura",
+      "equilíbrio térmico",
+      "transferência de calor",
+      "agitação das partículas",
+    ],
+    origin: ORIGIN_D,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "80 °C/20 °C são ilustrativos: não são resultado de cálculo nem a temperatura final do equilíbrio (dependeria de massas e calores específicos).",
+      "Partículas como bolinhas com risquinhos de agitação — esquema, não modelo molecular real (sem vibração/rotação/translação distinguidas).",
+      "Não cobre condução/convecção/radiação, calorimetria (Q = m·c·Δθ), mudanças de fase nem termodinâmica de gases; “energia interna” citada sem fórmula. Incidência: 178 questões.",
+    ],
+  },
+  {
+    id: "media-mediana-moda",
+    file: "media-mediana-moda.webp",
+    width: 1080,
+    height: 1404,
+    title: { "pt-BR": "Média, mediana e moda", "en-US": "Mean, median and mode" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado de média, mediana e moda sobre fundo escuro, " +
+        "com o conjunto de dados 2, 3, 3, 5, 7 desenhado como cinco barras com " +
+        "alturas proporcionais aos valores. As duas barras de valor 3 estão em " +
+        "rosa, porque 3 é a moda, o valor que se repete; a barra do meio tem " +
+        "contorno amarelo, porque é a mediana. Três cartões mostram os " +
+        "cálculos: média igual a 2 mais 3 mais 3 mais 5 mais 7, tudo dividido " +
+        "por 5, igual a 20 dividido por 5, igual a 4; mediana é o valor do " +
+        "meio do conjunto ordenado 2, 3, 3, 5, 7, igual a 3; moda é o valor que " +
+        "mais se repete, 3, que aparece 2 vezes, igual a 3. Um aviso final " +
+        "mostra quando a média engana: trocando o 7 por 27, a média salta de 4 " +
+        "para 8, enquanto mediana e moda continuam 3. Rodapé: Diagrama de " +
+        "apoio do goStudy, simplificado, não é figura oficial de prova.",
+      "en-US":
+        "Simplified diagram of mean, median and mode on a dark background, " +
+        "with Portuguese labels, showing the data set 2, 3, 3, 5, 7 as five " +
+        "bars with heights proportional to the values. The two bars of value " +
+        "3 are pink, because 3 is the mode (“moda”), the repeated value; the " +
+        "middle bar has a yellow outline, because it is the median " +
+        "(“mediana”). Three cards show the calculations: mean (“média”) " +
+        "equals 2 plus 3 plus 3 plus 5 plus 7, all divided by 5, equals 20 " +
+        "divided by 5, equals 4; the median is the middle value of the " +
+        "ordered set 2, 3, 3, 5, 7, equal to 3; the mode is the value that " +
+        "repeats most, 3, appearing twice, equal to 3. A final note shows " +
+        "when the mean misleads: replacing 7 with 27, the mean jumps from 4 " +
+        "to 8, while the median and mode stay at 3. Footer: goStudy support " +
+        "diagram, simplified, not an official exam figure.",
+    },
+    subjects: ["matematica"],
+    keywords: ["média aritmética", "mediana", "moda", "estatística", "conjunto de dados"],
+    origin: ORIGIN_D,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Conjunto ímpar de 5 valores já ordenado: mediana de conjunto par (média dos dois centrais) não mostrada.",
+      "Sem média ponderada, variância/desvio-padrão, frequência acumulada ou dados agrupados em classes; moda única (sem bimodal/amodal).",
+      "Barras sem eixo de frequência — altura é o valor do dado, não contagem. Incidência: 166 questões.",
+    ],
+  },
 ];
 
 /** Lowercase + strip accents, for keyword/subject comparison. */
@@ -552,6 +756,211 @@ function matchesTrigCycle(prompt: string): boolean {
   return /\b(30|45|60|90|180|270|360)\s*(graus|°)/.test(prompt);
 }
 
+/** Word-boundary term check (avoids "dado" in "dados", "cone" in
+ * "conexão", "media" inside "mediana", etc.). Prompt is already
+ * normalized (lowercase, no accents). */
+function hasWord(text: string, pattern: string): boolean {
+  return new RegExp(`\\b(?:${pattern})\\b`).test(text);
+}
+
+function countGroups(text: string, groups: readonly (() => boolean)[]): number {
+  return groups.filter((group) => group()).length;
+}
+
+/**
+ * Piloto D matchers (diagramas.md): strong phrase OR >=2 topic
+ * terms, always with a compatible subject (enforced by the meta
+ * subjects list in matchSupportDiagram). Exclusions are explicit:
+ * a wrong diagram teaches wrong, a missing one is fine.
+ */
+function matchesProbability(prompt: string): boolean {
+  const drawContext =
+    hasWord(prompt, "sorteio|sortear|sorteado|sorteada") ||
+    has(prompt, "retirar ao acaso") ||
+    has(prompt, "retirada ao acaso") ||
+    has(prompt, "escolhido ao acaso") ||
+    has(prompt, "escolhida ao acaso");
+  // Pure combinatorics (arranjo/combinação/permutação) without
+  // probability or a draw context: the diagram teaches no counting.
+  if (
+    (hasWord(prompt, "arranjo|arranjos|combinacao|combinacoes|permutacao|permutacoes") ||
+      has(prompt, "analise combinatoria")) &&
+    !has(prompt, "probabilidade") &&
+    !drawContext
+  ) {
+    return false;
+  }
+  if (
+    has(prompt, "probabilidade de") ||
+    has(prompt, "probabilidade do evento") ||
+    has(prompt, "espaco amostral") ||
+    has(prompt, "casos favoraveis") ||
+    has(prompt, "evento complementar")
+  ) {
+    return true;
+  }
+  // "Provável"/"chance" alone never count as terms.
+  return (
+    countGroups(prompt, [
+      () => has(prompt, "probabilidade"),
+      () => hasWord(prompt, "urna|urnas"),
+      () => drawContext,
+      () => hasWord(prompt, "dado|dados") && hasWord(prompt, "lancamento|lancar|face|faces"),
+      () => hasWord(prompt, "moeda|moedas") && hasWord(prompt, "lancamento|lancar|cara|coroa"),
+      () => hasWord(prompt, "baralho|cartas|carta"),
+      () => has(prompt, "favoraveis"),
+      () => has(prompt, "casos possiveis"),
+      () => has(prompt, "complementar"),
+    ]) >= 2
+  );
+}
+
+function matchesSolids(prompt: string): boolean {
+  // Scenario-only mentions, even under matemática.
+  if (
+    has(prompt, "piramide alimentar") ||
+    has(prompt, "cone de transito") ||
+    has(prompt, "cones de transito")
+  ) {
+    return false;
+  }
+  if (
+    has(prompt, "geometria espacial") ||
+    has(prompt, "volume do cilindro") ||
+    has(prompt, "volume do cone") ||
+    has(prompt, "volume da esfera") ||
+    has(prompt, "volume do prisma") ||
+    has(prompt, "volume da piramide")
+  ) {
+    return true;
+  }
+  const hasVolumeOrArea = hasWord(prompt, "volume|volumes") || has(prompt, "area da base");
+  // A solid cited only as scenery (no volume/base-area) gets none;
+  // plane-figure area alone (triângulo/círculo) has no solid term.
+  if (!hasVolumeOrArea) return false;
+  return (
+    countGroups(prompt, [
+      () => hasWord(prompt, "volume|volumes"),
+      () => hasWord(prompt, "prisma|prismas"),
+      () => hasWord(prompt, "piramide|piramides"),
+      () => hasWord(prompt, "cilindro|cilindros"),
+      () => hasWord(prompt, "cone|cones"),
+      () => hasWord(prompt, "esfera|esferas"),
+      () => hasWord(prompt, "raio|raios"),
+      () => has(prompt, "altura do solido"),
+      () => has(prompt, "area da base"),
+    ]) >= 2
+  );
+}
+
+function matchesHeat(prompt: string): boolean {
+  // Gas thermodynamics / thermal machines: not covered, even if a
+  // generic term rides along.
+  if (
+    has(prompt, "gas ideal") ||
+    has(prompt, "gases ideais") ||
+    has(prompt, "ciclo de carnot") ||
+    hasWord(prompt, "carnot") ||
+    has(prompt, "maquina termica") ||
+    has(prompt, "maquinas termicas")
+  ) {
+    return false;
+  }
+  const strong =
+    has(prompt, "equilibrio termico") ||
+    has(prompt, "calor e temperatura") ||
+    has(prompt, "transferencia de calor") ||
+    has(prompt, "energia em transito") ||
+    has(prompt, "agitacao das particulas") ||
+    has(prompt, "agitacao das moleculas") ||
+    has(prompt, "agitacao media das particulas") ||
+    has(prompt, "agitacao media das moleculas");
+  // Metaphorical/meteorological heat, unless a strong phrase says
+  // this really is the physics concept.
+  if (
+    !strong &&
+    (has(prompt, "calor humano") || has(prompt, "onda de calor") || has(prompt, "calor do momento"))
+  ) {
+    return false;
+  }
+  if (strong) return true;
+  // Pure thermometric-scale conversion, no conceptual discussion.
+  if (
+    has(prompt, "escala termometrica") ||
+    has(prompt, "escalas termometricas") ||
+    (hasWord(prompt, "celsius|fahrenheit|kelvin") &&
+      hasWord(prompt, "converta|conversao|transforme|equivalente") &&
+      !has(prompt, "calor"))
+  ) {
+    return false;
+  }
+  return (
+    countGroups(prompt, [
+      () => hasWord(prompt, "calor"),
+      () => hasWord(prompt, "temperatura|temperaturas"),
+      () => hasWord(prompt, "termico|termica|termicos|termicas"),
+      () => has(prompt, "agitacao"),
+      () => hasWord(prompt, "particulas|particula|moleculas|molecula"),
+      () => has(prompt, "corpo quente") || has(prompt, "corpo frio"),
+      () => has(prompt, "fluxo de calor"),
+    ]) >= 2
+  );
+}
+
+function matchesMeanMedianMode(prompt: string): boolean {
+  // Kinematics "média" never counts (even if misclassified as
+  // matemática); strip it so a real mediana/moda can still match.
+  const text = prompt
+    .replace(/\bvelocidade media\b/g, "velocidade")
+    .replace(/\baceleracao media\b/g, "aceleracao");
+  const hasMedian = hasWord(text, "mediana|medianas");
+  const hasMean = hasWord(text, "media|medias");
+  const hasMode = hasWord(text, "moda|modas");
+  // Weighted mean alone: the diagram does not cover weighting.
+  if (has(text, "media ponderada") && !hasMedian && !hasMode) return false;
+  // Clothing/behaviour "moda" without statistical terms.
+  if (
+    hasMode &&
+    !hasMedian &&
+    !hasMean &&
+    (has(text, "vestuario") ||
+      has(text, "roupa") ||
+      has(text, "industria da moda") ||
+      has(text, "mundo da moda") ||
+      has(text, "desfile") ||
+      has(text, "tendencia de moda") ||
+      has(text, "saiu de moda") ||
+      has(text, "esta na moda"))
+  ) {
+    return false;
+  }
+  if (
+    hasMedian ||
+    has(text, "media aritmetica") ||
+    has(text, "moda dos valores") ||
+    has(text, "moda dos dados") ||
+    has(text, "moda do conjunto")
+  ) {
+    return true;
+  }
+  return (
+    countGroups(text, [
+      () => hasMean,
+      () => hasMedian,
+      () => hasMode,
+      () =>
+        has(text, "conjunto de dados") ||
+        has(text, "conjunto de valores") ||
+        has(text, "conjunto de numeros"),
+      () => has(text, "frequencia"),
+      () =>
+        has(text, "valor extremo") ||
+        has(text, "valor discrepante") ||
+        has(text, "valores extremos"),
+    ]) >= 2
+  );
+}
+
 const MATCHERS: Record<SupportDiagramId, (prompt: string) => boolean> = {
   "celula-eucarionte": matchesCell,
   "circuito-eletrico": matchesCircuit,
@@ -560,6 +969,10 @@ const MATCHERS: Record<SupportDiagramId, (prompt: string) => boolean> = {
   vetores: matchesVectors,
   "escala-ph": matchesPh,
   "ciclo-trigonometrico": matchesTrigCycle,
+  probabilidade: matchesProbability,
+  "solidos-geometricos": matchesSolids,
+  "calor-temperatura": matchesHeat,
+  "media-mediana-moda": matchesMeanMedianMode,
 };
 
 export interface SupportDiagramQuery {
@@ -589,6 +1002,11 @@ export function matchSupportDiagram(query: SupportDiagramQuery): SupportDiagramI
     const area = normalizeDiagramText(query.area);
     if (area.includes("natureza")) subject = "ciencias da natureza";
     else if (area.includes("matematica")) subject = "matematica";
+  }
+  // "Ciências Humanas"/Linguagens contain "ciencias" as a substring
+  // but are never a support-diagram subject.
+  if (subject !== null && (subject.includes("humanas") || subject.includes("linguagens"))) {
+    return null;
   }
   const matches = SUPPORT_DIAGRAM_META.filter((meta) => {
     if (subject !== null && !meta.subjects.some((s) => subject.includes(s))) {

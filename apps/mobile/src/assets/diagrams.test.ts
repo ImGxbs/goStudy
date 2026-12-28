@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { matchSupportDiagram, SUPPORT_DIAGRAM_META } from "./diagrams-logic";
 
 /**
- * Pilotos A+B support diagrams: conservative matcher (keyword +
+ * Pilotos A+B+D support diagrams: conservative matcher (keyword +
  * subject), bundled-asset budgets, and the assets.json provenance
  * record validated against tools/assets.schema.json's contract
  * (required fields, patterns, hash/bytes of the real files).
@@ -293,6 +293,226 @@ describe("matchSupportDiagram — negatives (conservative)", () => {
   });
 });
 
+describe("matchSupportDiagram — Piloto D positives", () => {
+  it("matches probability by strong phrase and by >=2 terms (math only)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Qual é a probabilidade de sair uma bola rosa ao retirar uma bola da urna?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("probabilidade");
+    expect(
+      matchSupportDiagram({
+        prompt: "Num sorteio com uma urna de bolas numeradas, quantos casos possíveis existem?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("probabilidade");
+    expect(
+      matchSupportDiagram({
+        prompt: "Determine o espaço amostral e o evento complementar.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("probabilidade");
+  });
+
+  it("matches solids by volume phrases and geometry (math only)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule o volume do cilindro de raio 3 cm e altura 5 cm.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("solidos-geometricos");
+    expect(
+      matchSupportDiagram({
+        prompt:
+          "Em geometria espacial, compare o volume da pirâmide com o do prisma de mesma base.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("solidos-geometricos");
+    expect(
+      matchSupportDiagram({
+        prompt: "Um cone e uma esfera têm o mesmo raio; qual tem maior volume?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("solidos-geometricos");
+  });
+
+  it("matches heat vs temperature in physics/ciências/química", () => {
+    expect(
+      matchSupportDiagram({
+        prompt:
+          "Explique a diferença entre calor e temperatura e o equilíbrio térmico entre dois corpos.",
+        subjectName: "Física",
+      }),
+    ).toBe("calor-temperatura");
+    expect(
+      matchSupportDiagram({
+        prompt: "A transferência de calor ocorre do corpo quente para o corpo frio?",
+        subjectName: "Ciências",
+      }),
+    ).toBe("calor-temperatura");
+    expect(
+      matchSupportDiagram({
+        prompt: "Como a agitação das partículas se relaciona com a temperatura do corpo?",
+        subjectName: "Química",
+      }),
+    ).toBe("calor-temperatura");
+  });
+
+  it("matches mean/median/mode (math only)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule a média, a mediana e a moda dos valores 2, 3, 3, 5 e 7.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("media-mediana-moda");
+    expect(
+      matchSupportDiagram({
+        prompt: "Qual é a mediana do conjunto de dados ordenado?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("media-mediana-moda");
+    expect(
+      matchSupportDiagram({
+        prompt: "Determine a média aritmética das notas da turma.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("media-mediana-moda");
+  });
+});
+
+describe("matchSupportDiagram — Piloto D negatives (exclusions)", () => {
+  it("probability: wrong subject, pure combinatorics, provável/chance alone", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Qual é a probabilidade de nascer um filho com o gene recessivo?",
+        subjectName: "Biologia",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "De quantas maneiras um arranjo e uma combinação podem ordenar 5 pessoas?",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "É provável que chova; qual é a chance de o jogo ser adiado?",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+  });
+
+  it("solids: pirâmide alimentar/cilindro de motor/esfera social, scenery, plane area", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Na pirâmide alimentar, qual grupo deve ser consumido em menor quantidade?",
+        subjectName: "Biologia",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "O cilindro do motor comprime a mistura; qual é o volume deslocado?",
+        subjectName: "Física",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "A esfera pública e a pirâmide social aparecem no texto como metáforas.",
+        subjectName: "História",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Um cone de trânsito sinaliza a obra na esquina da escola.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule a área do triângulo e do círculo de raio 4 cm.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+  });
+
+  it("heat: gás ideal/Carnot, pure scales, metaphorical heat, wrong subject", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Um gás ideal sofre expansão; calcule o trabalho e a variação de temperatura.",
+        subjectName: "Física",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "No ciclo de Carnot, qual é o rendimento máximo entre as fontes quente e fria?",
+        subjectName: "Física",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Converta 100 graus Celsius para Fahrenheit na escala termométrica.",
+        subjectName: "Física",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "A onda de calor elevou a temperatura da cidade durante a semana.",
+        subjectName: "Geografia",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "O calor humano e a temperatura do ambiente acolhem os visitantes.",
+        subjectName: "Física",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Explique calor e temperatura e o equilíbrio térmico.",
+        subjectName: "Ciências Humanas",
+      }),
+    ).toBeNull();
+  });
+
+  it("mean/median/mode: velocidade/aceleração média, moda vestuário, ponderada alone", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule a velocidade média e a aceleração média do móvel no trajeto.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "A moda de vestuário da estação aparece no desfile de roupas.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule apenas a média ponderada das notas com pesos 2 e 3.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Qual é a mediana salarial citada na reportagem?",
+        subjectName: "História",
+      }),
+    ).toBeNull();
+  });
+
+  it("ambiguous Piloto D prompt (two diagrams) gets none", () => {
+    expect(
+      matchSupportDiagram({
+        prompt:
+          "Compare a probabilidade de sair rosa na urna com a mediana e a média aritmética dos valores.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+  });
+});
+
 interface AssetRecord {
   id: string;
   arquivo: string;
@@ -366,6 +586,23 @@ describe("bundled diagrams + assets.json record", () => {
       expect(meta.altText["en-US"].length).toBeGreaterThan(50);
       expect(meta.title["pt-BR"].length).toBeGreaterThan(0);
       expect(meta.title["en-US"].length).toBeGreaterThan(0);
+    }
+  });
+
+  it("Piloto D diagrams are registered and within the 120 KB budget", () => {
+    for (const id of [
+      "probabilidade",
+      "solidos-geometricos",
+      "calor-temperatura",
+      "media-mediana-moda",
+    ] as const) {
+      const meta = SUPPORT_DIAGRAM_META.find((m) => m.id === id)!;
+      expect(meta, id).toBeDefined();
+      expect(meta.width).toBe(1080);
+      expect(meta.origin).toContain("Piloto D");
+      const asset = record.assets.find((a) => a.arquivo === meta.file)!;
+      expect(asset.bytes, meta.file).toBeLessThanOrEqual(120_000);
+      expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
   });
 

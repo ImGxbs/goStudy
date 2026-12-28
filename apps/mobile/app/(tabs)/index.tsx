@@ -1197,6 +1197,10 @@ export default function HomeScreen() {
         <LessonPlayer
           key={playerLesson.id}
           lesson={playerLesson}
+          subjectName={
+            refinement?.subjects.find((entry) => entry.id === playerLesson.subjectId)?.name
+          }
+          moduleName={refinement?.topics.find((entry) => entry.id === playerLesson.topicId)?.name}
           onClose={() => setPlayerLesson(null)}
           onChanged={() => undefined}
           nextLesson={(() => {

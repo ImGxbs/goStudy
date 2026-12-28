@@ -2287,6 +2287,8 @@ export default function StudyScreen() {
         <LessonPlayer
           key={playerLesson.id}
           lesson={playerLesson}
+          subjectName={data.subjects.find((entry) => entry.id === playerLesson.subjectId)?.name}
+          moduleName={data.topics.find((entry) => entry.id === playerLesson.topicId)?.name}
           onClose={() => {
             setPlayerLesson(null);
             void refresh().catch(() => undefined);

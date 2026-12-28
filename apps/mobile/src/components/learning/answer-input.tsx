@@ -32,7 +32,7 @@ import { CommentaryView } from "../refinement/commentary";
 import { ReadAloudButton } from "../refinement/read-aloud";
 import { Notice, OptionRow, TextField, useLearningStyles } from "./shared";
 import { matchSupportDiagram } from "../../assets/diagrams-logic";
-import { microAnimationForDiagram } from "../../assets/microanimations-logic";
+import { matchMicroAnimation } from "../../assets/microanimations-logic";
 import { MicroAnimationView } from "./microanimation";
 import { SupportDiagramView } from "./support-diagram";
 
@@ -435,7 +435,12 @@ export function AnswerKeyView({
     subjectName,
     area: question.area,
   });
-  const microAnimation = microAnimationForDiagram(diagramId);
+  const microAnimation = matchMicroAnimation({
+    prompt: question.prompt,
+    subjectName,
+    area: question.area,
+    diagramId,
+  });
   return (
     <View style={{ gap: theme.spacing.sm }}>
       <View style={styles.container}>
@@ -459,10 +464,11 @@ export function AnswerKeyView({
           labeled not-official. Only here (post-answer), never in
           booklet rendering; conservative keyword+subject match. */}
       {diagramId ? <SupportDiagramView diagramId={diagramId} /> : null}
-      {/* Piloto B micro-animation: only when its support diagram
-          matched (same conservative matcher), only here
-          post-answer. Poster/static first, no autoplay, MP4
-          downloads on explicit tap. */}
+      {/* Piloto B/D micro-animation: conservative keyword+subject
+          match (quadratic via its support diagram, MRU × MRUV via
+          its own matcher; a competing diagram match suppresses
+          it), only here post-answer. Poster/static first, no
+          autoplay, MP4 downloads on explicit tap. */}
       {microAnimation ? <MicroAnimationView meta={microAnimation} /> : null}
     </View>
   );

@@ -1,9 +1,9 @@
 /**
- * Bundled support-diagram registry (Pilotos A+B). The 7 WebP
+ * Bundled support-diagram registry (Pilotos A+B+D). The 11 WebP
  * files (≤120 KB each, 1080px wide) ship inside the APK on
  * purpose: they are tiny, must work offline from first open, and
  * a content pack (docs/CONTENT-PACKS.md) would add download/hash
- * machinery for ~357 KB total. Larger/future asset sets go
+ * machinery for ~608 KB total. Larger/future asset sets go
  * through packs.
  * Metadata, matcher and usage rule: ./diagrams-logic.ts.
  * Provenance record: apps/mobile/assets/diagrams/assets.json.
@@ -29,6 +29,10 @@ const IMAGES: Record<SupportDiagramId, number> = {
   vetores: require("../../assets/diagrams/vetores.webp"),
   "escala-ph": require("../../assets/diagrams/escala-ph.webp"),
   "ciclo-trigonometrico": require("../../assets/diagrams/ciclo-trigonometrico.webp"),
+  probabilidade: require("../../assets/diagrams/probabilidade.webp"),
+  "solidos-geometricos": require("../../assets/diagrams/solidos-geometricos.webp"),
+  "calor-temperatura": require("../../assets/diagrams/calor-temperatura.webp"),
+  "media-mediana-moda": require("../../assets/diagrams/media-mediana-moda.webp"),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 

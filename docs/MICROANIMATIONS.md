@@ -1,4 +1,4 @@
-# Microanimações (Piloto B — Manim)
+# Microanimações (Pilotos B e D — Manim)
 
 Integrado localmente em 2026-12-27 (aprovação do Gabriel; push/build
 seguem separados, ele testa primeiro). Primeira microanimação:
@@ -7,11 +7,34 @@ H.264 yuv420p, sem áudio, legendas pt-BR queimadas, identidade gS.
 Arte original clean-room (Manim Community 0.22.1, fonte em
 `assets/manim-src/funcao-quadratica.py`, fora do APK).
 
+Segunda microanimação (Piloto D, frente 3, integrada localmente em
+2026-12-28 com aprovação do Gabriel; push/build seguem separados):
+"MRU × MRUV: lendo os gráficos" — 32,5 s, 720×1280, H.264 yuv420p,
+sem áudio, legendas pt-BR queimadas + WebVTT, identidade gS. Fonte
+em `assets/manim-src/mru-mruv-graficos.py`. Exemplo único conferível:
+MRU `v = 2 m/s` (`s = 2t`) × MRUV `a = 1 m/s²`, `v₀ = 0` (`v = t`,
+`s = t²/2`); em `t = 4 s` os dois estão em `s = 8 m` com `v = 2` e
+`4 m/s`. Conjunto leve ≈ 0,96 MB (MP4 805.148 + pôster 39.590 +
+storyboard 114.564 + VTT 856).
+
 ## Onde aparece (regra inviolável, igual aos diagramas do Piloto A)
 
-Só na explicação **pós-tentativa** (`AnswerKeyView`), ao lado do
-diagrama de apoio quando o matcher conservador
-(`matchSupportDiagram`) casa a questão com `funcao-quadratica`.
+Só na explicação **pós-tentativa** (`AnswerKeyView`). A da função
+quadrática aparece ao lado do diagrama de apoio quando o matcher
+conservador (`matchSupportDiagram`) casa a questão com
+`funcao-quadratica`. A de MRU × MRUV não tem diagrama de apoio:
+casa pelo matcher conservador próprio em
+`microanimations-logic.ts` (`matchMicroAnimation`) — o enunciado
+precisa nomear o movimento (token MRU/MRUV ou "movimento
+uniforme"/"movimento uniformemente variado", com ou sem
+"retilíneo") e a matéria precisa concordar (Física/Ciências/
+Ciências da Natureza, quando conhecida). Menção só a gráfico
+s × t/v × t, parábola, inclinação ou área **não** casa (aparece em
+função quadrática, trabalho/energia etc.); "movimento circular
+uniforme" (MCU) também não. Ambiguidade segue a regra dos
+diagramas: se um diagrama de apoio casou e não é o da própria
+animação, o card de MRU × MRUV é suprimido — nunca dois tópicos
+visuais competindo, e um card ausente é melhor que um errado.
 Nunca antes de responder, nunca no caderno de provas anteriores,
 nunca como figura oficial — rótulo na tela e rodapé na imagem dizem
 "Diagrama original goStudy · simplificado".
@@ -23,9 +46,15 @@ nunca como figura oficial — rótulo na tela e rodapé na imagem dizem
 | Pôster WebP 720×1280 | APK (`apps/mobile/assets/microanimations/`) | 35.178 |
 | Storyboard WebP 720×3840 | APK | 113.490 |
 | Frame final WebP 720×1280 | APK | 44.686 |
-| **Total novo no APK** | | **193.354** |
+| **Total no APK (quadrática)** | | **193.354** |
 | MP4 | repo público, `content/assets/manim/` | 1.282.490 |
 | Legenda WebVTT pt-BR | repo público, idem | 702 |
+| Pôster MRU × MRUV WebP 720×1280 | APK | 39.590 |
+| Storyboard MRU × MRUV WebP 720×3840 | APK | 114.564 |
+| Frame final MRU × MRUV WebP 720×1280 | APK | 42.688 |
+| **Total novo no APK (MRU × MRUV)** | | **196.842** |
+| MP4 MRU × MRUV | repo público, `content/assets/manim/` | 805.148 |
+| Legenda WebVTT pt-BR MRU × MRUV | repo público, idem | 856 |
 
 Por que o MP4 **não** vai embutido: sem `expo-asset` como dependência
 direta não há caminho confiável de transformar o asset embutido num
@@ -38,7 +67,8 @@ o sistema de pacotes de conteúdo (hoje só questões) para um vídeo
 seria desproporcional.
 
 Então: pôster primeiro, **sem autoplay**; toque explícito mostra o
-tamanho (1,3 MB) antes de baixar; download de
+tamanho e a duração (1,3 MB · 34 s; MRU × MRUV: 0,8 MB · 33 s)
+antes de baixar; download de
 `raw.githubusercontent.com/ImGxbs/goStudy/main/content/assets/manim/…`
 com espelho jsDelivr (mesmo padrão das figuras hospedadas), conferido
 por tamanho + SHA-256 pinado em
@@ -72,7 +102,14 @@ funcionam desde já, inclusive no Expo Go.
 Proveniência/licença/alt/transcrição:
 `apps/mobile/assets/microanimations/assets.json` (padrão
 `tools/assets.schema.json`, conferido em teste contra os arquivos
-reais). Limites: eixos não isométricos (abertura comparativa), sem
-LaTeX/narração, chips mostram valor-alvo da fase. **Playback em
-aparelho real ainda não provado** — precisa do teste do Gabriel
-(Expo Go após o push do conteúdo, e no APK quando houver build).
+reais). Limites da quadrática: eixos não isométricos (abertura
+comparativa), sem LaTeX/narração, chips mostram valor-alvo da fase.
+Limites de MRU × MRUV: um exemplo só com valores redondos
+(`v₀ = 0` no MRUV, encontro exato em `t = 4 s`; sem `v₀ ≠ 0` nem
+frenagem), eixos não isométricos (inclinação comparativa), sem
+LaTeX/narração, rótulos queimados em pt-BR (en-US exige re-render).
+**Playback em aparelho real ainda não provado** — precisa do teste
+do Gabriel (Expo Go após o push do conteúdo, e no APK quando houver
+build). Até o push de `content/assets/manim/`, o download do MP4
+de MRU × MRUV retorna 404 e o card mostra a alternativa estática
+(pôster/storyboard/frame final/transcrição funcionam desde já).

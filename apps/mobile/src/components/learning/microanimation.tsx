@@ -1,7 +1,7 @@
 /**
- * Micro-animation card (Piloto B — Manim): original goStudy
- * motion artwork shown ONLY post-attempt (inside AnswerKeyView,
- * next to the matched support diagram), clearly labeled as a
+ * Micro-animation card (Piloto B/D — Manim): original goStudy
+ * motion artwork shown ONLY post-attempt (inside AnswerKeyView),
+ * clearly labeled as a
  * simplified original — never an official exam figure.
  *
  * Poster first, never autoplay: the bundled poster (or, under

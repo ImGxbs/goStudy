@@ -37,6 +37,7 @@ import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
+import { LessonSupportDiagram } from "../learning/lesson-support-diagram";
 import { Notice } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
@@ -46,6 +47,11 @@ const VIDEO_LETTERBOX = "#000000";
 
 export interface LessonPlayerProps {
   lesson: Lesson;
+  /** Display names for the Piloto D visual-support match (title +
+   * module, subject must agree). Optional: without them the match
+   * runs on the title alone, still conservative. */
+  subjectName?: string | null | undefined;
+  moduleName?: string | null | undefined;
   onClose: () => void;
   /** Called after completion state changes so lists refresh. */
   onChanged: () => void;
@@ -58,6 +64,8 @@ export interface LessonPlayerProps {
 
 export function LessonPlayer({
   lesson,
+  subjectName,
+  moduleName,
   onClose,
   onChanged,
   nextLesson = null,
@@ -288,6 +296,15 @@ export function LessonPlayer({
               ) : null}
             </View>
           ) : null}
+          {/* Piloto D: collapsible visual support right below the
+              player, only when a diagram conservatively matches
+              this lesson (title + module, subject agreeing).
+              No match renders nothing — no placeholder. */}
+          <LessonSupportDiagram
+            title={lesson.title}
+            moduleName={moduleName}
+            subjectName={subjectName}
+          />
           {errorKind || !videoId ? (
             <Notice
               tone="warning"
