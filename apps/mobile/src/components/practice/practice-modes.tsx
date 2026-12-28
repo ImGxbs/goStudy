@@ -2351,12 +2351,16 @@ function NavigatorSheet({
   const theme = useTheme();
   const entries = navigatorEntries(total, currentIndex, answeredIndexes, pendingOnly);
   const pending = pendingCount(total, answeredIndexes);
+  // Pilot B1: the sheet body drags closed only while the grid
+  // scroll is at the top; scrolled, the grid owns the gesture.
+  const gridScrollOffsetRef = useRef(0);
   return (
     <GlassSheet
       visible={visible}
       onClose={onClose}
       closeLabel={t("practice.close")}
       style={navigatorStyles.sheet}
+      scrollOffsetRef={gridScrollOffsetRef}
     >
       <View style={navigatorStyles.sheetHeader}>
         <Text
@@ -2373,7 +2377,13 @@ function NavigatorSheet({
         selected={pendingOnly}
         onPress={onTogglePendingOnly}
       />
-      <ScrollView style={navigatorStyles.gridScroll}>
+      <ScrollView
+        style={navigatorStyles.gridScroll}
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          gridScrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+      >
         <View style={navigatorStyles.grid}>
           {entries.map((entry) => (
             <Pressable

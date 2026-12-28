@@ -1,12 +1,27 @@
-import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
+import { Children, isValidElement, memo, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
-import { usePressMotion } from "../motion";
+import { usePressMotion, useReducedMotion } from "../motion";
 import { switchAccessibilityState } from "./accessibility-logic";
+import {
+  SWITCH_DEFORM_INPUT,
+  SWITCH_DEFORM_SCALE_X,
+  SWITCH_DEFORM_SCALE_Y,
+  SWITCH_GEOMETRY,
+  SWITCH_GLYPH_INPUT,
+  SWITCH_GLYPH_SCALE,
+  resolveSwitchMotion,
+  resolveSwitchPressedMotion,
+  resolveSwitchVisualStyle,
+  switchBorderWidth,
+  switchThumbBoxLeft,
+  switchThumbTravel,
+  type SwitchVisualStyle,
+} from "./switch-logic";
 
-import type { AreaTokens } from "@study-platform/theme";
+import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GlassSurface } from "./glass-surface";
@@ -25,7 +40,8 @@ interface ListRowProps {
   /**
    * Boolean setting row (slice 4): announces as a switch, so
    * TalkBack speaks on/off from `selected` alongside the visible
-   * Ativado/Desativado value. Spoken only, zero visual change.
+   * Ativado/Desativado value, and shows the theme's sliding switch
+   * visual (Pilot B2) beside that text.
    */
   toggle?: boolean | undefined;
   accessibilityLabel?: string | undefined;
@@ -64,6 +80,38 @@ export const ListRow = memo(function ListRow({
   const roles = typeRoles(typography);
   const badgeTint = area && !surfaceArea ? accentBadge(theme, area.accent) : null;
   const press = usePressMotion({ haptic: "selection" });
+  const reducedMotion = useReducedMotion();
+  const switchStyle = resolveSwitchVisualStyle(
+    theme.components.switchStyle,
+    theme.effects.brandGradientEnabled,
+  );
+  // Material pressed handle (Pilot B2): 0 at rest, 1 while the row
+  // is pressed; ThemeSwitch maps it to switchHandlePressed (28dp).
+  // Animated.Value, not state, so pressing never re-renders the row.
+  const switchPressed = useRef(new Animated.Value(0)).current;
+  const animateSwitchPressed = (toValue: number) => {
+    if (!toggle || switchStyle !== "material") return;
+    const pressedMotion = resolveSwitchPressedMotion(theme.motion, {
+      reducedMotion,
+      lowEnd,
+    });
+    if (!pressedMotion) return;
+    if (pressedMotion.kind === "spring" && pressedMotion.spring) {
+      Animated.spring(switchPressed, {
+        toValue,
+        ...pressedMotion.spring,
+        useNativeDriver: true,
+      }).start();
+    } else if (pressedMotion.durationMs !== null && pressedMotion.curve) {
+      const curve = pressedMotion.curve;
+      Animated.timing(switchPressed, {
+        toValue,
+        duration: pressedMotion.durationMs,
+        easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
+        useNativeDriver: true,
+      }).start();
+    }
+  };
   // M6: on an area gradient, neutral muted fails AA — area tokens win.
   const labelColor = surfaceArea ? surfaceArea.onContainer : theme.colors.onSurface;
   const mutedColor = surfaceArea ? surfaceArea.onContainerMuted : theme.colors.onSurfaceMuted;
@@ -163,8 +211,8 @@ export const ListRow = memo(function ListRow({
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {value ? <Text style={styles.value}>{value}</Text> : null}
-      {toggle && theme.components.switchStyle !== "none" ? (
-        <ThemeSwitch on={selected ?? false} />
+      {toggle && switchStyle ? (
+        <ThemeSwitch on={selected ?? false} style={switchStyle} pressed={switchPressed} />
       ) : onPress ? (
         <Icon name={registryIcon("chevron")} size={21} color={mutedColor} />
       ) : null}
@@ -179,7 +227,14 @@ export const ListRow = memo(function ListRow({
   return (
     <Pressable
       testID={testID}
-      {...press.handlers}
+      onPressIn={(event) => {
+        animateSwitchPressed(1);
+        press.handlers.onPressIn(event);
+      }}
+      onPressOut={() => {
+        animateSwitchPressed(0);
+        press.handlers.onPressOut();
+      }}
       android_ripple={
         theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
       }
@@ -199,70 +254,271 @@ export const ListRow = memo(function ListRow({
   );
 });
 
+/** RNTL selector for the decorative switch visual (not UI text). */
+const SWITCH_VISUAL_TEST_ID = "list-row-switch";
+/** goStudy spark glyph on the white thumb when on (Pilot B2). */
+const SWITCH_SPARK_ICON: IconName = "star-four-points";
+
 /**
- * Authentic switch visual for toggle rows, per theme system:
- * One UI pill switch (blue track), MD3 switch (52x32, outline
- * track off / primary track + check thumb on), iOS switch
- * (51x31, system green), minimalist flat hairline. The print
- * theme keeps its text-only row (switchStyle "none"). Meaning is
- * never color alone: the Ativado/Desativado value text and the
- * switch accessibility state stay.
+ * Authentic switch visual for toggle rows, per theme system, now
+ * sliding (Pilot B2): One UI pill switch (blue track, press
+ * spring), MD3 switch (spatialFast spring, handle grows 16 -> 24
+ * during the slide, 28 while pressed, check emerges mid-way), iOS
+ * switch (system green, calm spring + light mid-slide stretch, no
+ * glass on the track — content layer, Apple criterion),
+ * minimalist flat hairline (150ms timing, no bounce) and the
+ * goStudy brand switch (g gradient track #FF2D96 -> #913CFF, white
+ * thumb, spark on; proposed in the pilot and implemented on
+ * approval without the text-only decision being answered — see
+ * switch-logic). Meaning is never color alone: the
+ * Ativado/Desativado value text and the switch accessibility
+ * state stay, the row remains the touch target, and this visual
+ * stays hidden from accessibility. No new haptic: the row's
+ * selection haptic on press-in remains the only one.
+ *
+ * Mechanics: one Animated.Value of progress (0 off, 1 on),
+ * initialized at the current state so mounting never animates.
+ * Toggling retargets from the current value (interruptible, no
+ * queue; RN spring restarts with zero velocity on reversal, the
+ * accepted pilot limit). Thumb translateX and every color ride
+ * transform/opacity layers clamped to the track, so the whole
+ * slide runs on the native driver at the display refresh rate.
+ * Low-end: 120ms timing, no stretch, glyph fade only, Material
+ * growth kept. Reduced motion: 80ms crossfade, no slide.
  */
-function ThemeSwitch({ on }: { on: boolean }) {
+function ThemeSwitch({
+  on,
+  style,
+  pressed,
+}: {
+  on: boolean;
+  style: SwitchVisualStyle;
+  /** 0 at rest, 1 while the row is pressed (Material handle). */
+  pressed: Animated.Value;
+}) {
   const theme = useTheme();
-  const style = theme.components.switchStyle;
-  const trackOn = style === "ios" ? "#34C759" : theme.colors.filledButton;
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const resolved = resolveSwitchMotion(style, theme.motion, { reducedMotion, lowEnd });
+  // Latest voice for the toggle effect without re-running it (and
+  // stopping a running slide) on unrelated re-renders.
+  const resolvedRef = useRef(resolved);
+  resolvedRef.current = resolved;
+  const progress = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const previousOn = useRef(on);
+  useEffect(() => {
+    if (previousOn.current === on) return;
+    previousOn.current = on;
+    const motion = resolvedRef.current;
+    const toValue = on ? 1 : 0;
+    const animation =
+      motion.kind === "spring" && motion.spring
+        ? Animated.spring(progress, { toValue, ...motion.spring, useNativeDriver: true })
+        : Animated.timing(progress, {
+            toValue,
+            duration: motion.durationMs ?? 150,
+            easing: motion.curve
+              ? Easing.bezier(motion.curve[0], motion.curve[1], motion.curve[2], motion.curve[3])
+              : undefined,
+            useNativeDriver: true,
+          });
+    animation.start();
+    // Cleanup stops the running slide; the next effect retargets
+    // the same value from wherever the thumb currently is.
+    return () => animation.stop();
+  }, [on, progress]);
+
+  const { switchHandleOff, switchHandleOn, switchHandlePressed } = theme.components;
+  const borderWidth = switchBorderWidth(style);
+  const travel = switchThumbTravel(style, switchHandleOff, switchHandleOn);
   const trackOff =
     style === "material" ? theme.colors.surfaceContainerHighest : theme.colors.surfaceVariant;
+  const trackOn = style === "ios" ? "#34C759" : theme.colors.filledButton;
+  const thumbOff = style === "material" ? theme.colors.outline : "#FFFFFF";
+  const thumbOn = style === "material" ? theme.colors.onFilledButton : "#FFFFFF";
+
+  // Effects (color/opacity) clamp: spring overshoot is spatial
+  // only and must never push opacity or the thumb past the ends.
+  const progressClamped = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const translateX = resolved.crossfade
+    ? on
+      ? travel
+      : 0
+    : progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, travel],
+        extrapolate: "clamp",
+      });
+  // Reduced motion: the thumb fades in at its new end while the
+  // track color crosses; it never travels.
+  const thumbOpacity = resolved.crossfade
+    ? on
+      ? progressClamped
+      : Animated.subtract(1, progressClamped)
+    : 1;
+
+  const offScale = switchHandleOn > 0 ? switchHandleOff / switchHandleOn : 1;
+  const baseScale =
+    style !== "material"
+      ? 1
+      : resolved.thumbGrowth
+        ? progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [offScale, 1],
+            extrapolate: "clamp",
+          })
+        : on
+          ? 1
+          : offScale;
+  // Pressed handle reaches switchHandlePressed (28dp) from either
+  // end: scale = base + pressed * (pressedScale - base).
+  const thumbScale =
+    style === "material"
+      ? Animated.add(
+          baseScale,
+          Animated.multiply(
+            pressed,
+            Animated.subtract(switchHandlePressed / switchHandleOn, baseScale),
+          ),
+        )
+      : baseScale;
+  const deformScaleX = progress.interpolate({
+    inputRange: [...SWITCH_DEFORM_INPUT],
+    outputRange: resolved.deform ? [...SWITCH_DEFORM_SCALE_X] : [1, 1, 1],
+    extrapolate: "clamp",
+  });
+  const deformScaleY = progress.interpolate({
+    inputRange: [...SWITCH_DEFORM_INPUT],
+    outputRange: resolved.deform ? [...SWITCH_DEFORM_SCALE_Y] : [1, 1, 1],
+    extrapolate: "clamp",
+  });
+
+  const glyphOpacity = resolved.crossfade
+    ? progressClamped
+    : progress.interpolate({
+        inputRange: [...SWITCH_GLYPH_INPUT],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+      });
+  const glyphScale = resolved.glyphScale
+    ? progress.interpolate({
+        inputRange: [...SWITCH_GLYPH_INPUT],
+        outputRange: [...SWITCH_GLYPH_SCALE],
+        extrapolate: "clamp",
+      })
+    : 1;
+
   return (
     <View
+      testID={SWITCH_VISUAL_TEST_ID}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{
-        width: 52,
-        height: 32,
-        borderRadius: theme.shape.full,
-        borderCurve: theme.effects.cornerCurve,
-        backgroundColor: on ? trackOn : trackOff,
-        borderWidth: style === "material" || style === "flat" ? 2 : 1,
-        borderColor: on ? trackOn : style === "flat" ? theme.colors.outline : theme.colors.outline,
-        justifyContent: "center",
-        paddingHorizontal: 3,
-        alignItems: on ? "flex-end" : "flex-start",
+        width: SWITCH_GEOMETRY.trackWidth,
+        height: SWITCH_GEOMETRY.trackHeight,
         flexShrink: 0,
       }}
     >
+      {/* Off track, then the on-track layer (color or g gradient)
+          crossfading over it, border included, via opacity only.
+          Layers carry the border so thumb coordinates stay in
+          plain track space. */}
       <View
         style={{
-          width:
-            style === "material"
-              ? on
-                ? theme.components.switchHandleOn
-                : theme.components.switchHandleOff
-              : 24,
-          height:
-            style === "material"
-              ? on
-                ? theme.components.switchHandleOn
-                : theme.components.switchHandleOff
-              : 24,
-          borderRadius: 12,
-          backgroundColor: on
-            ? style === "material"
-              ? theme.colors.onFilledButton
-              : "#FFFFFF"
-            : style === "material"
-              ? theme.colors.outline
-              : "#FFFFFF",
-          alignItems: "center",
-          justifyContent: "center",
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderRadius: theme.shape.full,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth,
+          borderColor: theme.colors.outline,
+          backgroundColor: trackOff,
+        }}
+      />
+      <Animated.View
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderRadius: theme.shape.full,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth,
+          borderColor: style === "gostudy" ? "transparent" : trackOn,
+          backgroundColor: style === "gostudy" ? "transparent" : trackOn,
+          opacity: progressClamped,
+          overflow: "hidden",
         }}
       >
-        {on && style === "material" ? (
-          <Icon name="check" size={16} color={theme.colors.filledButton} />
+        {style === "gostudy" ? (
+          <LinearGradient
+            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
         ) : null}
-      </View>
+      </Animated.View>
+      <Animated.View
+        style={{
+          position: "absolute",
+          left: switchThumbBoxLeft(style, switchHandleOff, switchHandleOn),
+          top: (SWITCH_GEOMETRY.trackHeight - SWITCH_GEOMETRY.thumbBox) / 2,
+          width: SWITCH_GEOMETRY.thumbBox,
+          height: SWITCH_GEOMETRY.thumbBox,
+          borderRadius: SWITCH_GEOMETRY.thumbBox / 2,
+          backgroundColor: thumbOff,
+          opacity: thumbOpacity,
+          transform:
+            style === "ios"
+              ? [{ translateX }, { scaleX: deformScaleX }, { scaleY: deformScaleY }]
+              : [{ translateX }, { scale: thumbScale }],
+        }}
+      >
+        {thumbOn !== thumbOff ? (
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              borderRadius: SWITCH_GEOMETRY.thumbBox / 2,
+              backgroundColor: thumbOn,
+              opacity: progressClamped,
+            }}
+          />
+        ) : null}
+        {style === "material" || style === "gostudy" ? (
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: glyphOpacity,
+              transform: [{ scale: glyphScale }],
+            }}
+          >
+            {style === "material" ? (
+              <Icon name="check" size={16} color={theme.colors.filledButton} />
+            ) : (
+              <Icon name={SWITCH_SPARK_ICON} size={14} color={goStudyBrand.sGradient[0]} />
+            )}
+          </Animated.View>
+        ) : null}
+      </Animated.View>
     </View>
   );
 }

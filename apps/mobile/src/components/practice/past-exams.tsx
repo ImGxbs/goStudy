@@ -466,7 +466,12 @@ export function PastExamsSection({
   };
 
   const detailsSheet = details ? (
-    <GlassSheet visible onClose={() => setDetails(null)} closeLabel={t("practice.close")}>
+    <GlassSheet
+      visible
+      onClose={() => setDetails(null)}
+      closeLabel={t("practice.close")}
+      bodyDraggable
+    >
       <View style={local.sheetHeader}>
         <Text style={[styles.heading, { flex: 1, minWidth: 0 }]} accessibilityRole="header">
           {details.title}

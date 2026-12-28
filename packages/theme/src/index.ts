@@ -370,6 +370,16 @@ export interface MotionTokens {
     reducedMs: number;
     /** Short rise distance; snapshot bounds stay near-final. */
     riseDp: number;
+    /**
+     * Drag-to-close return spring (Pilot B1): releasing below the
+     * threshold springs back with the finger's velocity, voiced
+     * per theme — goStudy/One UI gentle (zeta ~0.74, slight
+     * overshoot), Liquid Glass calm settle (zeta ~0.81), Material
+     * spatialDefault (zeta 0.80), Minimalist contained (zeta
+     * ~0.84). Apple/Google publish behavior, not constants:
+     * starting values for device judgment.
+     */
+    returnSpring: SpringTokens;
   };
   /** Cascade step between entering siblings (M3: 30-60ms). */
   staggerMs: number;
@@ -1145,6 +1155,7 @@ export const initialDarkTheme: Theme = {
     },
     // goStudy/One UI gaveta: 260ms One UI curve in, 160ms
     // accelerate out, backdrop/shell coupled to the entrance.
+    // Drag return rides the gentle spring (slight overshoot).
     sheet: {
       enterMs: 260,
       exitMs: 160,
@@ -1153,6 +1164,7 @@ export const initialDarkTheme: Theme = {
       lowEndMs: 200,
       reducedMs: 80,
       riseDp: 56,
+      returnSpring: { damping: 24, stiffness: 260, mass: 1 },
     },
     // Perf: shorter, tighter cascade (was 45ms x 8) so a hub
     // settles in ~390ms instead of ~660ms of overlapping
@@ -1826,6 +1838,8 @@ const liquidGlassMotion: MotionTokens = {
     lowEndMs: 200,
     reducedMs: 80,
     riseDp: 56,
+    // Drag return: calm Apple settle, no bounce (zeta ~0.81).
+    returnSpring: { damping: 28, stiffness: 300, mass: 1 },
   },
   intent: {
     ...initialDarkTheme.motion.intent,
@@ -2238,7 +2252,8 @@ const materialMotion: MotionTokens = {
     flip: [0.4, 0, 0.2, 1],
   },
   // Gaveta Material: 300ms emphasized-decelerate in (medium band),
-  // 200ms emphasized-accelerate (curve.accelerate) out.
+  // 200ms emphasized-accelerate (curve.accelerate) out. Drag
+  // return is spatialDefault physics, like spring.gentle here.
   sheet: {
     enterMs: 300,
     exitMs: 200,
@@ -2247,6 +2262,7 @@ const materialMotion: MotionTokens = {
     lowEndMs: 200,
     reducedMs: 80,
     riseDp: 56,
+    returnSpring: { damping: 31.19, stiffness: 380, mass: 1 },
   },
   scheme: {
     spatialFast: { damping: 33.94, stiffness: 800, mass: 1 },
@@ -2653,11 +2669,17 @@ export const materialLightTheme = makeTheme({
  * flat celebrates flat. The celebration ceiling keeps its 520ms
  * duration but calms the deviation 8% -> 3% on the gentle spring,
  * and repeated feedback drops 3% -> 2% — the same moments, spoken
- * in this theme's register. Everything else inherits; components
- * ask for the intent and never branch by theme id.
+ * in this theme's register. The drag-return spring (Pilot B1) is
+ * contained, practically no overshoot (zeta ~0.84). Everything
+ * else inherits; components ask for the intent and never branch
+ * by theme id.
  */
 const minimalistMotion: MotionTokens = {
   ...initialDarkTheme.motion,
+  sheet: {
+    ...initialDarkTheme.motion.sheet,
+    returnSpring: { damping: 30, stiffness: 320, mass: 1 },
+  },
   intent: {
     ...initialDarkTheme.motion.intent,
     feedback: {
