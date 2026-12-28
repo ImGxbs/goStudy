@@ -2,19 +2,24 @@
  * Support diagram (Piloto A): original goStudy artwork shown ONLY
  * post-attempt (inside AnswerKeyView), clearly labeled as a
  * simplified support diagram — never an official exam figure.
- * Tap opens a fullscreen viewer (the rich-text figure viewer only
- * handles remote URIs, so this is a small local-asset equivalent:
- * pinch zoom on iOS, full-width contain on Android).
+ * Tap opens the shared fullscreen figure viewer (Pilot A3
+ * shared-element flight + double-tap zoom, same motion language
+ * as rich-text figures; local asset instead of a remote URI).
+ * Only the viewer animation changed — when the diagram appears
+ * (post-attempt only) is untouched.
  */
-import { memo, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { memo } from "react";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { supportDiagramById, type SupportDiagramId } from "../../assets/diagrams";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { Text } from "../app-text";
+import { FigureFullscreenViewer, useFigureViewer } from "../figure-viewer";
 import { Icon } from "../icon";
+
+const DIAGRAM_BACKDROP_COLOR = "#0B0B1A";
 
 export const SupportDiagramView = memo(function SupportDiagramView({
   diagramId,
@@ -25,8 +30,8 @@ export const SupportDiagramView = memo(function SupportDiagramView({
   const theme = useTheme();
   const typography = useTypography();
   const locale = useUiStore((state) => state.locale);
-  const [fullscreen, setFullscreen] = useState(false);
   const diagram = supportDiagramById(diagramId);
+  const viewer = useFigureViewer({ aspectRatio: diagram.width / diagram.height });
   const title = diagram.title[locale] ?? diagram.title["pt-BR"];
   const altText = diagram.altText[locale] ?? diagram.altText["pt-BR"];
   const heading = `${t("practice.supportDiagramLabel")}: ${title}`;
@@ -58,14 +63,7 @@ export const SupportDiagramView = memo(function SupportDiagramView({
       aspectRatio: diagram.width / diagram.height,
       borderRadius: theme.shape.medium,
     },
-    fullscreenRoot: { flex: 1, backgroundColor: "#0B0B1A" },
-    fullscreenScroll: { flex: 1 },
-    fullscreenContent: { flexGrow: 1, justifyContent: "center" },
-    fullscreenImage: { width: "100%", aspectRatio: diagram.width / diagram.height },
     closeButton: {
-      position: "absolute",
-      top: theme.spacing.lg,
-      right: theme.spacing.md,
       minWidth: 48,
       minHeight: 48,
       alignItems: "center",
@@ -85,10 +83,14 @@ export const SupportDiagramView = memo(function SupportDiagramView({
       </View>
       <Text style={styles.note}>{t("practice.supportDiagramNote")}</Text>
       <Pressable
-        onPress={() => setFullscreen(true)}
+        ref={viewer.originRef}
+        onPress={viewer.open}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={t("practice.supportDiagramOpenHint")}
+        // Hidden (not unmounted) while the flight copy owns the
+        // diagram, so two copies are never visible at once.
+        style={viewer.inlineHidden ? { opacity: 0 } : null}
       >
         <Image
           source={diagram.image}
@@ -97,41 +99,17 @@ export const SupportDiagramView = memo(function SupportDiagramView({
           accessibilityLabel={label}
         />
       </Pressable>
-      {fullscreen ? (
-        <Modal
-          visible={fullscreen}
-          animationType="none"
-          onRequestClose={() => setFullscreen(false)}
-          accessibilityViewIsModal
-        >
-          <View style={styles.fullscreenRoot}>
-            <ScrollView
-              style={styles.fullscreenScroll}
-              contentContainerStyle={styles.fullscreenContent}
-              maximumZoomScale={3}
-              minimumZoomScale={1}
-              centerContent
-              bouncesZoom
-            >
-              <Image
-                source={diagram.image}
-                style={styles.fullscreenImage}
-                resizeMode="contain"
-                accessibilityLabel={label}
-              />
-            </ScrollView>
-            <Pressable
-              onPress={() => setFullscreen(false)}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.imageCloseFullscreen")}
-              style={styles.closeButton}
-              hitSlop={8}
-            >
-              <Icon name="close" size={26} color={theme.colors.onSurface} />
-            </Pressable>
-          </View>
-        </Modal>
-      ) : null}
+      <FigureFullscreenViewer
+        controller={viewer}
+        source={diagram.image}
+        label={label}
+        closeLabel={t("common.imageCloseFullscreen")}
+        zoomHint={t("common.imageZoomHint")}
+        backdropColor={DIAGRAM_BACKDROP_COLOR}
+        cornerRadius={Math.min(theme.shape.medium, 16)}
+        closeButtonStyle={styles.closeButton}
+        closeIconColor={theme.colors.onSurface}
+      />
     </View>
   );
 });

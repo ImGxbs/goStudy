@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,31 @@ import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GlassSurface, shadowStyle } from "./glass-surface";
 import { Icon, type IconName } from "./icon";
+import {
+  ISLAND_NOW_BAR_GROUPS,
+  clampIslandProgress,
+  islandProgressA11yNow,
+  islandRestHeight,
+  islandReverseScale,
+  islandTransitionFraction,
+  resolveIslandMotion,
+  scaleIslandMotion,
+  type IslandMotionSpec,
+  type IslandNowBarGroup,
+} from "./island-motion-logic";
+
+/**
+ * Animated island height (Pilot A2), shared with the Screen shell so
+ * the Responder pill follows the island top continuously during the
+ * tabs <-> Now Bar morph — same shape, same 12dp gap, no jump and no
+ * React re-render per frame (the value lives in styles, never in
+ * state). The island owns every write: morph interpolation, settle
+ * sync and measured rest heights. Height is a layout property, so
+ * this one value runs on the JS driver; every opacity/transform in
+ * the morph stays on the native driver. Module-level so it survives
+ * the island unmounting (keyboard/focus mode) mid-session.
+ */
+export const islandHeightAnim = new Animated.Value(60);
 
 const TAB_ICONS: Record<string, { icon: IconName; activeIcon: IconName }> = {
   index: { icon: "home-outline", activeIcon: "home" },
@@ -72,36 +97,43 @@ const IslandTab = memo(function IslandTab({
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
   const press = usePressMotion({ kind: "pill", haptic: "selection" });
   const pop = useRef(new Animated.Value(1)).current;
   const fadeThrough = useRef(new Animated.Value(1)).current;
   const wasFocused = useRef(focused);
   useEffect(() => {
-    if (focused && !wasFocused.current && !reduced) {
-      pop.setValue(
-        1 - resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).maxScaleDeviation,
-      );
+    if (focused && !wasFocused.current && !reducedMotion) {
       fadeThrough.setValue(0);
-      const animation = Animated.parallel([
-        Animated.spring(pop, {
-          toValue: 1,
-          ...resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).spring,
-          useNativeDriver: true,
-        }),
+      const animations: Animated.CompositeAnimation[] = [
         // Sessão viva: content fade-through with an 8px shift.
         Animated.timing(fadeThrough, {
           toValue: 1,
           duration: theme.motion.transition.fadeThroughMs,
           useNativeDriver: true,
         }),
-      ]);
+      ];
+      // Pilot A2: reduced motion and low-end are separate. A weak
+      // phone keeps the fade-through travel and only drops the
+      // spring pop; reduced motion drops both (instant segment).
+      if (!lowEnd) {
+        pop.setValue(
+          1 - resolveMotion(theme.motion, "selection", { reducedMotion }).maxScaleDeviation,
+        );
+        animations.push(
+          Animated.spring(pop, {
+            toValue: 1,
+            ...resolveMotion(theme.motion, "selection", { reducedMotion }).spring,
+            useNativeDriver: true,
+          }),
+        );
+      }
+      const animation = Animated.parallel(animations);
       animation.start();
       wasFocused.current = focused;
       return () => animation.stop();
     }
     wasFocused.current = focused;
-  }, [fadeThrough, focused, pop, reduced, theme]);
+  }, [fadeThrough, focused, lowEnd, pop, reducedMotion, theme]);
   // Active indicator is the full segment covering icon + label
   // in every theme (Gabriel, 2026-12-24): Material keeps its
   // wide tonal island concept and larger glyph, but the label
@@ -170,7 +202,7 @@ const IslandTab = memo(function IslandTab({
               {
                 translateY: fadeThrough.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [reduced ? 0 : ISLAND_FADE_THROUGH_PX, 0],
+                  outputRange: [reducedMotion ? 0 : ISLAND_FADE_THROUGH_PX, 0],
                 }),
               },
             ],
@@ -191,326 +223,463 @@ const IslandTab = memo(function IslandTab({
   );
 });
 
-/**
- * Sessão viva Now Bar: during a timed session (simulado/Desafie-se)
- * the island morphs into a live pill — pulsing dot, session label,
- * timer + progress, pause/resume — and morphs back to the 4 tabs
- * when the session ends. Same glass, same place; transparency is
- * intended, tint only adapts.
- */
-function NowBar() {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const typography = useTypography();
-  const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
-  const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
-  const locale = useUiStore((state) => state.locale);
-  const nowBar = useUiStore((state) => state.nowBar);
-  const setIslandHeight = useUiStore((state) => state.setIslandHeight);
-  const press = usePressMotion({ kind: "pill", haptic: "selection" });
-  const pulse = useRef(new Animated.Value(1)).current;
-  const paused = nowBar?.paused ?? false;
-  useEffect(() => {
-    if (reduced || paused || !nowBar) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 0.35,
-          duration:
-            resolveMotion(theme.motion, "ambient", { reducedMotion: reduced }).durationMs / 2,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration:
-            resolveMotion(theme.motion, "ambient", { reducedMotion: reduced }).durationMs / 2,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [nowBar, paused, pulse, reduced]);
-  if (!nowBar) return null;
-  const progress = Math.max(0, Math.min(1, nowBar.progress));
-  const timeLabel =
-    nowBar.remainingSeconds !== null ? formatClock(nowBar.remainingSeconds) : "--:--";
-  const tintOpacity = islandTintOpacity({
-    glassTheme: theme.effects.translucent,
-    nowBar: true,
-    lowEnd,
-  });
-  return (
-    <GlassSurface
-      nativeLiquidGlass
-      style={{
-        position: "absolute",
-        left: theme.components.islandMargin,
-        right: theme.components.islandMargin,
-        bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
-        backgroundColor: theme.colors.islandSurface,
-        borderRadius: theme.shape.island,
-        borderCurve: "circular",
-        borderWidth: theme.components.navigationBorderWidth,
-        borderColor: theme.colors.islandBorder,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.spacing.md,
-        padding: theme.spacing.sm,
-        paddingLeft: theme.spacing.md,
-        overflow: "hidden",
-        ...shadowStyle(theme, theme.elevation.level3),
-      }}
-      intensityScale={1.35}
-      accessibilityRole="tablist"
-      onLayout={(event) => setIslandHeight(event.nativeEvent.layout.height)}
-    >
-      {theme.effects.translucent ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            backgroundColor: theme.areas.practice.accent,
-            opacity: tintOpacity,
-          }}
-        />
-      ) : null}
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          width: 12,
-          height: 12,
-          borderRadius: 6,
-          backgroundColor: paused ? theme.colors.warning : theme.colors.success,
-          opacity: paused || reduced ? 1 : pulse,
-        }}
-      />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text
-          style={{
-            color: theme.colors.onSurfaceMuted,
-            fontSize: Math.max(11, typography.caption),
-            fontWeight: "800",
-            letterSpacing: 1,
-          }}
-        >
-          {t(paused ? "sessionViva.nowBarPaused" : "sessionViva.nowBarLive").toUpperCase()}
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.onSurface,
-            fontSize: typography.body,
-            fontWeight: "800",
-          }}
-          accessibilityLabel={t("sessionViva.nowBarLabel", {
-            label: nowBar.label,
-            time: timeLabel,
-            percent: formatPercent(progress, locale),
-          })}
-        >
-          {nowBar.label}
-        </Text>
-        <Text style={{ color: theme.colors.onSurfaceMuted, fontSize: typography.caption }}>
-          {nowBar.detail}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end", gap: 4, minWidth: 76 }}>
-        <Text
-          style={{
-            color: theme.colors.onSurface,
-            fontSize: typography.heading,
-            fontWeight: "800",
-            fontVariant: ["tabular-nums"],
-          }}
-        >
-          {timeLabel}
-        </Text>
-        <View
-          style={{
-            width: 76,
-            height: 6,
-            borderRadius: 3,
-            backgroundColor: theme.colors.surfaceVariant,
-            overflow: "hidden",
-          }}
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-        >
-          <View
-            style={{
-              height: "100%",
-              width: `${Math.round(progress * 100)}%`,
-              borderRadius: 3,
-              backgroundColor: theme.areas.practice.accent,
-            }}
-          />
-        </View>
-      </View>
-      <Pressable
-        {...press.handlers}
-        onPress={nowBar.onTogglePause}
-        accessibilityRole="button"
-        accessibilityLabel={t(paused ? "sessionViva.nowBarResume" : "sessionViva.nowBarPause")}
-        style={{ minWidth: 56, minHeight: 56 }}
-      >
-        <Animated.View
-          style={[
-            press.style,
-            {
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: theme.colors.primary,
-              overflow: "hidden",
-            },
-          ]}
-        >
-          <PressGlow press={press} color={theme.colors.onPrimary} />
-          <Icon name={paused ? "play" : "pause"} size={26} color={theme.colors.onPrimary} />
-        </Animated.View>
-      </Pressable>
-    </GlassSurface>
-  );
+type IslandGroupValues = Record<
+  IslandNowBarGroup,
+  { opacity: Animated.Value; translateY: Animated.Value }
+>;
+
+interface NowBarLayerProps {
+  /** Session running: layer is interactive and visible to TalkBack. */
+  active: boolean;
+  spec: IslandMotionSpec;
+  groups: IslandGroupValues;
+  buttonScale: Animated.Value;
+  /** Measured natural content height (large-font safe target). */
+  onMeasure: (height: number) => void;
 }
 
 /**
- * Floating pill "island" bottom menu (Gabriel's One UI reference):
- * detached from screen edges, icon + visible label per tab. Sessão
- * viva: the selected indicator slides with a spring + jelly stretch
- * (widest mid-flight), tab content fade-throughs with an 8px shift,
- * a whisper of the current area's accent tints the glass (never
- * opaque — transparency is intended), and during a timed session
- * the island morphs into the Now Bar, back to 4 tabs after.
- * Reduced motion: instant segment. Per-theme island concept
- * with symmetric capsule corners and a full-segment indicator
- * covering icon + label: Liquid Glass translucent specular,
- * Material wide dynamic-tonal bar (68dp, corrected proportions),
- * One UI palette accent, minimalist flat mono, print exact.
+ * Sessão viva Now Bar content (Pilot A2): pulsing dot, session label,
+ * timer + continuous progress, pause/resume morph. Rendered inside
+ * the single island shell as one of two overlaid layers; the shell
+ * drives the group cascade values. This layer subscribes to the
+ * nowBar object itself (1s clock ticks re-render only this small
+ * subtree, never the shell or the question list) and keeps the last
+ * snapshot so the exit cascade has content to fade after the session
+ * clears the store.
  */
-export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: IslandTabBarProps) {
+const NowBarLayer = memo(function NowBarLayer({
+  active,
+  spec,
+  groups,
+  buttonScale,
+  onMeasure,
+}: NowBarLayerProps) {
+  const { t } = useTranslation();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const typography = useTypography();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
-  const haptics = useHaptics();
+  const locale = useUiStore((state) => state.locale);
   const nowBar = useUiStore((state) => state.nowBar);
-  const setIslandHeight = useUiStore((state) => state.setIslandHeight);
-  const [barWidth, setBarWidth] = useState(0);
-  const indicator = useRef(new Animated.Value(state.index)).current;
+  const press = usePressMotion({ kind: "pill", haptic: "selection" });
+  const lastSnapshot = useRef(nowBar);
   useEffect(() => {
-    if (reduced) {
-      indicator.setValue(state.index);
+    if (nowBar) lastSnapshot.current = nowBar;
+  }, [nowBar]);
+  const data = nowBar ?? lastSnapshot.current;
+  const paused = data?.paused ?? false;
+  const progressTarget = clampIslandProgress(data?.progress ?? 0);
+
+  // Presentation values initialise settled from the first data, so a
+  // remount mid-session (keyboard/focus hide, kept-alive return)
+  // shows the Now Bar as-is instead of replaying entrance motion.
+  const [pulse] = useState(() => new Animated.Value(1));
+  const [pauseAnim] = useState(() => new Animated.Value(paused ? 1 : 0));
+  const [progressAnim] = useState(() => new Animated.Value(progressTarget));
+  const specRef = useRef(spec);
+  specRef.current = spec;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  // Pause <-> play morph (160ms; reduced 80ms fade, low-end 100ms
+  // fade). The real pause state already changed on tap — this is
+  // presentation only and never delays the clock freezing.
+  const pauseFirstRun = useRef(true);
+  useEffect(() => {
+    if (pauseFirstRun.current) {
+      pauseFirstRun.current = false;
+      pauseAnim.setValue(paused ? 1 : 0);
       return;
     }
-    const animation = Animated.spring(indicator, {
-      toValue: state.index,
-      ...resolveMotion(theme.motion, "transition", { reducedMotion: reduced }).spring,
+    const animation = Animated.timing(pauseAnim, {
+      toValue: paused ? 1 : 0,
+      duration: specRef.current.pauseMorphMs,
+      easing: Easing.bezier(...themeRef.current.motion.curve.decelerate),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [indicator, reduced, state.index, theme]);
+  }, [pauseAnim, paused]);
+
+  // Continuous progress: exact fraction, scaleX from the left edge,
+  // interruptible (a new answer retargets from the current value).
+  const progressFirstRun = useRef(true);
+  useEffect(() => {
+    if (progressFirstRun.current) {
+      progressFirstRun.current = false;
+      progressAnim.setValue(progressTarget);
+      return;
+    }
+    const animation = Animated.timing(progressAnim, {
+      toValue: progressTarget,
+      duration: specRef.current.progressMs,
+      easing: Easing.bezier(...themeRef.current.motion.curve.decelerate),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [progressAnim, progressTarget]);
+
+  // Live dot pulse. Keyed on the pause/constraint booleans only —
+  // never on the nowBar object, whose 1s ticks used to restart the
+  // loop every second. Pausing fades the pulse back to full opacity
+  // instead of cutting it; reduced motion and low-end never pulse.
+  const hasData = data !== null;
+  useEffect(() => {
+    if (!hasData || paused || reducedMotion || lowEnd) {
+      const settle = Animated.timing(pulse, {
+        toValue: 1,
+        duration: reducedMotion ? 80 : 120,
+        useNativeDriver: true,
+      });
+      settle.start();
+      return () => settle.stop();
+    }
+    const halfMs =
+      resolveMotion(themeRef.current.motion, "ambient", { reducedMotion: false }).durationMs / 2;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.35, duration: halfMs, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: halfMs, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [hasData, lowEnd, paused, pulse, reducedMotion]);
+
+  const runningOpacity = useMemo(
+    () => pauseAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+    [pauseAnim],
+  );
+  const liveDotOpacity = useMemo(
+    () => Animated.multiply(runningOpacity, pulse),
+    [pulse, runningOpacity],
+  );
+  const pauseIconScale = useMemo(
+    () =>
+      pauseAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, spec.pauseScaleFrom],
+      }),
+    [pauseAnim, spec.pauseScaleFrom],
+  );
+  const playIconScale = useMemo(
+    () =>
+      pauseAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [spec.pauseScaleFrom, 1],
+      }),
+    [pauseAnim, spec.pauseScaleFrom],
+  );
+
+  if (!data) return null;
+  const timeLabel = data.remainingSeconds !== null ? formatClock(data.remainingSeconds) : "--:--";
+  const liveFontSize = Math.max(11, typography.caption);
+  const liveLineHeight = Math.ceil(liveFontSize * 1.3);
+  const liveTextStyle = {
+    color: theme.colors.onSurfaceMuted,
+    fontSize: liveFontSize,
+    lineHeight: liveLineHeight,
+    fontWeight: "800" as const,
+    letterSpacing: 1,
+  };
+  const dotStyle = {
+    position: "absolute" as const,
+    left: 0,
+    top: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  };
+  return (
+    <View
+      pointerEvents={active ? "auto" : "none"}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      style={[StyleSheet.absoluteFill, { justifyContent: "center" }]}
+    >
+      <View
+        onLayout={(event) => onMeasure(event.nativeEvent.layout.height)}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.md,
+          padding: theme.spacing.sm,
+          paddingLeft: theme.spacing.md,
+        }}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            opacity: groups.dot.opacity,
+            transform: [{ translateY: groups.dot.translateY }],
+          }}
+        >
+          <View style={{ width: 12, height: 12 }}>
+            <Animated.View
+              style={{
+                ...dotStyle,
+                backgroundColor: theme.colors.success,
+                opacity: liveDotOpacity,
+              }}
+            />
+            <Animated.View
+              style={{
+                ...dotStyle,
+                backgroundColor: theme.colors.warning,
+                opacity: pauseAnim,
+              }}
+            />
+          </View>
+        </Animated.View>
+        <Animated.View
+          style={{
+            flex: 1,
+            minWidth: 0,
+            gap: 2,
+            opacity: groups.label.opacity,
+            transform: [{ translateY: groups.label.translateY }],
+          }}
+        >
+          {/* AO VIVO <-> PAUSADO fade-through with the pause morph;
+              only the current label is exposed to TalkBack. */}
+          <View style={{ height: liveLineHeight, justifyContent: "center" }}>
+            <Animated.View
+              style={{ position: "absolute", left: 0, right: 0, opacity: runningOpacity }}
+              accessibilityElementsHidden={paused}
+              importantForAccessibility={paused ? "no-hide-descendants" : "auto"}
+            >
+              <Text style={liveTextStyle}>{t("sessionViva.nowBarLive").toUpperCase()}</Text>
+            </Animated.View>
+            <Animated.View
+              style={{ position: "absolute", left: 0, right: 0, opacity: pauseAnim }}
+              accessibilityElementsHidden={!paused}
+              importantForAccessibility={!paused ? "no-hide-descendants" : "auto"}
+            >
+              <Text style={liveTextStyle}>{t("sessionViva.nowBarPaused").toUpperCase()}</Text>
+            </Animated.View>
+          </View>
+          <Text
+            style={{
+              color: theme.colors.onSurface,
+              fontSize: typography.body,
+              fontWeight: "800",
+            }}
+            accessibilityLabel={t("sessionViva.nowBarLabel", {
+              label: data.label,
+              time: timeLabel,
+              percent: formatPercent(progressTarget, locale),
+            })}
+          >
+            {data.label}
+          </Text>
+          <Text style={{ color: theme.colors.onSurfaceMuted, fontSize: typography.caption }}>
+            {data.detail}
+          </Text>
+        </Animated.View>
+        <Animated.View
+          style={{
+            alignItems: "flex-end",
+            gap: 4,
+            minWidth: 76,
+            opacity: groups.timer.opacity,
+            transform: [{ translateY: groups.timer.translateY }],
+          }}
+        >
+          <Text
+            style={{
+              color: theme.colors.onSurface,
+              fontSize: typography.heading,
+              fontWeight: "800",
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {timeLabel}
+          </Text>
+          <View
+            style={{
+              width: 76,
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: theme.colors.surfaceVariant,
+              overflow: "hidden",
+            }}
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 100, now: islandProgressA11yNow(progressTarget) }}
+          >
+            <Animated.View
+              style={{
+                height: "100%",
+                width: "100%",
+                borderRadius: 3,
+                backgroundColor: theme.areas.practice.accent,
+                transformOrigin: "0% 50%",
+                transform: [{ scaleX: progressAnim }],
+              }}
+            />
+          </View>
+        </Animated.View>
+        <Animated.View
+          style={{
+            opacity: groups.button.opacity,
+            transform: [{ translateY: groups.button.translateY }, { scale: buttonScale }],
+          }}
+        >
+          <Pressable
+            {...press.handlers}
+            onPress={data.onTogglePause}
+            accessibilityRole="button"
+            accessibilityLabel={t(paused ? "sessionViva.nowBarResume" : "sessionViva.nowBarPause")}
+            style={{ minWidth: 56, minHeight: 56 }}
+          >
+            <Animated.View
+              style={[
+                press.style,
+                {
+                  width: 56,
+                  height: 56,
+                  borderRadius: 28,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: theme.colors.primary,
+                  overflow: "hidden",
+                },
+              ]}
+            >
+              <PressGlow press={press} color={theme.colors.onPrimary} />
+              <View style={{ width: 26, height: 26 }}>
+                <Animated.View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    opacity: runningOpacity,
+                    transform: [{ scale: pauseIconScale }],
+                  }}
+                >
+                  <Icon name="pause" size={26} color={theme.colors.onPrimary} />
+                </Animated.View>
+                <Animated.View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    opacity: pauseAnim,
+                    transform: [{ scale: playIconScale }],
+                  }}
+                >
+                  <Icon name="play" size={26} color={theme.colors.onPrimary} />
+                </Animated.View>
+              </View>
+            </Animated.View>
+          </Pressable>
+        </Animated.View>
+      </View>
+    </View>
+  );
+});
+
+interface TabsLayerProps extends IslandTabBarProps {
+  /** Session running: tabs are inert and hidden from TalkBack. */
+  active: boolean;
+  opacity: Animated.Value;
+  translateY: Animated.Value;
+  onMeasure: (height: number) => void;
+}
+
+/**
+ * The 4-tab island content as an overlaid layer inside the single
+ * shell. Always mounted (even during a session, at opacity 0) so its
+ * measured height stays current for the return morph and the sliding
+ * indicator already sits on the active tab when the tabs come back —
+ * no re-slide, no replay.
+ */
+const TabsLayer = memo(function TabsLayer({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+  active,
+  opacity,
+  translateY,
+  onMeasure,
+}: TabsLayerProps) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const haptics = useHaptics();
+  const [barWidth, setBarWidth] = useState(0);
+  const indicator = useRef(new Animated.Value(state.index)).current;
+  useEffect(() => {
+    if (reducedMotion) {
+      indicator.setValue(state.index);
+      return;
+    }
+    // Low-end keeps the slide as a short timing (no spring, no
+    // jelly); reduced motion is the instant segment above.
+    const animation = lowEnd
+      ? Animated.timing(indicator, {
+          toValue: state.index,
+          duration: 220,
+          easing: Easing.bezier(...theme.motion.curve.standard),
+          useNativeDriver: true,
+        })
+      : Animated.spring(indicator, {
+          toValue: state.index,
+          ...resolveMotion(theme.motion, "transition", { reducedMotion }).spring,
+          useNativeDriver: true,
+        });
+    animation.start();
+    return () => animation.stop();
+  }, [indicator, lowEnd, reducedMotion, state.index, theme]);
   // Island inset per theme token (print 5, Material 6...).
   const padding = theme.components.islandPadding;
   const tabWidth = barWidth > 0 ? (barWidth - padding * 2) / state.routes.length : 0;
-  const activeRoute = state.routes[state.index]?.name ?? "index";
-  const tintOpacity = islandTintOpacity({
-    glassTheme: theme.effects.translucent,
-    nowBar: false,
-    lowEnd,
-  });
   // Jelly: scaleX peaks mid-flight between tabs (pure logic in
   // session-viva-logic, sampled here via interpolation ranges).
+  const jellyOff = reducedMotion || lowEnd;
   const jellyInput: number[] = [];
   const jellyOutput: number[] = [];
   for (let index = 0; index < state.routes.length; index += 1) {
     jellyInput.push(index);
-    jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index, reduced));
+    jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index, jellyOff));
     if (index < state.routes.length - 1) {
       jellyInput.push(index + 0.5);
-      jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index + 0.5, reduced));
+      jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index + 0.5, jellyOff));
     }
   }
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        wrapper: {
-          position: "absolute",
-          // Floating island per theme concept; corners are a
-          // symmetric capsule (shape.island 999 + circular curve)
-          // so top/bottom radii always match.
-          left: theme.components.islandMargin,
-          right: theme.components.islandMargin,
-          minHeight: theme.components.islandMinHeight,
-          bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
-          backgroundColor: theme.colors.islandSurface,
-          borderRadius: theme.shape.island,
-          borderCurve: "circular",
-          borderWidth: theme.components.navigationBorderWidth,
-          borderColor: theme.colors.islandBorder,
-          flexDirection: "row",
-          padding,
-          overflow: "hidden",
-          ...shadowStyle(theme, theme.elevation.level3),
-        },
-        indicator: {
-          position: "absolute",
-          top: padding,
-          bottom: padding,
-          left: padding,
-          width: tabWidth,
-          borderRadius: theme.shape.full,
-          backgroundColor: theme.colors.islandSelected,
-        },
-      }),
-    [theme, insets.bottom, padding, tabWidth],
-  );
-  if (nowBar) return <NowBar />;
   return (
-    <GlassSurface
-      nativeLiquidGlass
-      style={styles.wrapper}
-      intensityScale={1.35}
-      accessibilityRole="tablist"
-      onLayout={(event) => {
-        setBarWidth(event.nativeEvent.layout.width);
-        setIslandHeight(event.nativeEvent.layout.height);
-      }}
+    <Animated.View
+      pointerEvents={active ? "none" : "auto"}
+      accessibilityElementsHidden={active}
+      importantForAccessibility={active ? "no-hide-descendants" : "auto"}
+      style={[
+        StyleSheet.absoluteFill,
+        { justifyContent: "center", opacity, transform: [{ translateY }] },
+      ]}
     >
-      {/* Adaptive tint behind the glass: current area accent at a
-          whisper opacity so vivid cards passing underneath never
-          fight the labels. The glass stays translucent. */}
-      {/* Print island is solid #24262D: no tint overlay outside
-          the translucent glass theme (also one less layer). */}
-      {theme.effects.translucent ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            backgroundColor: theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent,
-            opacity: tintOpacity,
-          }}
-        />
-      ) : null}
-      {tabWidth > 0 ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.indicator,
-            {
+      <View
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setBarWidth((previous) => (Math.abs(previous - width) > 0.5 ? width : previous));
+          onMeasure(height);
+        }}
+        style={{ flexDirection: "row", padding, position: "relative" }}
+      >
+        {tabWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: padding,
+              bottom: padding,
+              left: padding,
+              width: tabWidth,
+              borderRadius: theme.shape.full,
+              backgroundColor: theme.colors.islandSelected,
               transform: [
                 {
                   translateX: indicator.interpolate({
@@ -529,45 +698,551 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
                       : 1,
                 },
               ],
-            },
-          ]}
-        />
-      ) : null}
-      {state.routes.map((route, index) => {
-        const options = descriptors[route.key]?.options;
-        const label =
-          typeof options?.tabBarLabel === "string"
-            ? options.tabBarLabel
-            : (options?.title ?? route.name);
-        const focused = state.index === index;
-        const icons = TAB_ICONS[route.name] ?? {
-          icon: "circle-outline" as IconName,
-          activeIcon: "circle" as IconName,
-        };
-        const onPress = () => {
-          const event = emitter.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!focused && !event.defaultPrevented) {
-            haptics("selection");
-            navigateToTab(route.key);
-          }
-        };
-        return (
-          <IslandTab
-            key={route.key}
-            testID={"tab-" + route.name}
-            label={label}
-            accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
-            focused={focused}
-            icons={icons}
-            onPress={onPress}
-            onLongPress={() => emitter.emit({ type: "tabLongPress", target: route.key })}
+            }}
           />
+        ) : null}
+        {state.routes.map((route, index) => {
+          const options = descriptors[route.key]?.options;
+          const label =
+            typeof options?.tabBarLabel === "string"
+              ? options.tabBarLabel
+              : (options?.title ?? route.name);
+          const focused = state.index === index;
+          const icons = TAB_ICONS[route.name] ?? {
+            icon: "circle-outline" as IconName,
+            activeIcon: "circle" as IconName,
+          };
+          const onPress = () => {
+            const event = emitter.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!focused && !event.defaultPrevented) {
+              haptics("selection");
+              navigateToTab(route.key);
+            }
+          };
+          return (
+            <IslandTab
+              key={route.key}
+              testID={"tab-" + route.name}
+              label={label}
+              accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
+              focused={focused}
+              icons={icons}
+              onPress={onPress}
+              onLongPress={() => emitter.emit({ type: "tabLongPress", target: route.key })}
+            />
+          );
+        })}
+      </View>
+    </Animated.View>
+  );
+});
+
+type IslandPhase = "tabs" | "entering" | "nowbar" | "exiting";
+
+/**
+ * Floating pill "island" bottom menu (Gabriel's One UI reference):
+ * detached from screen edges, icon + visible label per tab. Sessão
+ * viva: the selected indicator slides with a spring + jelly stretch
+ * (widest mid-flight), tab content fade-throughs with an 8px shift,
+ * a whisper of the current area's accent tints the glass (never
+ * opaque — transparency is intended).
+ *
+ * Pilot A2: during a timed session the island morphs into the Now
+ * Bar and back in ONE GlassSurface shell that never remounts (the
+ * native Liquid Glass capture is never torn down mid-transition).
+ * Same width, margin, capsule radius and rest position in both
+ * states — only the height interpolates between the two existing
+ * resting heights, the two contents crossfade/cascade inside, the
+ * tint opacity interpolates between its existing values, and the
+ * Responder follows the animated top (islandHeightAnim). The
+ * transition keys only on the boolean nowBar !== null, so the 1s
+ * clock ticks never restart it; it is interruptible and reverses
+ * from its current point with proportional duration. Per-theme
+ * durations/curves, reduced-motion crossfade and low-end
+ * simplification resolve in island-motion-logic.
+ */
+export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: IslandTabBarProps) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Boolean only: setNowBar fires every second (clock), and the shell
+  // must neither re-render nor restart the morph on those ticks.
+  const active = useUiStore((state) => state.nowBar !== null);
+  const setIslandHeight = useUiStore((state) => state.setIslandHeight);
+  const spec = useMemo(
+    () => resolveIslandMotion({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+
+  // Animated values initialise settled for the state at mount, so a
+  // remount with a session already running (kept-alive return,
+  // keyboard/focus hide) shows the Now Bar settled — no replay.
+  const [values] = useState(() => {
+    const initialSpec = resolveIslandMotion({ themeId: theme.id, reducedMotion, lowEnd });
+    const group = () => ({
+      opacity: new Animated.Value(active ? 1 : 0),
+      translateY: new Animated.Value(active ? 0 : initialSpec.groupShiftDp),
+    });
+    return {
+      tabsOpacity: new Animated.Value(active ? 0 : 1),
+      tabsTranslateY: new Animated.Value(active ? initialSpec.groupShiftDp : 0),
+      groups: {
+        dot: group(),
+        label: group(),
+        timer: group(),
+        button: group(),
+      } satisfies IslandGroupValues,
+      buttonScale: new Animated.Value(active ? 1 : initialSpec.buttonScaleFrom),
+      tintOpacity: new Animated.Value(
+        islandTintOpacity({ glassTheme: theme.effects.translucent, nowBar: active, lowEnd }),
+      ),
+    };
+  });
+
+  const [phase, setPhaseState] = useState<IslandPhase>(active ? "nowbar" : "tabs");
+  const phaseRef = useRef(phase);
+  const setPhase = useCallback((next: IslandPhase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  }, []);
+
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const specRef = useRef(spec);
+  specRef.current = spec;
+  const lowEndRef = useRef(lowEnd);
+  lowEndRef.current = lowEnd;
+
+  // Measured natural content heights per state (inner rows, so they
+  // are independent of the animated shell height). Resting height is
+  // measured-or-floor, which keeps large-font targets exact.
+  const measuredRef = useRef<{ tabs: number | null; nowBar: number | null }>({
+    tabs: null,
+    nowBar: null,
+  });
+  const currentHeightRef = useRef(useUiStore.getState().islandHeight);
+  const transitionRef = useRef<{
+    startedAt: number;
+    fromFraction: number;
+    toFraction: number;
+    durationMs: number;
+    targetHeight: number;
+  } | null>(null);
+  const compositeRef = useRef<{ stop: () => void } | null>(null);
+  const heightCompositeRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  const restHeight = useCallback((toActive: boolean) => {
+    return toActive
+      ? islandRestHeight(measuredRef.current.nowBar, 72)
+      : islandRestHeight(measuredRef.current.tabs, themeRef.current.components.islandMinHeight);
+  }, []);
+
+  /** Settled sync: animated height + store height (scroll padding). */
+  const syncRest = useCallback(
+    (toActive: boolean) => {
+      const height = restHeight(toActive);
+      islandHeightAnim.setValue(height);
+      setIslandHeight(height);
+    },
+    [restHeight, setIslandHeight],
+  );
+
+  /**
+   * A fresh measurement landed mid-morph (first entry at large font,
+   * rotation): retarget the height interpolation to the exact
+   * measured height over the remaining window, so the morph never
+   * ends with a layout jump.
+   */
+  const retargetHeight = useCallback(
+    (toActive: boolean) => {
+      const transition = transitionRef.current;
+      if (!transition) return;
+      const target = restHeight(toActive);
+      if (Math.abs(target - transition.targetHeight) < 0.5) return;
+      transition.targetHeight = target;
+      if (specRef.current.heightSnap) {
+        islandHeightAnim.setValue(target);
+        return;
+      }
+      const elapsed = Date.now() - transition.startedAt;
+      const remainingMs = Math.max(60, transition.durationMs - elapsed);
+      heightCompositeRef.current?.stop();
+      const animation = Animated.timing(islandHeightAnim, {
+        toValue: target,
+        duration: remainingMs,
+        easing: Easing.bezier(...themeRef.current.motion.curve[specRef.current.curveName]),
+        useNativeDriver: false,
+      });
+      heightCompositeRef.current = animation;
+      animation.start();
+    },
+    [restHeight],
+  );
+
+  const handleTabsMeasure = useCallback(
+    (height: number) => {
+      measuredRef.current.tabs = height;
+      if (phaseRef.current === "tabs") syncRest(false);
+      else if (phaseRef.current === "exiting") retargetHeight(false);
+    },
+    [retargetHeight, syncRest],
+  );
+  const handleNowBarMeasure = useCallback(
+    (height: number) => {
+      measuredRef.current.nowBar = height;
+      if (phaseRef.current === "nowbar") syncRest(true);
+      else if (phaseRef.current === "entering") retargetHeight(true);
+    },
+    [retargetHeight, syncRest],
+  );
+
+  const runTransition = useCallback(
+    (toActive: boolean) => {
+      const currentSpec = specRef.current;
+      const currentTheme = themeRef.current;
+      compositeRef.current?.stop();
+      heightCompositeRef.current?.stop();
+
+      // Current morph fraction, so an interrupted transition reverses
+      // from where it is (proportional duration), never completes
+      // first and then returns.
+      let fraction: number;
+      if (phaseRef.current === "tabs") fraction = 0;
+      else if (phaseRef.current === "nowbar") fraction = 1;
+      else {
+        const fromHeight = islandTransitionFraction(
+          currentHeightRef.current,
+          restHeight(false),
+          restHeight(true),
         );
-      })}
-    </GlassSurface>
+        if (fromHeight !== null) {
+          fraction = fromHeight;
+        } else if (transitionRef.current) {
+          const previous = transitionRef.current;
+          const progress = Math.max(
+            0,
+            Math.min(1, (Date.now() - previous.startedAt) / previous.durationMs),
+          );
+          fraction =
+            previous.fromFraction + (previous.toFraction - previous.fromFraction) * progress;
+        } else {
+          fraction = toActive ? 0 : 1;
+        }
+      }
+      const remaining = toActive ? 1 - fraction : fraction;
+      const scaled = scaleIslandMotion(
+        currentSpec,
+        islandReverseScale(toActive ? currentSpec.enterMs : currentSpec.exitMs, remaining),
+      );
+      const totalMs = toActive ? scaled.enterMs : scaled.exitMs;
+      const targetHeight = restHeight(toActive);
+      setPhase(toActive ? "entering" : "exiting");
+      transitionRef.current = {
+        startedAt: Date.now(),
+        fromFraction: fraction,
+        toFraction: toActive ? 1 : 0,
+        durationMs: totalMs,
+        targetHeight,
+      };
+
+      const shellCurve = Easing.bezier(...currentTheme.motion.curve[scaled.curveName]);
+      const decelerate = Easing.bezier(...currentTheme.motion.curve.decelerate);
+      const accelerate = Easing.bezier(...currentTheme.motion.curve.accelerate);
+      const nativeTiming = (
+        value: Animated.Value,
+        toValue: number,
+        duration: number,
+        easing: (input: number) => number,
+        delay = 0,
+      ) =>
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(value, { toValue, duration, easing, useNativeDriver: true }),
+        ]);
+
+      // Height: the one layout animation (JS driver, island subtree
+      // only — no React state per frame, the question list and the
+      // Responder read the value straight from their styles).
+      if (scaled.heightSnap) {
+        islandHeightAnim.setValue(targetHeight);
+      } else {
+        const heightAnimation = Animated.timing(islandHeightAnim, {
+          toValue: targetHeight,
+          duration: totalMs,
+          easing: shellCurve,
+          useNativeDriver: false,
+        });
+        heightCompositeRef.current = heightAnimation;
+        heightAnimation.start();
+      }
+
+      const animations: Animated.CompositeAnimation[] = [];
+      const extras: Animated.CompositeAnimation[] = [];
+      if (toActive) {
+        // Tabs out fast (pointer events already off from 0ms via the
+        // active flag); Now Bar groups cascade in behind them.
+        animations.push(nativeTiming(values.tabsOpacity, 0, scaled.tabsOutMs, accelerate));
+        animations.push(
+          nativeTiming(values.tabsTranslateY, scaled.exitShiftDp, scaled.tabsOutMs, accelerate),
+        );
+        if (fraction === 0) values.buttonScale.setValue(scaled.buttonScaleFrom);
+        ISLAND_NOW_BAR_GROUPS.forEach((groupName, index) => {
+          const delay = scaled.groupDelaysMs[index] ?? 0;
+          animations.push(
+            nativeTiming(
+              values.groups[groupName].opacity,
+              1,
+              scaled.groupEnterMs,
+              decelerate,
+              delay,
+            ),
+          );
+          animations.push(
+            nativeTiming(
+              values.groups[groupName].translateY,
+              0,
+              scaled.groupEnterMs,
+              decelerate,
+              delay,
+            ),
+          );
+        });
+        // Pause button scale settles on the theme gentle spring
+        // (Material: spatialDefault) outside the main composite, so
+        // its tail never delays the settle bookkeeping. It is
+        // tappable from the start — animation never blocks the tap.
+        extras.push(
+          Animated.sequence([
+            Animated.delay(scaled.groupDelaysMs[3]),
+            scaled.buttonSpring
+              ? Animated.spring(values.buttonScale, {
+                  toValue: 1,
+                  ...currentTheme.motion.spring.gentle,
+                  useNativeDriver: true,
+                })
+              : Animated.timing(values.buttonScale, {
+                  toValue: 1,
+                  duration: scaled.groupEnterMs,
+                  easing: decelerate,
+                  useNativeDriver: true,
+                }),
+          ]),
+        );
+      } else {
+        // Reverse cascade out, tabs rise back in behind it; the
+        // indicator already sits on the active tab.
+        ISLAND_NOW_BAR_GROUPS.forEach((groupName, index) => {
+          const delay = scaled.groupExitDelaysMs[index] ?? 0;
+          animations.push(
+            nativeTiming(
+              values.groups[groupName].opacity,
+              0,
+              scaled.groupExitMs,
+              accelerate,
+              delay,
+            ),
+          );
+          animations.push(
+            nativeTiming(
+              values.groups[groupName].translateY,
+              scaled.exitShiftDp,
+              scaled.groupExitMs,
+              accelerate,
+              delay,
+            ),
+          );
+        });
+        extras.push(
+          nativeTiming(
+            values.buttonScale,
+            scaled.buttonScaleFrom,
+            scaled.groupExitMs,
+            accelerate,
+            scaled.groupExitDelaysMs[3],
+          ),
+        );
+        animations.push(
+          nativeTiming(values.tabsOpacity, 1, scaled.tabsInMs, decelerate, scaled.tabsInDelayMs),
+        );
+        animations.push(
+          nativeTiming(values.tabsTranslateY, 0, scaled.tabsInMs, decelerate, scaled.tabsInDelayMs),
+        );
+      }
+      // Glass tint interpolates between its existing values only
+      // (islandTintOpacity); no new opacity, glass stays floating-only.
+      animations.push(
+        nativeTiming(
+          values.tintOpacity,
+          islandTintOpacity({
+            glassTheme: currentTheme.effects.translucent,
+            nowBar: toActive,
+            lowEnd: lowEndRef.current,
+          }),
+          scaled.tintMs,
+          shellCurve,
+        ),
+      );
+
+      const composite = Animated.parallel(animations);
+      compositeRef.current = {
+        stop: () => {
+          composite.stop();
+          extras.forEach((extra) => extra.stop());
+        },
+      };
+      extras.forEach((extra) => extra.start());
+      composite.start(({ finished }) => {
+        if (!finished) return;
+        compositeRef.current = null;
+        heightCompositeRef.current?.stop();
+        heightCompositeRef.current = null;
+        transitionRef.current = null;
+        setPhase(toActive ? "nowbar" : "tabs");
+        syncRest(toActive);
+        // Theme/low-end may have changed mid-morph; land the tint on
+        // the current target exactly (its animation already finished).
+        values.tintOpacity.setValue(
+          islandTintOpacity({
+            glassTheme: themeRef.current.effects.translucent,
+            nowBar: toActive,
+            lowEnd: lowEndRef.current,
+          }),
+        );
+        // Park the hidden layer at its entrance offset (invisible),
+        // so the next morph rises from below instead of dropping in.
+        if (toActive) {
+          values.tabsTranslateY.setValue(specRef.current.groupShiftDp);
+        } else {
+          ISLAND_NOW_BAR_GROUPS.forEach((groupName) => {
+            values.groups[groupName].translateY.setValue(specRef.current.groupShiftDp);
+          });
+          values.buttonScale.setValue(specRef.current.buttonScaleFrom);
+        }
+      });
+    },
+    [restHeight, setPhase, syncRest, values],
+  );
+
+  // The morph keys only on the boolean. First mount is already
+  // settled (values initialised above); only real flips animate.
+  const previousActiveRef = useRef(active);
+  useEffect(() => {
+    if (previousActiveRef.current === active) return;
+    previousActiveRef.current = active;
+    runTransition(active);
+  }, [active, runTransition]);
+
+  // Track the animated height for interruption fractions; stop all
+  // motion on unmount (the height value itself persists module-level).
+  useEffect(() => {
+    const listenerId = islandHeightAnim.addListener(({ value }) => {
+      currentHeightRef.current = value;
+    });
+    return () => {
+      islandHeightAnim.removeListener(listenerId);
+      compositeRef.current?.stop();
+      heightCompositeRef.current?.stop();
+    };
+  }, []);
+
+  // Theme/low-end change while settled: rest height floor and tint
+  // target may move without a content measurement changing.
+  useEffect(() => {
+    if (phaseRef.current === "tabs" || phaseRef.current === "nowbar") {
+      const settledActive = phaseRef.current === "nowbar";
+      syncRest(settledActive);
+      values.tintOpacity.setValue(
+        islandTintOpacity({
+          glassTheme: theme.effects.translucent,
+          nowBar: settledActive,
+          lowEnd,
+        }),
+      );
+    }
+  }, [theme.id, theme.effects.translucent, lowEnd, syncRest, values]);
+
+  const activeRoute = state.routes[state.index]?.name ?? "index";
+  const tintColor =
+    phase === "tabs"
+      ? theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent
+      : theme.areas.practice.accent;
+
+  return (
+    <Animated.View
+      style={{
+        position: "absolute",
+        // Floating island per theme concept; corners are a symmetric
+        // capsule (shape.island 999 + circular curve) so top/bottom
+        // radii always match. Width, margin and rest position are
+        // the approved geometry in both states; only height moves.
+        left: theme.components.islandMargin,
+        right: theme.components.islandMargin,
+        bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
+        // Floor guard for the first frame before measurement syncs;
+        // both resting heights already sit at or above it.
+        minHeight: theme.components.islandMinHeight,
+        height: islandHeightAnim,
+      }}
+    >
+      <GlassSurface
+        nativeLiquidGlass
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.islandSurface,
+          borderRadius: theme.shape.island,
+          borderCurve: "circular",
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden",
+          ...shadowStyle(theme, theme.elevation.level3),
+        }}
+        intensityScale={1.35}
+        accessibilityRole="tablist"
+      >
+        {/* Adaptive tint behind the glass: current area accent at a
+            whisper opacity so vivid cards passing underneath never
+            fight the labels. The glass stays translucent. Print
+            island is solid: no tint overlay outside the translucent
+            glass theme (also one less layer). */}
+        {theme.effects.translucent ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              backgroundColor: tintColor,
+              opacity: values.tintOpacity,
+            }}
+          />
+        ) : null}
+        <TabsLayer
+          state={state}
+          descriptors={descriptors}
+          emitter={emitter}
+          navigateToTab={navigateToTab}
+          active={active}
+          opacity={values.tabsOpacity}
+          translateY={values.tabsTranslateY}
+          onMeasure={handleTabsMeasure}
+        />
+        {active || phase !== "tabs" ? (
+          <NowBarLayer
+            active={active}
+            spec={spec}
+            groups={values.groups}
+            buttonScale={values.buttonScale}
+            onMeasure={handleNowBarMeasure}
+          />
+        ) : null}
+      </GlassSurface>
+    </Animated.View>
   );
 }

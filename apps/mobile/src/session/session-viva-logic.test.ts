@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { getTheme } from "@study-platform/theme";
+
 import {
   ANSWER_CHOREOGRAPHY,
   FEEDBACK_EARCONS,
@@ -11,13 +13,31 @@ import {
   nextStepSubject,
   pressGlowEnabled,
   pressScaleFor,
-  questionStaggerDelayMs,
-  questionStaggerIndex,
+  questionSwapBlockDelayMs,
+  questionSwapDirection,
+  resolveQuestionSwapMotion,
   shouldPlayFeedbackSound,
   skeletonShouldShow,
   skillDeltas,
   wrongQuestionIds,
+  type QuestionSwapDirection,
 } from "./session-viva-logic";
+
+const swap = (
+  themeId: string,
+  options: {
+    direction?: QuestionSwapDirection;
+    reducedMotion?: boolean;
+    lowEnd?: boolean;
+    heavy?: boolean;
+  } = {},
+) =>
+  resolveQuestionSwapMotion(themeId, getTheme(themeId).motion, {
+    direction: options.direction ?? 1,
+    reducedMotion: options.reducedMotion ?? false,
+    lowEnd: options.lowEnd,
+    heavy: options.heavy,
+  });
 
 describe("sessão viva logic", () => {
   it("press token: cards 0.97, pills 0.94, reduced motion collapses", () => {
@@ -47,12 +67,216 @@ describe("sessão viva logic", () => {
     expect(offsets[offsets.length - 1]).toBe(0);
   });
 
-  it("question swap stagger caps at 4 items and respects reduced motion", () => {
-    expect(questionStaggerIndex(0)).toBe(0);
-    expect(questionStaggerIndex(3)).toBe(3);
-    expect(questionStaggerIndex(9)).toBe(3);
-    expect(questionStaggerDelayMs(2, false)).toBe(80);
-    expect(questionStaggerDelayMs(2, true)).toBe(0);
+  it("question swap direction is the sign of the index change, jumps included", () => {
+    expect(questionSwapDirection(0, 1)).toBe(1);
+    expect(questionSwapDirection(1, 0)).toBe(-1);
+    // Navigator jump: sign of the difference, however far.
+    expect(questionSwapDirection(2, 17)).toBe(1);
+    expect(questionSwapDirection(17, 2)).toBe(-1);
+    // Same question: no animation.
+    expect(questionSwapDirection(3, 3)).toBe(0);
+    expect(questionSwapDirection(Number.NaN, 1)).toBe(0);
+  });
+
+  it("Pilot A1 swap: exact per-theme voice advancing", () => {
+    const gostudy = swap("initial-dark");
+    expect(gostudy).toMatchObject({
+      family: "gostudy",
+      variant: "full",
+      enterMs: 280,
+      exitMs: 160,
+      enterCurveName: "oneUi",
+      exitCurveName: "accelerate",
+      enterTranslateX: 28,
+      exitTranslateX: -20,
+      enterRotateDeg: 0.7,
+      exitRotateDeg: -0.85,
+      enterScaleFrom: 1,
+      staggerMs: 30,
+      showExitOverlay: true,
+      safetyMs: 240,
+      maxTotalMs: 310,
+    });
+    expect(gostudy.enterCurve).toEqual([0.22, 0.25, 0, 1]);
+    expect(gostudy.exitCurve).toEqual([0.3, 0, 0.8, 0.15]);
+    // One UI speaks with the goStudy voice.
+    expect(swap("one-ui-dark")).toMatchObject({ family: "one-ui", enterMs: 280, staggerMs: 30 });
+    expect(swap("one-ui-light")).toMatchObject({ family: "one-ui", enterTranslateX: 28 });
+
+    const glass = swap("liquid-glass");
+    expect(glass).toMatchObject({
+      family: "liquid-glass",
+      enterMs: 300,
+      exitMs: 180,
+      enterCurveName: "sheet",
+      enterTranslateX: 24,
+      exitTranslateX: -20,
+      enterRotateDeg: 0.5,
+      exitRotateDeg: -0.6,
+      enterScaleFrom: 0.985,
+      staggerMs: 20,
+      safetyMs: 260,
+      maxTotalMs: 320,
+    });
+    // The Apple sheet curve comes from the theme token, not a copy.
+    expect(glass.enterCurve).toEqual([0.32, 0.72, 0, 1]);
+    // Light variant resolves by family with the same motion tokens.
+    expect(
+      resolveQuestionSwapMotion("liquid-glass-light", getTheme("liquid-glass").motion, {
+        direction: 1,
+        reducedMotion: false,
+      }),
+    ).toMatchObject({ family: "liquid-glass", enterMs: 300, enterRotateDeg: 0.5 });
+
+    const material = swap("material-dark");
+    expect(material).toMatchObject({
+      family: "material",
+      enterMs: 300,
+      exitMs: 200,
+      enterCurveName: "decelerate",
+      exitCurveName: "accelerate",
+      enterTranslateX: 24,
+      exitTranslateX: -20,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+      enterScaleFrom: 0.99,
+      staggerMs: 20,
+      safetyMs: 280,
+      maxTotalMs: 320,
+    });
+    // Emphasized-decelerate in, emphasized-accelerate out.
+    expect(material.enterCurve).toEqual([0.05, 0.7, 0.1, 1]);
+    expect(material.exitCurve).toEqual([0.3, 0, 0.8, 0.15]);
+    expect(swap("material-light")).toMatchObject({ family: "material", enterRotateDeg: 0 });
+
+    const minimalist = swap("minimalist-dark");
+    expect(minimalist).toMatchObject({
+      family: "minimalist",
+      enterMs: 220,
+      exitMs: 140,
+      enterCurveName: "standard",
+      exitCurveName: "standard",
+      enterTranslateX: 12,
+      exitTranslateX: -10,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+      enterScaleFrom: 1,
+      staggerMs: 0,
+      safetyMs: 220,
+      maxTotalMs: 220,
+    });
+    expect(minimalist.enterCurve).toEqual([0.2, 0, 0, 1]);
+    expect(swap("minimalist-light")).toMatchObject({ family: "minimalist", enterMs: 220 });
+  });
+
+  it("Pilot A1 swap: going back mirrors travel and rotation; Material/Minimalist never rotate", () => {
+    for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
+      const forward = swap(themeId, { direction: 1 });
+      const back = swap(themeId, { direction: -1 });
+      expect(back.enterTranslateX + forward.enterTranslateX).toBe(0);
+      expect(back.exitTranslateX + forward.exitTranslateX).toBe(0);
+      expect(back.enterRotateDeg + forward.enterRotateDeg).toBe(0);
+      expect(back.exitRotateDeg + forward.exitRotateDeg).toBe(0);
+      expect(back.enterMs).toBe(forward.enterMs);
+      expect(back.exitMs).toBe(forward.exitMs);
+    }
+    for (const direction of [1, -1] as const) {
+      expect(swap("material-dark", { direction }).enterRotateDeg).toBe(0);
+      expect(swap("material-dark", { direction }).exitRotateDeg).toBe(0);
+      expect(swap("minimalist-dark", { direction }).enterRotateDeg).toBe(0);
+      expect(swap("minimalist-dark", { direction }).exitRotateDeg).toBe(0);
+    }
+  });
+
+  it("Pilot A1 swap: reduced motion is an 80ms fade, no overlay/travel/rotation/cascade", () => {
+    for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
+      // Priority: reduced beats heavy and low-end combined.
+      const reduced = swap(themeId, { reducedMotion: true, heavy: true, lowEnd: true });
+      expect(reduced).toMatchObject({
+        variant: "reduced",
+        enterMs: 80,
+        exitMs: 0,
+        enterTranslateX: 0,
+        exitTranslateX: 0,
+        enterRotateDeg: 0,
+        exitRotateDeg: 0,
+        enterScaleFrom: 1,
+        staggerMs: 0,
+        showExitOverlay: false,
+        safetyMs: 0,
+        maxTotalMs: 80,
+      });
+    }
+  });
+
+  it("Pilot A1 swap: heavy question fades 140ms on the theme curve, figure never duplicates", () => {
+    const heavy = swap("liquid-glass", { heavy: true, lowEnd: true });
+    expect(heavy).toMatchObject({
+      variant: "heavy",
+      enterMs: 140,
+      exitMs: 0,
+      enterCurveName: "sheet",
+      enterTranslateX: 0,
+      exitTranslateX: 0,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+      enterScaleFrom: 1,
+      staggerMs: 0,
+      showExitOverlay: false,
+      safetyMs: 0,
+      maxTotalMs: 140,
+    });
+    expect(heavy.enterCurve).toEqual([0.32, 0.72, 0, 1]);
+    expect(swap("material-dark", { heavy: true }).enterCurveName).toBe("decelerate");
+  });
+
+  it("Pilot A1 swap: low-end is shorter but directional, never a dry cut", () => {
+    const lowEnd = swap("initial-dark", { lowEnd: true });
+    expect(lowEnd).toMatchObject({
+      variant: "low-end",
+      enterMs: 170,
+      exitMs: 110,
+      enterCurveName: "oneUi",
+      enterTranslateX: 12,
+      exitTranslateX: -12,
+      enterRotateDeg: 0.4,
+      exitRotateDeg: -0.4,
+      staggerMs: 0,
+      showExitOverlay: true,
+      safetyMs: 190,
+      maxTotalMs: 170,
+    });
+    // Mirrored going back, theme scale kept, rotation stays 0
+    // where the theme never rotates, travel cap does not grow
+    // Minimalist's smaller exit.
+    expect(swap("initial-dark", { lowEnd: true, direction: -1 })).toMatchObject({
+      enterTranslateX: -12,
+      exitTranslateX: 12,
+      enterRotateDeg: -0.4,
+      exitRotateDeg: 0.4,
+    });
+    expect(swap("liquid-glass", { lowEnd: true })).toMatchObject({
+      enterScaleFrom: 0.985,
+      enterRotateDeg: 0.4,
+    });
+    expect(swap("material-dark", { lowEnd: true })).toMatchObject({
+      enterScaleFrom: 0.99,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+    });
+    expect(swap("minimalist-dark", { lowEnd: true })).toMatchObject({
+      enterTranslateX: 12,
+      exitTranslateX: -10,
+      enterRotateDeg: 0,
+    });
+  });
+
+  it("Pilot A1 swap: cascade blocks get a real delay, capped at 2 blocks", () => {
+    expect(questionSwapBlockDelayMs(0, 30)).toBe(0);
+    expect(questionSwapBlockDelayMs(1, 30)).toBe(30);
+    expect(questionSwapBlockDelayMs(2, 30)).toBe(30);
+    expect(questionSwapBlockDelayMs(1, 0)).toBe(0);
+    expect(questionSwapBlockDelayMs(Number.NaN, 30)).toBe(0);
   });
 
   it("island jelly stretches mid-flight and settles on a tab", () => {

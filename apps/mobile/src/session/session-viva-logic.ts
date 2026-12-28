@@ -12,10 +12,13 @@
  * error color is soft amber (warning tokens, never harsh red) and
  * the error haptic is "warning", never the harsh error buzz.
  */
+import type { CubicBezier, MotionTokens } from "@study-platform/theme";
+
 import {
   deriveLadderMasteryLevel,
   type LadderMasteryFacts,
 } from "../learning-loops/worked-example-logic";
+import { classifyThemeFamily, type ThemeFamily } from "../theme-transition-logic";
 
 /* Universal press token ------------------------------------------- */
 
@@ -88,26 +91,273 @@ export function errorShakeMs(): number {
 /* Between questions ------------------------------------------------ */
 
 /**
- * Answered card leaves with a slight rotation, the next enters
- * with a stagger of at most 4 items (stem, options, feedback,
- * action). The progress bar and the morphing action pill persist
- * outside the swap, so the next tap never waits for animation.
+ * Pilot A1 question swap (Gabriel approved package A): directional
+ * shared-axis-X swap in each theme's own voice. Advancing (+1) the
+ * next question enters from the right and the previous leaves to
+ * the left; going back (-1) mirrors everything, rotation included.
+ * Material/Minimalist never rotate. No translateY: the horizontal
+ * axis alone communicates advance/back. The progress bar and the
+ * Responder pill persist outside the swap, so the next tap never
+ * waits for animation, and the exiting copy is a non-interactive
+ * overlay (the new question is tappable from the first frame).
+ *
+ * Degradations are proportional, never a dry cut, in priority
+ * order reduced > heavy > low-end:
+ * - reduced motion: 80ms fade only (the app-wide ceiling), no
+ *   exit overlay, no travel/rotation/cascade;
+ * - heavy question on either side (>=2 figures or >2,500 chars,
+ *   judged by the caller): no exit overlay — the previous question
+ *   unmounts at once so figures never duplicate — and the next
+ *   enters with a 140ms fade on the theme curve, nothing else;
+ * - low-end: same direction/curve, shorter (170/110ms), travel
+ *   capped at 12dp, rotation capped at 0.4deg (still 0 where the
+ *   theme does not rotate), no cascade. Directional, not a cut.
+ *
+ * Curves reuse the existing theme tokens (no new curve token):
+ * One UI path, Apple sheet, M3 emphasized-decelerate/accelerate
+ * (curve.decelerate/accelerate) and standard.
  */
-export const QUESTION_SWAP = {
-  exitRotateDeg: -1.4,
-  enterRotateDeg: 1.2,
-  enterTranslateY: 10,
-  maxStaggerItems: 4,
-  staggerMs: 40,
-} as const;
+export type QuestionSwapDirection = 1 | -1;
 
-export function questionStaggerIndex(index: number): number {
-  if (!Number.isFinite(index)) return 0;
-  return Math.min(Math.max(0, Math.floor(index)), QUESTION_SWAP.maxStaggerItems - 1);
+export type QuestionSwapVariant = "full" | "low-end" | "heavy" | "reduced";
+
+/**
+ * Direction of a question-index change, navigator jumps included:
+ * the sign of the difference. Same index = 0 (no swap animation);
+ * the caller keeps the previous direction in that case.
+ */
+export function questionSwapDirection(
+  fromIndex: number,
+  toIndex: number,
+): QuestionSwapDirection | 0 {
+  if (!Number.isFinite(fromIndex) || !Number.isFinite(toIndex) || toIndex === fromIndex) {
+    return 0;
+  }
+  return toIndex > fromIndex ? 1 : -1;
 }
 
-export function questionStaggerDelayMs(index: number, reducedMotion: boolean): number {
-  return reducedMotion ? 0 : questionStaggerIndex(index) * QUESTION_SWAP.staggerMs;
+type QuestionSwapCurveName = keyof MotionTokens["curve"];
+
+interface QuestionSwapVoice {
+  enterMs: number;
+  exitMs: number;
+  enterCurve: QuestionSwapCurveName;
+  exitCurve: QuestionSwapCurveName;
+  /** Unsigned travel; signed by direction when resolved. */
+  enterTravelDp: number;
+  exitTravelDp: number;
+  /** Unsigned rotation; 0 = this theme never rotates. */
+  enterRotateDeg: number;
+  exitRotateDeg: number;
+  enterScaleFrom: number;
+  /** Cascade step between the 2 blocks; 0 = no cascade. */
+  staggerMs: number;
+}
+
+const QUESTION_SWAP_VOICE: Record<ThemeFamily, QuestionSwapVoice> = {
+  gostudy: {
+    enterMs: 280,
+    exitMs: 160,
+    enterCurve: "oneUi",
+    exitCurve: "accelerate",
+    enterTravelDp: 28,
+    exitTravelDp: 20,
+    enterRotateDeg: 0.7,
+    exitRotateDeg: 0.85,
+    enterScaleFrom: 1,
+    staggerMs: 30,
+  },
+  "one-ui": {
+    enterMs: 280,
+    exitMs: 160,
+    enterCurve: "oneUi",
+    exitCurve: "accelerate",
+    enterTravelDp: 28,
+    exitTravelDp: 20,
+    enterRotateDeg: 0.7,
+    exitRotateDeg: 0.85,
+    enterScaleFrom: 1,
+    staggerMs: 30,
+  },
+  "liquid-glass": {
+    enterMs: 300,
+    exitMs: 180,
+    enterCurve: "sheet",
+    exitCurve: "accelerate",
+    enterTravelDp: 24,
+    exitTravelDp: 20,
+    enterRotateDeg: 0.5,
+    exitRotateDeg: 0.6,
+    enterScaleFrom: 0.985,
+    staggerMs: 20,
+  },
+  material: {
+    enterMs: 300,
+    exitMs: 200,
+    // curve.decelerate is M3 emphasized-decelerate [0.05,0.7,0.1,1];
+    // curve.accelerate is emphasized-accelerate [0.3,0,0.8,0.15].
+    enterCurve: "decelerate",
+    exitCurve: "accelerate",
+    enterTravelDp: 24,
+    exitTravelDp: 20,
+    enterRotateDeg: 0,
+    exitRotateDeg: 0,
+    enterScaleFrom: 0.99,
+    staggerMs: 20,
+  },
+  minimalist: {
+    enterMs: 220,
+    exitMs: 140,
+    enterCurve: "standard",
+    exitCurve: "standard",
+    enterTravelDp: 12,
+    exitTravelDp: 10,
+    enterRotateDeg: 0,
+    exitRotateDeg: 0,
+    enterScaleFrom: 1,
+    staggerMs: 0,
+  },
+};
+
+/** Reduced-motion ceiling, same as effectiveDurationMs / sheet.reducedMs. */
+export const QUESTION_SWAP_REDUCED_MS = 80;
+/** Heavy-question fade (no overlay, figures never duplicate). */
+export const QUESTION_SWAP_HEAVY_MS = 140;
+export const QUESTION_SWAP_LOW_END_ENTER_MS = 170;
+export const QUESTION_SWAP_LOW_END_EXIT_MS = 110;
+export const QUESTION_SWAP_LOW_END_TRAVEL_DP = 12;
+export const QUESTION_SWAP_LOW_END_ROTATE_DEG = 0.4;
+/** The cascade is exactly 2 blocks: stem, then alternatives+feedback. */
+export const QUESTION_SWAP_CASCADE_BLOCKS = 2;
+
+export interface QuestionSwapMotion {
+  family: ThemeFamily;
+  variant: QuestionSwapVariant;
+  direction: QuestionSwapDirection;
+  enterMs: number;
+  exitMs: number;
+  enterCurveName: QuestionSwapCurveName;
+  exitCurveName: QuestionSwapCurveName;
+  /** The theme's own token values for the named curves. */
+  enterCurve: CubicBezier;
+  exitCurve: CubicBezier;
+  /** Signed: advancing enters from +travel, leaves to -travel. */
+  enterTranslateX: number;
+  exitTranslateX: number;
+  /** Signed start (enter) / end (exit) rotation; 0 = no rotation. */
+  enterRotateDeg: number;
+  exitRotateDeg: number;
+  enterScaleFrom: number;
+  /** Real delay between cascade blocks; 0 = one block, no cascade. */
+  staggerMs: number;
+  /** False for heavy/reduced: previous unmounts, figure never doubles. */
+  showExitOverlay: boolean;
+  /** Overlay safety unmount: exit + 80ms (0 when there is no overlay). */
+  safetyMs: number;
+  /** Longest the entrance can run: enter + one cascade step. */
+  maxTotalMs: number;
+}
+
+/**
+ * Resolve one swap. `motion` must be the current theme's tokens so
+ * curve values stay owned by packages/theme. `heavy` means a heavy
+ * question on EITHER side of the swap (caller judges both).
+ */
+export function resolveQuestionSwapMotion(
+  themeId: string,
+  motion: MotionTokens,
+  options: {
+    direction: QuestionSwapDirection;
+    reducedMotion: boolean;
+    lowEnd?: boolean | undefined;
+    heavy?: boolean | undefined;
+  },
+): QuestionSwapMotion {
+  const family = classifyThemeFamily(themeId);
+  const voice = QUESTION_SWAP_VOICE[family];
+  const direction = options.direction;
+  // Signed magnitude without -0 (Material/Minimalist rotation is 0).
+  const signed = (magnitude: number, sign: number) => (magnitude === 0 ? 0 : magnitude * sign);
+  const base = {
+    family,
+    direction,
+    enterCurveName: voice.enterCurve,
+    exitCurveName: voice.exitCurve,
+    enterCurve: motion.curve[voice.enterCurve],
+    exitCurve: motion.curve[voice.exitCurve],
+  };
+  if (options.reducedMotion || options.heavy) {
+    const reduced = options.reducedMotion;
+    const enterMs = reduced ? QUESTION_SWAP_REDUCED_MS : QUESTION_SWAP_HEAVY_MS;
+    return {
+      ...base,
+      variant: reduced ? "reduced" : "heavy",
+      enterMs,
+      exitMs: 0,
+      enterTranslateX: 0,
+      exitTranslateX: 0,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+      enterScaleFrom: 1,
+      staggerMs: 0,
+      showExitOverlay: false,
+      safetyMs: 0,
+      maxTotalMs: enterMs,
+    };
+  }
+  if (options.lowEnd) {
+    const enterTravel = Math.min(voice.enterTravelDp, QUESTION_SWAP_LOW_END_TRAVEL_DP);
+    const exitTravel = Math.min(voice.exitTravelDp, QUESTION_SWAP_LOW_END_TRAVEL_DP);
+    return {
+      ...base,
+      variant: "low-end",
+      enterMs: QUESTION_SWAP_LOW_END_ENTER_MS,
+      exitMs: QUESTION_SWAP_LOW_END_EXIT_MS,
+      enterTranslateX: signed(enterTravel, direction),
+      exitTranslateX: signed(exitTravel, -direction),
+      enterRotateDeg: signed(
+        Math.min(voice.enterRotateDeg, QUESTION_SWAP_LOW_END_ROTATE_DEG),
+        direction,
+      ),
+      exitRotateDeg: signed(
+        Math.min(voice.exitRotateDeg, QUESTION_SWAP_LOW_END_ROTATE_DEG),
+        -direction,
+      ),
+      enterScaleFrom: voice.enterScaleFrom,
+      staggerMs: 0,
+      showExitOverlay: true,
+      safetyMs: QUESTION_SWAP_LOW_END_EXIT_MS + 80,
+      maxTotalMs: QUESTION_SWAP_LOW_END_ENTER_MS,
+    };
+  }
+  return {
+    ...base,
+    variant: "full",
+    enterMs: voice.enterMs,
+    exitMs: voice.exitMs,
+    enterTranslateX: signed(voice.enterTravelDp, direction),
+    exitTranslateX: signed(voice.exitTravelDp, -direction),
+    enterRotateDeg: signed(voice.enterRotateDeg, direction),
+    exitRotateDeg: signed(voice.exitRotateDeg, -direction),
+    enterScaleFrom: voice.enterScaleFrom,
+    staggerMs: voice.staggerMs,
+    showExitOverlay: true,
+    safetyMs: voice.exitMs + 80,
+    maxTotalMs: voice.enterMs + voice.staggerMs * (QUESTION_SWAP_CASCADE_BLOCKS - 1),
+  };
+}
+
+/**
+ * Real delay for a cascade block: block 0 starts at once, block 1
+ * (and anything after it, sharing its step) after `staggerMs`.
+ * Each block then runs the full enter duration on its own value —
+ * no progress-fraction clamp cutting the second block short.
+ */
+export function questionSwapBlockDelayMs(index: number, staggerMs: number): number {
+  if (!Number.isFinite(index) || index < 1 || !Number.isFinite(staggerMs) || staggerMs <= 0) {
+    return 0;
+  }
+  return staggerMs;
 }
 
 /* Island morphing -------------------------------------------------- */

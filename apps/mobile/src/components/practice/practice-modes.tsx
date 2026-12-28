@@ -134,8 +134,10 @@ import {
   MASTERY_NAME_KEYS,
   isMilestoneSession,
   nextStepSubject,
+  questionSwapDirection,
   skillDeltas,
   wrongQuestionIds,
+  type QuestionSwapDirection,
 } from "../../session/session-viva-logic";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
@@ -1472,6 +1474,10 @@ function SessionView({
   const immediate = feedbackTiming(session.mode) === "immediate";
 
   const [index, setIndex] = useState(resume?.index ?? 0);
+  // Pilot A1: direction of the last question swap (+1 advance,
+  // -1 back, navigator jumps by sign); same question keeps it and
+  // QuestionSwap does not animate on an unchanged key.
+  const [swapDirection, setSwapDirection] = useState<QuestionSwapDirection>(1);
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>(() => ({
     ...Object.fromEntries(session.questions.map((q) => [q.id, emptyDraft(q)])),
     ...(resume?.drafts ?? {}),
@@ -1573,8 +1579,9 @@ function SessionView({
     0,
   );
   const questionChars = questionTexts.reduce((sum, text) => sum + text.length, 0);
-  // Figure-dense/long questions swap instantly (no exiting overlay
-  // duplicating every RichImage); COTUCA reload audit 2026-12-26.
+  // Figure-dense/long questions swap with a 140ms fade and no
+  // exiting overlay duplicating every RichImage (Pilot A1);
+  // COTUCA reload audit 2026-12-26.
   const questionHeavy = questionImageCount >= 2 || questionChars > 2500;
   useEffect(() => {
     logDiagnostic(
@@ -1774,7 +1781,10 @@ function SessionView({
   useEffect(() => () => setNowBar(null), [setNowBar]);
 
   const goTo = (next: number) => {
-    setIndex(Math.max(0, Math.min(session.questions.length - 1, next)));
+    const clamped = Math.max(0, Math.min(session.questions.length - 1, next));
+    const direction = questionSwapDirection(index, clamped);
+    if (direction !== 0) setSwapDirection(direction);
+    setIndex(clamped);
     setEssayRevealed(false);
     setNeedsAnswer(false);
     questionStartedAt.current = Date.now();
@@ -2052,9 +2062,10 @@ function SessionView({
         onNavigator={immediate ? undefined : () => setNavigatorOpen(true)}
       />
 
-      {/* Sessão viva: stem + alternatives swap with exit rotation
-          and ≤4 stagger; progress bar above and the morphing
-          action pill below persist, so the next tap never waits. */}
+      {/* Sessão viva (Pilot A1): stem + alternatives swap
+          directionally in the theme's voice; progress bar above
+          and the Responder pill below persist, so the next tap
+          never waits. */}
       {session.pastExam ? (
         <Notice
           tone="primary"
@@ -2073,6 +2084,7 @@ function SessionView({
       ) : null}
       <QuestionSwap
         swapKey={question.id}
+        direction={swapDirection}
         heavy={questionHeavy}
         items={[
           <QuestionStemCard

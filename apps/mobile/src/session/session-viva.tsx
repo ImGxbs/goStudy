@@ -1,15 +1,17 @@
 /**
  * Sessão viva (UI direction B) session components: stroke-drawn
  * check, green glow sweep, Verify→Continue morphing pill, question
- * swap (exit rotation + ≤4 stagger, next tap never waits), delayed
- * static skeleton and the contained milestone celebration.
+ * swap (Pilot A1: directional, per-theme voice, next tap never
+ * waits), delayed static skeleton and the contained milestone
+ * celebration.
  *
  * All animation is React Native Animated on the native driver
  * (transform/opacity only, sampled at the panel refresh rate —
- * 60/90/120/144Hz identical feel), interruptible, and collapses
- * under reduced motion / low-end. Hooks are unconditional.
+ * 60/90/120/144Hz identical feel), interruptible, and degrades
+ * proportionally under reduced motion / low-end / heavy questions
+ * (never a dry cut). Hooks are unconditional.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View, type ColorValue } from "react-native";
 import { Text } from "../components/app-text";
 import { useTranslation } from "react-i18next";
@@ -19,7 +21,13 @@ import { resolveMotion } from "../motion-logic";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { AppButton, type ButtonVariant } from "../components/app-button";
 import { Icon, type IconName } from "../components/icon";
-import { QUESTION_SWAP, SKELETON_DELAY_MS, questionStaggerDelayMs } from "./session-viva-logic";
+import {
+  SKELETON_DELAY_MS,
+  questionSwapBlockDelayMs,
+  resolveQuestionSwapMotion,
+  type QuestionSwapDirection,
+  type QuestionSwapMotion,
+} from "./session-viva-logic";
 
 /* Stroke-drawn check ------------------------------------------------ */
 
@@ -288,114 +296,189 @@ export function MorphingActionPill({
 interface QuestionSwapProps {
   /** Question identity; changing it swaps with exit/enter motion. */
   swapKey: string;
-  /** At most 4 staggered blocks (stem, options, feedback, action). */
+  /**
+   * Swap direction (Pilot A1): +1 advancing (next enters from the
+   * right, previous leaves left), -1 going back (mirrored,
+   * rotation included). Derived by the caller from the index
+   * change, navigator jumps included; same question = no swap.
+   */
+  direction?: QuestionSwapDirection;
+  /** Cascade blocks (stem, then alternatives+feedback). */
   items: ReactNode[];
   /**
    * Figure-dense/long question (COTUCA reload audit 2026-12-26):
    * the exiting overlay re-mounts the previous question whole, so
    * a heavy question on either side of the swap would double the
    * mounted RichImages/bitmaps during the transition. Heavy swaps
-   * are instant, like reduced motion.
+   * get no overlay and a 140ms fade only — never a dry cut, and a
+   * figure is only ever mounted once.
    */
   heavy?: boolean;
 }
 
+interface QuestionSwapState {
+  key: string;
+  /** Monotonic swap counter; 0 = initial mount, no animation. */
+  swapId: number;
+  spec: QuestionSwapMotion;
+}
+
 /**
- * Answered card exits with a slight rotation while the next enters
- * with a ≤4-item stagger. The exiting copy is a non-interactive
- * overlay: the new question is mounted and tappable immediately —
- * animation never gates the next tap. Progress bar and action pill
- * live outside this swap and persist. Reduced/low-end: instant.
+ * Directional question swap in the theme's own voice (Pilot A1,
+ * spec in resolveQuestionSwapMotion). The new question mounts on
+ * the first frame and is tappable immediately; the exiting copy
+ * is a non-interactive overlay hidden from accessibility, so
+ * animation never gates the next tap. Progress bar and Responder
+ * live outside this swap and persist without remounting.
+ *
+ * Each of the 2 cascade blocks runs the full enter duration on
+ * its own Animated.Value with a real delay (no progress-fraction
+ * clamp); a rapid re-swap cancels the previous animation and
+ * replaces the overlay — exits never stack.
  */
-export function QuestionSwap({ swapKey, items, heavy = false }: QuestionSwapProps) {
+export function QuestionSwap({ swapKey, direction = 1, items, heavy = false }: QuestionSwapProps) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd || heavy;
-  const [exiting, setExiting] = useState<{ key: string; items: ReactNode[] } | null>(null);
+  const [swap, setSwap] = useState<QuestionSwapState>(() => ({
+    key: swapKey,
+    swapId: 0,
+    spec: resolveQuestionSwapMotion(theme.id, theme.motion, { direction, reducedMotion }),
+  }));
+  // Kept apart from `swap` so clearing the overlay mid-entrance
+  // (safety at exit+80ms, before the cascade settles) can never
+  // restart or stop the enter animation.
+  const [exiting, setExiting] = useState<{
+    swapId: number;
+    key: string;
+    items: ReactNode[];
+  } | null>(null);
+  const swapIdRef = useRef(0);
+  // Previous question as captured when it became current. NOT
+  // refreshed on answering: the exiting overlay re-mounts these
+  // elements, and a post-answer capture would replay the feedback
+  // choreography (drawn check, glow, success/warning haptic) on
+  // every advance. The pre-answer capture exits quietly instead.
   const previousRef = useRef<{ key: string; items: ReactNode[]; heavy: boolean }>({
     key: swapKey,
     items,
     heavy,
   });
-  const enter = useRef(new Animated.Value(1)).current;
+  const enterBlock0 = useRef(new Animated.Value(1)).current;
+  const enterBlock1 = useRef(new Animated.Value(1)).current;
   const exit = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
+
+  // Detect the swap before paint: reset the values and capture
+  // the spec/exiting copy for this swap, so the new question
+  // never flashes at rest before sliding in. Same key (answering,
+  // theme/direction churn) never animates.
+  useLayoutEffect(() => {
     const previous = previousRef.current;
+    if (previous.key === swapKey) return;
     previousRef.current = { key: swapKey, items, heavy };
-    if (previous.key === swapKey || reduced || previous.heavy) {
-      setExiting(null);
-      return;
-    }
-    setExiting(previous);
-    enter.setValue(0);
+    const spec = resolveQuestionSwapMotion(theme.id, theme.motion, {
+      direction,
+      reducedMotion,
+      lowEnd,
+      heavy: heavy || previous.heavy,
+    });
+    enterBlock0.setValue(0);
+    enterBlock1.setValue(0);
     exit.setValue(0);
-    const animation = Animated.parallel([
-      Animated.timing(enter, {
+    swapIdRef.current += 1;
+    const swapId = swapIdRef.current;
+    setSwap({ key: swapKey, swapId, spec });
+    setExiting(spec.showExitOverlay ? { swapId, key: previous.key, items: previous.items } : null);
+  }, [
+    direction,
+    enterBlock0,
+    enterBlock1,
+    exit,
+    heavy,
+    items,
+    lowEnd,
+    reducedMotion,
+    swapKey,
+    theme,
+  ]);
+
+  const { spec, swapId: currentSwapId } = swap;
+
+  // Run the captured spec. Cleanup stops the previous swap's
+  // animation when a new swap replaces it (or on unmount).
+  useLayoutEffect(() => {
+    if (currentSwapId === 0) return;
+    const clearExiting = () =>
+      setExiting((current) => (current?.swapId === currentSwapId ? null : current));
+    const enterTiming = (value: Animated.Value, blockIndex: number) =>
+      Animated.timing(value, {
         toValue: 1,
-        duration: resolveMotion(theme.motion, "card", { reducedMotion: reduced }).durationMs,
-        easing: Easing.out(Easing.quad),
+        duration: spec.enterMs,
+        delay: questionSwapBlockDelayMs(blockIndex, spec.staggerMs),
+        easing: Easing.bezier(...spec.enterCurve),
         useNativeDriver: true,
-      }),
-      Animated.timing(exit, {
-        toValue: 1,
-        duration: resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).durationMs,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]);
+      });
+    const animations = [enterTiming(enterBlock0, 0), enterTiming(enterBlock1, 1)];
+    if (spec.showExitOverlay) {
+      animations.push(
+        Animated.timing(exit, {
+          toValue: 1,
+          duration: spec.exitMs,
+          easing: Easing.bezier(...spec.exitCurve),
+          useNativeDriver: true,
+        }),
+      );
+    }
+    const animation = Animated.parallel(animations);
     animation.start(({ finished }) => {
-      if (finished) setExiting(null);
+      if (finished) clearExiting();
     });
     // Safety: an interrupted animation must never leave the exiting
-    // copy mounted (it duplicates every image of the old question).
-    const safety = setTimeout(() => setExiting(null), 600);
+    // copy mounted (it duplicates the old question). Exit + 80ms.
+    const safety = spec.showExitOverlay ? setTimeout(clearExiting, spec.safetyMs) : null;
     return () => {
       animation.stop();
-      clearTimeout(safety);
+      if (safety !== null) clearTimeout(safety);
     };
-    // items identity changes every render; only swapKey drives motion.
-  }, [swapKey, reduced]);
-  const renderItems = (blocks: ReactNode[], animated: boolean) =>
-    blocks.slice(0, QUESTION_SWAP.maxStaggerItems).map((item, index) => {
-      if (!animated || reduced) return <View key={index}>{item}</View>;
-      const delay =
-        questionStaggerDelayMs(index, false) /
-        resolveMotion(theme.motion, "card", { reducedMotion: reduced }).durationMs;
-      const progress = enter.interpolate({
-        inputRange: [delay, Math.min(1, delay + 0.75)],
-        outputRange: [0, 1],
-        extrapolate: "clamp",
-      });
-      return (
-        <Animated.View
-          key={index}
-          style={{
-            opacity: progress,
-            transform: [
-              {
-                translateY: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [QUESTION_SWAP.enterTranslateY, 0],
-                }),
-              },
-              {
-                rotate: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [`${QUESTION_SWAP.enterRotateDeg}deg`, "0deg"],
-                }),
-              },
-            ],
-          }}
-        >
-          {item}
-        </Animated.View>
-      );
-    });
+    // spec identity changes only together with the swap id.
+  }, [currentSwapId, enterBlock0, enterBlock1, exit, spec]);
+
+  const enterStyle = (blockIndex: number) => {
+    const progress = blockIndex === 0 ? enterBlock0 : enterBlock1;
+    return {
+      opacity: progress,
+      transform: [
+        {
+          translateX: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [spec.enterTranslateX, 0],
+          }),
+        },
+        {
+          rotate: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [`${spec.enterRotateDeg}deg`, "0deg"],
+          }),
+        },
+        {
+          scale: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [spec.enterScaleFrom, 1],
+          }),
+        },
+      ],
+    };
+  };
   return (
     <View>
-      <View style={{ gap: 16 }}>{renderItems(items, true)}</View>
-      {exiting && !reduced ? (
+      <View style={{ gap: 16 }}>
+        {items.map((item, index) => (
+          <Animated.View key={index} style={enterStyle(index)}>
+            {item}
+          </Animated.View>
+        ))}
+      </View>
+      {exiting ? (
         <Animated.View
           pointerEvents="none"
           accessibilityElementsHidden
@@ -406,24 +489,24 @@ export function QuestionSwap({ swapKey, items, heavy = false }: QuestionSwapProp
             right: 0,
             top: 0,
             gap: 16,
-            opacity: exit.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
+            opacity: exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
             transform: [
               {
-                rotate: exit.interpolate({
+                translateX: exit.interpolate({
                   inputRange: [0, 1],
-                  outputRange: ["0deg", `${QUESTION_SWAP.exitRotateDeg}deg`],
+                  outputRange: [0, spec.exitTranslateX],
                 }),
               },
               {
-                translateY: exit.interpolate({
+                rotate: exit.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, -8],
+                  outputRange: ["0deg", `${spec.exitRotateDeg}deg`],
                 }),
               },
             ],
           }}
         >
-          {exiting.items.slice(0, QUESTION_SWAP.maxStaggerItems).map((item, index) => (
+          {exiting.items.map((item, index) => (
             <View key={index}>{item}</View>
           ))}
         </Animated.View>

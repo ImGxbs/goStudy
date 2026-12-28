@@ -51,6 +51,7 @@ import { AmbientBlurTarget, GlassSurface, shadowStyle } from "./glass-surface";
 import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
 import { ICON_SIZES, registryIcon } from "./icon-registry";
+import { islandHeightAnim } from "./island-tab-bar";
 
 export interface FabAction {
   label: string;
@@ -242,9 +243,12 @@ export function Screen({
   // 60 tall, MD3 16/80, One UI 20/64, Liquid Glass 16/64,
   // minimalist 16/56; 72dp floor when morphed into the Now Bar.
   const islandBottom = Math.max(insets.bottom + 12, theme.components.islandMargin);
-  // Island itself is unchanged; measured height only sizes the
-  // scroll bottom padding (and Responder gap) so content such as
-  // Questões offline can scroll fully clear of it at any font scale.
+  // Island itself is unchanged; the settled measured height only
+  // sizes the scroll bottom padding so content such as Questões
+  // offline can scroll fully clear of it at any font scale. The
+  // Responder gap reads islandHeightAnim instead (continuous during
+  // the morph); padding intentionally updates once per morph, never
+  // per frame, so the question list never re-renders mid-transition.
   const islandHeight = Math.max(
     nowBarActive ? 72 : theme.components.islandMinHeight,
     measuredIslandHeight,
@@ -633,7 +637,10 @@ export function Screen({
           position: "absolute",
           left: theme.components.screenMargin,
           right: theme.components.screenMargin,
-          bottom: islandBottom + islandHeight + 12,
+          // Bottom is set inline from islandHeightAnim (Pilot A2):
+          // the Responder keeps its shape and 12dp gap and follows
+          // the island top continuously during the Now Bar morph,
+          // with no per-frame re-render of this shell.
         },
         fabPosition: {
           position: "absolute",
@@ -936,14 +943,19 @@ export function Screen({
             fixed pill, so it yields while typing there. Android
             shrinks the window and the pill rides above it. */}
         {footer && !(Platform.OS === "ios" && hideFloating) ? (
-          <View style={styles.footerPosition}>
+          <Animated.View
+            style={[
+              styles.footerPosition,
+              { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+            ]}
+          >
             <AnswerPill
               label={footer.label}
               busy={footer.busy}
               disabled={footer.disabled}
               onPress={footer.onPress}
             />
-          </View>
+          </Animated.View>
         ) : null}
         {fab && !hideFloating && !footer ? (
           <Pressable

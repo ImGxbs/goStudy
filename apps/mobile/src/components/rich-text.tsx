@@ -19,11 +19,8 @@ import {
   ActivityIndicator,
   Animated,
   Image,
-  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ColorValue,
   type StyleProp,
@@ -51,8 +48,6 @@ import {
   reservedImageAspectRatio,
   reservedImageHeight,
   richTextImageMaxHeight,
-  toggledZoomScale,
-  zoomedImageSize,
 } from "../services/rich-text-logic";
 import {
   cachedImageUri,
@@ -61,6 +56,7 @@ import {
   isImageAutoDownloadBlocked,
 } from "../services/image-cache-service";
 import { Entrance, usePressMotion } from "../motion";
+import { FigureFullscreenViewer, useFigureViewer } from "./figure-viewer";
 import { useTheme, useTypography } from "../theme-context";
 import { Icon } from "./icon";
 
@@ -89,6 +85,7 @@ interface RichTextProps {
 }
 
 const FULLSCREEN_CLOSE_COLOR = "#ffffff";
+const FULLSCREEN_BACKDROP_COLOR = "#000000";
 
 type RichImagePhase = "checking" | "tap-to-load" | "downloading" | "ready" | "failed";
 
@@ -110,7 +107,6 @@ function RichImage({
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
-  const window = useWindowDimensions();
   const press = usePressMotion({ haptic: "selection" });
   const label = alt ?? t("common.imageAlt");
 
@@ -137,9 +133,13 @@ function RichImage({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [remoteFallback, setRemoteFallback] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [zoomScale, setZoomScale] = useState(1);
-  const lastTapRef = useRef(0);
+  // Real (unclamped) figure aspect for the fullscreen flight:
+  // the frame aspect is clamped for layout, but the contain rect
+  // the flight lands on must match the displayed figure exactly.
+  const [figureAspect, setFigureAspect] = useState(() =>
+    declaredWidth && declaredHeight ? declaredWidth / declaredHeight : frameAspect,
+  );
+  const viewer = useFigureViewer({ aspectRatio: figureAspect });
   // One automatic corrupt-cache re-download, then the retry state:
   // a host serving non-image bytes must not loop download->error.
   const autoRedownloadRef = useRef(0);
@@ -271,14 +271,6 @@ function RichImage({
       lineHeight: typography.body * typography.lineHeightMultiplier,
       fontWeight: "700",
     },
-    fullscreenRoot: { flex: 1, backgroundColor: "#000000" },
-    fullscreenScroll: { flex: 1 },
-    fullscreenContent: {
-      flexGrow: 1,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    fullscreenImage: zoomedImageSize(window.width, window.height, zoomScale),
     expandButtonPosition: {
       position: "absolute",
       bottom: theme.spacing.sm,
@@ -294,11 +286,6 @@ function RichImage({
       backgroundColor: "rgba(0,0,0,0.62)",
     },
     expandLabel: { color: FULLSCREEN_CLOSE_COLOR, fontSize: 13, fontWeight: "800" },
-    closeButtonPosition: {
-      position: "absolute",
-      top: theme.spacing.lg,
-      right: theme.spacing.md,
-    },
     closeButton: {
       width: 48,
       height: 48,
@@ -355,7 +342,10 @@ function RichImage({
   return (
     <Entrance>
       <View
-        style={styles.frame}
+        ref={viewer.originRef}
+        // Hidden (not unmounted) while the flight copy owns the
+        // figure, so two figures are never visible at once.
+        style={[styles.frame, viewer.inlineHidden ? { opacity: 0 } : null]}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         accessibilityRole="image"
         accessibilityLabel={label}
@@ -375,6 +365,7 @@ function RichImage({
             accessibilityLabel={label}
             onLoad={(event) => {
               const { width: w, height: h } = event.nativeEvent.source;
+              if (w > 0 && h > 0) setFigureAspect(w / h);
               if (!aspectLockedRef.current && w > 0 && h > 0) {
                 aspectLockedRef.current = true;
                 setFrameAspect((reserved) => frameAspectAfterLoad(reserved, w, h));
@@ -398,10 +389,7 @@ function RichImage({
         ) : null}
         {imageLoaded && sourceUri && tapToExpand ? (
           <Pressable
-            onPress={() => {
-              setZoomScale(1);
-              setFullscreen(true);
-            }}
+            onPress={viewer.open}
             accessibilityRole="button"
             accessibilityLabel={expandLabel}
             accessibilityHint={t("common.imageZoomHint")}
@@ -410,10 +398,7 @@ function RichImage({
         ) : null}
         {imageLoaded && sourceUri ? (
           <Pressable
-            onPress={() => {
-              setZoomScale(1);
-              setFullscreen(true);
-            }}
+            onPress={viewer.open}
             accessibilityRole="button"
             accessibilityLabel={expandLabel}
             accessibilityHint={t("common.imageZoomHint")}
@@ -430,69 +415,23 @@ function RichImage({
           </Pressable>
         ) : null}
       </View>
-      {/* Mounted only while open: a figure-dense question mounts up
-          to 8 RichImages, each previously carrying a Modal subtree. */}
-      {fullscreen ? (
-        <Modal
-          visible={fullscreen}
-          animationType="slide"
-          onRequestClose={() => setFullscreen(false)}
-          accessibilityViewIsModal
-        >
-          <View style={styles.fullscreenRoot}>
-            <ScrollView
-              style={styles.fullscreenScroll}
-              contentContainerStyle={styles.fullscreenContent}
-              maximumZoomScale={3}
-              minimumZoomScale={1}
-              centerContent
-              bouncesZoom
-            >
-              <ScrollView horizontal centerContent>
-                <Pressable
-                  onPress={() => {
-                    // Android has no ScrollView pinch zoom: double-tap
-                    // toggles scale (iOS pinch works via maximumZoomScale).
-                    const now = Date.now();
-                    if (now - lastTapRef.current < 300) {
-                      setZoomScale((scale) => toggledZoomScale(scale));
-                      lastTapRef.current = 0;
-                    } else {
-                      lastTapRef.current = now;
-                    }
-                  }}
-                  accessibilityRole="image"
-                  accessibilityLabel={label}
-                  accessibilityHint={t("common.imageZoomHint")}
-                >
-                  {sourceUri ? (
-                    <Image
-                      source={{ uri: sourceUri }}
-                      style={styles.fullscreenImage}
-                      resizeMode="contain"
-                      accessibilityLabel={label}
-                    />
-                  ) : null}
-                </Pressable>
-              </ScrollView>
-            </ScrollView>
-            <Pressable
-              onPress={() => setFullscreen(false)}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.imageCloseFullscreen")}
-              style={styles.closeButtonPosition}
-              hitSlop={8}
-            >
-              <GlassSurface
-                material={FUNCTIONAL_GLASS}
-                nativeLiquidGlass
-                style={styles.closeButton}
-              >
-                <Icon name="close" size={26} color={FULLSCREEN_CLOSE_COLOR} />
-              </GlassSurface>
-            </Pressable>
-          </View>
-        </Modal>
+      {/* Pilot A3: shared-element flight to fullscreen (see
+          figure-viewer.tsx). Mounted only while open: a
+          figure-dense question mounts up to 8 RichImages, each
+          previously carrying a Modal subtree. */}
+      {sourceUri ? (
+        <FigureFullscreenViewer
+          controller={viewer}
+          source={{ uri: sourceUri }}
+          label={label}
+          closeLabel={t("common.imageCloseFullscreen")}
+          zoomHint={t("common.imageZoomHint")}
+          backdropColor={FULLSCREEN_BACKDROP_COLOR}
+          cornerRadius={16}
+          closeButtonStyle={styles.closeButton}
+          closeIconColor={FULLSCREEN_CLOSE_COLOR}
+          glassClose
+        />
       ) : null}
     </Entrance>
   );
