@@ -23,7 +23,10 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Text } from "./app-text";
+import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import { usePathname } from "expo-router";
+
+import { goStudyBrand } from "@study-platform/theme";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -735,9 +738,17 @@ export function Screen({
           paddingHorizontal: theme.components.screenMargin,
           paddingTop: theme.spacing.lg,
           // With the fixed Responder pill, content ends above it:
-          // island + gap + Responder pill + breathing room.
+          // island + gap + Responder pill + breathing room. The
+          // setup summary bar is taller (texts + action), so it
+          // reserves its own height instead.
           paddingBottom: footer
-            ? islandBottom + islandHeight + 12 + theme.components.responderHeight + 32
+            ? islandBottom +
+              islandHeight +
+              12 +
+              (footer.summaryTitle
+                ? Math.max(76, theme.components.responderHeight + 24)
+                : theme.components.responderHeight) +
+              32
             : islandBottom + islandHeight + 32,
         },
         surface: { gap: 12 },
@@ -822,6 +833,52 @@ export function Screen({
           // the Responder keeps its shape and 12dp gap and follows
           // the island top continuously during the Now Bar morph,
           // with no per-frame re-render of this shell.
+        },
+        // Setup B summary bar: floating functional layer above the
+        // island (glass criterion), selection + recipe on the
+        // left, the Começar pill on the right — as sketched.
+        summaryBar: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.md,
+          padding: theme.spacing.sm + 4,
+          borderRadius: theme.shape.card,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+          ...shadowStyle(theme, theme.elevation.level3),
+        },
+        summaryTexts: { flex: 1, minWidth: 0, gap: 2, paddingLeft: theme.spacing.xs },
+        summaryTitle: {
+          color: theme.colors.onSurface,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "800",
+        },
+        summarySubtitle: {
+          color: theme.colors.onSurfaceMuted,
+          fontSize: typography.caption,
+          lineHeight: typography.caption * typography.lineHeightMultiplier,
+          fontVariant: ["tabular-nums"] as const,
+        },
+        summaryAction: {
+          minHeight: Math.max(52, theme.components.responderHeight),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: theme.spacing.xs,
+          paddingHorizontal: theme.spacing.lg,
+          borderRadius: theme.shape.button,
+          overflow: "hidden" as const,
+          flexShrink: 0,
+        },
+        summaryActionLabel: {
+          color: theme.colors.onFilledButton,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "800",
         },
         fabPosition: {
           position: "absolute",
@@ -1204,19 +1261,116 @@ export function Screen({
             fixed pill, so it yields while typing there. Android
             shrinks the window and the pill rides above it. */}
         {footer && !(Platform.OS === "ios" && hideFloating) ? (
-          <Animated.View
-            style={[
-              styles.footerPosition,
-              { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
-            ]}
-          >
-            <AnswerPill
-              label={footer.label}
-              busy={footer.busy}
-              disabled={footer.disabled}
-              onPress={footer.onPress}
-            />
-          </Animated.View>
+          footer.summaryTitle ? (
+            // Setup B: the summary bar leaves/returns with the
+            // island while searching (keyboard chrome, Pilot D2)
+            // instead of covering the results; the Responder pill
+            // below keeps its own always-on rule.
+            <Animated.View
+              pointerEvents={keyboardVisible ? "auto" : "none"}
+              accessibilityElementsHidden={keyboardHidden}
+              importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
+              style={[
+                styles.footerPosition,
+                { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+                {
+                  opacity: chromeStyle.opacity,
+                  transform: chromeStyle.transform,
+                },
+              ]}
+            >
+              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.summaryBar}>
+                <View
+                  style={styles.summaryTexts}
+                  accessible
+                  accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
+                    .filter(Boolean)
+                    .join(". ")}
+                >
+                  <Text style={styles.summaryTitle} numberOfLines={1}>
+                    {footer.summaryTitle}
+                  </Text>
+                  {footer.summarySubtitle ? (
+                    <Text style={styles.summarySubtitle} numberOfLines={2}>
+                      {footer.summarySubtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                <Pressable
+                  {...fabPress.handlers}
+                  testID={footer.testID}
+                  onPress={footer.onPress}
+                  disabled={footer.disabled || footer.busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={footer.label}
+                  accessibilityState={{
+                    disabled: footer.disabled || footer.busy,
+                    busy: footer.busy,
+                  }}
+                >
+                  <Animated.View
+                    style={[
+                      styles.summaryAction,
+                      {
+                        backgroundColor: footer.disabled
+                          ? theme.colors.surfaceContainerHighest
+                          : theme.colors.filledButton,
+                      },
+                      fabPress.style,
+                    ]}
+                  >
+                    {theme.effects.brandGradientEnabled && !footer.disabled ? (
+                      <>
+                        <LinearGradient
+                          colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={StyleSheet.absoluteFill}
+                          pointerEvents="none"
+                        />
+                        <View
+                          style={[
+                            StyleSheet.absoluteFill,
+                            { backgroundColor: goStudyBrand.pillTextVeil },
+                          ]}
+                          pointerEvents="none"
+                        />
+                      </>
+                    ) : null}
+                    <Icon
+                      name="play"
+                      size={20}
+                      color={
+                        footer.disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.summaryActionLabel,
+                        footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
+                      ]}
+                    >
+                      {footer.actionLabel ?? footer.label}
+                    </Text>
+                  </Animated.View>
+                </Pressable>
+              </GlassSurface>
+            </Animated.View>
+          ) : (
+            <Animated.View
+              style={[
+                styles.footerPosition,
+                { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+              ]}
+            >
+              <AnswerPill
+                label={footer.label}
+                busy={footer.busy}
+                disabled={footer.disabled}
+                onPress={footer.onPress}
+              />
+            </Animated.View>
+          )
         ) : null}
         {fab && !footer ? (
           <Pressable

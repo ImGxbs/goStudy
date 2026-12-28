@@ -85,6 +85,19 @@ function RootNavigator() {
   const lowEnd = useLowEndMode();
   const pathname = usePathname();
   const locale = useUiStore((state) => state.locale);
+  // Backstop for the pinned footer chrome (setup summary bar /
+  // session Responder): owners apply it only while focused, but
+  // kept-alive frozen tabs may not run blur cleanups — chrome
+  // whose pathname no longer matches the route is stale and must
+  // never render on another screen (Gabriel, 2026-12-28). The
+  // owner re-applies it when its screen regains focus.
+  const questionChromePathname = useUiStore((state) => state.questionChrome?.pathname ?? null);
+  const setQuestionChrome = useUiStore((state) => state.setQuestionChrome);
+  useEffect(() => {
+    if (questionChromePathname !== null && questionChromePathname !== pathname) {
+      setQuestionChrome(null);
+    }
+  }, [pathname, questionChromePathname, setQuestionChrome]);
   // Cold start: fade/settle in from the black splash instead of
   // popping. Runs once on mount; later navigation has its own
   // transitions and never replays this.

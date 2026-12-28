@@ -6,6 +6,23 @@ import { DEFAULT_THEME } from "@study-platform/theme";
 
 import type { LowEndMode } from "../services/device-profile-logic";
 
+/** Pinned footer chrome owned by one focused surface (see UiState). */
+export interface QuestionChrome {
+  pathname: string;
+  hideHeader: boolean;
+  footer: {
+    label: string;
+    busy: boolean;
+    disabled: boolean;
+    onPress: () => void;
+    /** Setup summary bar: visible short action + selection texts. */
+    actionLabel?: string;
+    summaryTitle?: string;
+    summarySubtitle?: string;
+    testID?: string;
+  } | null;
+}
+
 /**
  * Ephemeral UI state only (decision D3). SQLite is the data truth:
  * settings are restored into this store on launch/focus by the
@@ -46,20 +63,17 @@ interface UiState {
    * Slice 1 question chrome: while a practice session runs, the
    * Screen shell hides its own title/subtitle (the session header
    * is the single header) and pins the Responder pill fixed above
-   * the island. Scoped by pathname so a kept-alive tab never shows
-   * another tab's pill; cleared when the session unmounts.
-   * Ephemeral only; the press callback belongs to the live session.
+   * the island. Setup B (2026-12-28) reuses the same pinned slot
+   * for its summary bar (selection + recipe + Começar) with the
+   * header kept. Scoped by pathname AND owner focus: kept-alive
+   * tabs stay mounted (freezeOnBlur), so pathname alone let the
+   * setup summary bar leak onto other screens (Gabriel,
+   * 2026-12-28). Owners apply it only while focused and clear it
+   * on blur/unmount; the root layout clears any chrome whose
+   * pathname no longer matches as a backstop.
+   * Ephemeral only; the press callback belongs to the live owner.
    */
-  questionChrome: {
-    pathname: string;
-    hideHeader: boolean;
-    footer: {
-      label: string;
-      busy: boolean;
-      disabled: boolean;
-      onPress: () => void;
-    } | null;
-  } | null;
+  questionChrome: QuestionChrome | null;
   /** Measured island height (tabs or Now Bar) for scroll padding only. */
   islandHeight: number;
   /** Slice 3 M9: low-end override (auto/on/off), persisted setting. */
@@ -147,9 +161,7 @@ export const useUiStore = create<UiState>()((set) => ({
   setNowBar: (nowBar) => set({ nowBar }),
   setQuestionChrome: (questionChrome) => set({ questionChrome }),
   setIslandHeight: (islandHeight) =>
-    set((state) =>
-      Math.abs(state.islandHeight - islandHeight) < 1 ? state : { islandHeight },
-    ),
+    set((state) => (Math.abs(state.islandHeight - islandHeight) < 1 ? state : { islandHeight })),
   setLowEndMode: (lowEndMode) => set({ lowEndMode }),
   setDeviceWeak: (deviceWeak) => set({ deviceWeak }),
   setWifiOnlyFills: (wifiOnlyFills) => set({ wifiOnlyFills }),

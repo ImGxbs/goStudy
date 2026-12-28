@@ -849,23 +849,32 @@ export function tabSceneStyleInterpolator(
   reducedMotion: boolean,
 ) {
   const ranges = tabSceneRanges(slideDistance, scaleFrom, reducedMotion);
+  // Clamp is load-bearing: progress is the tab-index distance, so
+  // a scene two tabs away sits at ±2, outside the ±1 ranges.
+  // Unclamped extrapolation drove opacity negative (and slide/
+  // scale past their ends), letting the frozen Praticar scene —
+  // setup summary bar included — show through on distant tabs
+  // (Gabriel, 2026-12-28).
   return ({ current }: { current: { progress: Animated.Value } }) => ({
     sceneStyle: {
       opacity: current.progress.interpolate({
         inputRange: ranges.inputRange,
         outputRange: ranges.opacity,
+        extrapolate: "clamp",
       }),
       transform: [
         {
           translateX: current.progress.interpolate({
             inputRange: ranges.inputRange,
             outputRange: ranges.translateX,
+            extrapolate: "clamp",
           }),
         },
         {
           scale: current.progress.interpolate({
             inputRange: ranges.inputRange,
             outputRange: ranges.scale,
+            extrapolate: "clamp",
           }),
         },
       ],

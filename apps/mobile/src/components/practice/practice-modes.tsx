@@ -12,16 +12,25 @@
  * exam-like: navigation between questions, gabarito only in the
  * result. Attempts persist through the Stage 5 machinery.
  */
-import { usePathname } from "expo-router";
+import { useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Animated,
+  Easing,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text } from "../app-text";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
 
 import { isAnnulledQuestion, type Attempt, type Question } from "@study-platform/core";
 import { formatPercent } from "@study-platform/i18n";
-import { goStudyBrand } from "@study-platform/theme";
+import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 
 import { resultCelebration } from "../../celebration-logic";
 import {
@@ -71,9 +80,9 @@ import {
 } from "../../services/learning-service";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
-import { useUiStore } from "../../store/ui-store";
+import { useUiStore, type QuestionChrome } from "../../store/ui-store";
 import { usePreservedState } from "../../store/use-preserved-state";
-import { useLowEndMode, useTheme } from "../../theme-context";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
 import { isLowEndModeActive } from "../../services/device-profile-service";
 import { AccordionChevron, AccordionReveal } from "../accordion";
@@ -99,6 +108,7 @@ import {
   NoticeSlot,
   QuestionChips,
   QuestionMeta,
+  TextField,
   useLearningStyles,
 } from "../learning/shared";
 import { ListRow } from "../list-row";
@@ -151,6 +161,19 @@ import {
 } from "../../session/session-viva-logic";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
+import { Segmented } from "../segmented";
+import { GlassSurface } from "../glass-surface";
+import { accentBadge } from "../ui-rhythm";
+import {
+  CHALLENGE_MIN_HARD,
+  FIXATION_SESSION_SIZE,
+  SIMULADO_MIN_QUESTIONS,
+  orderSetupTiles,
+  recommendedChallengeTopicId,
+  recommendedFixationSubjectId,
+  recommendedSimuladoTrackId,
+  setupGridWindow,
+} from "../../practice/practice-setup-logic";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
 import { OfflinePackCard } from "./offline-pack-card";
@@ -277,6 +300,50 @@ interface PracticeModesProps {
       }
     | null
     | undefined;
+}
+
+/**
+ * Owns the pinned Screen footer (session Responder / setup summary
+ * bar) for exactly as long as this surface is focused. Tabs stay
+ * mounted under freezeOnBlur, so applying chrome on mount and
+ * clearing only on unmount leaked the setup bar onto other
+ * screens when Gabriel switched tabs with a setup open
+ * (2026-12-28). Focus applies (and re-applies on return, in case
+ * the root backstop cleared it while away); blur/unmount clears
+ * only if the store still holds this owner's chrome, so a setup
+ * handing over to a session never clears the session's pill.
+ */
+function useOwnedQuestionChrome(chrome: QuestionChrome) {
+  const setQuestionChrome = useUiStore((state) => state.setQuestionChrome);
+  const [focused, setFocused] = useState(false);
+  const chromeRef = useRef(chrome);
+  chromeRef.current = chrome;
+  const ownedRef = useRef<QuestionChrome | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      ownedRef.current = chromeRef.current;
+      setQuestionChrome(chromeRef.current);
+      return () => setFocused(false);
+    }, [setQuestionChrome]),
+  );
+  useEffect(() => {
+    if (!focused) return;
+    ownedRef.current = chrome;
+    setQuestionChrome(chrome);
+  }, [chrome, focused, setQuestionChrome]);
+  // Layout effect: blur/unmount cleanup must land synchronously,
+  // before the next screen paints — a passive cleanup can trail
+  // a frame behind and flash the bar on the incoming screen.
+  useLayoutEffect(() => {
+    if (!focused) return;
+    return () => {
+      if (ownedRef.current && useUiStore.getState().questionChrome === ownedRef.current) {
+        setQuestionChrome(null);
+      }
+      ownedRef.current = null;
+    };
+  }, [focused, setQuestionChrome]);
 }
 
 export function PracticeModes({
@@ -928,7 +995,258 @@ function moduleSubtitle(subjectName: string, meta: string): string {
   return subjectName + " · " + meta;
 }
 
-/* Setup (only the choice Gabriel specified per mode) ----------------------- */
+/* Setup B (Gabriel chose it 2026-12-28): grade de matérias -------
+   The hub is the new generation; the setup behind it was still
+   the 0.1 form (every subject as a giant row in one card, no
+   pre-selection, Começar after the whole list). B follows the
+   tab language instead: direct question, search, 2-column grid
+   of colorful tiles (Estudar/Provas anteriores geometry) with
+   the recommended choice pre-selected and checked, thin choices
+   last with an honest count, "ver todas" for the long tail, and
+   the summary bar pinned above the island by the Screen shell
+   (questionChrome footer) so starting is always one tap.
+   Desafie-se keeps subject chips above its module grid plus a
+   5/10 segmented; Simulado grids the tracks (vestibulinhos
+   behind "ver todas" unless chosen/searched) and folds count /
+   language / essay / prediction into "Ajustar". Mode recipes,
+   official/unseen-first draws and hidden answers are untouched. */
+
+const SETUP_SEARCH_TEST_ID = "practice-setup-search";
+
+function setupAreas(theme: ReturnType<typeof useTheme>): AreaTokens[] {
+  return [
+    theme.areas.practice,
+    theme.areas.study,
+    theme.areas.settings,
+    theme.areas.planning,
+    theme.areas.ai,
+    theme.areas.home,
+  ];
+}
+
+function chunkPairs<T>(items: readonly T[]): T[][] {
+  const rows: T[][] = [];
+  for (let index = 0; index < items.length; index += 2) {
+    rows.push(items.slice(index, index + 2));
+  }
+  return rows;
+}
+
+function SetupTile({
+  area,
+  icon,
+  title,
+  meta,
+  selected,
+  recommended,
+  testID,
+  onPress,
+}: {
+  area: AreaTokens;
+  icon: IconName;
+  title: string;
+  meta: string;
+  selected: boolean;
+  recommended: boolean;
+  testID?: string | undefined;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const lowEnd = useLowEndMode();
+  const press = usePressMotion({ haptic: "selection" });
+  const badge = accentBadge(theme, area.accent);
+  const titleColor = selected ? area.onContainer : theme.colors.onSurface;
+  const metaColor = selected ? area.onContainerMuted : theme.colors.onSurfaceMuted;
+  const content = (
+    <View style={setupStyles.tileContent}>
+      <View style={setupStyles.tileTop}>
+        {theme.effects.gradientEnabled && !selected ? (
+          <LinearGradient
+            colors={
+              lowEnd ? [area.container, area.container] : [area.gradient[0], area.gradient[1]]
+            }
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={setupStyles.tileBadge}
+          >
+            <Icon name={icon} size={20} color={area.onContainer} />
+          </LinearGradient>
+        ) : (
+          <View
+            style={[
+              setupStyles.tileBadge,
+              selected
+                ? {
+                    backgroundColor: area.glassSurface,
+                    borderWidth: theme.effects.glassBorderWidth,
+                    borderColor: area.glassBorder,
+                  }
+                : {
+                    backgroundColor: badge.backgroundColor,
+                    borderWidth: 1,
+                    borderColor: badge.borderColor,
+                  },
+            ]}
+          >
+            <Icon name={icon} size={20} color={selected ? area.onContainer : area.accent} />
+          </View>
+        )}
+        {selected ? (
+          <View
+            style={[setupStyles.tileCheck, { backgroundColor: area.onContainer }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Icon name="check" size={16} color={area.container} />
+          </View>
+        ) : recommended ? (
+          <Text
+            style={[
+              setupStyles.tileRecommended,
+              { color: area.accent, fontSize: typography.caption },
+            ]}
+          >
+            {t("practice.modes.setupRecommended")}
+          </Text>
+        ) : null}
+      </View>
+      <View style={setupStyles.tileTexts}>
+        <Text
+          numberOfLines={2}
+          style={[
+            setupStyles.tileTitle,
+            {
+              color: titleColor,
+              fontSize: typography.label + 2,
+              lineHeight: (typography.label + 2) * 1.2,
+            },
+          ]}
+        >
+          {title}
+        </Text>
+        <Text
+          numberOfLines={2}
+          style={[
+            setupStyles.tileMeta,
+            {
+              color: metaColor,
+              fontSize: typography.caption,
+              lineHeight: typography.caption * typography.lineHeightMultiplier,
+            },
+          ]}
+        >
+          {meta}
+        </Text>
+      </View>
+    </View>
+  );
+  return (
+    <Pressable
+      {...press.handlers}
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected }}
+      accessibilityLabel={[title, meta, recommended ? t("practice.modes.setupRecommended") : null]
+        .filter(Boolean)
+        .join(". ")}
+      style={setupStyles.tilePressable}
+    >
+      <Animated.View style={[{ flex: 1 }, press.style]}>
+        {selected ? (
+          <LinearGradient
+            colors={
+              theme.effects.gradientEnabled && !lowEnd
+                ? [area.gradient[0], area.gradient[1]]
+                : [area.container, area.container]
+            }
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              setupStyles.tileSurface,
+              {
+                borderRadius: theme.shape.card,
+                borderCurve: theme.effects.cornerCurve,
+                borderWidth: theme.effects.cardBorderWidth,
+                borderColor: theme.effects.translucent
+                  ? theme.colors.glassBorder
+                  : theme.colors.outlineVariant,
+              },
+            ]}
+          >
+            {content}
+          </LinearGradient>
+        ) : (
+          <GlassSurface
+            style={{
+              ...setupStyles.tileSurface,
+              borderRadius: theme.shape.card,
+              borderCurve: theme.effects.cornerCurve,
+              borderWidth: theme.effects.cardBorderWidth,
+              borderColor: theme.effects.translucent
+                ? theme.colors.glassBorder
+                : theme.colors.outlineVariant,
+              backgroundColor: theme.colors.surfaceContainerLow,
+            }}
+          >
+            {content}
+          </GlassSurface>
+        )}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+const setupStyles = StyleSheet.create({
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  modeLabel: { fontWeight: "700" },
+  question: { fontWeight: "800" },
+  grid: { gap: 12 },
+  gridRow: { flexDirection: "row", gap: 12 },
+  tilePressable: { flex: 1, minWidth: 0, minHeight: 118 },
+  tileSurface: { flex: 1, minHeight: 118, overflow: "hidden" },
+  tileContent: {
+    flex: 1,
+    padding: 14,
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  tileTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  tileBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  tileCheck: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  tileRecommended: { fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6 },
+  tileTexts: { gap: 3, minWidth: 0 },
+  tileTitle: { fontWeight: "800" },
+  tileMeta: { fontWeight: "500", fontVariant: ["tabular-nums"] },
+  chipScroll: { flexDirection: "row", gap: 8, paddingVertical: 4 },
+  seeAllWrap: { alignItems: "center" },
+});
 
 function ModeSetup({
   mode,
@@ -944,17 +1262,80 @@ function ModeSetup({
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
+  const typography = useTypography();
   const locale = useUiStore((state) => state.locale);
+  const pathname = usePathname();
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+
+  // Attempts carry no subject/topic: resolve both through the
+  // question they answered (local bank rows only — a seed question
+  // answered once is banked by then).
+  const attemptFacts = useMemo(() => {
+    const questionById = new Map(modesData.practice.questions.map((q) => [q.id, q]));
+    return modesData.practice.attempts.flatMap((attempt) => {
+      const question = questionById.get(attempt.questionId);
+      return question
+        ? [
+            {
+              subjectId: question.subjectId,
+              topicId: question.topicId,
+              answeredAt: attempt.answeredAt,
+            },
+          ]
+        : [];
+    });
+  }, [modesData]);
+  const recommendedSubjectId = useMemo(
+    () =>
+      recommendedFixationSubjectId(
+        modesData.practice.subjects,
+        modesData.subjectQuestionCounts,
+        attemptFacts,
+      ),
+    [modesData, attemptFacts],
+  );
+  const recommendedTopicId = useMemo(
+    () =>
+      recommendedChallengeTopicId(
+        modesData.modules,
+        attemptFacts,
+        new Map(modesData.practice.topics.map((topic) => [topic.id, topic.parentTopicId])),
+      ),
+    [modesData, attemptFacts],
+  );
+  const recommendedTrackId = useMemo(
+    () =>
+      recommendedSimuladoTrackId(
+        modesData.tracks.map((entry) => ({
+          id: entry.track.id,
+          group: entry.track.group ?? "",
+        })),
+        modesData.goalTrackId,
+      ),
+    [modesData],
+  );
+
   const [subjectId, setSubjectId] = usePreservedState<string | null>(
     `modeSetup:${mode}:subjectId`,
-    null,
+    () => recommendedSubjectId,
   );
   const [moduleSubjectId, setModuleSubjectId] = usePreservedState<string | null>(
     `modeSetup:${mode}:moduleSubjectId`,
-    () => modesData.modules[0]?.subjectId ?? null,
+    () =>
+      modesData.modules.find((module) => module.topicId === recommendedTopicId)?.subjectId ??
+      modesData.modules[0]?.subjectId ??
+      null,
   );
-  const [topicId, setTopicId] = usePreservedState<string | null>(`modeSetup:${mode}:topicId`, null);
-  const [trackId, setTrackId] = usePreservedState<string | null>(`modeSetup:${mode}:trackId`, null);
+  const [topicId, setTopicId] = usePreservedState<string | null>(
+    `modeSetup:${mode}:topicId`,
+    () => recommendedTopicId,
+  );
+  const [trackId, setTrackId] = usePreservedState<string | null>(
+    `modeSetup:${mode}:trackId`,
+    () => recommendedTrackId,
+  );
   const [challengeCount, setChallengeCount] = usePreservedState(
     `modeSetup:${mode}:challengeCount`,
     "5",
@@ -982,255 +1363,549 @@ function ModeSetup({
     return true;
   });
 
-  const area =
-    mode === "fixation"
-      ? theme.areas.study
-      : mode === "challenge"
-        ? theme.areas.planning
-        : theme.areas.ai;
+  const areas = setupAreas(theme);
+  const areaOf = (index: number) => areas[index % areas.length] ?? theme.areas.study;
+
+  // A preserved choice from an older profile state may point at a
+  // subject/module/track that no longer exists: fall back to the
+  // recommendation instead of opening with nothing selected.
+  const effectiveSubjectId = modesData.practice.subjects.some((s) => s.id === subjectId)
+    ? subjectId
+    : recommendedSubjectId;
+  const effectiveTopicId = modesData.modules.some((m) => m.topicId === topicId)
+    ? topicId
+    : recommendedTopicId;
+  const moduleSubjects = modesData.practice.subjects.filter((subject) =>
+    modesData.modules.some((module) => module.subjectId === subject.id),
+  );
+  const effectiveModuleSubjectId = moduleSubjects.some((s) => s.id === moduleSubjectId)
+    ? moduleSubjectId
+    : (modesData.modules.find((m) => m.topicId === effectiveTopicId)?.subjectId ??
+      moduleSubjects[0]?.id ??
+      null);
+  const effectiveTrackId = modesData.tracks.some((entry) => entry.track.id === trackId)
+    ? trackId
+    : recommendedTrackId;
+
+  const selectedSubject = modesData.practice.subjects.find((s) => s.id === effectiveSubjectId);
+  const selectedModule = modesData.modules.find((m) => m.topicId === effectiveTopicId);
+  const selectedTrack = modesData.tracks.find((entry) => entry.track.id === effectiveTrackId);
+  const institution = institutionForTrack(effectiveTrackId);
+
   const title =
     mode === "fixation"
       ? t("practice.modes.fixationTitle")
       : mode === "challenge"
         ? t("practice.modes.challengeTitle")
         : t("practice.modes.simuladoTitle");
-  const note =
+  const question =
     mode === "fixation"
-      ? t("practice.modes.fixationFeedbackNote")
+      ? t("practice.modes.setupFixationQuestion")
       : mode === "challenge"
-        ? t("practice.modes.challengeFeedbackNote")
-        : t("practice.modes.simuladoFeedbackNote");
+        ? t("practice.modes.setupChallengeQuestion")
+        : t("practice.modes.setupSimuladoQuestion");
+  const recipe =
+    mode === "fixation"
+      ? t("practice.modes.setupFixationRecipe")
+      : mode === "challenge"
+        ? t("practice.modes.setupChallengeRecipe")
+        : t("practice.modes.setupSimuladoRecipe");
 
   const canStart =
     mode === "fixation"
-      ? subjectId !== null
+      ? effectiveSubjectId !== null
       : mode === "challenge"
-        ? topicId !== null
-        : trackId !== null;
-  const selectedTrack = modesData.tracks.find((entry) => entry.track.id === trackId);
-  const institution = institutionForTrack(trackId);
+        ? effectiveTopicId !== null
+        : effectiveTrackId !== null;
+  const summaryTitle =
+    mode === "fixation"
+      ? (selectedSubject?.name ?? title)
+      : mode === "challenge"
+        ? (selectedModule?.topicName ?? title)
+        : selectedTrack
+          ? catalogName(selectedTrack.track.name, locale)
+          : title;
+  const summarySubtitle =
+    mode === "fixation"
+      ? t("practice.modes.setupSummaryFixation")
+      : mode === "challenge"
+        ? t("practice.modes.setupSummaryChallenge", {
+            count: Number(challengeCount),
+            time: challengeCount === "10" ? "1h20" : "40 min",
+          })
+        : institution
+          ? vestibulinhoFormatLine(institution, t)
+          : t("practice.modes.setupSummarySimulado", { count: Number(simuladoCount) });
 
-  return (
-    <View style={styles.sections}>
-      <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
-      <Card area={area} decorativeIcon={MODE_ICONS[mode]}>
-        <GlassIconTile area={area} icon={MODE_ICONS[mode]} />
-        <Text style={[styles.heading, { color: area.onContainer }]} accessibilityRole="header">
-          {title}
-        </Text>
-        <Text style={[styles.body, { color: area.onContainerMuted }]}>{note}</Text>
-      </Card>
+  const startSelected = () => {
+    if (mode === "fixation" && effectiveSubjectId) onStart({ subjectId: effectiveSubjectId });
+    else if (mode === "challenge" && effectiveTopicId)
+      onStart({ topicId: effectiveTopicId, count: Number(challengeCount) });
+    else if (mode === "simulado" && effectiveTrackId)
+      onStart({
+        trackId: effectiveTrackId,
+        count: institution ? institution.format.questions : Number(simuladoCount),
+        language: language === "espanhol" ? "espanhol" : "ingles",
+        includeEssay: includeEssay === "yes",
+        predictedCorrect:
+          predictionPercent === "skip"
+            ? null
+            : Math.round(
+                ((institution ? institution.format.questions : Number(simuladoCount)) *
+                  Number(predictionPercent)) /
+                  100,
+              ),
+      });
+  };
+  const startRef = useRef(startSelected);
+  startRef.current = startSelected;
 
-      {mode === "fixation" ? (
-        <Card>
-          <SectionHeader title={t("practice.modes.fixationPickSubject")} />
-          {modesData.practice.subjects.map((subject, subjectIndex) => (
-            <ListRow
-              key={subject.id}
-              icon={profileSubjectIcon(subject)}
-              label={subject.name}
-              subtitle={t("practice.modes.fixationMeta", {
-                count: modesData.subjectQuestionCounts[subject.id] ?? 0,
+  // Fixed summary bar above the island (Screen shell footer slot,
+  // same pin as the session Responder; island untouched). The
+  // header stays: this is a setup, not a running question.
+  // Focus-owned: switching tabs with the setup open must not
+  // carry the bar onto other screens.
+  const setupChrome = useMemo<QuestionChrome>(
+    () => ({
+      pathname,
+      hideHeader: false,
+      footer: {
+        label: t("practice.modes.setupStartNamed", { name: summaryTitle }),
+        actionLabel: t("practice.modes.setupStart"),
+        summaryTitle,
+        summarySubtitle,
+        busy: false,
+        disabled: !canStart,
+        testID: "practice-mode-start",
+        onPress: () => startRef.current(),
+      },
+    }),
+    [pathname, summaryTitle, summarySubtitle, canStart, t],
+  );
+  useOwnedQuestionChrome(setupChrome);
+
+  const seeAllButton = (label: string) => (
+    <View style={setupStyles.seeAllWrap}>
+      <AppButton
+        label={expanded ? t("practice.modes.setupSeeLess") : label}
+        icon={expanded ? "chevron-up" : "chevron-down"}
+        variant="tonal"
+        onPress={() => setExpanded((open) => !open)}
+      />
+    </View>
+  );
+
+  const fixationGrid = () => {
+    const ordered = orderSetupTiles(modesData.practice.subjects, {
+      idOf: (subject) => subject.id,
+      countOf: (subject) => modesData.subjectQuestionCounts[subject.id] ?? 0,
+      thinBelow: FIXATION_SESSION_SIZE,
+      firstId: recommendedSubjectId,
+    });
+    const window = setupGridWindow(ordered, {
+      search,
+      expanded,
+      selectedId: effectiveSubjectId,
+      idOf: (subject) => subject.id,
+      searchTextOf: (subject) => subject.name,
+    });
+    if (window.searching && window.matchCount === 0) {
+      return (
+        <EmptyState
+          icon="magnify"
+          title={t("practice.modes.setupNoResultsSubject")}
+          body={t("practice.modes.setupNoResultsBody")}
+        />
+      );
+    }
+    return (
+      <>
+        <View style={setupStyles.grid} accessibilityRole="radiogroup">
+          {chunkPairs(window.visible).map((row) => (
+            <View key={row.map((subject) => subject.id).join(":")} style={setupStyles.gridRow}>
+              {row.map((subject) => {
+                const count = modesData.subjectQuestionCounts[subject.id] ?? 0;
+                const meta = [
+                  t("practice.modes.fixationMeta", { count }),
+                  count < FIXATION_SESSION_SIZE ? t("practice.modes.setupThin") : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <SetupTile
+                    key={subject.id}
+                    area={areaOf(modesData.practice.subjects.indexOf(subject))}
+                    icon={profileSubjectIcon(subject)}
+                    title={subject.name}
+                    meta={meta}
+                    selected={effectiveSubjectId === subject.id}
+                    recommended={recommendedSubjectId === subject.id}
+                    testID={"fixation-subject-" + modesData.practice.subjects.indexOf(subject)}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setSubjectId(subject.id);
+                    }}
+                  />
+                );
               })}
-              selected={subjectId === subject.id}
-              onPress={() => setSubjectId(subject.id)}
-              testID={"fixation-subject-" + subjectIndex}
-            />
+              {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
+            </View>
           ))}
-        </Card>
-      ) : null}
+        </View>
+        {window.hiddenCount > 0 || (expanded && !window.searching && window.matchCount > 6)
+          ? seeAllButton(t("practice.modes.setupSeeAllSubjects"))
+          : null}
+      </>
+    );
+  };
 
-      {mode === "challenge" ? (
-        <>
-          <Card>
-            <SectionHeader title={t("practice.modes.challengePickModule")} />
-            <ChipRow
-              label={t("practice.modes.fixationPickSubject")}
-              options={modesData.practice.subjects
-                .filter((subject) =>
-                  modesData.modules.some((module) => module.subjectId === subject.id),
-                )
-                .map((subject) => ({
-                  value: subject.id,
-                  label: subject.name,
-                  icon: profileSubjectIcon(subject),
-                }))}
-              selected={moduleSubjectId}
-              onSelect={(value) => {
-                setModuleSubjectId(value);
-                setTopicId(null);
-              }}
-            />
-            {modesData.modules
-              .filter((module) => module.subjectId === moduleSubjectId)
-              .map((module) => (
-                <ListRow
-                  key={module.topicId}
-                  icon={profileModuleIcon(module.subjectName, module.topicName)}
-                  label={module.topicName}
-                  subtitle={moduleSubtitle(
-                    module.subjectName,
-                    t("practice.modes.challengeMeta", { count: module.hardCount }),
-                  )}
-                  selected={topicId === module.topicId}
-                  onPress={() => setTopicId(module.topicId)}
-                />
+  const challengeGrid = () => {
+    const subjectModules = orderSetupTiles(
+      modesData.modules.filter((module) => module.subjectId === effectiveModuleSubjectId),
+      {
+        idOf: (module) => module.topicId,
+        countOf: (module) => module.hardCount,
+        thinBelow: CHALLENGE_MIN_HARD,
+        firstId: recommendedTopicId,
+      },
+    );
+    const window = setupGridWindow(subjectModules, {
+      search,
+      expanded,
+      selectedId: effectiveTopicId,
+      idOf: (module) => module.topicId,
+      searchTextOf: (module) => `${module.topicName} ${module.subjectName}`,
+    });
+    return (
+      <>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={setupStyles.chipScroll} accessibilityRole="radiogroup">
+            {moduleSubjects.map((subject, index) => (
+              <Chip
+                key={subject.id}
+                label={subject.name}
+                icon={profileSubjectIcon(subject)}
+                selected={effectiveModuleSubjectId === subject.id}
+                accessibilityRole="radio"
+                position={{ index, total: moduleSubjects.length }}
+                onPress={() => {
+                  setModuleSubjectId(subject.id);
+                  setSearch("");
+                  setExpanded(false);
+                  // Automation-first: switching subject pre-selects
+                  // its first viable module, never a dead Começar.
+                  const next = orderSetupTiles(
+                    modesData.modules.filter((module) => module.subjectId === subject.id),
+                    {
+                      idOf: (module) => module.topicId,
+                      countOf: (module) => module.hardCount,
+                      thinBelow: CHALLENGE_MIN_HARD,
+                      firstId: null,
+                    },
+                  )[0];
+                  if (next) setTopicId(next.topicId);
+                }}
+              />
+            ))}
+          </View>
+        </ScrollView>
+        {window.searching && window.matchCount === 0 ? (
+          <EmptyState
+            icon="magnify"
+            title={t("practice.modes.setupNoResultsModule")}
+            body={t("practice.modes.setupNoResultsBody")}
+          />
+        ) : (
+          <>
+            <View style={setupStyles.grid} accessibilityRole="radiogroup">
+              {chunkPairs(window.visible).map((row) => (
+                <View
+                  key={row.map((module) => module.topicId).join(":")}
+                  style={setupStyles.gridRow}
+                >
+                  {row.map((module) => {
+                    const meta = [
+                      moduleSubtitle(
+                        module.subjectName,
+                        t("practice.modes.challengeMeta", { count: module.hardCount }),
+                      ),
+                      module.hardCount < CHALLENGE_MIN_HARD ? t("practice.modes.setupThin") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <SetupTile
+                        key={module.topicId}
+                        area={areaOf(modesData.modules.indexOf(module))}
+                        icon={profileModuleIcon(module.subjectName, module.topicName)}
+                        title={module.topicName}
+                        meta={meta}
+                        selected={effectiveTopicId === module.topicId}
+                        recommended={recommendedTopicId === module.topicId}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          setTopicId(module.topicId);
+                        }}
+                      />
+                    );
+                  })}
+                  {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
+                </View>
               ))}
-          </Card>
-          <Card>
-            <ChipRow
-              label={t("practice.modes.challengeCount")}
-              options={[
-                { value: "5", label: t("practice.modes.challengeOption5") },
-                { value: "10", label: t("practice.modes.challengeOption10") },
-              ]}
-              selected={challengeCount}
-              onSelect={setChallengeCount}
-            />
-          </Card>
-        </>
-      ) : null}
+            </View>
+            {window.hiddenCount > 0 || (expanded && !window.searching && window.matchCount > 6)
+              ? seeAllButton(t("practice.modes.setupSeeAllModules"))
+              : null}
+          </>
+        )}
+        <View style={styles.actions}>
+          <Text style={styles.label}>{t("practice.modes.challengeCount")}</Text>
+          <Segmented
+            accessibilityLabel={t("practice.modes.challengeCount")}
+            options={[
+              { value: "5", label: t("practice.modes.challengeOption5") },
+              { value: "10", label: t("practice.modes.challengeOption10") },
+            ]}
+            value={challengeCount}
+            onChange={setChallengeCount}
+          />
+        </View>
+      </>
+    );
+  };
 
-      {mode === "simulado" ? (
-        <>
-          <Card>
-            <SectionHeader title={t("practice.modes.simuladoPickTrack")} />
-            {modesData.tracks
-              .filter((entry) => entry.track.group !== "vestibulinhos")
-              .map((entry, trackIndex) => (
-                <ListRow
-                  key={entry.track.id}
-                  icon={entry.track.icon}
-                  label={catalogName(entry.track.name, locale)}
-                  subtitle={t("practice.modes.simuladoMeta", { count: entry.questionCount })}
-                  selected={trackId === entry.track.id}
-                  onPress={() => setTrackId(entry.track.id)}
-                  testID={"simulado-track-" + trackIndex}
-                />
-              ))}
+  const trackTile = (entry: (typeof modesData.tracks)[number]) => {
+    const entryInstitution = institutionForTrack(entry.track.id);
+    const meta = entryInstitution
+      ? vestibulinhoFormatLine(entryInstitution, t)
+      : [
+          t("practice.modes.simuladoMeta", { count: entry.questionCount }),
+          entry.questionCount < SIMULADO_MIN_QUESTIONS ? t("practice.modes.setupThin") : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+    return (
+      <SetupTile
+        key={entry.track.id}
+        area={areaOf(modesData.tracks.indexOf(entry))}
+        icon={entry.track.icon}
+        title={catalogName(entry.track.name, locale)}
+        meta={meta}
+        selected={effectiveTrackId === entry.track.id}
+        recommended={recommendedTrackId === entry.track.id}
+        testID={"simulado-track-" + modesData.tracks.indexOf(entry)}
+        onPress={() => {
+          Keyboard.dismiss();
+          setTrackId(entry.track.id);
+        }}
+      />
+    );
+  };
+
+  const simuladoGrid = () => {
+    const regular = orderSetupTiles(
+      modesData.tracks.filter((entry) => entry.track.group !== "vestibulinhos"),
+      {
+        idOf: (entry) => entry.track.id,
+        countOf: (entry) => entry.questionCount,
+        thinBelow: SIMULADO_MIN_QUESTIONS,
+        firstId: recommendedTrackId,
+      },
+    );
+    const vestibulinhos = orderSetupTiles(
+      modesData.tracks.filter((entry) => entry.track.group === "vestibulinhos"),
+      {
+        idOf: (entry) => entry.track.id,
+        countOf: (entry) => entry.questionCount,
+        thinBelow: SIMULADO_MIN_QUESTIONS,
+        firstId: recommendedTrackId,
+      },
+    );
+    const searchTextOf = (entry: (typeof modesData.tracks)[number]) =>
+      catalogName(entry.track.name, locale);
+    const regularWindow = setupGridWindow(regular, {
+      search,
+      expanded: true,
+      selectedId: effectiveTrackId,
+      idOf: (entry) => entry.track.id,
+      searchTextOf,
+    });
+    const vestibulinhoWindow = setupGridWindow(vestibulinhos, {
+      search,
+      expanded: true,
+      selectedId: effectiveTrackId,
+      idOf: (entry) => entry.track.id,
+      searchTextOf,
+    });
+    const searching = regularWindow.searching;
+    const showVestibulinhos =
+      searching || expanded || vestibulinhos.some((entry) => entry.track.id === effectiveTrackId);
+    if (searching && regularWindow.matchCount + vestibulinhoWindow.matchCount === 0) {
+      return (
+        <EmptyState
+          icon="magnify"
+          title={t("practice.modes.setupNoResultsTrack")}
+          body={t("practice.modes.setupNoResultsBody")}
+        />
+      );
+    }
+    const gridOf = (entries: typeof regular) => (
+      <View style={setupStyles.grid} accessibilityRole="radiogroup">
+        {chunkPairs(entries).map((row) => (
+          <View key={row.map((entry) => entry.track.id).join(":")} style={setupStyles.gridRow}>
+            {row.map(trackTile)}
+            {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
+          </View>
+        ))}
+      </View>
+    );
+    return (
+      <>
+        {regularWindow.visible.length > 0 ? gridOf(regularWindow.visible) : null}
+        {showVestibulinhos && vestibulinhoWindow.visible.length > 0 ? (
+          <>
             <SectionHeader
               title={t("vestibulinho.sectionTitle")}
               icon="school-outline"
               subtitle={t("vestibulinho.sectionSubtitle")}
             />
-            {modesData.tracks
-              .filter((entry) => entry.track.group === "vestibulinhos")
-              .map((entry) => {
-                const entryInstitution = institutionForTrack(entry.track.id);
-                return (
-                  <ListRow
-                    key={entry.track.id}
-                    icon={entry.track.icon}
-                    label={catalogName(entry.track.name, locale)}
-                    subtitle={
-                      entryInstitution
-                        ? vestibulinhoFormatLine(entryInstitution, t)
-                        : t("practice.modes.simuladoMeta", { count: entry.questionCount })
-                    }
-                    selected={trackId === entry.track.id}
-                    onPress={() => setTrackId(entry.track.id)}
-                  />
-                );
-              })}
-            {selectedTrack && selectedTrack.missingSubjectNames.length > 0 ? (
-              <Notice
-                tone="warning"
-                icon="information-outline"
-                text={t("practice.modes.simuladoMissing", {
-                  names: selectedTrack.missingSubjectNames.join(", "),
-                })}
-              />
-            ) : null}
-          </Card>
-          {institution ? <VestibulinhoCard institution={institution} /> : null}
-          {!institution ? (
+            {gridOf(vestibulinhoWindow.visible)}
+          </>
+        ) : null}
+        {!searching &&
+        vestibulinhos.length > 0 &&
+        !vestibulinhos.some((entry) => entry.track.id === effectiveTrackId)
+          ? seeAllButton(t("practice.modes.setupSeeAllTracks"))
+          : null}
+        {selectedTrack && selectedTrack.missingSubjectNames.length > 0 ? (
+          <Notice
+            tone="warning"
+            icon="information-outline"
+            text={t("practice.modes.simuladoMissing", {
+              names: selectedTrack.missingSubjectNames.join(", "),
+            })}
+          />
+        ) : null}
+        {institution ? <VestibulinhoCard institution={institution} /> : null}
+        <View style={styles.actions}>
+          <AppButton
+            label={t("practice.modes.setupAdjust")}
+            icon="chevron-down"
+            expanded={adjustOpen}
+            variant="tonal"
+            onPress={() => setAdjustOpen((open) => !open)}
+          />
+          <AccordionReveal expanded={adjustOpen} spacing={theme.spacing.md}>
             <Card>
-              <ChipRow
-                label={t("practice.modes.simuladoCount")}
-                options={["40", "50", "60"].map((value) => ({
-                  value,
-                  label: t("practice.modes.simuladoOption", { count: Number(value) }),
-                }))}
-                selected={simuladoCount}
-                onSelect={setSimuladoCount}
+              {!institution ? (
+                <>
+                  <ChipRow
+                    label={t("practice.modes.simuladoCount")}
+                    options={["40", "50", "60"].map((value) => ({
+                      value,
+                      label: t("practice.modes.simuladoOption", { count: Number(value) }),
+                    }))}
+                    selected={simuladoCount}
+                    onSelect={setSimuladoCount}
+                  />
+                  <ChipRow
+                    label={t("content.languageChoice")}
+                    options={[
+                      { value: "ingles", label: t("content.languageIngles") },
+                      { value: "espanhol", label: t("content.languageEspanhol") },
+                    ]}
+                    selected={language}
+                    onSelect={setLanguage}
+                  />
+                  <ChipRow
+                    label={t("content.simuladoEssay")}
+                    options={[
+                      { value: "yes", label: t("content.simuladoEssayYes") },
+                      { value: "no", label: t("content.simuladoEssayNo") },
+                    ]}
+                    selected={includeEssay}
+                    onSelect={setIncludeEssay}
+                  />
+                </>
+              ) : null}
+              <SectionHeader
+                title={t("learningLoops.calibration.predictTitle")}
+                icon="target"
+                subtitle={t("learningLoops.calibration.predictPrompt")}
               />
               <ChipRow
-                label={t("content.languageChoice")}
                 options={[
-                  { value: "ingles", label: t("content.languageIngles") },
-                  { value: "espanhol", label: t("content.languageEspanhol") },
+                  { value: "skip", label: t("learningLoops.calibration.predictSkip") },
+                  ...["40", "60", "80"].map((value) => {
+                    const total = institution
+                      ? institution.format.questions
+                      : Number(simuladoCount);
+                    return {
+                      value,
+                      label: t("learningLoops.calibration.predictOption", {
+                        count: Math.round((total * Number(value)) / 100),
+                        total,
+                      }),
+                    };
+                  }),
                 ]}
-                selected={language}
-                onSelect={setLanguage}
-              />
-              <ChipRow
-                label={t("content.simuladoEssay")}
-                options={[
-                  { value: "yes", label: t("content.simuladoEssayYes") },
-                  { value: "no", label: t("content.simuladoEssayNo") },
-                ]}
-                selected={includeEssay}
-                onSelect={setIncludeEssay}
+                selected={predictionPercent}
+                onSelect={setPredictionPercent}
               />
             </Card>
-          ) : null}
-        </>
-      ) : null}
+          </AccordionReveal>
+        </View>
+      </>
+    );
+  };
 
-      {mode === "simulado" ? (
-        <Card>
-          <SectionHeader
-            title={t("learningLoops.calibration.predictTitle")}
-            icon="target"
-            subtitle={t("learningLoops.calibration.predictPrompt")}
-          />
-          <ChipRow
-            options={[
-              { value: "skip", label: t("learningLoops.calibration.predictSkip") },
-              ...["40", "60", "80"].map((value) => {
-                const total = institution ? institution.format.questions : Number(simuladoCount);
-                return {
-                  value,
-                  label: t("learningLoops.calibration.predictOption", {
-                    count: Math.round((total * Number(value)) / 100),
-                    total,
-                  }),
-                };
-              }),
-            ]}
-            selected={predictionPercent}
-            onSelect={setPredictionPercent}
-          />
-        </Card>
-      ) : null}
+  const searchPlaceholder =
+    mode === "fixation"
+      ? t("practice.modes.setupSearchSubject")
+      : mode === "challenge"
+        ? t("practice.modes.setupSearchModule")
+        : t("practice.modes.setupSearchTrack");
 
-      <AppButton
-        testID="practice-mode-start"
-        label={t("practice.modes.dailyStart")}
-        icon="play"
-        variant="primary"
-        disabled={!canStart}
-        onPress={() => {
-          if (mode === "fixation" && subjectId) onStart({ subjectId });
-          else if (mode === "challenge" && topicId)
-            onStart({ topicId, count: Number(challengeCount) });
-          else if (mode === "simulado" && trackId)
-            onStart({
-              trackId,
-              count: institution ? institution.format.questions : Number(simuladoCount),
-              language: language === "espanhol" ? "espanhol" : "ingles",
-              includeEssay: includeEssay === "yes",
-              predictedCorrect:
-                predictionPercent === "skip"
-                  ? null
-                  : Math.round(
-                      ((institution ? institution.format.questions : Number(simuladoCount)) *
-                        Number(predictionPercent)) /
-                        100,
-                    ),
-            });
-        }}
+  return (
+    <View style={styles.sections}>
+      <View style={setupStyles.topRow}>
+        <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
+        <Text
+          style={[
+            setupStyles.modeLabel,
+            { color: theme.colors.onSurfaceMuted, fontSize: typography.label },
+          ]}
+        >
+          {title}
+        </Text>
+      </View>
+      <View style={styles.actions}>
+        <Text
+          style={[
+            setupStyles.question,
+            {
+              color: theme.colors.onSurface,
+              fontSize: typography.title,
+              lineHeight: typography.title * typography.lineHeightMultiplier,
+            },
+          ]}
+          accessibilityRole="header"
+        >
+          {question}
+        </Text>
+        <Text style={styles.body}>{recipe}</Text>
+      </View>
+      <TextField
+        value={search}
+        onChangeText={setSearch}
+        placeholder={searchPlaceholder}
+        label={searchPlaceholder}
+        icon="magnify"
+        testID={SETUP_SEARCH_TEST_ID}
       />
+      {mode === "fixation" ? fixationGrid() : null}
+      {mode === "challenge" ? challengeGrid() : null}
+      {mode === "simulado" ? simuladoGrid() : null}
     </View>
   );
 }
@@ -1516,7 +2191,6 @@ function SessionView({
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const pathname = usePathname();
-  const setQuestionChrome = useUiStore((state) => state.setQuestionChrome);
   const immediate = feedbackTiming(session.mode) === "immediate";
 
   const [index, setIndex] = useState(resume?.index ?? 0);
@@ -2025,8 +2699,8 @@ function SessionView({
       void confirm();
     }
   };
-  useEffect(() => {
-    setQuestionChrome({
+  const sessionChrome = useMemo<QuestionChrome>(
+    () => ({
       pathname,
       hideHeader: !ladderActive,
       footer: footerVisible
@@ -2037,17 +2711,10 @@ function SessionView({
             onPress: () => footerHandlerRef.current(),
           }
         : null,
-    });
-  }, [
-    pathname,
-    ladderActive,
-    footerVisible,
-    footerLabel,
-    footerBusy,
-    footerDisabled,
-    setQuestionChrome,
-  ]);
-  useEffect(() => () => setQuestionChrome(null), [setQuestionChrome]);
+    }),
+    [pathname, ladderActive, footerVisible, footerLabel, footerBusy, footerDisabled],
+  );
+  useOwnedQuestionChrome(sessionChrome);
 
   // Next/previous/map jumps land on the new stem, not wherever the
   // previous question's confirm button left the scroll position.
