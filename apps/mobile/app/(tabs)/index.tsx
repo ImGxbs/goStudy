@@ -15,7 +15,15 @@ import { HeroCard } from "../../src/components/hero-card";
 import { Icon, type IconName } from "../../src/components/icon";
 import { useResumeSubtitle } from "../../src/components/refinement/home-cards";
 import { HomeDayHero, HomeNowCard } from "../../src/components/home-day-hero";
-import { planHomeDay, type HomeDayStepKind } from "../../src/home/home-day-logic";
+import {
+  planHomeDay,
+  shouldCelebrateHomeDay,
+  type HomeDayStepKind,
+} from "../../src/home/home-day-logic";
+import {
+  loadHomeDayCelebratedDateKey,
+  markHomeDayCelebrated,
+} from "../../src/home/home-day-celebration-service";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
 import { OnboardingCard } from "../../src/components/refinement/slice-c-cards";
 import { firstWinHomeMode, starterPackById } from "../../src/first-win/first-win-logic";
@@ -124,6 +132,12 @@ export default function HomeScreen() {
   // Home A+ "ajustar": pending-step order override for this visit
   // only; the app-mounted order returns on the next focus load.
   const [dayOrder, setDayOrder] = useState<HomeDayStepKind[] | null>(null);
+  // Pilot A: persisted "Seu dia celebrated today" date key.
+  // undefined = not loaded yet (never celebrate blind); null =
+  // loaded, never celebrated.
+  const [dayCelebratedDateKey, setDayCelebratedDateKey] = useState<string | null | undefined>(
+    undefined,
+  );
   // Android back closes the lesson player overlay first (the
   // Modal's onRequestClose does the same; this is idempotent).
   useBackHandler(
@@ -167,6 +181,7 @@ export default function HomeScreen() {
           continueResult,
           autoResult,
           refinementResult,
+          dayCelebratedResult,
         ] = await Promise.allSettled([
           listProfiles(),
           getContentCounts(),
@@ -176,6 +191,7 @@ export default function HomeScreen() {
           loadContinueWatching(),
           loadAutoTrackStatus(locale),
           loadRefinementData(),
+          loadHomeDayCelebratedDateKey(),
         ]);
         if (isStale()) return;
         if (profilesResult.status === "fulfilled") {
@@ -216,6 +232,9 @@ export default function HomeScreen() {
         if (continueResult.status === "fulfilled") setContinueEntry(continueResult.value);
         if (autoResult.status === "fulfilled") setAutoStatus(autoResult.value);
         if (refinementResult.status === "fulfilled") setRefinement(refinementResult.value);
+        if (dayCelebratedResult.status === "fulfilled") {
+          setDayCelebratedDateKey(dayCelebratedResult.value);
+        }
         setAssembling(isAssembling());
         // Progressive assembly resumes automatically on Home mount, in
         // the background; refresh what it may have added when it lands.
@@ -730,48 +749,6 @@ export default function HomeScreen() {
         // Home A+: resume/continue/all-done collapse into the
         // mounted day. All-done only when every real step is
         // done; otherwise the queue hero starts the next step.
-        if (dayPlan.allDone) {
-          return (
-            <HeroCard
-              area={theme.areas.practice}
-              icon="medal-outline"
-              eyebrow={t("declutter.dayEyebrow")}
-              title={t("declutter.dayAllDoneTitle")}
-              subtitle={t("declutter.dayAllDoneSubtitle")}
-              ctaLabel={t("declutter.dayAllDoneCta")}
-              onPress={openPracticeHub}
-              accessibilityLabel={[
-                t("declutter.dayAllDoneTitle"),
-                t("declutter.dayAllDoneSubtitle"),
-              ].join(". ")}
-            />
-          );
-        }
-        if (dayPlan.steps.length === 0 || !nextStepDay) {
-          return (
-            <HeroCard
-              area={theme.areas.practice}
-              icon="medal-outline"
-              title={t("declutter.allDoneTitle")}
-              subtitle={t("declutter.allDoneSubtitle")}
-              ctaLabel={t("declutter.allDoneCta")}
-              onPress={openPracticeHub}
-              accessibilityLabel={[
-                t("declutter.allDoneTitle"),
-                t("declutter.allDoneSubtitle"),
-              ].join(". ")}
-            />
-          );
-        }
-        const title =
-          dayPlan.doneCount > 0 ? t("declutter.dayTitleContinue") : t("declutter.dayTitle");
-        const pendingCount = orderedSteps.filter((step) => step.status === "pending").length;
-        const summaryLabel = [
-          t("declutter.dayPending", { count: pendingCount }),
-          dayPlan.doneCount > 0 ? t("declutter.dayDoneCount", { count: dayPlan.doneCount }) : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
         const dayStepTitle = (step: (typeof orderedSteps)[number]): string => {
           switch (step.kind) {
             case "resume":
@@ -812,8 +789,78 @@ export default function HomeScreen() {
               return "calendar-check-outline";
           }
         };
+        if (dayPlan.allDone) {
+          // Pilot A: the completed day stays the same queue hero
+          // (segments + checked steps visible) so the once-per-day
+          // completion motion can fill the last segment; title,
+          // subtitle and CTA are the previous all-done card's.
+          const todayKey = performance?.todayKey ?? "";
+          return (
+            <HomeDayHero
+              // Key flips pending(0) -> done(1) so the hero remounts
+              // and the completion motion starts from frame zero.
+              key={1}
+              eyebrow={t("declutter.dayEyebrow")}
+              title={t("declutter.dayAllDoneTitle")}
+              summaryLabel={t("declutter.dayAllDoneSubtitle")}
+              items={orderedSteps.map((step) => ({
+                key: step.kind,
+                label: dayStepTitle(step),
+                subtitle: dayStepSubtitle(step),
+                chipLabel: t("declutter.dayDoneChip"),
+                icon: dayStepIcon(step),
+                status: step.status,
+              }))}
+              ctaLabel={t("declutter.dayAllDoneCta")}
+              onPress={openPracticeHub}
+              accessibilityLabel={[
+                t("declutter.dayAllDoneTitle"),
+                t("declutter.dayAllDoneSubtitle"),
+              ].join(". ")}
+              celebrateCompletion={
+                dayCelebratedDateKey !== undefined &&
+                shouldCelebrateHomeDay({
+                  allDone: true,
+                  celebratedDateKey: dayCelebratedDateKey,
+                  todayKey,
+                })
+              }
+              onCompletionCelebrated={() => {
+                if (!todayKey) return;
+                setDayCelebratedDateKey(todayKey);
+                void markHomeDayCelebrated(todayKey).catch(() => undefined);
+              }}
+            />
+          );
+        }
+        if (dayPlan.steps.length === 0 || !nextStepDay) {
+          return (
+            <HeroCard
+              area={theme.areas.practice}
+              icon="medal-outline"
+              title={t("declutter.allDoneTitle")}
+              subtitle={t("declutter.allDoneSubtitle")}
+              ctaLabel={t("declutter.allDoneCta")}
+              onPress={openPracticeHub}
+              accessibilityLabel={[
+                t("declutter.allDoneTitle"),
+                t("declutter.allDoneSubtitle"),
+              ].join(". ")}
+            />
+          );
+        }
+        const title =
+          dayPlan.doneCount > 0 ? t("declutter.dayTitleContinue") : t("declutter.dayTitle");
+        const pendingCount = orderedSteps.filter((step) => step.status === "pending").length;
+        const summaryLabel = [
+          t("declutter.dayPending", { count: pendingCount }),
+          dayPlan.doneCount > 0 ? t("declutter.dayDoneCount", { count: dayPlan.doneCount }) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
           <HomeDayHero
+            key={0}
             eyebrow={t("declutter.dayEyebrow")}
             minutesLabel={
               dayPlan.pendingMinutes !== null

@@ -79,6 +79,58 @@ export function resolveMotion(
   };
 }
 
+export interface ResolvedSheetMotion {
+  enterMs: number;
+  exitMs: number;
+  enterCurve: CubicBezier;
+  exitCurve: CubicBezier;
+  /** Fraction of the entrance at which the backdrop is fully in. */
+  backdropFraction: number;
+  /** Fraction of the entrance at which shell opacity is fully in. */
+  shellOpacityFraction: number;
+  /** Rise distance; 0 under reduced motion (fade only). */
+  riseDp: number;
+}
+
+/**
+ * Resolve the sheet/gaveta token (Pilot A) against device
+ * constraints. Reduced motion is a short fade with no rise — the
+ * same soft variant as the rest of the app, never a 1ms cut.
+ * Low-end keeps the meaning with a shorter simple entrance
+ * (backdrop capture is the expensive surface on a weak phone);
+ * it does not collapse to the reduced variant. Exit always uses
+ * the accelerate curve and is faster than the entrance.
+ */
+export function resolveSheetMotion(
+  motion: MotionTokens,
+  options: { reducedMotion: boolean; lowEnd?: boolean },
+): ResolvedSheetMotion {
+  const sheet = motion.sheet;
+  if (options.reducedMotion) {
+    return {
+      enterMs: sheet.reducedMs,
+      exitMs: sheet.reducedMs,
+      enterCurve: motion.curve.decelerate,
+      exitCurve: motion.curve.accelerate,
+      backdropFraction: 1,
+      shellOpacityFraction: 1,
+      riseDp: 0,
+    };
+  }
+  const enterMs = options.lowEnd ? Math.min(sheet.enterMs, sheet.lowEndMs) : sheet.enterMs;
+  const fraction = (ms: number) =>
+    sheet.enterMs > 0 ? Math.min(1, Math.max(0, ms / sheet.enterMs)) : 1;
+  return {
+    enterMs,
+    exitMs: sheet.exitMs,
+    enterCurve: motion.curve.sheet,
+    exitCurve: motion.curve.accelerate,
+    backdropFraction: fraction(sheet.backdropMs),
+    shellOpacityFraction: fraction(sheet.shellOpacityMs),
+    riseDp: sheet.riseDp,
+  };
+}
+
 /** Frequency-rule guard: repeated intents must stay subtle. */
 export function motionFrequencyViolations(motion: MotionTokens): string[] {
   const violations: string[] = [];

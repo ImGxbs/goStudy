@@ -15,6 +15,7 @@ import {
   hapticTokenFor,
   motionFrequencyViolations,
   resolveMotion,
+  resolveSheetMotion,
   staggerDelayMs,
   tabSceneRanges,
   tierEffects,
@@ -205,6 +206,7 @@ describe("motion intent tokens (theory item 10)", () => {
       flip: "crossfade",
       entrance: "fade",
       transition: "crossfade",
+      sheet: "fade",
       ambient: "static",
     } as const;
     for (const [intent, variant] of Object.entries(expected)) {
@@ -221,6 +223,43 @@ describe("motion intent tokens (theory item 10)", () => {
     expect(full.durationMs).toBe(motion.intent.card.durationMs);
     expect(full.curve).toBe(motion.curve[motion.intent.card.curve]);
     expect(full.spring).toBe(motion.spring[motion.intent.card.spring]);
+  });
+
+  it("sheet resolves by theme; reduced fades, low-end shortens (Pilot A)", () => {
+    const byId = new Map(themes.map((theme) => [theme.id, theme]));
+    const glass = resolveSheetMotion(byId.get("liquid-glass")!.motion, { reducedMotion: false });
+    expect(glass.enterMs).toBe(260);
+    expect(glass.exitMs).toBe(180);
+    expect(glass.enterCurve).toEqual([0.32, 0.72, 0, 1]);
+    expect(glass.backdropFraction).toBeCloseTo(180 / 260);
+    expect(glass.shellOpacityFraction).toBeCloseTo(200 / 260);
+    expect(glass.riseDp).toBe(56);
+
+    const material = resolveSheetMotion(byId.get("material-dark")!.motion, {
+      reducedMotion: false,
+    });
+    expect(material.enterMs).toBe(300);
+    expect(material.exitMs).toBe(200);
+    expect(material.enterCurve).toEqual([0.05, 0.7, 0.1, 1]);
+    expect(material.exitCurve).toEqual([0.3, 0, 0.8, 0.15]);
+
+    const gostudy = resolveSheetMotion(byId.get("initial-dark")!.motion, { reducedMotion: false });
+    expect(gostudy.enterMs).toBe(260);
+    expect(gostudy.exitMs).toBe(160);
+    expect(gostudy.enterCurve).toEqual([0.22, 0.25, 0, 1]);
+
+    for (const theme of themes) {
+      // Intent duration mirrors the sheet token entrance.
+      expect(theme.motion.intent.sheet.durationMs).toBe(theme.motion.sheet.enterMs);
+      expect(theme.motion.intent.shake.durationMs).toBe(200);
+      const reduced = resolveSheetMotion(theme.motion, { reducedMotion: true });
+      expect(reduced.enterMs).toBe(80);
+      expect(reduced.exitMs).toBe(80);
+      expect(reduced.riseDp).toBe(0);
+      const lowEnd = resolveSheetMotion(theme.motion, { reducedMotion: false, lowEnd: true });
+      expect(lowEnd.enterMs).toBe(200);
+      expect(lowEnd.riseDp).toBe(56);
+    }
   });
 
   it("haptic palette maps legacy names; error retires to warning", () => {

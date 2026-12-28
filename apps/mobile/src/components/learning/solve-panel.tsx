@@ -247,7 +247,7 @@ export function SolvePanel({
         ) : null}
         {isEssayRevealed ? (
           <View style={styles.actions}>
-            <AnswerKeyView question={question} />
+            <AnswerKeyView question={question} subjectName={subjectName} />
             <Notice tone="primary" icon="information-outline" text={t("practice.essaySelfHint")} />
             <View style={styles.actions}>
               <View>
@@ -279,7 +279,7 @@ export function SolvePanel({
             <View style={styles.rowActions}>
               <Chip label={t("practice.resultRecorded")} icon="check" tone="success" />
             </View>
-            {!isEssay ? <AnswerKeyView question={question} /> : null}
+            {!isEssay ? <AnswerKeyView question={question} subjectName={subjectName} /> : null}
             <TutorPanel
               question={question}
               attempt={result}

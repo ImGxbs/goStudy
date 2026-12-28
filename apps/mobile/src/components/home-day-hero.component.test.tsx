@@ -58,15 +58,17 @@ function hero(onStep = jest.fn(), onAdjust = jest.fn(), onPress = jest.fn()): Re
 }
 
 describe("HomeDayHero sketch A", () => {
-  afterEach(() => {
-    useUiStore.getState().setThemeId("initial-dark");
+  afterEach(async () => {
+    await act(async () => {
+      useUiStore.getState().setThemeId("initial-dark");
+    });
   });
 
   it("renders badges, summary, timeline rows and actions", async () => {
     const onStep = jest.fn();
     const onAdjust = jest.fn();
     const onPress = jest.fn();
-    const view = await renderWithProviders(hero(onStep, onAdjust, onPress));
+    await renderWithProviders(hero(onStep, onAdjust, onPress));
 
     expect(screen.getByText("Seu dia")).toBeOnTheScreen();
     expect(screen.getByText("~29 min")).toBeOnTheScreen();
@@ -98,8 +100,12 @@ describe("HomeDayHero sketch A", () => {
       ["minimalist-dark", getTheme("minimalist-dark").colors.surface],
     ];
     for (const [themeId, panelBackground] of cases) {
-      act(() => useUiStore.getState().setThemeId(themeId));
-      await view.rerender(hero());
+      // ThemeProvider subscribes to the store, so the set alone
+      // re-renders; an extra rerender leaks overlapping act scopes
+      // and swallows later updates in this suite.
+      await act(async () => {
+        useUiStore.getState().setThemeId(themeId);
+      });
       expect(screen.getByTestId("home-day-panel")).toHaveStyle({
         backgroundColor: panelBackground,
       });

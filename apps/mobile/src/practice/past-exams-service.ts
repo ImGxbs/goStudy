@@ -25,6 +25,8 @@ import {
   type PastExamCandidate,
   type PastExamEntry,
 } from "./past-exams-logic";
+import { parseContentPackPastExamIndex } from "./content-pack-logic";
+import { loadActiveContentPacks, loadContentPackPastExamIndexText } from "./content-pack-store";
 import { releaseSeedFillMemory } from "./practice-service";
 import {
   PAST_EXAM_INDEX_BANCAS,
@@ -39,7 +41,8 @@ import {
 } from "./question-seed-logic";
 
 export type PastExamSlotItem =
-  { kind: "seed"; externalId: string; chunkIndex: number } | { kind: "local"; question: Question };
+  | { kind: "seed"; externalId: string; chunkIndex: number; packVersion?: number | undefined }
+  | { kind: "local"; question: Question };
 
 export type PastExamCatalogEntry = PastExamEntry<PastExamSlotItem>;
 
@@ -90,6 +93,36 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
   // drop that retention before building the catalog.
   releaseSeedFillMemory();
   const seed = loadSeedSlotCandidates();
+  // Content packs: delta slots join the catalog; tombstoned
+  // embedded slots leave it (a replacement slot with the same
+  // external id arrives through the pack delta and wins).
+  const activePacks = loadActiveContentPacks();
+  const tombstoned = new Set<string>();
+  const packCandidates: SeedSlotCandidate[] = [];
+  for (const pack of activePacks?.packs ?? []) {
+    for (const tombstone of pack.tombstones) tombstoned.add(tombstone.externalId);
+    const indexText = await loadContentPackPastExamIndexText(pack);
+    if (!indexText) continue;
+    for (const slot of parseContentPackPastExamIndex(indexText, pack.version, pack.chunks.length)) {
+      packCandidates.push({
+        item: {
+          kind: "seed",
+          externalId: slot.externalId,
+          chunkIndex: slot.chunkIndex,
+          packVersion: slot.packVersion,
+        },
+        externalId: slot.externalId,
+        bancaNome: slot.bancaNome,
+        year: slot.year,
+        sourceUrl: slot.sourceUrl,
+        local: false,
+        annulled: slot.annulled,
+      });
+    }
+  }
+  // Tombstoned embedded slots always leave; a replacement with
+  // the same external id is the pack candidate below.
+  const seedVisible = seed.filter((candidate) => !tombstoned.has(candidate.externalId));
   const candidates: SeedSlotCandidate[] = [
     ...data.questions
       .filter((question) => question.provenanceTier === "official" && !question.deletedAt)
@@ -108,7 +141,8 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
           },
         ];
       }),
-    ...seed,
+    ...seedVisible,
+    ...packCandidates,
   ];
   return buildPastExamCatalog(candidates);
 }
@@ -127,7 +161,12 @@ export interface PreparedPastExam {
 
 export async function preparePastExam(entry: PastExamCatalogEntry): Promise<PreparedPastExam> {
   const byLabel = new Map<string, Question>();
-  const seedRefs: { label: string; externalId: string; chunkIndex: number }[] = [];
+  const seedRefs: {
+    label: string;
+    externalId: string;
+    chunkIndex: number;
+    packVersion?: number | undefined;
+  }[] = [];
   for (const slot of entry.slots) {
     if (slot.item.kind === "local") {
       byLabel.set(slot.label, slot.item.question);
@@ -136,6 +175,7 @@ export async function preparePastExam(entry: PastExamCatalogEntry): Promise<Prep
         label: slot.label,
         externalId: slot.item.externalId,
         chunkIndex: slot.item.chunkIndex,
+        packVersion: slot.item.packVersion,
       });
     }
   }

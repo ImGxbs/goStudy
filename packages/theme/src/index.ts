@@ -251,6 +251,7 @@ export type MotionIntentName =
   | "flip"
   | "entrance"
   | "transition"
+  | "sheet"
   | "ambient";
 
 /**
@@ -271,8 +272,8 @@ export type HapticToken = "tap" | "select" | "success" | "warning";
 
 export interface MotionIntentTokens {
   durationMs: number;
-  curve: "oneUi" | "emphasized" | "decelerate" | "accelerate" | "standard";
-  spring: "press" | "pop" | "gentle";
+  curve: "oneUi" | "emphasized" | "decelerate" | "accelerate" | "standard" | "sheet";
+  spring: "press" | "pop" | "gentle" | "celebration";
   frequency: MotionFrequency;
   /** Largest scale deviation from 1 (squash/bounce budget). */
   maxScaleDeviation: number;
@@ -303,6 +304,13 @@ export interface MotionTokens {
     /** M3 emphasized-accelerate (leaving). */
     accelerate: CubicBezier;
     standard: CubicBezier;
+    /**
+     * Sheet/drawer entrance curve, per theme voice: One UI path
+     * (goStudy/One UI), M3 emphasized-decelerate (Material) or the
+     * Apple sheet curve cubic-bezier(0.32,0.72,0,1) (Liquid Glass).
+     * Never ease-in/easeInOut: a sheet must move immediately.
+     */
+    sheet: CubicBezier;
   };
   /** M3 Expressive motion physics. Spatial may overshoot; effects
       (color/opacity) are critically damped and never overshoot. */
@@ -321,6 +329,35 @@ export interface MotionTokens {
     pop: SpringTokens;
     /** Gentle settle (island indicator, entrances). */
     gentle: SpringTokens;
+    /**
+     * Rare-moment settle (achievement, milestone): its own spring
+     * so themes can voice it — Duolingo pop (goStudy), spatialDefault
+     * (Material), calm Apple settle (Liquid Glass).
+     */
+    celebration: SpringTokens;
+  };
+  /**
+   * Sheet/drawer motion (Pilot A): the gaveta resolves by theme
+   * like everything else. Entrance uses curve.sheet, exit uses
+   * curve.accelerate (leaving is faster than entering). Backdrop
+   * and shell opacity may finish before the rise (Liquid Glass:
+   * content legible before the shell settles); other themes keep
+   * them coupled to the entrance. The 56dp rise and the glass
+   * material/backdrop bounds are unchanged.
+   */
+  sheet: {
+    enterMs: number;
+    exitMs: number;
+    /** Backdrop fade completes at this point of the entrance. */
+    backdropMs: number;
+    /** Shell opacity completes at this point of the entrance. */
+    shellOpacityMs: number;
+    /** Weak-device entrance cap (simple timing, no extra effects). */
+    lowEndMs: number;
+    /** Reduced motion: short fade, no rise (never a dry cut). */
+    reducedMs: number;
+    /** Short rise distance; snapshot bounds stay near-final. */
+    riseDp: number;
   };
   /** Cascade step between entering siblings (M3: 30-60ms). */
   staggerMs: number;
@@ -1075,6 +1112,8 @@ export const initialDarkTheme: Theme = {
       decelerate: [0.05, 0.7, 0.1, 1],
       accelerate: [0.3, 0, 0.8, 0.15],
       standard: [0.2, 0, 0, 1],
+      // goStudy/One UI sheet voice: the One UI path interpolator.
+      sheet: [0.22, 0.25, 0, 1],
     },
     scheme: {
       spatialFast: { damping: 18, stiffness: 420, mass: 0.9 },
@@ -1088,6 +1127,18 @@ export const initialDarkTheme: Theme = {
       press: { damping: 18, stiffness: 420, mass: 0.9 },
       pop: { damping: 11, stiffness: 320, mass: 0.8 },
       gentle: { damping: 24, stiffness: 260, mass: 1 },
+      celebration: { damping: 11, stiffness: 320, mass: 0.8 },
+    },
+    // goStudy/One UI gaveta: 260ms One UI curve in, 160ms
+    // accelerate out, backdrop/shell coupled to the entrance.
+    sheet: {
+      enterMs: 260,
+      exitMs: 160,
+      backdropMs: 260,
+      shellOpacityMs: 260,
+      lowEndMs: 200,
+      reducedMs: 80,
+      riseDp: 56,
     },
     // Perf: shorter, tighter cascade (was 45ms x 8) so a hub
     // settles in ~390ms instead of ~660ms of overlapping
@@ -1138,7 +1189,8 @@ export const initialDarkTheme: Theme = {
         haptic: "success",
       },
       shake: {
-        durationMs: 250,
+        // Pilot A: 200ms nudge (5 x 40ms), option only.
+        durationMs: 200,
         curve: "standard",
         spring: "gentle",
         frequency: "repeated",
@@ -1192,11 +1244,22 @@ export const initialDarkTheme: Theme = {
         reducedVariant: "static",
         haptic: null,
       },
+      // Gaveta: duration mirrors sheet.enterMs per theme; the
+      // sheet token carries exit/backdrop/low-end/reduced detail.
+      sheet: {
+        durationMs: 260,
+        curve: "sheet",
+        spring: "gentle",
+        frequency: "occasional",
+        maxScaleDeviation: 0,
+        reducedVariant: "fade",
+        haptic: null,
+      },
       // Rare = expressive: milestones only, never per-question.
       celebration: {
         durationMs: 520,
         curve: "decelerate",
-        spring: "pop",
+        spring: "celebration",
         frequency: "rare",
         maxScaleDeviation: 0.08,
         reducedVariant: "static-seal",
@@ -1718,6 +1781,43 @@ export const oneUiLightTheme = makeTheme({
 });
 
 /**
+ * Liquid Glass motion voice (Pilot A): an authentic theme moves
+ * like itself, not like the default. Sheet on the Apple sheet
+ * curve cubic-bezier(0.32,0.72,0,1) — ~90% of the travel in the
+ * first 100ms, then a soft settle — with backdrop done at 180ms
+ * and shell opacity at 200ms so content reads before the shell
+ * settles; exit 180ms accelerate. Press/celebration springs settle
+ * calmly (zeta ~0.6 / ~0.5), no Duolingo bounce. Apple publishes
+ * behavior, not constants: these are starting values for device
+ * judgment. Island untouched.
+ */
+const liquidGlassMotion: MotionTokens = {
+  ...initialDarkTheme.motion,
+  curve: {
+    ...initialDarkTheme.motion.curve,
+    sheet: [0.32, 0.72, 0, 1],
+  },
+  spring: {
+    ...initialDarkTheme.motion.spring,
+    press: { damping: 22, stiffness: 340, mass: 1 },
+    celebration: { damping: 16, stiffness: 260, mass: 1 },
+  },
+  sheet: {
+    enterMs: 260,
+    exitMs: 180,
+    backdropMs: 180,
+    shellOpacityMs: 200,
+    lowEndMs: 200,
+    reducedMs: 80,
+    riseDp: 56,
+  },
+  intent: {
+    ...initialDarkTheme.motion.intent,
+    sheet: { ...initialDarkTheme.motion.intent.sheet, durationMs: 260, curve: "sheet" },
+  },
+};
+
+/**
  * Liquid Glass (Apple WWDC25 material, adapted to Android/Expo Go):
  * REAL translucency, not opaque blue cards. Surfaces are low-alpha
  * rgba, a colorful ambient gradient + blobs sit behind every screen
@@ -1733,6 +1833,7 @@ export const liquidGlassTheme = makeTheme({
   nameKey: "settings.themeLiquidGlass",
   descriptionKey: "settings.themeLiquidGlassDesc",
   dark: true,
+  motion: liquidGlassMotion,
   typography: {
     display: 34,
     title: 28,
@@ -1923,6 +2024,7 @@ export const liquidGlassLightTheme = makeTheme({
   nameKey: "settings.themeLiquidGlass",
   descriptionKey: "settings.themeLiquidGlassDesc",
   dark: false,
+  motion: liquidGlassMotion,
   typography: {
     display: 34,
     title: 28,
@@ -2112,6 +2214,22 @@ const materialEmphasizedTypeScale: MaterialTypeScale = Object.fromEntries(
  */
 const materialMotion: MotionTokens = {
   ...initialDarkTheme.motion,
+  curve: {
+    ...initialDarkTheme.motion.curve,
+    // Container entering: emphasized-decelerate (Google criterion).
+    sheet: [0.05, 0.7, 0.1, 1],
+  },
+  // Gaveta Material: 300ms emphasized-decelerate in (medium band),
+  // 200ms emphasized-accelerate (curve.accelerate) out.
+  sheet: {
+    enterMs: 300,
+    exitMs: 200,
+    backdropMs: 300,
+    shellOpacityMs: 300,
+    lowEndMs: 200,
+    reducedMs: 80,
+    riseDp: 56,
+  },
   scheme: {
     spatialFast: { damping: 33.94, stiffness: 800, mass: 1 },
     spatialDefault: { damping: 31.19, stiffness: 380, mass: 1 },
@@ -2121,9 +2239,13 @@ const materialMotion: MotionTokens = {
     effectsSlow: { damping: 56.57, stiffness: 800, mass: 1 },
   },
   spring: {
+    // Press/selection stay spatialFast; larger movement
+    // (feedback/celebration, Pilot A) steps down to spatialDefault,
+    // the calmer degree Google reserves for bigger travel.
     press: { damping: 33.94, stiffness: 800, mass: 1 },
     pop: { damping: 33.94, stiffness: 800, mass: 1 },
     gentle: { damping: 31.19, stiffness: 380, mass: 1 },
+    celebration: { damping: 31.19, stiffness: 380, mass: 1 },
   },
   // Shape morph carries press feedback; squash stays near-invisible
   // and there is no Duolingo depth-collapse shift in Material.
@@ -2136,9 +2258,17 @@ const materialMotion: MotionTokens = {
       maxScaleDeviation: 0.01,
     },
     selection: { ...initialDarkTheme.motion.intent.selection, maxScaleDeviation: 0.01 },
+    // Feedback = spatialDefault (gentle carries those physics here);
+    // press above stays spatialFast.
+    feedback: { ...initialDarkTheme.motion.intent.feedback, spring: "gentle" },
     card: { ...initialDarkTheme.motion.intent.card, curve: "emphasized", spring: "gentle" },
     transition: { ...initialDarkTheme.motion.intent.transition, curve: "emphasized" },
-    celebration: { ...initialDarkTheme.motion.intent.celebration, curve: "emphasized" },
+    sheet: { ...initialDarkTheme.motion.intent.sheet, durationMs: 300, curve: "sheet" },
+    celebration: {
+      ...initialDarkTheme.motion.intent.celebration,
+      curve: "emphasized",
+      spring: "celebration",
+    },
   },
 };
 

@@ -602,6 +602,11 @@ export const META_KEYS = {
   // schema_meta is never exported. Key suffixed per profile:
   // `${META_KEYS.questionExposurePrefix}${profileId}`.
   questionExposurePrefix: "question_exposure_",
+  // Pilot A motion: date key of the last "Seu dia" completion
+  // celebration, per profile. Device-local presentation state;
+  // schema_meta is never exported. Key suffixed per profile:
+  // `${META_KEYS.homeDayCelebratedPrefix}${profileId}`.
+  homeDayCelebratedPrefix: "home_day_celebrated_",
 } as const;
 
 /**

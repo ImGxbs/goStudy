@@ -362,43 +362,57 @@ export function Entrance({ children, index, hero = false, style }: EntranceProps
 }
 
 interface FeedbackPulseProps {
-  /** Change this value to replay: "correct" bounces, "wrong" shakes gently. */
-  signal: "correct" | "wrong" | "pop" | "celebration" | null;
+  /**
+   * Change this value to replay. "correct" bounces (feedback
+   * intent), "wrong" shakes gently, "pop" is the selection spring,
+   * "celebration" is the rare-moment spring. Pilot A banner
+   * signals: "banner-correct" only fades (150ms, delayed 60ms
+   * behind the option gesture — no simultaneous pop) and
+   * "banner-wrong" stays static with an amber seal (the shake
+   * belongs to the option alone, never two elements at once).
+   */
+  signal: "correct" | "wrong" | "pop" | "celebration" | "banner-correct" | "banner-wrong" | null;
   /** Distinguishes repeated signals of the same kind. */
   signalKey?: string | number | undefined;
   /** Set false for decorative pops (badge, phase change). */
   haptic?: boolean | undefined;
+  /** Stagger behind a parent gesture (achievement medal: 60ms). */
+  delayMs?: number | undefined;
   children: ReactNode;
   style?: StyleProp<ViewStyle> | undefined;
 }
 
 /**
- * Feedback moment by intent (theory item 10): correct = feedback
- * bounce (repeated, subtle), wrong = shake intent (damped, never
- * harsh), pop = selection spring. Reduced-motion variants keep
+ * Feedback moment by intent (theory item 10). Reduced motion keeps
  * the meaning statically: shake -> warning border overlay,
- * correct/pop -> static seal (children already carry icon+text),
- * with only a short opacity settle. Haptics from the 4-token
- * palette via the intent token.
+ * correct/pop/celebration -> static seal (children already carry
+ * icon+text), with only a short opacity settle. Low-end is NOT
+ * reduced (Pilot A): it keeps the meaning with a cheaper, shorter
+ * timing settle instead of spring physics. Haptics from the
+ * 4-token palette via the intent token.
  */
 export function FeedbackPulse({
   signal,
   signalKey,
   haptic = true,
+  delayMs = 0,
   children,
   style,
 }: FeedbackPulseProps) {
   const theme = useTheme();
-  const reducedMotion = useReducedMotion();
+  const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
   const haptics = useHaptics();
   const scale = useRef(new Animated.Value(1)).current;
   const translateX = useRef(new Animated.Value(0)).current;
-  const opacity = useRef(new Animated.Value(1)).current;
+  // Banner signals mount at their fade start so the first frame
+  // never flashes fully opaque before the effect runs.
+  const opacity = useRef(
+    new Animated.Value(signal === "banner-correct" ? 0 : signal === "banner-wrong" ? 0.55 : 1),
+  ).current;
   const first = useRef(true);
   const intent =
-    signal === "wrong"
+    signal === "wrong" || signal === "banner-wrong"
       ? "shake"
       : signal === "pop"
         ? "selection"
@@ -417,6 +431,33 @@ export function FeedbackPulse({
       // mounts because the answer was just graded), so still play it.
     }
     if (haptic && feedbackMotion.haptic) haptics(feedbackMotion.haptic);
+    if (signal === "banner-wrong") {
+      // Static banner: amber seal (overlay below) + icon/text carry
+      // the meaning; only a brief opacity settle, never a 2nd shake.
+      opacity.setValue(0.55);
+      const fade = Animated.timing(opacity, {
+        toValue: 1,
+        duration: reduced ? feedbackMotion.durationMs : ANSWER_CHOREOGRAPHY.bannerFadeMs,
+        easing: bezier(feedbackMotion.curve),
+        useNativeDriver: true,
+      });
+      fade.start();
+      return () => fade.stop();
+    }
+    if (signal === "banner-correct") {
+      // Fade only, delayed behind the option pop/check so the
+      // correct gesture reads as one motion (<=300ms), not four.
+      opacity.setValue(0);
+      const fade = Animated.timing(opacity, {
+        toValue: 1,
+        duration: reduced ? feedbackMotion.durationMs : ANSWER_CHOREOGRAPHY.bannerFadeMs,
+        delay: reduced ? 0 : ANSWER_CHOREOGRAPHY.bannerDelayMs,
+        easing: bezier(theme.motion.curve.decelerate),
+        useNativeDriver: true,
+      });
+      fade.start();
+      return () => fade.stop();
+    }
     if (reduced) {
       // Static variant: brief opacity settle only; the border
       // overlay below (wrong) / seal+text (correct) carry meaning.
@@ -431,10 +472,12 @@ export function FeedbackPulse({
       return () => fade.stop();
     }
     if (signal === "wrong") {
-      // Damped shake: offsets decay (5,-5,3,-2,0) — a nudge, not
-      // a punishment. Shorter and smaller than the correct bounce.
-      const shake = Animated.sequence(
-        ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
+      // Damped shake: offsets decay (4,-4,2,-1,0) over the 200ms
+      // shake token — a nudge, not a punishment. Transform-only on
+      // the native driver, so low-end keeps it (meaning preserved).
+      const shake = Animated.sequence([
+        ...(delayMs > 0 ? [Animated.delay(delayMs)] : []),
+        ...ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
           Animated.timing(translateX, {
             toValue,
             duration: feedbackMotion.durationMs / ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
@@ -442,22 +485,56 @@ export function FeedbackPulse({
             useNativeDriver: true,
           }),
         ),
-      );
+      ]);
       shake.start();
       return () => shake.stop();
     }
-    scale.setValue(1 - feedbackMotion.maxScaleDeviation);
-    const bounce = Animated.spring(scale, {
-      toValue: 1,
-      ...springConfig(feedbackMotion.spring),
-    });
+    // With a stagger delay the element rests at full size first;
+    // the squash lands when the pop actually starts.
+    const squash = (deviation: number) =>
+      delayMs > 0
+        ? [
+            Animated.delay(delayMs),
+            Animated.timing(scale, {
+              toValue: 1 - deviation,
+              duration: 0,
+              useNativeDriver: true,
+            }),
+          ]
+        : [];
+    if (delayMs === 0) scale.setValue(1 - feedbackMotion.maxScaleDeviation);
+    if (lowEnd) {
+      // Weak phone: short timing settle, half the travel, no spring.
+      if (delayMs === 0) scale.setValue(1 - feedbackMotion.maxScaleDeviation / 2);
+      const settle = Animated.sequence([
+        ...squash(feedbackMotion.maxScaleDeviation / 2),
+        Animated.timing(scale, {
+          toValue: 1,
+          duration: Math.min(feedbackMotion.durationMs, 200),
+          easing: bezier(theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        }),
+      ]);
+      settle.start();
+      return () => settle.stop();
+    }
+    const bounce = Animated.sequence([
+      ...squash(feedbackMotion.maxScaleDeviation),
+      Animated.spring(scale, {
+        toValue: 1,
+        ...springConfig(feedbackMotion.spring),
+      }),
+    ]);
     bounce.start();
     return () => bounce.stop();
+    // feedbackMotion/theme are re-derived each render; the signal
+    // identity is what replays the gesture.
   }, [signal, signalKey]);
+  const showAmberSeal = signal === "banner-wrong" || (reduced && signal === "wrong");
   return (
     <Animated.View style={[style, { opacity, transform: [{ scale }, { translateX }] }]}>
       {children}
-      {reduced && signal === "wrong" ? (
+      {showAmberSeal ? (
         <Animated.View
           pointerEvents="none"
           accessibilityElementsHidden
@@ -468,7 +545,7 @@ export function FeedbackPulse({
             left: 0,
             right: 0,
             bottom: 0,
-            borderRadius: theme.shape.card,
+            borderRadius: theme.shape.large,
             borderWidth: 2,
             borderColor: theme.colors.warning,
           }}

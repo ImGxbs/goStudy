@@ -57,27 +57,29 @@ export function pressGlowEnabled(options: { reducedMotion: boolean; lowEnd: bool
 /* Answer choreography --------------------------------------------- */
 
 /**
- * Correct: stroke-drawn check (two segments drawn in sequence),
- * short bounce from 0.92, green glow sweep across the row, success
- * haptic. Error: damped shake (decaying offsets, smaller than the
- * old symmetric shake), soft amber, the correct alternative pulses
- * exactly once, warning haptic.
+ * Pilot A choreography — every constant here is read by the
+ * components (dead/divergent mirrors of token values were removed:
+ * the correct pop/check/glow durations live in the feedback token,
+ * 300ms, one gesture; the celebration token is rare-only).
+ *
+ * Correct: option pop + stroke-drawn check + glow sweep share the
+ * feedback token (300ms); the banner only fades in after a short
+ * delay so four motions never stack. Error: damped shake on the
+ * OPTION only (5 x 40ms, decaying offsets), soft amber static
+ * banner with seal, the correct alternative pulses exactly once
+ * (240ms, decelerate both halves), warning haptic.
  */
 export const ANSWER_CHOREOGRAPHY = {
-  selectPopFrom: 1.02,
-  correctBounceFrom: 0.92,
-  correctGlowSweepMs: 520,
-  checkDrawMs: 300,
-  errorShakeOffsets: [5, -5, 3, -2, 0] as readonly number[],
-  errorShakeStepMs: 50,
+  errorShakeOffsets: [4, -4, 2, -1, 0] as readonly number[],
+  errorShakeStepMs: 40,
   revealPulseTo: 1.03,
-  revealPulseMs: 360,
+  revealPulseMs: 240,
+  /** Correct banner: fade only, delayed behind the option gesture. */
+  bannerFadeMs: 150,
+  bannerDelayMs: 60,
+  /** Achievement medal pops just after the card celebration starts. */
+  achievementMedalDelayMs: 60,
 } as const;
-
-/** Total time the correct celebration occupies vs the error shake. */
-export function correctCelebrationMs(): number {
-  return ANSWER_CHOREOGRAPHY.correctGlowSweepMs;
-}
 
 export function errorShakeMs(): number {
   return ANSWER_CHOREOGRAPHY.errorShakeOffsets.length * ANSWER_CHOREOGRAPHY.errorShakeStepMs;

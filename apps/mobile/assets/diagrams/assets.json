@@ -1,0 +1,62 @@
+{
+  "assets": [
+    {
+      "alt_text": "Diagrama esquemático de uma célula animal sobre fundo escuro. Uma elipse grande com borda em gradiente violeta-rosa-laranja representa a célula, rotulada “Membrana plasmática” na borda e “Citoplasma” no interior. À esquerda, um círculo violeta com um círculo rosa no centro é o “Núcleo”. Arcos azuis ao redor do núcleo são o “Retículo endoplasmático”. Duas estruturas ovais laranjas com uma linha ondulada interna são as “Mitocôndria”. Três arcos amarelos empilhados são o “Complexo golgiense”. Pontinhos rosa espalhados são os “Ribossomos”. Rodapé: “Diagrama original goStudy · simplificado — não é figura oficial de prova”.",
+      "alternativa_estatica": null,
+      "arquivo": "celula-eucarionte.webp",
+      "atribuicao": "Diagrama original goStudy · simplificado — não é figura oficial de prova",
+      "autor": "goStudy (produção própria)",
+      "bytes": 73486,
+      "conferido_em": "2026-12-27",
+      "conferido_por": "Piloto A — integração diagramas + pipeline",
+      "id": "diagrama-celula-eucarionte",
+      "legenda_arquivo": null,
+      "licenca": "produção própria — diagrama simplificado, não é figura oficial de prova",
+      "observacoes": "Célula animal genérica (sem parede celular/cloroplastos/vacúolo); fora de escala; nucléolo não rotulado. SVG fonte: assets/diagrams-src/celula-eucarionte.svg. WebP 1080x1216 via tools/optimize-asset.py --max-width 1080 --poster-format webp.",
+      "origem": "Arte original do goStudy (Piloto A, 2026-12-27), desenhada por código local (SVG em assets/diagrams-src/) e otimizada com tools/optimize-asset.py. Nenhum material de terceiros.",
+      "sha256": "68cb3529fa5511d661e50f40d2d6cf9b126125a9b0f87738e9276a2250c519a0",
+      "tipo": "imagem",
+      "transcricao": null,
+      "uso_permitido": "Apoio pós-tentativa (explicação/gabarito), verso de flashcard e apoio de aula dentro do goStudy. Nunca antes de responder e nunca como figura oficial de prova."
+    },
+    {
+      "alt_text": "Diagrama de um circuito elétrico em série sobre fundo escuro, desenhado como um retângulo de fios. À esquerda, a “Bateria”, com a placa longa rosa marcada “+” em cima e a placa curta azul marcada “−” embaixo. No topo, um zigue-zague laranja é o “Resistor”, que limita a corrente. À direita, um círculo laranja com o símbolo de diodo e raios amarelos é o “LED”, que emite luz. Embaixo, uma barra violeta é o “Interruptor fechado”, que fecha o caminho da corrente. Setas rosas indicam a corrente no sentido convencional, do polo positivo pelo resistor e pelo LED de volta pelo interruptor. Rodapé: “Diagrama original goStudy · simplificado — não é figura oficial de prova”.",
+      "alternativa_estatica": null,
+      "arquivo": "circuito-eletrico.webp",
+      "atribuicao": "Diagrama original goStudy · simplificado — não é figura oficial de prova",
+      "autor": "goStudy (produção própria)",
+      "bytes": 51312,
+      "conferido_em": "2026-12-27",
+      "conferido_por": "Piloto A — integração diagramas + pipeline",
+      "id": "diagrama-circuito-eletrico",
+      "legenda_arquivo": null,
+      "licenca": "produção própria — diagrama simplificado, não é figura oficial de prova",
+      "observacoes": "Qualitativo, sem valores; fios/bateria ideais; corrente convencional; interruptor fechado. SVG fonte: assets/diagrams-src/circuito-eletrico.svg. WebP 1080x1216 via tools/optimize-asset.py --max-width 1080 --poster-format webp.",
+      "origem": "Arte original do goStudy (Piloto A, 2026-12-27), desenhada por código local (SVG em assets/diagrams-src/) e otimizada com tools/optimize-asset.py. Nenhum material de terceiros.",
+      "sha256": "91f901588bacff80c798470633952bfba99c6e186a4ba5b368970f5d98ec2ae0",
+      "tipo": "imagem",
+      "transcricao": null,
+      "uso_permitido": "Apoio pós-tentativa (explicação/gabarito), verso de flashcard e apoio de aula dentro do goStudy. Nunca antes de responder e nunca como figura oficial de prova."
+    },
+    {
+      "alt_text": "Gráfico da função f(x) = x² − 4x + 3 sobre fundo escuro, com eixos x e y e grade suave. A parábola, em gradiente violeta-rosa-laranja com concavidade para cima, corta o eixo y em 3 e o eixo x em dois pontos laranja rotulados “Raízes: x = 1 e x = 3”. O ponto mais baixo, em rosa, é rotulado “Vértice V(2, −1)”. Uma linha vertical tracejada azul pelo vértice é rotulada “Eixo de simetria: x = 2”. Rodapé: “Diagrama original goStudy · simplificado — não é figura oficial de prova”.",
+      "alternativa_estatica": null,
+      "arquivo": "funcao-quadratica.webp",
+      "atribuicao": "Diagrama original goStudy · simplificado — não é figura oficial de prova",
+      "autor": "goStudy (produção própria)",
+      "bytes": 40834,
+      "conferido_em": "2026-12-27",
+      "conferido_por": "Piloto A — integração diagramas + pipeline",
+      "id": "diagrama-funcao-quadratica",
+      "legenda_arquivo": null,
+      "licenca": "produção própria — diagrama simplificado, não é figura oficial de prova",
+      "observacoes": "Um exemplo (a=1, Δ>0); janela recortada; sem Bhaskara. SVG fonte: assets/diagrams-src/funcao-quadratica.svg. WebP 1080x1216 via tools/optimize-asset.py --max-width 1080 --poster-format webp.",
+      "origem": "Arte original do goStudy (Piloto A, 2026-12-27), desenhada por código local (SVG em assets/diagrams-src/) e otimizada com tools/optimize-asset.py. Nenhum material de terceiros.",
+      "sha256": "b09747152d6fdc3c00b6af689987dc1f00ea8edd63052b1395feae093f8cf917",
+      "tipo": "imagem",
+      "transcricao": null,
+      "uso_permitido": "Apoio pós-tentativa (explicação/gabarito), verso de flashcard e apoio de aula dentro do goStudy. Nunca antes de responder e nunca como figura oficial de prova."
+    }
+  ],
+  "versao": 1
+}

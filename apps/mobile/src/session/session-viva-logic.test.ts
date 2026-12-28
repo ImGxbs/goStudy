@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   ANSWER_CHOREOGRAPHY,
   FEEDBACK_EARCONS,
-  correctCelebrationMs,
   errorShakeMs,
   islandJellyScaleX,
   islandTintOpacity,
@@ -31,10 +30,15 @@ describe("sessão viva logic", () => {
     expect(pressGlowEnabled({ reducedMotion: false, lowEnd: true })).toBe(false);
   });
 
-  it("correct celebrates more than error punishes", () => {
-    expect(correctCelebrationMs()).toBeGreaterThan(errorShakeMs());
-    // Bounce travel (1 - 0.92) exceeds the largest shake offset feel.
-    expect(1 - ANSWER_CHOREOGRAPHY.correctBounceFrom).toBeGreaterThan(0.05);
+  it("correct is one <=300ms gesture; error shakes 200ms on the option", () => {
+    // Pilot A: banner fade ends inside the feedback gesture.
+    expect(
+      ANSWER_CHOREOGRAPHY.bannerDelayMs + ANSWER_CHOREOGRAPHY.bannerFadeMs,
+    ).toBeLessThanOrEqual(300);
+    expect(errorShakeMs()).toBe(200);
+    expect(ANSWER_CHOREOGRAPHY.errorShakeOffsets).toEqual([4, -4, 2, -1, 0]);
+    expect(ANSWER_CHOREOGRAPHY.revealPulseMs).toBe(240);
+    expect(ANSWER_CHOREOGRAPHY.achievementMedalDelayMs).toBe(60);
     // Damped shake: offsets decay, never grow.
     const offsets = ANSWER_CHOREOGRAPHY.errorShakeOffsets.map(Math.abs);
     for (let i = 1; i < offsets.length; i += 1) {

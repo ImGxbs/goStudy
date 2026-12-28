@@ -31,6 +31,8 @@ import { RichText } from "../rich-text";
 import { CommentaryView } from "../refinement/commentary";
 import { ReadAloudButton } from "../refinement/read-aloud";
 import { Notice, OptionRow, TextField, useLearningStyles } from "./shared";
+import { matchSupportDiagram } from "../../assets/diagrams-logic";
+import { SupportDiagramView } from "./support-diagram";
 
 interface AnswerInputProps {
   question: Question;
@@ -349,8 +351,18 @@ const altStyles = StyleSheet.create({
   tfRow: { flexDirection: "row", gap: 8 },
 });
 
-/** The gabarito for a question, shown after answering. */
-export function AnswerKeyView({ question }: { question: Question }) {
+/**
+ * The gabarito for a question, shown after answering.
+ * `subjectName` (when the caller knows it) gates the optional
+ * goStudy support diagram: keyword + subject must agree.
+ */
+export function AnswerKeyView({
+  question,
+  subjectName,
+}: {
+  question: Question;
+  subjectName?: string | null | undefined;
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
@@ -416,6 +428,11 @@ export function AnswerKeyView({ question }: { question: Question }) {
       lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
     },
   });
+  const diagramId = matchSupportDiagram({
+    prompt: question.prompt,
+    subjectName,
+    area: question.area,
+  });
   return (
     <View style={{ gap: theme.spacing.sm }}>
       <View style={styles.container}>
@@ -435,6 +452,10 @@ export function AnswerKeyView({ question }: { question: Question }) {
           provenance lines stripped; cached tutor explanations
           included. Post-answer only, like the gabarito above. */}
       <CommentaryView question={question} />
+      {/* Piloto A support diagram: original goStudy art, simplified,
+          labeled not-official. Only here (post-answer), never in
+          booklet rendering; conservative keyword+subject match. */}
+      {diagramId ? <SupportDiagramView diagramId={diagramId} /> : null}
     </View>
   );
 }

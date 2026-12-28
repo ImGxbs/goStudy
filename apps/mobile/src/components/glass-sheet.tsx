@@ -7,10 +7,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Animated, Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import {
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useReducedMotion } from "../motion";
+import { resolveSheetMotion } from "../motion-logic";
 import { BACK_PRIORITY } from "../navigation/back-registry";
 import { useBackHandler } from "../navigation/use-back-handler";
 import { useLowEndMode, useTheme } from "../theme-context";
@@ -173,18 +182,33 @@ function SheetOverlay({
   const progress = useRef(new Animated.Value(0)).current;
   const exitedRef = useRef(onExited);
   exitedRef.current = onExited;
+  // Pilot A: the gaveta resolves the sheet token by theme (Liquid
+  // Glass 260ms sheet curve / 180ms accelerate out; Material 300ms
+  // emphasized-decelerate / 200ms emphasized-accelerate; goStudy/
+  // One UI 260ms One UI curve / 160ms out; reduced = 80ms fade with
+  // no rise; low-end entrance capped at 200ms). No theme-id branch
+  // here — the token carries the voice. The old 280/200 with no
+  // easing fell back to RN easeInOut, whose slow start was the
+  // perceived slowness (~26% of the travel at 100ms vs ~90% now).
+  const sheetMotion = resolveSheetMotion(theme.motion, {
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const { enterMs, exitMs, enterCurve, exitCurve } = sheetMotion;
 
   useEffect(() => {
+    const curve = visible ? enterCurve : exitCurve;
     const animation = Animated.timing(progress, {
       toValue: visible ? 1 : 0,
-      duration: reduced ? 1 : visible ? 280 : 200,
+      duration: visible ? enterMs : exitMs,
+      easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
       useNativeDriver: true,
     });
     animation.start(({ finished }) => {
       if (finished && !visible) exitedRef.current();
     });
     return () => animation.stop();
-  }, [visible, reduced, progress]);
+  }, [visible, enterMs, exitMs, enterCurve, exitCurve, progress]);
 
   // Without the native lens (Expo Go, low-end) there is no
   // backdrop blur, so the frosted tint alone would let question
@@ -196,9 +220,24 @@ function SheetOverlay({
     ? withAlpha(theme.colors.sheetSurface, 0.92)
     : theme.colors.sheetSurface;
 
+  // Backdrop/shell opacity may complete before the rise settles
+  // (Liquid Glass token: backdrop 180ms, shell 200ms of the 260ms
+  // entrance) so content is legible before the shell lands; other
+  // themes keep the fractions at 1 (coupled, as before).
+  const backdropOpacity = progress.interpolate({
+    inputRange: [0, sheetMotion.backdropFraction],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const shellOpacity = progress.interpolate({
+    inputRange: [0, sheetMotion.shellOpacityFraction],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+
   return (
     <View style={styles.fill} accessibilityViewIsModal>
-      <Animated.View style={[styles.fill, { opacity: progress }]}>
+      <Animated.View style={[styles.fill, { opacity: backdropOpacity }]}>
         <Pressable
           style={styles.backdrop}
           onPress={visible ? onClose : undefined}
@@ -215,14 +254,14 @@ function SheetOverlay({
               // Short rise, not a full-screen slide: the backdrop
               // snapshot is taken at (near) the final bounds, so
               // the frosted panel never carries a stale backdrop
-              // up the screen.
+              // up the screen. 56dp token, bounds untouched.
               translateY: progress.interpolate({
                 inputRange: [0, 1],
-                outputRange: [reduced ? 0 : 56, 0],
+                outputRange: [sheetMotion.riseDp, 0],
               }),
             },
           ],
-          opacity: progress,
+          opacity: shellOpacity,
         }}
       >
         <GlassSurface

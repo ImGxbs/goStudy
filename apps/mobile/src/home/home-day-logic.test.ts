@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { flashcardMinutes, planHomeDay } from "./home-day-logic";
+import {
+  HOME_DAY_COMPLETION_LOW_END_MS,
+  HOME_DAY_COMPLETION_MS,
+  flashcardMinutes,
+  planHomeDay,
+  shouldCelebrateHomeDay,
+} from "./home-day-logic";
 
 describe("planHomeDay (Home A+)", () => {
   it("monta a fila do esboço: aula, vencidos, diária feita com check", () => {
@@ -69,6 +75,37 @@ describe("planHomeDay (Home A+)", () => {
   it("estimativa de vencidos segue o esboço (11 → ~4 min)", () => {
     expect(flashcardMinutes(11)).toBe(4);
     expect(flashcardMinutes(1)).toBe(1);
+  });
+});
+
+describe("celebração de conclusão do dia (Pilot A)", () => {
+  it("celebra uma vez por dia, só com tudo feito", () => {
+    expect(HOME_DAY_COMPLETION_MS).toBe(450);
+    expect(HOME_DAY_COMPLETION_LOW_END_MS).toBeLessThan(HOME_DAY_COMPLETION_MS);
+    expect(
+      shouldCelebrateHomeDay({ allDone: true, celebratedDateKey: null, todayKey: "2026-12-27" }),
+    ).toBe(true);
+    expect(
+      shouldCelebrateHomeDay({
+        allDone: true,
+        celebratedDateKey: "2026-12-26",
+        todayKey: "2026-12-27",
+      }),
+    ).toBe(true);
+    // Already celebrated today: later Home visits stay calm.
+    expect(
+      shouldCelebrateHomeDay({
+        allDone: true,
+        celebratedDateKey: "2026-12-27",
+        todayKey: "2026-12-27",
+      }),
+    ).toBe(false);
+    expect(
+      shouldCelebrateHomeDay({ allDone: false, celebratedDateKey: null, todayKey: "2026-12-27" }),
+    ).toBe(false);
+    expect(shouldCelebrateHomeDay({ allDone: true, celebratedDateKey: null, todayKey: "" })).toBe(
+      false,
+    );
   });
 });
 

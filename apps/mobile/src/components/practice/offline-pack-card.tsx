@@ -30,6 +30,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
+import { ContentPackCard } from "./content-pack-card";
 
 const PACK_ICON = "cloud-download-outline" as const;
 const DOWNLOAD_ICON = "download" as const;
@@ -295,6 +296,7 @@ export function OfflinePackCard({
             </View>
           ) : null}
         </View>
+        <ContentPackCard />
       </View>
     </Card>
   );

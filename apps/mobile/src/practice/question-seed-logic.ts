@@ -232,6 +232,7 @@ import {
 } from "@study-platform/discovery";
 
 import { decodeBase64 } from "../services/base64";
+import { mergeSeedCandidates } from "./content-pack-logic";
 import { seedCountKey } from "./seed-count-logic";
 import { existingExternalIds } from "../services/discovery-logic";
 
@@ -687,7 +688,8 @@ export function warmQuestionSeedCandidates(lowEnd = false): void {
 
 async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCandidate[]> {
   const rowsPerSlice = Math.max(50, Math.min(400, Math.floor(sliceSize) || 250));
-  const candidates: SeedCandidate[] = [];
+  const embedded: SeedCandidate[] = [];
+  const candidates = embedded;
   for (const load of SEED_CHUNK_LOADERS) {
     const module = await loadSeedChunkWithRetry(load);
     await yieldToUi();
@@ -708,13 +710,39 @@ async function loadQuestionSeedCandidatesOnce(sliceSize = 250): Promise<SeedCand
       await yieldToUi();
     }
   }
-  return candidates;
+  // Content packs (2026-12-27): downloaded delta boards merge
+  // over the embedded bank; tombstones/replacements apply in
+  // pack order. A corrupt pack file reads as no pack — the
+  // embedded bank always stands on its own.
+  // Dynamic import: the store pulls expo-file-system, which must
+  // stay out of this module's static graph (logic tests, hub
+  // cold start). Packs are an async surface anyway.
+  try {
+    const { loadActiveContentPacks, loadContentPackChunkTexts } =
+      await import("./content-pack-store");
+    const active = loadActiveContentPacks();
+    if (!active) return embedded;
+    const packSources = [];
+    for (const pack of active.packs) {
+      const packCandidates: SeedCandidate[] = [];
+      for (const chunkText of await loadContentPackChunkTexts(pack)) {
+        packCandidates.push(...decodeQuestionSeedPart(chunkText));
+        await yieldToUi();
+      }
+      packSources.push({ tombstones: pack.tombstones, candidates: packCandidates });
+    }
+    return mergeSeedCandidates(embedded, packSources);
+  } catch {
+    return embedded;
+  }
 }
 
 /** A seed row addressed by the past-exam index (chunk + external id). */
 export interface SeedCandidateRef {
   externalId: string;
   chunkIndex: number;
+  /** Set when the slot lives in a downloaded content pack. */
+  packVersion?: number | undefined;
 }
 
 /**
@@ -740,8 +768,52 @@ export async function loadQuestionSeedCandidatesByRef(
     }
     return wanted;
   }
+  // Pack slots decode from their pack chunk; embedded slots a
+  // pack tombstoned (without replacement) must not resurrect
+  // through an old catalog entry.
+  const store = await import("./content-pack-store").catch(() => null);
+  const loadContentPackChunkText = store?.loadContentPackChunkText;
+  const activePacks = store?.loadActiveContentPacks() ?? null;
+  const tombstoned = new Set<string>();
+  const replaced = new Set<string>();
+  for (const pack of activePacks?.packs ?? []) {
+    for (const tombstone of pack.tombstones) tombstoned.add(tombstone.externalId);
+  }
+  const packRefs = refs.filter((ref) => ref.packVersion !== undefined);
+  for (const ref of packRefs) replaced.add(ref.externalId);
+  const packChunks = new Map<string, string[] | null>();
+  for (const ref of packRefs) {
+    if (wanted.has(ref.externalId)) continue;
+    const key = `${ref.packVersion}:${ref.chunkIndex}`;
+    if (!packChunks.has(key)) {
+      const text = loadContentPackChunkText
+        ? await loadContentPackChunkText(ref.packVersion!, ref.chunkIndex)
+        : null;
+      packChunks.set(key, text ? decodeSeedPartLines(text) : null);
+    }
+    const lines = packChunks.get(key);
+    if (!lines) continue;
+    for (const line of lines) {
+      if (!line) continue;
+      const idMatch = line.match(/^\[\s*\d+\s*,\s*("(?:\\.|[^"\\])*")/);
+      if (!idMatch) continue;
+      let externalId: string;
+      try {
+        externalId = JSON.parse(idMatch[1]!) as string;
+      } catch {
+        continue;
+      }
+      if (externalId !== ref.externalId) continue;
+      const candidate = parseSeedLine(line);
+      if (candidate && candidate.externalId === externalId) wanted.set(externalId, candidate);
+      break;
+    }
+  }
   const refsByChunk = new Map<number, Set<string>>();
   for (const ref of refs) {
+    if (ref.packVersion !== undefined) continue;
+    if (tombstoned.has(ref.externalId) && !replaced.has(ref.externalId)) continue;
+    if (wanted.has(ref.externalId)) continue;
     const ids = refsByChunk.get(ref.chunkIndex) ?? new Set<string>();
     ids.add(ref.externalId);
     refsByChunk.set(ref.chunkIndex, ids);

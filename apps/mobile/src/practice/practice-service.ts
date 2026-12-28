@@ -227,7 +227,9 @@ import {
   releaseQuestionSeedMemory,
   seedCandidateToCandidate,
 } from "./question-seed-logic";
-import { adjustedSeedCountBuckets, seedCountKey, type SeedCountBucket } from "./seed-count-logic";
+import { mergeSeedCountBuckets } from "./content-pack-logic";
+import { loadActiveContentPacks, loadContentPackCounts } from "./content-pack-store";
+import { seedCountKey, type SeedCountBucket } from "./seed-count-logic";
 import { deviceRegistryFromExposureState } from "./question-exposure-logic";
 import { loadQuestionExposureState, recordShownQuestions } from "./question-exposure-service";
 
@@ -283,7 +285,10 @@ let seedCountIndexLoad: Promise<typeof import("./question-seed-counts")> | null 
 async function loadSeedCountBuckets(
   localQuestions: readonly Question[],
 ): Promise<SeedCountBucket[]> {
-  const key = localQuestions.map((q) => `${q.id}@${q.updatedAt}`).join("|");
+  const activePacks = loadActiveContentPacks();
+  const key =
+    localQuestions.map((q) => `${q.id}@${q.updatedAt}`).join("|") +
+    `::packs:${activePacks?.version ?? 0}`;
   if (seedCountBucketsCache?.key === key) return seedCountBucketsCache.buckets;
   // The generated index is a separate lazy module: importing it in
   // parallel with the profile/database loads keeps its parse off
@@ -291,15 +296,20 @@ async function loadSeedCountBuckets(
   seedCountIndexLoad ??= import("./question-seed-counts");
   try {
     const module = await seedCountIndexLoad;
-    const buckets = adjustedSeedCountBuckets(
-      {
+    const packCounts = activePacks
+      ? await Promise.all(activePacks.packs.map((pack) => loadContentPackCounts(pack)))
+      : [];
+    const buckets = mergeSeedCountBuckets({
+      embedded: {
         buckets: module.QUESTION_SEED_COUNT_BUCKETS,
         rowBuckets: module.QUESTION_SEED_ROW_BUCKETS,
         externalIndex: module.QUESTION_SEED_EXTERNAL_COUNT_INDEX,
         promptIndex: module.QUESTION_SEED_PROMPT_COUNT_INDEX,
       },
+      packCounts,
+      tombstones: (activePacks?.packs ?? []).flatMap((pack) => pack.tombstones),
       localQuestions,
-    );
+    });
     seedCountBucketsCache = { key, buckets };
     return buckets;
   } catch (error) {

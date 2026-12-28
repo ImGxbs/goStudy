@@ -335,14 +335,21 @@ export function Notice({
       fontWeight: "800" as const,
     },
   });
+  // Pilot A: a banner informs, it does not compete with the option
+  // gesture — correct fades in delayed, wrong stays static with
+  // the amber seal (shake lives on the option alone).
   const signal =
-    feedbackSignal !== undefined
-      ? feedbackSignal
-      : tone === "success"
-        ? "correct"
-        : tone === "error"
-          ? "wrong"
-          : null;
+    feedbackSignal === "correct"
+      ? "banner-correct"
+      : feedbackSignal === "wrong"
+        ? "banner-wrong"
+        : feedbackSignal !== undefined
+          ? null
+          : tone === "success"
+            ? "banner-correct"
+            : tone === "error"
+              ? "banner-wrong"
+              : null;
   return (
     <FeedbackPulse signal={signal} signalKey={text}>
       <View style={styles.container} accessibilityLiveRegion="polite">
@@ -441,14 +448,17 @@ export const OptionRow = memo(function OptionRow({
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
+  // Pilot A: low-end is not reduced. Reduced swaps to the static
+  // seal/border; low-end keeps the meaning with cheaper timing
+  // (no spring, shorter reveal) instead of losing it.
+  const reduced = reducedMotion;
   const press = usePressMotion({ kind: "pill", haptic: "selection" });
   const pop = useRef(new Animated.Value(1)).current;
   const shakeX = useRef(new Animated.Value(0)).current;
   const wasSelected = useRef(selected);
   const previousFeedback = useRef<OptionFeedbackState>(null);
   useEffect(() => {
-    if (selected && !wasSelected.current && !feedback && !reduced) {
+    if (selected && !wasSelected.current && !feedback && !reduced && !lowEnd) {
       pop.setValue(
         1 + resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).maxScaleDeviation,
       );
@@ -462,14 +472,21 @@ export const OptionRow = memo(function OptionRow({
       return () => animation.stop();
     }
     wasSelected.current = selected;
-  }, [feedback, pop, reduced, selected, theme]);
+  }, [feedback, lowEnd, pop, reduced, selected, theme]);
   useEffect(() => {
     if (!feedback || previousFeedback.current === feedback || reduced) {
       previousFeedback.current = feedback;
       return;
     }
     previousFeedback.current = feedback;
+    const decelerate = Easing.bezier(
+      theme.motion.curve.decelerate[0],
+      theme.motion.curve.decelerate[1],
+      theme.motion.curve.decelerate[2],
+      theme.motion.curve.decelerate[3],
+    );
     if (feedback === "wrong") {
+      // The one shake: option only, 200ms token (5 x 40ms).
       const animation = Animated.sequence(
         ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
           Animated.timing(shakeX, {
@@ -477,7 +494,7 @@ export const OptionRow = memo(function OptionRow({
             duration:
               resolveMotion(theme.motion, "shake", { reducedMotion: reduced }).durationMs /
               ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
-            easing: Easing.out(Easing.quad),
+            easing: decelerate,
             useNativeDriver: true,
           }),
         ),
@@ -485,37 +502,46 @@ export const OptionRow = memo(function OptionRow({
       animation.start();
       return () => animation.stop();
     }
+    const feedbackMotion = resolveMotion(theme.motion, "feedback", {
+      reducedMotion: reduced,
+    });
     pop.setValue(
-      feedback === "correct"
-        ? 1 - resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).maxScaleDeviation
-        : 1,
+      feedback === "correct" ? 1 - feedbackMotion.maxScaleDeviation / (lowEnd ? 2 : 1) : 1,
     );
     const animation =
       feedback === "correct"
-        ? Animated.spring(pop, {
-            toValue: 1,
-            ...resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).spring,
-            useNativeDriver: true,
-          })
-        : Animated.sequence([
+        ? lowEnd
+          ? Animated.timing(pop, {
+              toValue: 1,
+              duration: 200,
+              easing: decelerate,
+              useNativeDriver: true,
+            })
+          : Animated.spring(pop, {
+              toValue: 1,
+              ...feedbackMotion.spring,
+              useNativeDriver: true,
+            })
+        : // Reveal: 240ms pulse, decelerate on BOTH halves (the old
+          // ease-in return started slow exactly where it should
+          // settle). Low-end shortens to 160ms.
+          Animated.sequence([
             Animated.timing(pop, {
               toValue: ANSWER_CHOREOGRAPHY.revealPulseTo,
-              duration:
-                resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).durationMs / 2,
-              easing: Easing.out(Easing.quad),
+              duration: (lowEnd ? 160 : ANSWER_CHOREOGRAPHY.revealPulseMs) / 2,
+              easing: decelerate,
               useNativeDriver: true,
             }),
             Animated.timing(pop, {
               toValue: 1,
-              duration:
-                resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).durationMs / 2,
-              easing: Easing.in(Easing.quad),
+              duration: (lowEnd ? 160 : ANSWER_CHOREOGRAPHY.revealPulseMs) / 2,
+              easing: decelerate,
               useNativeDriver: true,
             }),
           ]);
     animation.start();
     return () => animation.stop();
-  }, [feedback, feedbackKey, pop, reduced, shakeX, theme]);
+  }, [feedback, feedbackKey, lowEnd, pop, reduced, shakeX, theme]);
   const palette =
     feedback === "correct" || feedback === "reveal"
       ? {

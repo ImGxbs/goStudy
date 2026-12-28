@@ -14,12 +14,13 @@
  * the floating layer, Apple criterion), tonal container in
  * Material 3 Expressive, flat hairline surface in Minimalist.
  */
-import { memo, useMemo } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
-import { Entrance, usePressMotion } from "../motion";
-import { useTheme, useTypography } from "../theme-context";
+import { HOME_DAY_COMPLETION_LOW_END_MS, HOME_DAY_COMPLETION_MS } from "../home/home-day-logic";
+import { Entrance, usePressMotion, useReducedMotion } from "../motion";
+import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GradientSurface, useEmphasisClaim } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
 import { ProgressBar } from "./progress-bar";
@@ -54,6 +55,16 @@ interface HomeDayHeroProps {
   adjustLabel?: string | undefined;
   onAdjust?: (() => void) | undefined;
   accessibilityLabel: string;
+  /**
+   * Pilot A: play the once-per-day completion motion (last segment
+   * fills, check seal appears, hero settles 0.99 -> 1, ~450ms).
+   * Only honored when every item is done; the caller persists
+   * "celebrated today" via onCompletionCelebrated so it does not
+   * replay on later Home visits. Reduced motion renders the
+   * static seal + text and still reports the celebration.
+   */
+  celebrateCompletion?: boolean | undefined;
+  onCompletionCelebrated?: (() => void) | undefined;
 }
 
 export const HomeDayHero = memo(function HomeDayHero({
@@ -67,9 +78,13 @@ export const HomeDayHero = memo(function HomeDayHero({
   adjustLabel,
   onAdjust,
   accessibilityLabel,
+  celebrateCompletion = false,
+  onCompletionCelebrated,
 }: HomeDayHeroProps) {
   const theme = useTheme();
   const typography = useTypography();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
   const press = usePressMotion({ scale: theme.motion.press.heroScale, haptic: "light" });
   const vivid = useEmphasisClaim("hero");
   const area = theme.areas.practice;
@@ -291,44 +306,99 @@ export const HomeDayHero = memo(function HomeDayHero({
     ],
   );
   const doneCount = items.filter((item) => item.status === "done").length;
-  return (
-    <Entrance hero>
-      <GradientSurface area={area} decorativeSize={0} radius={theme.shape.hero} vivid={vivid}>
-        <View style={styles.content}>
-          <View style={styles.badgeRow}>
+  const allDone = items.length > 0 && doneCount === items.length;
+  // Completion celebration latch: starts armed when the caller says
+  // today was not celebrated yet; the parent marking it persisted
+  // (celebrateCompletion flipping false) must not cut it mid-flight.
+  const shouldCelebrate = celebrateCompletion && allDone && !reducedMotion;
+  const [celebrating, setCelebrating] = useState(shouldCelebrate);
+  const completion = useRef(new Animated.Value(shouldCelebrate ? 0 : 1)).current;
+  const playedRef = useRef(false);
+  const celebratedRef = useRef(onCompletionCelebrated);
+  celebratedRef.current = onCompletionCelebrated;
+  useEffect(() => {
+    if (!celebrateCompletion || !allDone || playedRef.current) return;
+    playedRef.current = true;
+    celebratedRef.current?.();
+    if (reducedMotion) return;
+    setCelebrating(true);
+    completion.setValue(0);
+    const animation = Animated.timing(completion, {
+      toValue: 1,
+      duration: lowEnd ? HOME_DAY_COMPLETION_LOW_END_MS : HOME_DAY_COMPLETION_MS,
+      easing: Easing.bezier(
+        theme.motion.curve.decelerate[0],
+        theme.motion.curve.decelerate[1],
+        theme.motion.curve.decelerate[2],
+        theme.motion.curve.decelerate[3],
+      ),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [allDone, celebrateCompletion, completion, lowEnd, reducedMotion, theme]);
+  const heroSettle = completion.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.99, 1],
+  });
+  const lastSegmentFill = completion.interpolate({
+    inputRange: [0, 0.55],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const sealScale = completion.interpolate({
+    inputRange: [0.4, 0.7, 1],
+    outputRange: [0.7, 1.12, 1],
+    extrapolate: "clamp",
+  });
+  const sealOpacity = completion.interpolate({
+    inputRange: [0.4, 0.65],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const heroContent = (
+    <GradientSurface area={area} decorativeSize={0} radius={theme.shape.hero} vivid={vivid}>
+      <View style={styles.content}>
+        <View style={styles.badgeRow}>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{eyebrow}</Text>
+          </View>
+          {minutesLabel ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{eyebrow}</Text>
+              <Icon
+                name="clock-outline"
+                size={14}
+                color={vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface}
+              />
+              <Text style={styles.minutesText}>{minutesLabel}</Text>
             </View>
-            {minutesLabel ? (
-              <View style={styles.badge}>
-                <Icon
-                  name="clock-outline"
-                  size={14}
-                  color={vivid ? theme.colors.onBadgeSurface : theme.colors.onSurface}
-                />
-                <Text style={styles.minutesText}>{minutesLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-          <View style={styles.texts}>
-            <Text style={styles.title}>{title}</Text>
-            {summaryLabel ? <Text style={styles.summary}>{summaryLabel}</Text> : null}
-          </View>
-          <View
-            style={styles.segments}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={summaryLabel ?? title}
-            accessibilityValue={{ min: 0, max: items.length, now: doneCount }}
-          >
-            {items.map((item) => (
+          ) : null}
+        </View>
+        <View style={styles.texts}>
+          <Text style={styles.title}>{title}</Text>
+          {summaryLabel ? <Text style={styles.summary}>{summaryLabel}</Text> : null}
+        </View>
+        <View
+          style={styles.segments}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={summaryLabel ?? title}
+          accessibilityValue={{ min: 0, max: items.length, now: doneCount }}
+        >
+          {items.map((item, index) => {
+            const isCelebratedSegment = celebrating && index === items.length - 1;
+            return (
               <View
                 key={item.key}
                 style={[
                   styles.segment,
                   {
-                    backgroundColor:
-                      item.status === "done"
+                    overflow: "hidden",
+                    backgroundColor: isCelebratedSegment
+                      ? vivid
+                        ? theme.colors.badgeSurface
+                        : theme.colors.surfaceContainerHighest
+                      : item.status === "done"
                         ? theme.colors.success
                         : item.current
                           ? vivid
@@ -339,115 +409,144 @@ export const HomeDayHero = memo(function HomeDayHero({
                             : theme.colors.surfaceContainerHighest,
                   },
                 ]}
-              />
-            ))}
-          </View>
-          <View style={styles.panel} testID="home-day-panel">
-            {items.map((item, index) => {
-              const done = item.status === "done";
-              const row = (
-                <>
-                  <View style={styles.rail}>
-                    {items.length > 1 ? (
-                      <View
-                        style={[
-                          styles.connector,
-                          index === 0 ? { top: "50%" } : null,
-                          index === items.length - 1 ? { bottom: "50%" } : null,
-                        ]}
-                      />
-                    ) : null}
-                    <View style={[styles.tile, done ? styles.tileDone : null]}>
-                      <Icon
-                        name={done ? "check" : item.icon}
-                        size={20}
-                        color={
-                          done
-                            ? theme.colors.onSuccessContainer
-                            : panelOnGradient
-                              ? area.onContainer
-                              : theme.colors.onSurface
-                        }
-                      />
-                    </View>
-                  </View>
-                  <View style={styles.rowTexts}>
-                    <Text style={[styles.rowLabel, done ? styles.rowDone : null]} numberOfLines={1}>
-                      {item.label}
-                    </Text>
-                    {item.subtitle ? (
-                      <Text style={styles.rowSubtitle} numberOfLines={1}>
-                        {item.subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {item.chipLabel ? (
-                    <View style={[styles.chip, done ? styles.chipDone : null]}>
-                      <Text style={[styles.chipText, done ? styles.chipDoneText : null]}>
-                        {item.chipLabel}
-                      </Text>
-                    </View>
-                  ) : null}
-                </>
-              );
-              const rowStyle = [styles.row, item.current && !done ? styles.rowCurrent : null];
-              return item.onPress && !done ? (
-                <Pressable
-                  key={item.key}
-                  onPress={item.onPress}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    item.subtitle ? `${item.label}. ${item.subtitle}` : item.label
-                  }
-                  accessibilityState={{ selected: Boolean(item.current) }}
-                  style={rowStyle}
-                >
-                  {row}
-                </Pressable>
-              ) : (
-                <View
-                  key={item.key}
-                  style={rowStyle}
-                  accessibilityLabel={
-                    item.subtitle ? `${item.label}. ${item.subtitle}` : item.label
-                  }
-                >
-                  {row}
-                </View>
-              );
-            })}
-          </View>
-          <View style={styles.bottomRow}>
-            <Pressable
-              {...press.handlers}
-              onPress={onPress}
-              accessibilityRole="button"
-              accessibilityLabel={accessibilityLabel}
-            >
-              <Animated.View style={[styles.cta, press.style]}>
-                <Icon
-                  name="play"
-                  size={18}
-                  color={vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton}
-                />
-                <Text style={styles.ctaText}>{ctaLabel}</Text>
-              </Animated.View>
-            </Pressable>
-            {adjustLabel && onAdjust ? (
-              <Pressable
-                onPress={onAdjust}
-                accessibilityRole="button"
-                accessibilityLabel={adjustLabel}
-                style={styles.adjust}
               >
-                <Icon name="swap-horizontal" size={18} color={titleColor} />
-                <Text style={styles.adjustText}>{adjustLabel}</Text>
-              </Pressable>
-            ) : null}
-          </View>
+                {isCelebratedSegment ? (
+                  <Animated.View
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      borderRadius: theme.shape.full,
+                      backgroundColor: theme.colors.success,
+                      transformOrigin: "0% 50%",
+                      transform: [{ scaleX: lastSegmentFill }],
+                    }}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
         </View>
-      </GradientSurface>
-    </Entrance>
+        <View style={styles.panel} testID="home-day-panel">
+          {items.map((item, index) => {
+            const done = item.status === "done";
+            const row = (
+              <>
+                <View style={styles.rail}>
+                  {items.length > 1 ? (
+                    <View
+                      style={[
+                        styles.connector,
+                        index === 0 ? { top: "50%" } : null,
+                        index === items.length - 1 ? { bottom: "50%" } : null,
+                      ]}
+                    />
+                  ) : null}
+                  <Animated.View
+                    style={[
+                      styles.tile,
+                      done ? styles.tileDone : null,
+                      // Completion seal: the last tile's check
+                      // appears after the segment fills.
+                      celebrating && index === items.length - 1
+                        ? { opacity: sealOpacity, transform: [{ scale: sealScale }] }
+                        : null,
+                    ]}
+                  >
+                    <Icon
+                      name={done ? "check" : item.icon}
+                      size={20}
+                      color={
+                        done
+                          ? theme.colors.onSuccessContainer
+                          : panelOnGradient
+                            ? area.onContainer
+                            : theme.colors.onSurface
+                      }
+                    />
+                  </Animated.View>
+                </View>
+                <View style={styles.rowTexts}>
+                  <Text style={[styles.rowLabel, done ? styles.rowDone : null]} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                  {item.subtitle ? (
+                    <Text style={styles.rowSubtitle} numberOfLines={1}>
+                      {item.subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                {item.chipLabel ? (
+                  <View style={[styles.chip, done ? styles.chipDone : null]}>
+                    <Text style={[styles.chipText, done ? styles.chipDoneText : null]}>
+                      {item.chipLabel}
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            );
+            const rowStyle = [styles.row, item.current && !done ? styles.rowCurrent : null];
+            return item.onPress && !done ? (
+              <Pressable
+                key={item.key}
+                onPress={item.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={item.subtitle ? `${item.label}. ${item.subtitle}` : item.label}
+                accessibilityState={{ selected: Boolean(item.current) }}
+                style={rowStyle}
+              >
+                {row}
+              </Pressable>
+            ) : (
+              <View
+                key={item.key}
+                style={rowStyle}
+                accessibilityLabel={item.subtitle ? `${item.label}. ${item.subtitle}` : item.label}
+              >
+                {row}
+              </View>
+            );
+          })}
+        </View>
+        <View style={styles.bottomRow}>
+          <Pressable
+            {...press.handlers}
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+          >
+            <Animated.View style={[styles.cta, press.style]}>
+              <Icon
+                name="play"
+                size={18}
+                color={vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton}
+              />
+              <Text style={styles.ctaText}>{ctaLabel}</Text>
+            </Animated.View>
+          </Pressable>
+          {adjustLabel && onAdjust ? (
+            <Pressable
+              onPress={onAdjust}
+              accessibilityRole="button"
+              accessibilityLabel={adjustLabel}
+              style={styles.adjust}
+            >
+              <Icon name="swap-horizontal" size={18} color={titleColor} />
+              <Text style={styles.adjustText}>{adjustLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    </GradientSurface>
+  );
+  // While celebrating, the completion settle replaces the entrance
+  // (one motion, not entrance + celebration stacked).
+  return celebrating ? (
+    <Animated.View style={{ transform: [{ scale: heroSettle }] }}>{heroContent}</Animated.View>
+  ) : (
+    <Entrance hero>{heroContent}</Entrance>
   );
 });
 

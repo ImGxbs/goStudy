@@ -1,0 +1,234 @@
+/**
+ * Content-pack on-device storage (Gabriel, 2026-12-27).
+ *
+ * Layout under documentDirectory/content-packs/:
+ *   active.json          pointer: installed pack descriptors
+ *   pack-<version>/      immutable validated pack files
+ *   staging-<version>/   download in progress (never read)
+ *   update-state.json    app-update prompt bookkeeping
+ *
+ * Activation is a pointer swap: pack directories are validated
+ * in staging, moved into place, and only then active.json is
+ * replaced (write temp + move). A crash or bad download at any
+ * point leaves the previous pointer — and the embedded bank —
+ * untouched. Readers treat every failure as "no packs".
+ */
+import { Directory, File, Paths } from "expo-file-system";
+
+import { logBestEffortFailure } from "../services/diagnostics-service";
+import {
+  parseContentManifest,
+  type ActiveContentPacks,
+  type AppUpdateInfo,
+  type ContentPackDescriptor,
+} from "./content-pack-logic";
+import type { PrecomputedSeedCounts } from "./seed-count-logic";
+
+function packsDirectory(): Directory {
+  const dir = new Directory(Paths.document, "content-packs");
+  if (!dir.exists) dir.create({ intermediates: true });
+  return dir;
+}
+
+export function contentPackDirectory(version: number): Directory {
+  return new Directory(packsDirectory(), `pack-${version}`);
+}
+
+export function contentPackStagingDirectory(version: number): Directory {
+  return new Directory(packsDirectory(), `staging-${version}`);
+}
+
+function fileNameOf(path: string): string {
+  return path.split("/").at(-1) ?? path;
+}
+
+export function contentPackFile(directory: Directory, path: string): File {
+  return new File(directory, fileNameOf(path));
+}
+
+let activeCache: ActiveContentPacks | null | undefined;
+
+/** Installed packs pointer, or null when none/corrupt. */
+export function loadActiveContentPacks(): ActiveContentPacks | null {
+  if (activeCache !== undefined) return activeCache;
+  try {
+    const file = new File(packsDirectory(), "active.json");
+    if (!file.exists) {
+      activeCache = null;
+      return null;
+    }
+    const raw = JSON.parse(file.textSync()) as Record<string, unknown>;
+    // Reuse manifest validation: the pointer stores a manifest-
+    // shaped record (schemaVersion/version/packs + totals).
+    const manifest = parseContentManifest({
+      schemaVersion: raw.schemaVersion,
+      version: raw.version,
+      generatedAt: raw.updatedAt ?? raw.generatedAt,
+      totalQuestions: raw.totalQuestions,
+      minAppVersion: raw.minAppVersion ?? "0.0.0",
+      packs: raw.packs,
+    });
+    if (!manifest || manifest.version === 0) {
+      activeCache = null;
+      return null;
+    }
+    // Every referenced pack directory must exist; a partial
+    // state (storage purge, interrupted move) reads as no packs
+    // rather than a half-applied bank.
+    for (const pack of manifest.packs) {
+      if (!contentPackDirectory(pack.version).exists) {
+        activeCache = null;
+        return null;
+      }
+    }
+    activeCache = {
+      version: manifest.version,
+      totalQuestions: manifest.totalQuestions,
+      updatedAt: manifest.generatedAt,
+      packs: manifest.packs,
+    };
+    return activeCache;
+  } catch (error) {
+    logBestEffortFailure("content_pack_active_read_failed", error);
+    activeCache = null;
+    return null;
+  }
+}
+
+/** Atomically replace the active pointer (temp file + move). */
+export async function saveActiveContentPacks(active: ActiveContentPacks): Promise<void> {
+  const dir = packsDirectory();
+  const temp = new File(dir, "active.json.tmp");
+  if (temp.exists) temp.delete();
+  await temp.write(
+    JSON.stringify({
+      schemaVersion: 1,
+      version: active.version,
+      updatedAt: active.updatedAt ?? new Date().toISOString(),
+      totalQuestions: active.totalQuestions,
+      minAppVersion: "0.0.0",
+      packs: active.packs,
+    }),
+  );
+  const target = new File(dir, "active.json");
+  if (target.exists) target.delete();
+  await temp.move(target);
+  activeCache = active;
+}
+
+export function forgetActiveContentPacksCache(): void {
+  activeCache = undefined;
+}
+
+/** Raw base64-gzip chunk texts of one installed pack. */
+export async function loadContentPackChunkTexts(pack: ContentPackDescriptor): Promise<string[]> {
+  const dir = contentPackDirectory(pack.version);
+  const texts: string[] = [];
+  for (const chunk of pack.chunks) {
+    texts.push((await contentPackFile(dir, chunk.path).text()).trim());
+  }
+  return texts;
+}
+
+/** One chunk text of one installed pack (past-exam decode). */
+export async function loadContentPackChunkText(
+  packVersion: number,
+  chunkIndex: number,
+): Promise<string | null> {
+  const active = loadActiveContentPacks();
+  const pack = active?.packs.find((entry) => entry.version === packVersion);
+  const chunk = pack?.chunks[chunkIndex];
+  if (!pack || !chunk) return null;
+  try {
+    return (await contentPackFile(contentPackDirectory(packVersion), chunk.path).text()).trim();
+  } catch (error) {
+    logBestEffortFailure("content_pack_chunk_read_failed", error);
+    return null;
+  }
+}
+
+export async function loadContentPackPastExamIndexText(
+  pack: ContentPackDescriptor,
+): Promise<string | null> {
+  if (!pack.pastExamsIndex) return null;
+  try {
+    return await contentPackFile(
+      contentPackDirectory(pack.version),
+      pack.pastExamsIndex.path,
+    ).text();
+  } catch (error) {
+    logBestEffortFailure("content_pack_index_read_failed", error);
+    return null;
+  }
+}
+
+export async function loadContentPackCounts(
+  pack: ContentPackDescriptor,
+): Promise<PrecomputedSeedCounts | null> {
+  if (!pack.counts) return null;
+  try {
+    const raw = JSON.parse(
+      await contentPackFile(contentPackDirectory(pack.version), pack.counts.path).text(),
+    ) as Record<string, unknown>;
+    if (
+      typeof raw.buckets !== "string" ||
+      typeof raw.rowBuckets !== "string" ||
+      typeof raw.externalIndex !== "string" ||
+      typeof raw.promptIndex !== "string"
+    ) {
+      return null;
+    }
+    return {
+      buckets: raw.buckets,
+      rowBuckets: raw.rowBuckets,
+      externalIndex: raw.externalIndex,
+      promptIndex: raw.promptIndex,
+    };
+  } catch (error) {
+    logBestEffortFailure("content_pack_counts_read_failed", error);
+    return null;
+  }
+}
+
+/* App-update prompt bookkeeping ------------------------------------ */
+
+export interface AppUpdateState {
+  lastCheckedAt: string | null;
+  dismissedVersion: string | null;
+  available: AppUpdateInfo | null;
+}
+
+const EMPTY_UPDATE_STATE: AppUpdateState = {
+  lastCheckedAt: null,
+  dismissedVersion: null,
+  available: null,
+};
+
+export function loadAppUpdateState(): AppUpdateState {
+  try {
+    const file = new File(packsDirectory(), "update-state.json");
+    if (!file.exists) return EMPTY_UPDATE_STATE;
+    const raw = JSON.parse(file.textSync()) as Partial<AppUpdateState>;
+    return {
+      lastCheckedAt: typeof raw.lastCheckedAt === "string" ? raw.lastCheckedAt : null,
+      dismissedVersion: typeof raw.dismissedVersion === "string" ? raw.dismissedVersion : null,
+      available:
+        raw.available &&
+        typeof raw.available.version === "string" &&
+        typeof raw.available.url === "string"
+          ? raw.available
+          : null,
+    };
+  } catch {
+    return EMPTY_UPDATE_STATE;
+  }
+}
+
+export async function saveAppUpdateState(state: AppUpdateState): Promise<void> {
+  try {
+    const file = new File(packsDirectory(), "update-state.json");
+    await file.write(JSON.stringify(state));
+  } catch (error) {
+    logBestEffortFailure("app_update_state_write_failed", error);
+  }
+}

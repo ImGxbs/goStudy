@@ -2156,7 +2156,7 @@ function SessionView({
             ) : null}
             {immediate && essayRevealed && !attempt ? (
               <View style={styles.actions}>
-                <AnswerKeyView question={question} />
+                <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
                 <Notice
                   tone="primary"
                   icon="information-outline"
@@ -2238,7 +2238,9 @@ function SessionView({
       ) : null}
       {showFeedback && attempt ? (
         <Card>
-          {question.type !== "essay" ? <AnswerKeyView question={question} /> : null}
+          {question.type !== "essay" ? (
+            <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
+          ) : null}
           <TutorPanel
             question={question}
             attempt={attempt}
@@ -2834,7 +2836,7 @@ function ResultView({
                     text={t("learningLoops.repairRetry.repaired")}
                   />
                 ) : null}
-                <AnswerKeyView question={question} />
+                <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
                 {/* R2.12: note visible in post-answer review. */}
                 <QuestionAnnotationBar question={question} noteVisible />
                 {attempt ? (

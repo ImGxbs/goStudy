@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, getTheme, goStudyBrand, initialDarkTheme, themes } from "../src/index";
+import {
+  DEFAULT_THEME,
+  getTheme,
+  goStudyBrand,
+  initialDarkTheme,
+  liquidGlassLightTheme,
+  themes,
+} from "../src/index";
 
 type Rgba = [number, number, number, number];
 
@@ -229,6 +236,43 @@ describe("theme tokens", () => {
     expect(transition.outgoingOpacityFloor).toBeLessThan(transition.incomingOpacityFloor);
   });
 
+  it("sheet + celebration tokens per theme voice (Pilot A)", () => {
+    // goStudy/One UI default.
+    expect(initialDarkTheme.motion.sheet).toMatchObject({ enterMs: 260, exitMs: 160, riseDp: 56 });
+    expect(initialDarkTheme.motion.curve.sheet).toEqual([0.22, 0.25, 0, 1]);
+    expect(initialDarkTheme.motion.intent.shake.durationMs).toBe(200);
+    expect(initialDarkTheme.motion.intent.feedback.durationMs).toBe(300);
+    // Liquid Glass (dark + light pair): own sheet curve/springs.
+    for (const theme of [liquidGlassTheme, liquidGlassLightTheme]) {
+      expect(theme.motion.sheet).toMatchObject({
+        enterMs: 260,
+        exitMs: 180,
+        backdropMs: 180,
+        shellOpacityMs: 200,
+        lowEndMs: 200,
+        reducedMs: 80,
+        riseDp: 56,
+      });
+      expect(theme.motion.curve.sheet).toEqual([0.32, 0.72, 0, 1]);
+      expect(theme.motion.spring.press).toEqual({ damping: 22, stiffness: 340, mass: 1 });
+      expect(theme.motion.spring.celebration).toEqual({ damping: 16, stiffness: 260, mass: 1 });
+      expect(theme.motion.intent.celebration.spring).toBe("celebration");
+    }
+    // Material: feedback/celebration spatialDefault, press spatialFast.
+    const material = getTheme("material-dark").motion;
+    expect(material.sheet).toMatchObject({ enterMs: 300, exitMs: 200 });
+    expect(material.curve.sheet).toEqual([0.05, 0.7, 0.1, 1]);
+    expect(material.spring.press).toEqual(material.scheme.spatialFast);
+    expect(material.spring.celebration).toEqual(material.scheme.spatialDefault);
+    expect(material.spring[material.intent.feedback.spring]).toEqual(
+      material.scheme.spatialDefault,
+    );
+    expect(material.spring[material.intent.celebration.spring]).toEqual(
+      material.scheme.spatialDefault,
+    );
+    expect(material.spring[material.intent.press.spring]).toEqual(material.scheme.spatialFast);
+  });
+
   it("getTheme falls back to the default theme", () => {
     expect(getTheme("does-not-exist")).toBe(DEFAULT_THEME);
     expect(getTheme(initialDarkTheme.id)).toBe(initialDarkTheme);
@@ -273,9 +317,11 @@ describe("Stage 10 themes", () => {
       // Appearance only: spacing and motion (layout/behavior) are
       // byte-identical across themes; only color/type/shape/effects vary.
       expect(theme.spacing).toEqual(initialDarkTheme.spacing);
-      // Material carries its own motion-physics scheme; every other
-      // theme keeps the shared motion byte-identical.
-      if (!theme.id.startsWith("material-")) expect(theme.motion).toEqual(initialDarkTheme.motion);
+      // Material and Liquid Glass carry their own motion voice
+      // (Pilot A); every other theme keeps the shared motion.
+      if (!theme.id.startsWith("material-") && !theme.id.startsWith("liquid-glass")) {
+        expect(theme.motion).toEqual(initialDarkTheme.motion);
+      }
       expect(theme.subjectPalette.length).toBeGreaterThanOrEqual(6);
       expect(theme.typography.body).toBeGreaterThanOrEqual(15);
       expect(theme.typography.caption).toBeGreaterThanOrEqual(12);

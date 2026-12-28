@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "asset": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "enum": ["video", "audio"]
+              }
+            }
+          },
+          "then": {
+            "description": "Vídeo/áudio sem transcrição não entra no pacote. WhisperX só em vídeo próprio/autorizado — nunca transcrever aula alheia.",
+            "properties": {
+              "transcricao": {
+                "minLength": 1,
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "alt_text": {
+          "description": "Descrição acessível em pt-BR do que o asset mostra/ensina. Nunca vazio, nunca o nome do arquivo.",
+          "minLength": 10,
+          "type": "string"
+        },
+        "alternativa_estatica": {
+          "description": "Pôster/imagem estática equivalente para animação/vídeo (pôster primeiro, sem autoplay com som).",
+          "type": ["string", "null"]
+        },
+        "arquivo": {
+          "description": "Nome do arquivo final no pacote (não o original pesado).",
+          "type": "string"
+        },
+        "atribuicao": {
+          "description": "Texto de crédito exibido no app, exatamente como a licença exige. Se a licença dispensa, escrever 'dispensada pela licença'.",
+          "type": "string"
+        },
+        "autor": {
+          "type": "string"
+        },
+        "bytes": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "conferido_em": {
+          "format": "date",
+          "type": "string"
+        },
+        "conferido_por": {
+          "type": "string"
+        },
+        "id": {
+          "description": "Identificador estável, ex.: bio-celula-diagrama-01.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "legenda_arquivo": {
+          "description": "Arquivo de legenda (WebVTT) ao lado do vídeo, quando houver fala.",
+          "type": ["string", "null"]
+        },
+        "licenca": {
+          "description": "Licença exata, ex.: 'CC BY 4.0', 'CC0 1.0', 'produção própria', 'reprodução parcial autorizada pela banca'. 'Livre na internet' não é licença.",
+          "type": "string"
+        },
+        "observacoes": {
+          "type": "string"
+        },
+        "origem": {
+          "description": "De onde veio: URL exata, prova/banca, ou 'gerado localmente'/'produção própria'. URL genérica da home não basta.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 do arquivo final (vem do report.json do optimize_asset.py).",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "tipo": {
+          "enum": ["imagem", "video", "audio", "animacao"]
+        },
+        "transcricao": {
+          "description": "Transcrição integral em pt-BR para vídeo/áudio com fala; null apenas para imagem ou mídia sem fala (justificar em observacoes).",
+          "type": ["string", "null"]
+        },
+        "uso_permitido": {
+          "description": "O que foi conferido: redistribuir no pacote, uso não comercial, obras derivadas (recorte/compressão), etc.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "arquivo",
+        "tipo",
+        "origem",
+        "autor",
+        "licenca",
+        "atribuicao",
+        "uso_permitido",
+        "alt_text",
+        "transcricao",
+        "sha256",
+        "bytes",
+        "conferido_em",
+        "conferido_por"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:gostudy:piloto-a:assets.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Um item por asset. Nenhum asset entra num pacote de conteúdo sem origem, autor, licença e uso permitido conferidos item a item. Acessibilidade é campo obrigatório: alt text sempre; transcrição obrigatória para vídeo/áudio (ou justificativa explícita quando não houver fala).",
+  "properties": {
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/asset"
+      },
+      "type": "array"
+    },
+    "versao": {
+      "const": 1
+    }
+  },
+  "required": ["versao", "assets"],
+  "title": "Registro de origem e licença de assets do goStudy (Piloto A)",
+  "type": "object"
+}

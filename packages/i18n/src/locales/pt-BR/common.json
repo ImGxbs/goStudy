@@ -1326,6 +1326,9 @@
     "supportTextLabel": "Texto de apoio",
     "supportTextExpand": "Ler texto completo",
     "supportTextCollapse": "Mostrar menos",
+    "supportDiagramLabel": "Diagrama de apoio do goStudy",
+    "supportDiagramNote": "Simplificado — não é figura oficial de prova.",
+    "supportDiagramOpenHint": "Toque para ampliar o diagrama.",
     "questionLabel": "Pergunta",
     "pastExams": {
       "title": "Provas anteriores",
@@ -3361,5 +3364,24 @@
     "sourceOpenstax": "OpenStax",
     "sourceLibretexts": "LibreTexts",
     "sourceWikiversidade": "Wikiversidade"
+  },
+  "contentPack": {
+    "title": "Banco de questões",
+    "count": "{{count}} questões no aparelho",
+    "version": "Conteúdo v{{version}}",
+    "embedded": "Banco embutido no app",
+    "updatedAt": "Atualizado em {{date}}",
+    "statusChecking": "Verificando atualizações…",
+    "statusDownloading": "Baixando questões novas… pode continuar estudando.",
+    "statusUpToDate": "Banco atualizado.",
+    "statusUpdated": "Questões novas instaladas.",
+    "statusWaitingWifi": "Atualizações automáticas só no Wi-Fi.",
+    "statusError": "Não deu para verificar agora; o banco atual continua funcionando.",
+    "statusNeedsNewerApp": "Há conteúdo novo que pede uma versão mais nova do app.",
+    "check": "Verificar atualizações",
+    "appUpdateTitle": "Nova versão do goStudy: {{version}}",
+    "appUpdateBody": "Você está na {{current}}. Atualizar é opcional — nada para de funcionar.",
+    "appUpdateAction": "Ver a release",
+    "appUpdateDismiss": "Agora não"
   }
 }

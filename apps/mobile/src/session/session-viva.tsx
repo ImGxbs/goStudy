@@ -42,7 +42,9 @@ export function DrawnCheck({
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
+  // Pilot A: low-end keeps the drawn check (meaning), just faster
+  // and without spring physics; only reduced renders it static.
+  const reduced = reducedMotion;
   const legA = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const legB = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const pop = useRef(new Animated.Value(1)).current;
@@ -50,36 +52,53 @@ export function DrawnCheck({
     if (reduced) {
       legA.setValue(1);
       legB.setValue(1);
+      pop.setValue(1);
       return;
     }
     legA.setValue(0);
     legB.setValue(0);
     pop.setValue(0.85);
-    const drawMs = resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).durationMs;
+    const feedbackMotion = resolveMotion(theme.motion, "feedback", {
+      reducedMotion: reduced,
+    });
+    const drawMs = lowEnd ? 200 : feedbackMotion.durationMs;
+    const decelerate = Easing.bezier(
+      theme.motion.curve.decelerate[0],
+      theme.motion.curve.decelerate[1],
+      theme.motion.curve.decelerate[2],
+      theme.motion.curve.decelerate[3],
+    );
     const animation = Animated.parallel([
       Animated.sequence([
         Animated.timing(legA, {
           toValue: 1,
           duration: drawMs * 0.35,
-          easing: Easing.out(Easing.quad),
+          easing: decelerate,
           useNativeDriver: true,
         }),
         Animated.timing(legB, {
           toValue: 1,
           duration: drawMs * 0.65,
-          easing: Easing.out(Easing.quad),
+          easing: decelerate,
           useNativeDriver: true,
         }),
       ]),
-      Animated.spring(pop, {
-        toValue: 1,
-        ...resolveMotion(theme.motion, "feedback", { reducedMotion: reduced }).spring,
-        useNativeDriver: true,
-      }),
+      lowEnd
+        ? Animated.timing(pop, {
+            toValue: 1,
+            duration: drawMs,
+            easing: decelerate,
+            useNativeDriver: true,
+          })
+        : Animated.spring(pop, {
+            toValue: 1,
+            ...feedbackMotion.spring,
+            useNativeDriver: true,
+          }),
     ]);
     animation.start();
     return () => animation.stop();
-  }, [legA, legB, pop, reduced, signalKey]);
+  }, [legA, legB, lowEnd, pop, reduced, signalKey, theme]);
   const unit = size / 28;
   const stroke = Math.max(3, 3.4 * unit);
   const segment = (
@@ -120,9 +139,11 @@ export function DrawnCheck({
 /* Green glow sweep -------------------------------------------------- */
 
 /**
- * One soft light sweep across the correct row (the celebration is
- * bigger/longer than the error shake by design). Decorative only;
- * skipped on weak/reduced devices.
+ * One soft light sweep across the correct row. Pilot A: it rides
+ * the feedback token (300ms, repeated) — the celebration token
+ * (520ms, rare) no longer leaks into every correct answer.
+ * Decorative only; skipped on weak/reduced devices (the pop +
+ * drawn check carry the meaning there).
  */
 export function GlowSweep({
   color,
@@ -142,13 +163,19 @@ export function GlowSweep({
     progress.setValue(0);
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: resolveMotion(theme.motion, "celebration", { reducedMotion: reduced }).durationMs,
-      easing: Easing.out(Easing.quad),
+      duration: resolveMotion(theme.motion, "feedback", { reducedMotion: reducedMotion })
+        .durationMs,
+      easing: Easing.bezier(
+        theme.motion.curve.decelerate[0],
+        theme.motion.curve.decelerate[1],
+        theme.motion.curve.decelerate[2],
+        theme.motion.curve.decelerate[3],
+      ),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [progress, reduced, signalKey, width]);
+  }, [progress, reduced, reducedMotion, signalKey, theme, width]);
   if (reduced) return null;
   return (
     <View

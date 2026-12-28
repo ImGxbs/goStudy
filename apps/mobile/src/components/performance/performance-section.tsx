@@ -27,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import { formatPercent } from "@study-platform/i18n";
 
 import { FeedbackPulse } from "../../motion";
+import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import {
@@ -937,9 +938,19 @@ export function PerformanceSection({
   return (
     <View style={local.stack}>
       {data.newlyUnlocked.length > 0 ? (
-        <FeedbackPulse signal="correct" signalKey={data.newlyUnlocked.join(",")}>
+        // Pilot A: a rare unlock gets the rare motion — celebration
+        // token (520ms, 8%), medal pop delayed 60ms behind the card;
+        // reduced motion keeps the static medal seal + text.
+        <FeedbackPulse signal="celebration" signalKey={data.newlyUnlocked.join(",")}>
           <Card area={theme.areas.ai} decorativeIcon="medal-outline">
-            <GlassIconTile area={theme.areas.ai} icon="medal-outline" />
+            <FeedbackPulse
+              signal="pop"
+              signalKey={data.newlyUnlocked.join(",")}
+              haptic={false}
+              delayMs={ANSWER_CHOREOGRAPHY.achievementMedalDelayMs}
+            >
+              <GlassIconTile area={theme.areas.ai} icon="medal-outline" />
+            </FeedbackPulse>
             <Text style={local.heroTitle} accessibilityRole="header">
               {data.newlyUnlocked.length === 1
                 ? t("performance.achievementUnlocked")

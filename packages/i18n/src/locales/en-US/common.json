@@ -1326,6 +1326,9 @@
     "supportTextLabel": "Support text",
     "supportTextExpand": "Read full text",
     "supportTextCollapse": "Show less",
+    "supportDiagramLabel": "goStudy support diagram",
+    "supportDiagramNote": "Simplified — not an official exam figure.",
+    "supportDiagramOpenHint": "Tap to enlarge the diagram.",
     "questionLabel": "Question",
     "pastExams": {
       "title": "Past exams",
@@ -3361,5 +3364,24 @@
     "sourceOpenstax": "OpenStax",
     "sourceLibretexts": "LibreTexts",
     "sourceWikiversidade": "Wikiversidade"
+  },
+  "contentPack": {
+    "title": "Question bank",
+    "count": "{{count}} questions on this device",
+    "version": "Content v{{version}}",
+    "embedded": "Bank embedded in the app",
+    "updatedAt": "Updated on {{date}}",
+    "statusChecking": "Checking for updates…",
+    "statusDownloading": "Downloading new questions… keep studying.",
+    "statusUpToDate": "Question bank is up to date.",
+    "statusUpdated": "New questions installed.",
+    "statusWaitingWifi": "Automatic updates only on Wi-Fi.",
+    "statusError": "Could not check right now; the current bank keeps working.",
+    "statusNeedsNewerApp": "New content needs a newer app version.",
+    "check": "Check for updates",
+    "appUpdateTitle": "New goStudy version: {{version}}",
+    "appUpdateBody": "You are on {{current}}. Updating is optional — nothing stops working.",
+    "appUpdateAction": "View the release",
+    "appUpdateDismiss": "Not now"
   }
 }

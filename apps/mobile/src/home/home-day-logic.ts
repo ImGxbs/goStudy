@@ -57,6 +57,27 @@ export interface HomeDayPlan {
   doneCount: number;
 }
 
+/**
+ * Pilot A day-completion motion: ~450ms once per day (last segment
+ * fills, check seal appears, hero settles 0.99 -> 1). Low-end keeps
+ * a shorter version; reduced motion is the static seal + text.
+ * The "celebrated today" date key persists device-locally (see
+ * home-day-celebration-service) so it never replays per Home visit.
+ */
+export const HOME_DAY_COMPLETION_MS = 450;
+export const HOME_DAY_COMPLETION_LOW_END_MS = 240;
+
+export function shouldCelebrateHomeDay(options: {
+  allDone: boolean;
+  /** Persisted date key of the last celebration; null = never. */
+  celebratedDateKey: string | null;
+  todayKey: string;
+}): boolean {
+  return (
+    options.allDone && options.todayKey.length > 0 && options.celebratedDateKey !== options.todayKey
+  );
+}
+
 export function planHomeDay(input: HomeDayInput): HomeDayPlan {
   const steps: HomeDayStep[] = [];
   if (input.hasResume) {
