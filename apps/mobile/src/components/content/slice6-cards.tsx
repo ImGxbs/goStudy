@@ -114,7 +114,12 @@ export function CalendarSection() {
         icon="calendar-alert"
         subtitle={t("content.calendarSubtitle", { date: CALENDAR_VERIFIED_AT })}
       />
-      <Notice tone="warning" icon="information-outline" text={t("content.calendarCheckEdital")} />
+      <Notice
+        tone="warning"
+        icon="information-outline"
+        text={t("content.calendarCheckEdital")}
+        origin="static"
+      />
       <ChipRow
         options={[
           { value: "all", label: t("vestibulinho.calendarFilterAll") },

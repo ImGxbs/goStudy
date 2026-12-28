@@ -10,7 +10,7 @@
  */
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -22,9 +22,9 @@ import { EmptyState } from "../src/components/empty-state";
 import { FeatureCard } from "../src/components/feature-card";
 import { CardRow } from "../src/components/hub";
 import { useLearningStyles } from "../src/components/learning/shared";
-import { Notice } from "../src/components/learning/shared";
+import { Notice, NoticeSlot } from "../src/components/learning/shared";
 import { Screen } from "../src/components/screen";
-import { SectionSkeleton } from "../src/components/skeleton";
+import { InlineLoading, SectionSkeleton } from "../src/components/skeleton";
 import { ContentArrival, useContentArrivalSignal } from "../src/components/content-arrival";
 import { aiErrorMessageKey } from "../src/services/ai-logic";
 import { automaticAiActions, type AutomaticAiAction } from "../src/services/automatic-ai-logic";
@@ -222,15 +222,7 @@ export default function AiScreen() {
 
         {busyId ? (
           <Card>
-            <View style={styles.rowActions}>
-              <ActivityIndicator color={theme.colors.primary} size="small" />
-              <Text
-                style={[styles.body, { flex: 1, minWidth: 0 }]}
-                accessibilityLiveRegion="polite"
-              >
-                {t("ai.autoPreparing")}
-              </Text>
-            </View>
+            <InlineLoading label={t("ai.autoPreparing")} />
             <AppButton
               label={t("ai.cancel")}
               icon="close"
@@ -239,16 +231,18 @@ export default function AiScreen() {
             />
           </Card>
         ) : null}
-        {error ? (
-          <Notice
-            tone="error"
-            icon="alert-circle-outline"
-            text={error}
-            actionLabel={lastAction ? t("practice.modes.retry") : undefined}
-            onAction={lastAction ? () => void run(lastAction) : undefined}
-          />
-        ) : null}
-        {message ? <Notice tone="success" icon="check" text={message} /> : null}
+        <NoticeSlot reserved={false}>
+          {error ? (
+            <Notice
+              tone="error"
+              icon="alert-circle-outline"
+              text={error}
+              actionLabel={lastAction ? t("practice.modes.retry") : undefined}
+              onAction={lastAction ? () => void run(lastAction) : undefined}
+            />
+          ) : null}
+          {message ? <Notice tone="success" icon="check" text={message} /> : null}
+        </NoticeSlot>
         <Text style={styles.caption}>{t("ai.privacyBody")}</Text>
       </View>
     </Screen>

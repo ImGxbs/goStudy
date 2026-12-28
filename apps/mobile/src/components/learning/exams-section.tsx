@@ -526,6 +526,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
                 <View style={styles.actions}>
                   <AnswerKeyView question={currentEntry.question} />
                   <Notice
+                    origin="action"
                     tone="primary"
                     icon="information-outline"
                     text={t("practice.essaySelfHint")}
@@ -630,7 +631,12 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
             </View>
           </Card>
           {review.timeUp ? (
-            <Notice tone="warning" icon="timer-off-outline" text={t("practice.timeUp")} />
+            <Notice
+              tone="warning"
+              icon="timer-off-outline"
+              text={t("practice.timeUp")}
+              origin="static"
+            />
           ) : null}
           <SectionHeader title={t("practice.examReviewTitle")} icon="clipboard-text-outline" />
           {review.entries.slice(0, reviewVisible).map((entry, index) => (
@@ -638,9 +644,18 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
               <RichText text={reviewPrompt(entry, index)} style={styles.prompt} />
               <OriginChip question={entry.question} />
               {entry.attempt ? (
-                <GradeResultView isCorrect={entry.attempt.isCorrect} score={entry.attempt.score} />
+                <GradeResultView
+                  isCorrect={entry.attempt.isCorrect}
+                  score={entry.attempt.score}
+                  origin="static"
+                />
               ) : (
-                <Notice tone="error" icon="alert-circle" text={t("practice.unanswered")} />
+                <Notice
+                  tone="error"
+                  icon="alert-circle"
+                  text={t("practice.unanswered")}
+                  origin="static"
+                />
               )}
               <AnswerKeyView question={entry.question} />
               {/* R2.12 note/bookmark act on the live question; the

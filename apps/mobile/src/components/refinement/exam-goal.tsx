@@ -8,7 +8,7 @@
  */
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -31,6 +31,7 @@ import { HeroCard } from "../hero-card";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
+import { InlineLoading } from "../skeleton";
 import { TextField } from "../text-field";
 
 export function ExamGoalSection() {
@@ -78,8 +79,7 @@ export function ExamGoalSection() {
       />
     ) : (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={styles.body}>{t("ui.loading")}</Text>
+        <InlineLoading label={t("ui.loading")} />
       </Card>
     );
   }
@@ -255,6 +255,7 @@ export function ExamGoalSection() {
             {/* R2.1: ENEM mock TRI estimate as a goal input. */}
             {latestEnemMock?.result?.overall != null ? (
               <Notice
+                origin="static"
                 tone="success"
                 icon="school-outline"
                 text={t("refinement2b.enemGoalMock", {
@@ -399,7 +400,12 @@ export function ExamGoalSection() {
             subtitle={t("refinement.reverseSubtitle")}
           />
           {reversePlan.modulesTotal === 0 ? (
-            <Notice tone="success" icon="check-circle" text={t("refinement.reverseNoModules")} />
+            <Notice
+              tone="success"
+              icon="check-circle"
+              text={t("refinement.reverseNoModules")}
+              origin="static"
+            />
           ) : (
             <>
               <Text style={styles.body}>
@@ -416,6 +422,7 @@ export function ExamGoalSection() {
               ) : null}
               {reversePlan.warning === "tight" ? (
                 <Notice
+                  origin="static"
                   tone="warning"
                   icon="alert-circle-outline"
                   text={t("refinement.reverseTight")}
@@ -423,6 +430,7 @@ export function ExamGoalSection() {
               ) : null}
               {reversePlan.warning === "unrealistic" ? (
                 <Notice
+                  origin="static"
                   tone="error"
                   icon="alert-circle"
                   text={t("refinement.reverseUnrealistic")}
@@ -430,6 +438,7 @@ export function ExamGoalSection() {
               ) : null}
               {reversePlan.warning === "past" ? (
                 <Notice
+                  origin="static"
                   tone="warning"
                   icon="calendar-alert-outline"
                   text={t("refinement.reversePast")}
@@ -437,6 +446,7 @@ export function ExamGoalSection() {
               ) : null}
               {reverseMeta && reverseMeta.examDateKey !== goal.examDateKey ? (
                 <Notice
+                  origin="static"
                   tone="warning"
                   icon="calendar-alert-outline"
                   text={t("refinement.reverseStale")}

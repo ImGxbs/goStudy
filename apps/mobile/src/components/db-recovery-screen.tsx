@@ -22,6 +22,7 @@ import {
   retryDatabaseOpen,
 } from "../services/profile-service";
 import { useTheme, useTypography } from "../theme-context";
+import { notifyKeyboardChromeFocus } from "../ux/keyboard-chrome";
 import { AppBrandIcon } from "./app-brand-icon";
 import { AppButton } from "./app-button";
 import { Card } from "./card";
@@ -176,6 +177,9 @@ export function DatabaseRecoveryScreen({
                     style={styles.input}
                     value={password}
                     onChangeText={setPassword}
+                    // Pilot D2: same focus trigger as TextField,
+                    // so this raw input is not the late-exit path.
+                    onFocus={notifyKeyboardChromeFocus}
                     secureTextEntry
                     accessibilityLabel={t("recovery.passwordLabel")}
                     placeholder={t("recovery.passwordPlaceholder")}

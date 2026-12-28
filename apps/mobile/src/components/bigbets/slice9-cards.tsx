@@ -13,7 +13,7 @@ import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { Linking, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -59,9 +59,17 @@ import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
-import { ChipRow, Notice, OriginChip, TextField, useLearningStyles } from "../learning/shared";
+import {
+  ChipRow,
+  Notice,
+  NoticeSlot,
+  OriginChip,
+  TextField,
+  useLearningStyles,
+} from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
+import { InlineLoading } from "../skeleton";
 
 function useSlice9Data() {
   const [data, setData] = useState<Slice9Data | null>(null);
@@ -244,8 +252,7 @@ export function MaterialSection({ onChanged }: { onChanged?: () => void }) {
           />
           {busy ? (
             <>
-              <ActivityIndicator />
-              <Text style={styles.body}>{t("slice9.materialBusy")}</Text>
+              <InlineLoading label={t("slice9.materialBusy")} />
               <AppButton
                 label={t("slice9.cancel")}
                 variant="ghost"
@@ -253,8 +260,10 @@ export function MaterialSection({ onChanged }: { onChanged?: () => void }) {
               />
             </>
           ) : null}
-          {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          <NoticeSlot reserved={false}>
+            {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
         </View>
       </Card>
     </View>
@@ -392,8 +401,10 @@ export function ConcursosSection({ onChanged }: { onChanged?: () => void }) {
             onPress={() => void importExam(pdfUrl.trim())}
           />
           {busy ? <Text style={styles.body}>{t("slice9.concursosBusy")}</Text> : null}
-          {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          <NoticeSlot reserved={false}>
+            {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
         </View>
       </Card>
     </View>
@@ -665,8 +676,10 @@ export function PacksSection({ onChanged }: { onChanged?: () => void }) {
             disabled={busy}
             onPress={() => void importPack()}
           />
-          {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          <NoticeSlot reserved={false}>
+            {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
         </View>
       </Card>
     </View>
@@ -1023,8 +1036,12 @@ export function RegionSection() {
             variant="primary"
             onPress={convert}
           />
-          {result ? <Notice tone="primary" icon="clock-check-outline" text={result} /> : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          <NoticeSlot reserved={false} emphasis="caption">
+            {result ? (
+              <Notice tone="primary" icon="clock-check-outline" text={result} origin="action" />
+            ) : null}
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
         </View>
       </Card>
     </View>

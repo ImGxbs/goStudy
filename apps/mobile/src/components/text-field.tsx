@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "rea
 import { Text } from "./app-text";
 
 import { useTheme, useTypography } from "../theme-context";
+import { notifyKeyboardChromeFocus } from "../ux/keyboard-chrome";
 import { GlassSurface } from "./glass-surface";
 import { useAreaSurface } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
@@ -46,6 +47,10 @@ export function TextField({
   // keyboard; the caller's onFocus still runs.
   const handleFocus: NonNullable<TextInputProps["onFocus"]> = (event) => {
     setFocused(true);
+    // Pilot D2: focus fires before the keyboard rises, so the
+    // island/FAB/pill start leaving with it instead of riding up
+    // over the field and unmounting in a dry cut at DidShow.
+    notifyKeyboardChromeFocus();
     screenScroll?.scrollToField(containerRef.current);
     onFocus?.(event);
   };

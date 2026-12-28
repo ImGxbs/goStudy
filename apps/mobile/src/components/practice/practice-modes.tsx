@@ -70,6 +70,7 @@ import { usePreservedState } from "../../store/use-preserved-state";
 import { useTheme } from "../../theme-context";
 import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
 import { isLowEndModeActive } from "../../services/device-profile-service";
+import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -89,6 +90,7 @@ import {
   AnswerHiddenNote,
   ChipRow,
   Notice,
+  NoticeSlot,
   QuestionChips,
   QuestionMeta,
   useLearningStyles,
@@ -863,8 +865,8 @@ function ModesHome({
             <Text style={[homeStyles.toolsLabel, { color: theme.colors.onSurface }]}>
               {t("practice.modes.offlineShort")}
             </Text>
-            <Icon
-              name={offlineOpen ? "chevron-up" : "chevron-down"}
+            <AccordionChevron
+              expanded={offlineOpen}
               size={18}
               color={theme.colors.onSurfaceMuted}
             />
@@ -873,8 +875,15 @@ function ModesHome({
       </View>
       {/* Offline pack controls expand under the slim row; mounting
           triggers a Wi-Fi-gated top-up check, so it waits for
-          modes data instead of competing with the cold hub. */}
-      {modesData ? <OfflinePackCard compact headless={!offlineOpen} /> : null}
+          modes data instead of competing with the cold hub.
+          Pilot D1: keepMounted preserves that single mount (the
+          check never re-fires on open/close) while the reveal
+          clips/animates height; no answers render here. */}
+      {modesData ? (
+        <AccordionReveal expanded={offlineOpen} keepMounted spacing={theme.spacing.md}>
+          <OfflinePackCard compact />
+        </AccordionReveal>
+      ) : null}
       <Text style={styles.footerNote}>{t("declutter.officialFirstFooter")}</Text>
     </View>
   );
@@ -2098,6 +2107,7 @@ function SessionView({
       ) : null}
       {isAnnulledQuestion(question) ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="alert-circle-outline"
           text={t("practice.pastExams.annulledSession")}
@@ -2162,14 +2172,17 @@ function SessionView({
             ) : null}
             {repairSession?.phase === "repair_attempt" && !attempt ? (
               <Notice
+                origin="action"
                 tone="primary"
                 icon="refresh"
                 text={t("learningLoops.repairRetry.retryPrompt")}
               />
             ) : null}
-            {needsAnswer ? (
-              <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-            ) : null}
+            <NoticeSlot reserved={false}>
+              {needsAnswer ? (
+                <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+              ) : null}
+            </NoticeSlot>
             {paused ? (
               <View style={styles.actions}>
                 <Notice
@@ -2207,6 +2220,7 @@ function SessionView({
                   />
                 </CascadeEntrance>
                 <Notice
+                  origin="action"
                   tone="primary"
                   icon="information-outline"
                   text={t("practice.essaySelfHint")}
@@ -2624,6 +2638,7 @@ function ResultView({
         // Partial booklet: honest static text, no complete gesture.
         // (Complete: the celebration banner below carries the text.)
         <Notice
+          origin="static"
           tone="warning"
           icon="alert-circle-outline"
           text={t("practice.pastExams.resultPartial", {
@@ -2634,6 +2649,7 @@ function ResultView({
       ) : null}
       {result.pastExam?.annulledNumbers && result.pastExam.annulledNumbers.length > 0 ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="alert-circle-outline"
           text={t("practice.pastExams.annulledResult", {
@@ -2644,6 +2660,7 @@ function ResultView({
       ) : null}
       {result.partial && !result.pastExam ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="information-outline"
           text={t("practice.modes.partialNote", {
@@ -2658,6 +2675,7 @@ function ResultView({
         // Static streak text when the day-close banner is not the
         // gesture carrying it (repeat close, or milestone won).
         <Notice
+          origin="static"
           tone="success"
           icon={STREAK_ICON}
           text={t("practice.modes.dailyResultStreak", { count: result.streak })}
@@ -2880,14 +2898,20 @@ function ResultView({
                 <RichText text={question.prompt} style={styles.prompt} />
                 {isAnnulledQuestion(question) ? (
                   <Notice
+                    origin="static"
                     tone="warning"
                     icon="alert-circle-outline"
                     text={t("practice.pastExams.annulledReview")}
                   />
                 ) : attempt ? (
-                  <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+                  <GradeResultView
+                    isCorrect={attempt.isCorrect}
+                    score={attempt.score}
+                    origin="static"
+                  />
                 ) : (
                   <Notice
+                    origin="static"
                     tone="warning"
                     icon="alert-circle"
                     text={t("practice.modes.resultUnanswered")}
@@ -2910,6 +2934,7 @@ function ResultView({
                       if (!feedback) return null;
                       return feedback.messages.slice(0, 2).map((message) => (
                         <Notice
+                          origin="static"
                           key={message.key}
                           tone="warning"
                           icon="alert-circle-outline"
@@ -2928,6 +2953,7 @@ function ResultView({
                   : null}
                 {result.repairedIds?.includes(question.id) ? (
                   <Notice
+                    origin="static"
                     tone="success"
                     icon="check-circle-outline"
                     text={t("learningLoops.repairRetry.repaired")}

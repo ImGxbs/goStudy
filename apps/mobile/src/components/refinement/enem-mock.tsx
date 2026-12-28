@@ -12,7 +12,7 @@
  * coverage stated honestly.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -71,12 +71,13 @@ import { SectionBack } from "../hub";
 import { QuestionAnnotationBar } from "../learning/annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
-import { ChipRow, Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
+import { ChipRow, Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
+import { InlineLoading } from "../skeleton";
 import { TutorPanel } from "./ai-tools";
 import { resultCelebration } from "../../celebration-logic";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
@@ -311,8 +312,7 @@ export function EnemMockSection({
   if (!loaded) {
     return (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={styles.body}>{t("profiles.loading")}</Text>
+        <InlineLoading label={t("profiles.loading")} />
       </Card>
     );
   }
@@ -332,6 +332,7 @@ export function EnemMockSection({
         />
         {record.essayScore !== null ? (
           <Notice
+            origin="static"
             tone="success"
             icon="check-circle"
             text={t("refinement2b.enemEssayAttached", { score: record.essayScore })}
@@ -406,6 +407,7 @@ export function EnemMockSection({
       ))}
       {record.partial ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="information-outline"
           text={t("refinement2b.enemPartialNote")}
@@ -422,13 +424,15 @@ export function EnemMockSection({
           <Text style={styles.heading} accessibilityRole="header">
             {t("refinement2b.enemPreparing")}
           </Text>
-          <Text style={styles.body} accessibilityLiveRegion="polite">
-            {progress?.area
-              ? t("refinement2b.enemPreparingArea", {
-                  area: t(ENEM_AREA_LABEL_KEYS[progress.area]),
-                })
-              : t("refinement2b.enemPreparingPool")}
-          </Text>
+          <InlineLoading
+            label={
+              progress?.area
+                ? t("refinement2b.enemPreparingArea", {
+                    area: t(ENEM_AREA_LABEL_KEYS[progress.area]),
+                  })
+                : t("refinement2b.enemPreparingPool")
+            }
+          />
           {progress ? (
             <>
               <ProgressBar
@@ -446,7 +450,6 @@ export function EnemMockSection({
               </Text>
             </>
           ) : null}
-          <ActivityIndicator color={theme.colors.primary} size="small" />
         </Card>
       );
     case "empty":
@@ -812,6 +815,7 @@ function EnemSession({
     >
       {record.partial ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="information-outline"
           text={t("refinement2b.enemPartialNote")}
@@ -878,9 +882,11 @@ function EnemSession({
           draft={draft}
           onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
         />
-        {needsAnswer ? (
-          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-        ) : null}
+        <NoticeSlot reserved={false}>
+          {needsAnswer ? (
+            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+          ) : null}
+        </NoticeSlot>
         {/* Bookmark anytime; personal note stays hidden until review. */}
         <QuestionAnnotationBar question={question} noteVisible={false} />
         <AppButton
@@ -1164,9 +1170,14 @@ function EnemResult({
               />
               <RichText text={question.prompt} style={styles.prompt} />
               {attempt ? (
-                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+                <GradeResultView
+                  isCorrect={attempt.isCorrect}
+                  score={attempt.score}
+                  origin="static"
+                />
               ) : (
                 <Notice
+                  origin="static"
                   tone="warning"
                   icon="alert-circle"
                   text={t("practice.modes.resultUnanswered")}

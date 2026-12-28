@@ -9,6 +9,7 @@ import { useTheme, useTypography } from "../theme-context";
 import { FUNCTIONAL_GLASS } from "./glass-logic";
 import { GlassSurface } from "./glass-surface";
 import { goStudyBrand } from "@study-platform/theme";
+import { AccordionChevron } from "./accordion";
 import { Icon, type IconName } from "./icon";
 import { LOADING_STATUS, StatusMark } from "./quick-motion";
 
@@ -20,6 +21,14 @@ interface AppButtonProps {
   variant?: ButtonVariant | undefined;
   icon?: IconName | undefined;
   selected?: boolean | undefined;
+  /**
+   * Accordion toggle (Pilot D1): announced as expanded/collapsed
+   * by TalkBack, and the icon becomes the single rotating
+   * chevron (pass icon="chevron-down"; rotation carries open).
+   */
+  expanded?: boolean | undefined;
+  /** False snaps the chevron (programmatic expand/collapse). */
+  animateExpanded?: boolean | undefined;
   disabled?: boolean | undefined;
   busy?: boolean | undefined;
   accessibilityHint?: string | undefined;
@@ -63,6 +72,8 @@ export const AppButton = memo(function AppButton({
   variant = "secondary",
   icon,
   selected = false,
+  expanded,
+  animateExpanded = true,
   disabled = false,
   busy = false,
   accessibilityHint,
@@ -241,7 +252,12 @@ export const AppButton = memo(function AppButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, disabled: disabled || busy, busy }}
+      accessibilityState={{
+        selected,
+        disabled: disabled || busy,
+        busy,
+        ...(expanded !== undefined ? { expanded } : null),
+      }}
       onLayout={(event) => setMeasuredWidth(event.nativeEvent.layout.width)}
     >
       <Animated.View style={press.style}>
@@ -280,6 +296,13 @@ export const AppButton = memo(function AppButton({
           <View style={styles.row}>
             {busy ? (
               <StatusMark status={LOADING_STATUS} label={label} size={22} />
+            ) : expanded !== undefined ? (
+              <AccordionChevron
+                expanded={expanded}
+                animate={animateExpanded}
+                size={narrow ? 16 : 20}
+                color={effectivePalette.fg}
+              />
             ) : icon ? (
               <Icon name={icon} size={narrow ? 16 : 20} color={effectivePalette.fg} />
             ) : null}

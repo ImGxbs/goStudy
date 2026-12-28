@@ -43,7 +43,14 @@ import { SectionHeader } from "../section-header";
 import { QuestionAnnotationBar } from "./annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "./answer-input";
 import { TYPE_KEYS } from "./question-form";
-import { AnswerHiddenNote, AnswerPill, Notice, QuestionChips, useLearningStyles } from "./shared";
+import {
+  AnswerHiddenNote,
+  AnswerPill,
+  Notice,
+  NoticeSlot,
+  QuestionChips,
+  useLearningStyles,
+} from "./shared";
 
 interface SolvePanelProps {
   question: Question;
@@ -211,9 +218,11 @@ export function SolvePanel({
           disabled={isDone}
           feedback={isDone && result ? { isCorrect: result.isCorrect, signalKey: result.id } : null}
         />
-        {needsAnswer ? (
-          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-        ) : null}
+        <NoticeSlot reserved={false}>
+          {needsAnswer ? (
+            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+          ) : null}
+        </NoticeSlot>
 
         {isAnswering ? <AnswerHiddenNote /> : null}
         {isAnswering || (isDone && result) ? (
@@ -248,7 +257,12 @@ export function SolvePanel({
         {isEssayRevealed ? (
           <View style={styles.actions}>
             <AnswerKeyView question={question} subjectName={subjectName} />
-            <Notice tone="primary" icon="information-outline" text={t("practice.essaySelfHint")} />
+            <Notice
+              tone="primary"
+              icon="information-outline"
+              text={t("practice.essaySelfHint")}
+              origin="action"
+            />
             <View style={styles.actions}>
               <View>
                 <AppButton

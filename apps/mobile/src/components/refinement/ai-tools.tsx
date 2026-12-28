@@ -6,7 +6,7 @@
  * Flashcard backs stay hidden until the student taps to reveal.
  */
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -30,7 +30,6 @@ import { aiErrorMessageKey } from "../../services/ai-logic";
 import { isCancellation, useAbortOnUnmount } from "../../services/use-abort-on-unmount";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme } from "../../theme-context";
 import { canShowTutor, recallOmissions } from "../../learning-science/slice4-logic";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
@@ -40,6 +39,7 @@ import { TextField } from "../text-field";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
+import { InlineLoading } from "../skeleton";
 import { ReadAloudButton } from "./read-aloud";
 import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
 
@@ -79,7 +79,6 @@ export interface SummaryPanelProps {
 export function SummaryPanel(props: SummaryPanelProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
-  const theme = useTheme();
   const locale = useUiStore((state) => state.locale);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -203,14 +202,7 @@ export function SummaryPanel(props: SummaryPanelProps) {
           </View>
         </Card>
       ) : null}
-      {busy ? (
-        <View style={styles.rowActions}>
-          <ActivityIndicator color={theme.colors.primary} size="small" />
-          <Text style={[styles.body, { flex: 1, minWidth: 0 }]} accessibilityLiveRegion="polite">
-            {t("aiTools.summaryGenerating")}
-          </Text>
-        </View>
-      ) : null}
+      {busy ? <InlineLoading label={t("aiTools.summaryGenerating")} /> : null}
       {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
       {draft && outcome ? (
         <Card>
@@ -326,7 +318,6 @@ export interface TutorPanelProps {
 export function TutorPanel({ question, attempt, subjectName, topicName }: TutorPanelProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
-  const theme = useTheme();
   const locale = useUiStore((state) => state.locale);
   const [busyMode, setBusyMode] = useState<"explain_error" | "simple" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -385,14 +376,7 @@ export function TutorPanel({ question, attempt, subjectName, topicName }: TutorP
         busy={busySimple}
         onPress={() => void explain("simple")}
       />
-      {busyMode ? (
-        <View style={styles.rowActions}>
-          <ActivityIndicator color={theme.colors.primary} size="small" />
-          <Text style={[styles.body, { flex: 1, minWidth: 0 }]} accessibilityLiveRegion="polite">
-            {t("aiTools.tutorGenerating")}
-          </Text>
-        </View>
-      ) : null}
+      {busyMode ? <InlineLoading label={t("aiTools.tutorGenerating")} /> : null}
       {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
       {outcome ? (
         <Card>
@@ -453,7 +437,6 @@ export function HintPanel({
 }: HintPanelProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
-  const theme = useTheme();
   const locale = useUiStore((state) => state.locale);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -503,6 +486,7 @@ export function HintPanel({
           {showAttemptFirst ? (
             <View style={{ width: "100%" }}>
               <Notice
+                origin="action"
                 tone="primary"
                 icon="lightbulb-outline"
                 text={t("learningScience.hintAttemptFirst")}
@@ -540,17 +524,7 @@ export function HintPanel({
         />
         {busy || error || hints.length > 0 ? (
           <View style={[styles.actions, { width: "100%" }]}>
-            {busy ? (
-              <View style={styles.rowActions}>
-                <ActivityIndicator color={theme.colors.primary} size="small" />
-                <Text
-                  style={[styles.body, { flex: 1, minWidth: 0 }]}
-                  accessibilityLiveRegion="polite"
-                >
-                  {t("aiTools.hintGenerating")}
-                </Text>
-              </View>
-            ) : null}
+            {busy ? <InlineLoading label={t("aiTools.hintGenerating")} /> : null}
             {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
             {hints.map((outcome, index) => (
               <Card key={index}>
@@ -566,7 +540,12 @@ export function HintPanel({
               </Card>
             ))}
             {hints.length >= 3 ? (
-              <Notice tone="primary" icon="check" text={t("learningScience.hintLadderDone")} />
+              <Notice
+                tone="primary"
+                icon="check"
+                text={t("learningScience.hintLadderDone")}
+                origin="action"
+              />
             ) : null}
           </View>
         ) : null}
@@ -588,16 +567,14 @@ export function HintPanel({
           onPress={() => void ask()}
         />
       ) : (
-        <Notice tone="primary" icon="check" text={t("learningScience.hintLadderDone")} />
+        <Notice
+          tone="primary"
+          icon="check"
+          text={t("learningScience.hintLadderDone")}
+          origin="action"
+        />
       )}
-      {busy ? (
-        <View style={styles.rowActions}>
-          <ActivityIndicator color={theme.colors.primary} size="small" />
-          <Text style={[styles.body, { flex: 1, minWidth: 0 }]} accessibilityLiveRegion="polite">
-            {t("aiTools.hintGenerating")}
-          </Text>
-        </View>
-      ) : null}
+      {busy ? <InlineLoading label={t("aiTools.hintGenerating")} /> : null}
       {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
       {hints.map((outcome, index) => (
         <Card key={index}>

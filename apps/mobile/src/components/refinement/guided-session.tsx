@@ -6,8 +6,7 @@
  * profiles are guided to the goal picker, never a dead end.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
-import { Text } from "../app-text";
+import { Alert, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { openLesson, toggleLessonCompleted } from "../../services/content-service";
@@ -41,6 +40,7 @@ import { HeroCard } from "../hero-card";
 import type { IconName } from "../icon";
 import { useLearningStyles, Notice } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
+import { InlineLoading } from "../skeleton";
 import { SectionHeader } from "../section-header";
 import { FlashcardRunner, QuestionRunner } from "./runners";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
@@ -206,8 +206,7 @@ export function GuidedSessionSection({ onGoCatalog }: { onGoCatalog: () => void 
       />
     ) : (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={styles.body}>{t("ui.loading")}</Text>
+        <InlineLoading label={t("ui.loading")} />
       </Card>
     );
   }
@@ -263,7 +262,12 @@ export function GuidedSessionSection({ onGoCatalog }: { onGoCatalog: () => void 
           onPress={() => void start(Boolean(session?.completedAt))}
         />
         {busy ? (
-          <Notice tone="primary" icon="progress-clock" text={t("refinement.nowPreparing")} />
+          <Notice
+            tone="primary"
+            icon="progress-clock"
+            text={t("refinement.nowPreparing")}
+            origin="action"
+          />
         ) : null}
       </View>
     );

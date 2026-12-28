@@ -35,6 +35,7 @@ import {
   type LessonState,
   type ModuleState,
 } from "../../ux/ux-logic";
+import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { MetaLine } from "../meta-line";
@@ -384,12 +385,17 @@ export function SubjectLessons({
           })),
         ),
   );
+  // Pilot D1: only the module toggled by direct touch animates;
+  // arrival (Teia/current) mounts settled and the programmatic
+  // collapse on advancing settles instantly (animate=false).
+  const [animatedModuleId, setAnimatedModuleId] = useState<string | null>(null);
   // Advancing to a new current module collapses the finished one.
   const previousCurrentRef = useRef(currentTopicId);
   useEffect(() => {
     if (focusTopicId) return;
     if (previousCurrentRef.current === currentTopicId) return;
     previousCurrentRef.current = currentTopicId;
+    setAnimatedModuleId(null);
     setExpanded(new Set(currentTopicId ? [currentTopicId] : []));
   }, [currentTopicId, focusTopicId]);
 
@@ -565,7 +571,10 @@ export function SubjectLessons({
                 >
                   <Pressable
                     style={styles.moduleHeader}
-                    onPress={() => setExpanded((prev) => toggleExpanded(prev, entry.topic.id))}
+                    onPress={() => {
+                      setAnimatedModuleId(entry.topic.id);
+                      setExpanded((prev) => toggleExpanded(prev, entry.topic.id));
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel={[
                       t("catalog.moduleOrder", {
@@ -600,8 +609,9 @@ export function SubjectLessons({
                           .join(" · ")}
                       </Text>
                     </View>
-                    <Icon
-                      name={isExpanded ? "chevron-up" : "chevron-down"}
+                    <AccordionChevron
+                      expanded={isExpanded}
+                      animate={animatedModuleId === entry.topic.id}
                       size={24}
                       color={theme.colors.onSurfaceMuted}
                     />
@@ -616,8 +626,13 @@ export function SubjectLessons({
                   color={theme.colors.success}
                   seenKey={["module", entry.topic.id].join(":")}
                 />
-                {isExpanded ? (
-                  entry.lessons.length === 0 ? (
+                <AccordionReveal
+                  expanded={isExpanded}
+                  animate={animatedModuleId === entry.topic.id}
+                  spacing={theme.spacing.sm}
+                  contentStyle={{ gap: theme.spacing.sm }}
+                >
+                  {entry.lessons.length === 0 ? (
                     <MetaLine
                       parts={[t(preparing ? "autoTrack.modulePreparing" : "catalog.noLessonsYet")]}
                     />
@@ -646,37 +661,36 @@ export function SubjectLessons({
                         onToggleLesson={onToggleLesson}
                       />
                     ))
-                  )
-                ) : null}
-                {isExpanded && preparingMore ? (
-                  <MetaLine parts={[t("autoTrack.moduleAssemblingMore")]} />
-                ) : null}
-                {/* One summary only: the current lesson already
+                  )}
+                  {preparingMore ? (
+                    <MetaLine parts={[t("autoTrack.moduleAssemblingMore")]} />
+                  ) : null}
+                  {/* One summary only: the current lesson already
                     renders its lesson summary above; the module
                     summary shows only when that lesson is not in
                     this module (e.g. a highlighted lesson
                     elsewhere), never stacked under it. */}
-                {isExpanded &&
-                state === "current" &&
-                !entry.lessons.some((lesson) => lesson.id === currentLessonId) ? (
-                  <SummaryPanel
-                    scope="module"
-                    id={entry.topic.id}
-                    subjectId={subject.id}
-                    subjectName={subject.name}
-                    topicId={entry.topic.id}
-                    topicName={entry.topic.name}
-                    title={entry.topic.name}
-                    lessonTitles={entry.lessons.map((lesson) => lesson.title)}
-                    submoduleNames={[
-                      ...new Set(
-                        entry.lessons
-                          .map((lesson) => decodePathMeta(lesson.description)?.submoduleName)
-                          .filter((name): name is string => Boolean(name)),
-                      ),
-                    ]}
-                  />
-                ) : null}
+                  {state === "current" &&
+                  !entry.lessons.some((lesson) => lesson.id === currentLessonId) ? (
+                    <SummaryPanel
+                      scope="module"
+                      id={entry.topic.id}
+                      subjectId={subject.id}
+                      subjectName={subject.name}
+                      topicId={entry.topic.id}
+                      topicName={entry.topic.name}
+                      title={entry.topic.name}
+                      lessonTitles={entry.lessons.map((lesson) => lesson.title)}
+                      submoduleNames={[
+                        ...new Set(
+                          entry.lessons
+                            .map((lesson) => decodePathMeta(lesson.description)?.submoduleName)
+                            .filter((name): name is string => Boolean(name)),
+                        ),
+                      ]}
+                    />
+                  ) : null}
+                </AccordionReveal>
               </View>
             </Card>
           );

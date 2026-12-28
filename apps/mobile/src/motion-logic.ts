@@ -131,6 +131,113 @@ export function resolveSheetMotion(
   };
 }
 
+export interface ResolvedAccordionMotion {
+  /** "height" animates measured height; "fade" is instant height. */
+  mode: "height" | "fade";
+  expandMs: number;
+  collapseMs: number;
+  /** 0 under reduced motion: orientation swaps instantly. */
+  chevronMs: number;
+  expandCurve: CubicBezier;
+  collapseCurve: CubicBezier;
+  chevronCurve: CubicBezier;
+  /** Inner slide distance; 0 under reduced motion / Minimalist. */
+  slideDp: number;
+  /** Fraction of the expand at which inner opacity reaches 1. */
+  fadeFraction: number;
+  maxExpandMs: number;
+  maxCollapseMs: number;
+  referenceHeightDp: number;
+}
+
+/**
+ * Resolve the accordion token (Pilot D1) against device
+ * constraints. Reduced motion and low-end are SEPARATE paths:
+ * reduced drops rotation and height travel entirely (instant
+ * height, 80ms fade, chevron orientation swaps in place — the
+ * expanded state carries the meaning); low-end keeps the
+ * chevron rotation (native-driver transform, ~zero cost, same
+ * reasoning as the flip keeping its turn) and a 160ms content
+ * fade, dropping only the animated height — the per-frame
+ * JS-driver relayout of siblings is the expensive part on a
+ * weak phone. Full mode animates measured height; duration
+ * scaling for tall content is `accordionDurationMs`.
+ */
+export function resolveAccordionMotion(
+  motion: MotionTokens,
+  options: { reducedMotion: boolean; lowEnd?: boolean },
+): ResolvedAccordionMotion {
+  const accordion = motion.accordion;
+  const curves = {
+    expandCurve: motion.curve[accordion.expandCurve],
+    collapseCurve: motion.curve.accelerate,
+    chevronCurve: motion.curve[accordion.chevronCurve],
+  };
+  if (options.reducedMotion) {
+    return {
+      mode: "fade",
+      expandMs: accordion.reducedMs,
+      collapseMs: accordion.reducedMs,
+      chevronMs: 0,
+      ...curves,
+      slideDp: 0,
+      fadeFraction: 1,
+      maxExpandMs: accordion.reducedMs,
+      maxCollapseMs: accordion.reducedMs,
+      referenceHeightDp: accordion.referenceHeightDp,
+    };
+  }
+  if (options.lowEnd) {
+    return {
+      mode: "fade",
+      expandMs: accordion.lowEndMs,
+      collapseMs: accordion.lowEndMs,
+      chevronMs: accordion.lowEndMs,
+      ...curves,
+      slideDp: 0,
+      fadeFraction: 1,
+      maxExpandMs: accordion.lowEndMs,
+      maxCollapseMs: accordion.lowEndMs,
+      referenceHeightDp: accordion.referenceHeightDp,
+    };
+  }
+  return {
+    mode: "height",
+    expandMs: accordion.expandMs,
+    collapseMs: accordion.collapseMs,
+    chevronMs: accordion.chevronMs,
+    ...curves,
+    slideDp: accordion.slideDp,
+    fadeFraction: accordion.fadeFraction,
+    maxExpandMs: accordion.maxExpandMs,
+    maxCollapseMs: accordion.maxCollapseMs,
+    referenceHeightDp: accordion.referenceHeightDp,
+  };
+}
+
+/**
+ * Accordion duration for a measured height (Pilot D1): short
+ * content (<= reference, 240dp) uses the theme base verbatim;
+ * taller content scales by sqrt(height/reference) so speed
+ * grows sub-linearly, capped (360ms expand / 280ms collapse) —
+ * a ~1200dp error notebook opens in ~360ms instead of flying
+ * in the short duration, and never drags past the cap however
+ * tall it gets. Non-finite/negative heights fall back to base.
+ */
+export function accordionDurationMs(
+  resolved: ResolvedAccordionMotion,
+  direction: "expand" | "collapse",
+  heightDp: number,
+): number {
+  const base = direction === "expand" ? resolved.expandMs : resolved.collapseMs;
+  const cap = direction === "expand" ? resolved.maxExpandMs : resolved.maxCollapseMs;
+  if (!Number.isFinite(heightDp) || heightDp <= resolved.referenceHeightDp) {
+    return Math.min(base, cap);
+  }
+  const scaled = base * Math.sqrt(heightDp / resolved.referenceHeightDp);
+  return Math.min(cap, Math.round(scaled));
+}
+
 /** Frequency-rule guard: repeated intents must stay subtle. */
 export function motionFrequencyViolations(motion: MotionTokens): string[] {
   const violations: string[] = [];

@@ -11,7 +11,7 @@
  * learning/shared re-exports it; existing imports keep working.
  */
 import { memo } from "react";
-import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
@@ -20,6 +20,7 @@ import { usePressMotion } from "../motion";
 import { staticNativeColor } from "../native-color";
 import { useLowEndMode, useTheme } from "../theme-context";
 import { Text } from "./app-text";
+import { BusyRing } from "./quick-motion";
 import { glassTintToArgbHex, shouldUseNativeLiquidGlass } from "./glass-logic";
 import { GlassBlurBoundary } from "./glass-surface";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
@@ -56,7 +57,9 @@ export const AnswerPill = memo(function AnswerPill({
   });
   const content = (
     <>
-      {busy ? <ActivityIndicator color={fg} size="small" /> : null}
+      {busy ? (
+        <BusyRing label={label} color={fg} trackColor={theme.colors.primaryContainer} />
+      ) : null}
       <Text
         style={[
           pillStyles.label,

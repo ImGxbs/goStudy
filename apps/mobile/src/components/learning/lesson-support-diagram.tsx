@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import { useTheme, useTypography } from "../../theme-context";
 import { Text } from "../app-text";
+import { AccordionChevron, AccordionReveal } from "../accordion";
 import { Icon } from "../icon";
 import { SupportDiagramView } from "./support-diagram";
 import { lessonSupportDiagramId } from "./support-diagram-surfaces-logic";
@@ -85,13 +86,11 @@ export const LessonSupportDiagram = memo(function LessonSupportDiagram({
         <Text style={styles.action}>
           {t(expanded ? "refinement2c.lessonSupportCollapse" : "refinement2c.lessonSupportExpand")}
         </Text>
-        <Icon
-          name={expanded ? "chevron-up" : "chevron-down"}
-          size={22}
-          color={theme.colors.onSurfaceMuted}
-        />
+        <AccordionChevron expanded={expanded} size={22} color={theme.colors.onSurfaceMuted} />
       </Pressable>
-      {expanded ? <SupportDiagramView diagramId={diagramId} /> : null}
+      <AccordionReveal expanded={expanded} spacing={theme.spacing.sm}>
+        <SupportDiagramView diagramId={diagramId} />
+      </AccordionReveal>
     </View>
   );
 });

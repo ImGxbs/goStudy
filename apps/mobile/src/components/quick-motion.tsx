@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type ColorValue,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -42,11 +43,19 @@ export function StatusMark({
   progress,
   label,
   size = 28,
+  color: colorOverride,
+  trackColor,
+  decorative = false,
 }: {
   status: AsyncStatus;
   progress?: number | undefined;
   label: string;
   size?: number;
+  /** Ring color on filled surfaces (busy button); theme primary otherwise. */
+  color?: Exclude<ColorValue, number> | undefined;
+  trackColor?: Exclude<ColorValue, number> | undefined;
+  /** Inside a button that already carries busy state: stay silent. */
+  decorative?: boolean;
 }) {
   const theme = useTheme();
   const still = useStill();
@@ -76,18 +85,27 @@ export function StatusMark({
     return () => animation.stop();
   }, [pop, status, still]);
   const color =
-    status === "success"
+    colorOverride ??
+    (status === "success"
       ? theme.colors.success
       : status === "error"
         ? theme.colors.error
-        : theme.colors.primary;
+        : theme.colors.primary);
+  const track = trackColor ?? theme.colors.surfaceContainerHighest;
   const fraction = statusProgress(status, progress);
   return (
     <Animated.View
-      accessibilityRole="progressbar"
-      accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
-      accessibilityLiveRegion="polite"
+      {...(decorative
+        ? {
+            accessibilityElementsHidden: true,
+            importantForAccessibility: "no-hide-descendants" as const,
+          }
+        : {
+            accessibilityRole: "progressbar" as const,
+            accessibilityLabel: label,
+            accessibilityValue: { min: 0, max: 100, now: Math.round(fraction * 100) },
+            accessibilityLiveRegion: "polite" as const,
+          })}
       style={{
         width: size,
         height: size,
@@ -104,11 +122,11 @@ export function StatusMark({
           height: size,
           borderRadius: size / 2,
           borderWidth: 3,
-          borderColor: theme.colors.surfaceContainerHighest,
+          borderColor: track,
           borderTopColor: color,
-          borderRightColor: fraction > 0.25 ? color : theme.colors.surfaceContainerHighest,
-          borderBottomColor: fraction > 0.5 ? color : theme.colors.surfaceContainerHighest,
-          borderLeftColor: fraction > 0.75 ? color : theme.colors.surfaceContainerHighest,
+          borderRightColor: fraction > 0.25 ? color : track,
+          borderBottomColor: fraction > 0.5 ? color : track,
+          borderLeftColor: fraction > 0.75 ? color : track,
           transform: [
             {
               rotate:
@@ -125,6 +143,41 @@ export function StatusMark({
         <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
       ) : null}
     </Animated.View>
+  );
+}
+
+/**
+ * Busy ring for a button/icon that is working (Pilot D3): the
+ * house StatusMark instead of the system spinner, in a fixed
+ * 22dp box so the label/icon beside it never shifts. The host
+ * button carries accessibilityState.busy, so the ring itself is
+ * decorative (one announcement, from the button). Still under
+ * reduced motion / low-end, like every StatusMark.
+ */
+export function BusyRing({
+  label,
+  color,
+  trackColor,
+}: {
+  label: string;
+  color?: Exclude<ColorValue, number> | undefined;
+  trackColor?: Exclude<ColorValue, number> | undefined;
+}) {
+  return (
+    <View
+      style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <StatusMark
+        status={LOADING_STATUS}
+        label={label}
+        size={22}
+        color={color}
+        trackColor={trackColor}
+        decorative
+      />
+    </View>
   );
 }
 

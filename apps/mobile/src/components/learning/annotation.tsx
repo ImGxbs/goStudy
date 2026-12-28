@@ -29,7 +29,7 @@ import {
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
 import { IconButton } from "../icon-button";
-import { Notice, TextField, useLearningStyles } from "./shared";
+import { Notice, NoticeSlot, TextField, useLearningStyles } from "./shared";
 
 const QUESTION_ENTITY = "question" as const;
 
@@ -282,12 +282,14 @@ export function QuestionAnnotationBar({
           </View>
         </>
       ) : null}
-      {noteVisible && reported ? (
-        <Notice tone="success" icon="check-circle" text={t("practice.questionReported")} />
-      ) : null}
-      {failed ? (
-        <Notice tone="error" icon="alert-circle" text={t("practice.errorGeneric")} />
-      ) : null}
+      <NoticeSlot reserved={false}>
+        {noteVisible && reported ? (
+          <Notice tone="success" icon="check-circle" text={t("practice.questionReported")} />
+        ) : null}
+        {failed ? (
+          <Notice tone="error" icon="alert-circle" text={t("practice.errorGeneric")} />
+        ) : null}
+      </NoticeSlot>
       {tags && tagAssignments ? (
         <TagEditor
           entityType={QUESTION_ENTITY}

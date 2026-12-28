@@ -373,6 +373,7 @@ export function AnswerKeyView({
   if (isAnnulledQuestion(question)) {
     return (
       <Notice
+        origin="static"
         tone="warning"
         icon="alert-circle-outline"
         text={t("practice.pastExams.annulledAnswerKey")}
@@ -477,14 +478,28 @@ export function AnswerKeyView({
 interface GradeResultViewProps {
   isCorrect: boolean | null;
   score: number | null;
+  /**
+   * Pilot D3: live grading is "action" (Pilot A banner);
+   * review/result lists pass "static" so opening the review
+   * never replays fades or haptics per entry.
+   */
+  origin?: "static" | "action";
 }
 
 /** Correct / incorrect / partial verdict: container + icon + text. */
-export function GradeResultView({ isCorrect, score }: GradeResultViewProps) {
+export function GradeResultView({ isCorrect, score, origin = "action" }: GradeResultViewProps) {
   const { t } = useTranslation();
   const locale = useUiStore((state) => state.locale);
   if (isCorrect === true) {
-    return <Notice tone="success" icon="check-circle" text={t("practice.resultCorrect")} />;
+    return (
+      <Notice
+        tone="success"
+        icon="check-circle"
+        text={t("practice.resultCorrect")}
+        origin={origin}
+        feedbackSignal="correct"
+      />
+    );
   }
   if (score !== null && score > 0) {
     return (
@@ -492,6 +507,7 @@ export function GradeResultView({ isCorrect, score }: GradeResultViewProps) {
         tone="warning"
         icon="alert-circle"
         text={t("practice.resultPartial", { score: formatPercent(score, locale) })}
+        origin={origin}
       />
     );
   }
@@ -502,6 +518,7 @@ export function GradeResultView({ isCorrect, score }: GradeResultViewProps) {
         tone="warning"
         icon="alert-circle-outline"
         text={t("practice.resultIncorrect")}
+        origin={origin}
         feedbackSignal="wrong"
       />
     );

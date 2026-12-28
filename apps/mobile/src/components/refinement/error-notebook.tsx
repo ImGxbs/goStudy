@@ -6,7 +6,7 @@
  * their own (R1.3: right twice in a row).
  */
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -22,6 +22,7 @@ import {
   type RefinementData,
 } from "../../refinement/refinement-service";
 import { useTheme } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { EmptyState } from "../empty-state";
@@ -30,6 +31,7 @@ import { AnswerKeyView } from "../learning/answer-input";
 import { Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
 import { MetaLine } from "../meta-line";
 import { RichText } from "../rich-text";
+import { InlineLoading } from "../skeleton";
 import { SectionHeader } from "../section-header";
 import { TutorPanel } from "./ai-tools";
 import { QuestionRunner } from "./runners";
@@ -57,6 +59,9 @@ export function ErrorNotebookSection() {
     correctedTrap: string | null;
   } | null>(null);
   const [expanded, setExpanded] = usePreservedState<string | null>("errors:expanded", null);
+  // Pilot D1: only the touched group animates; the previously
+  // open group (and a restored expansion) settles instantly.
+  const [animatedGroupKey, setAnimatedGroupKey] = useState<string | null>(null);
   const [visibleByGroup, setVisibleByGroup] = useState<Record<string, number>>({});
 
   const reload = useCallback(async () => {
@@ -107,8 +112,7 @@ export function ErrorNotebookSection() {
       />
     ) : (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={styles.body}>{t("ui.loading")}</Text>
+        <InlineLoading label={t("ui.loading")} />
       </Card>
     );
   }
@@ -268,91 +272,101 @@ export function ErrorNotebookSection() {
                     <View>
                       <AppButton
                         label={t(isExpanded ? "ui.showLess" : "ui.showMore")}
-                        icon={isExpanded ? "chevron-up" : "chevron-down"}
+                        icon="chevron-down"
+                        expanded={isExpanded}
+                        animateExpanded={animatedGroupKey === group.key}
                         variant="secondary"
-                        onPress={() => setExpanded(isExpanded ? null : group.key)}
+                        onPress={() => {
+                          setAnimatedGroupKey(group.key);
+                          setExpanded(isExpanded ? null : group.key);
+                        }}
                       />
                     </View>
                   </View>
-                  {isExpanded
-                    ? group.entries.slice(0, visibleByGroup[group.key] ?? 5).map((entry) => {
-                        const question = data.questions.find((q) => q.id === entry.questionId);
-                        if (!question) return null;
-                        return (
-                          <View key={entry.questionId} style={styles.subCard}>
-                            <QuestionMeta
-                              question={question}
-                              subject={subjectName(question.subjectId)}
-                              extra={[
-                                t("refinement.errorsWrongCount", { count: entry.wrongCount }),
-                                entry.due
-                                  ? t("refinement.errorsDue")
-                                  : entry.dueAt
-                                    ? t("refinement.errorsNextReturn", {
-                                        date: formatDate(entry.dueAt),
-                                      })
-                                    : null,
-                                entry.correctStreak === 1 ? t("refinement.errorsOneCorrect") : null,
-                                entry.highConfidenceError
-                                  ? t("learningScience.hypercorrectionChip")
-                                  : null,
-                                entry.reason === "confirm"
-                                  ? t("learningScience.confirmMasteryChip")
-                                  : null,
-                                entry.spacedCorrectSessions > 0
-                                  ? t("learningScience.consolidationChip", {
-                                      sessions: entry.spacedCorrectSessions,
+                  <AccordionReveal
+                    expanded={isExpanded}
+                    animate={animatedGroupKey === group.key}
+                    spacing={theme.spacing.sm}
+                    contentStyle={{ gap: theme.spacing.sm }}
+                  >
+                    {group.entries.slice(0, visibleByGroup[group.key] ?? 5).map((entry) => {
+                      const question = data.questions.find((q) => q.id === entry.questionId);
+                      if (!question) return null;
+                      return (
+                        <View key={entry.questionId} style={styles.subCard}>
+                          <QuestionMeta
+                            question={question}
+                            subject={subjectName(question.subjectId)}
+                            extra={[
+                              t("refinement.errorsWrongCount", { count: entry.wrongCount }),
+                              entry.due
+                                ? t("refinement.errorsDue")
+                                : entry.dueAt
+                                  ? t("refinement.errorsNextReturn", {
+                                      date: formatDate(entry.dueAt),
                                     })
                                   : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            />
-                            {entry.lastWrongAt ? (
-                              <Text style={styles.caption}>
-                                {t("refinement.errorsLastWrong", {
-                                  date: formatDate(entry.lastWrongAt),
-                                })}
-                              </Text>
-                            ) : null}
-                            <RichText text={question.prompt} style={styles.prompt} />
-                            {/* Post-answer context: gabarito + explanation. */}
-                            <AnswerKeyView question={question} />
-                            {/* R2.12: bookmark + personal note in the notebook. */}
-                            <QuestionAnnotationBar
-                              question={question}
-                              noteVisible
-                              onChanged={() => void reload()}
-                            />
-                            <TutorPanel
-                              question={question}
-                              attempt={data.latestAttemptByQuestion.get(question.id) ?? null}
-                              subjectName={subjectName(question.subjectId)}
-                              topicName={topicName(question.topicId)}
-                            />
-                          </View>
-                        );
-                      })
-                    : null}
-                  {isExpanded && group.entries.length > (visibleByGroup[group.key] ?? 5) ? (
-                    <AppButton
-                      label={[
-                        t("ui.showMore"),
-                        t("ui.showingCount", {
-                          shown: Math.min(visibleByGroup[group.key] ?? 5, group.entries.length),
-                          total: group.entries.length,
-                        }),
-                      ].join(" · ")}
-                      icon="chevron-down"
-                      variant="tonal"
-                      onPress={() =>
-                        setVisibleByGroup((current) => ({
-                          ...current,
-                          [group.key]: (current[group.key] ?? 5) + 5,
-                        }))
-                      }
-                    />
-                  ) : null}
+                              entry.correctStreak === 1 ? t("refinement.errorsOneCorrect") : null,
+                              entry.highConfidenceError
+                                ? t("learningScience.hypercorrectionChip")
+                                : null,
+                              entry.reason === "confirm"
+                                ? t("learningScience.confirmMasteryChip")
+                                : null,
+                              entry.spacedCorrectSessions > 0
+                                ? t("learningScience.consolidationChip", {
+                                    sessions: entry.spacedCorrectSessions,
+                                  })
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          />
+                          {entry.lastWrongAt ? (
+                            <Text style={styles.caption}>
+                              {t("refinement.errorsLastWrong", {
+                                date: formatDate(entry.lastWrongAt),
+                              })}
+                            </Text>
+                          ) : null}
+                          <RichText text={question.prompt} style={styles.prompt} />
+                          {/* Post-answer context: gabarito + explanation. */}
+                          <AnswerKeyView question={question} />
+                          {/* R2.12: bookmark + personal note in the notebook. */}
+                          <QuestionAnnotationBar
+                            question={question}
+                            noteVisible
+                            onChanged={() => void reload()}
+                          />
+                          <TutorPanel
+                            question={question}
+                            attempt={data.latestAttemptByQuestion.get(question.id) ?? null}
+                            subjectName={subjectName(question.subjectId)}
+                            topicName={topicName(question.topicId)}
+                          />
+                        </View>
+                      );
+                    })}
+                    {group.entries.length > (visibleByGroup[group.key] ?? 5) ? (
+                      <AppButton
+                        label={[
+                          t("ui.showMore"),
+                          t("ui.showingCount", {
+                            shown: Math.min(visibleByGroup[group.key] ?? 5, group.entries.length),
+                            total: group.entries.length,
+                          }),
+                        ].join(" · ")}
+                        icon="chevron-down"
+                        variant="tonal"
+                        onPress={() =>
+                          setVisibleByGroup((current) => ({
+                            ...current,
+                            [group.key]: (current[group.key] ?? 5) + 5,
+                          }))
+                        }
+                      />
+                    ) : null}
+                  </AccordionReveal>
                 </Card>
               );
             })}

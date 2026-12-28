@@ -9,11 +9,13 @@
  * Inline errors pair with Notice + retry (learning/shared.tsx);
  * native Alert stays only for destructive confirmation.
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { useTheme } from "../theme-context";
+import { useTheme, useTypography } from "../theme-context";
+import { Text } from "./app-text";
+import { NOTICE_SKELETON_DELAY_MS } from "./learning/notice-logic";
 import { GlassSurface, shadowStyle } from "./glass-surface";
 import { RHYTHM, SKELETON_GEOMETRY } from "./ui-rhythm";
 
@@ -102,7 +104,7 @@ export function HubSkeleton() {
     >
       <SkeletonBlock style={styles.hero}>
         <SkeletonBar widthPercent={72} height={22} />
-        <SkeletonBar widthPercent={48} />
+        <SkeletonBar widthPercent={48} height={12} />
       </SkeletonBlock>
       <View style={styles.row}>
         {[0, 1].map((index) => (
@@ -167,6 +169,77 @@ export function SectionSkeleton() {
           </SkeletonBlock>
         </View>
       ))}
+    </View>
+  );
+}
+
+/**
+ * Inline loading in the house language (Pilot D3): static
+ * surfaceVariant bars (72%/48%, no shimmer) + the "carregando…"
+ * label, replacing the system spinner in blocks/lines. The
+ * geometry is reserved from the first frame (label line + bar
+ * area), the bars themselves only appear after 250ms — a fast
+ * action never flashes a placeholder, a slow one never jumps.
+ * One polite announcement (the label); the bars are silent.
+ * The result that replaces it enters in the same slot.
+ */
+export function InlineLoading({
+  label,
+  detail,
+  testID,
+}: {
+  label: string;
+  detail?: string | undefined;
+  testID?: string | undefined;
+}) {
+  const theme = useTheme();
+  const typography = useTypography();
+  const [barsVisible, setBarsVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setBarsVisible(true), NOTICE_SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <View
+      testID={testID}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      accessibilityLiveRegion="polite"
+      style={{ gap: theme.spacing.sm, justifyContent: "center", minHeight: 60 }}
+    >
+      <Text
+        style={{
+          color: theme.colors.onSurfaceMuted,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+        }}
+      >
+        {label}
+      </Text>
+      {detail ? (
+        <Text
+          style={{
+            color: theme.colors.onSurfaceMuted,
+            fontSize: typography.label,
+            lineHeight: typography.label * typography.lineHeightMultiplier,
+          }}
+        >
+          {detail}
+        </Text>
+      ) : null}
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ gap: 6, minHeight: 30 }}
+      >
+        {barsVisible ? (
+          <>
+            <SkeletonBar widthPercent={72} height={12} />
+            <SkeletonBar widthPercent={48} height={12} />
+          </>
+        ) : null}
+      </View>
     </View>
   );
 }

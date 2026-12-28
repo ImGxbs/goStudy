@@ -16,7 +16,6 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Image,
   Pressable,
@@ -352,7 +351,7 @@ function RichImage({
       >
         {waiting ? (
           <View style={[styles.placeholder, StyleSheet.absoluteFill]}>
-            <ActivityIndicator color={theme.colors.primary} />
+            <Icon name="image-outline" size={26} color={theme.colors.onSurfaceMuted} />
             <Text style={styles.placeholderText}>{t("common.imageLoading")}</Text>
           </View>
         ) : null}

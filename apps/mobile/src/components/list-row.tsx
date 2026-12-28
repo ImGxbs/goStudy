@@ -26,6 +26,7 @@ import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GlassSurface } from "./glass-surface";
 import { useAreaSurface } from "./gradient-surface";
+import { AccordionChevron } from "./accordion";
 import { Icon, type IconName } from "./icon";
 import { registryIcon } from "./icon-registry";
 import { RHYTHM, TABULAR_NUMBERS, accentBadge, typeRoles } from "./ui-rhythm";
@@ -37,6 +38,11 @@ interface ListRowProps {
   icon?: IconName | undefined;
   onPress?: (() => void | Promise<void>) | undefined;
   selected?: boolean | undefined;
+  /**
+   * Accordion row (Pilot D1): announced expanded/collapsed and
+   * the trailing chevron rotates instead of pointing right.
+   */
+  expanded?: boolean | undefined;
   /**
    * Boolean setting row (slice 4): announces as a switch, so
    * TalkBack speaks on/off from `selected` alongside the visible
@@ -67,6 +73,7 @@ export const ListRow = memo(function ListRow({
   icon,
   onPress,
   selected,
+  expanded,
   toggle = false,
   accessibilityLabel,
   testID,
@@ -213,6 +220,8 @@ export const ListRow = memo(function ListRow({
       {value ? <Text style={styles.value}>{value}</Text> : null}
       {toggle && switchStyle ? (
         <ThemeSwitch on={selected ?? false} style={switchStyle} pressed={switchPressed} />
+      ) : expanded !== undefined ? (
+        <AccordionChevron expanded={expanded} size={21} color={mutedColor} />
       ) : onPress ? (
         <Icon name={registryIcon("chevron")} size={21} color={mutedColor} />
       ) : null}
@@ -244,9 +253,12 @@ export const ListRow = memo(function ListRow({
       accessibilityState={
         toggle
           ? switchAccessibilityState(selected ?? false)
-          : selected === undefined
+          : selected === undefined && expanded === undefined
             ? undefined
-            : { selected }
+            : {
+                ...(selected !== undefined ? { selected } : null),
+                ...(expanded !== undefined ? { expanded } : null),
+              }
       }
     >
       <Animated.View style={[styles.row, press.style]}>{content}</Animated.View>

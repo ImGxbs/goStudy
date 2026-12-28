@@ -480,7 +480,12 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
               <View style={local.box}>
                 <Text style={local.boxText}>{pack.workedExample[locale]}</Text>
               </View>
-              <Notice tone="warning" icon="alert-circle-outline" text={pack.trap[locale]} />
+              <Notice
+                tone="warning"
+                icon="alert-circle-outline"
+                text={pack.trap[locale]}
+                origin="static"
+              />
               <Text style={local.body}>{t("firstWin.conceptMinutes")}</Text>
               <AppButton
                 label={t("firstWin.conceptCta")}
@@ -697,6 +702,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                     />
                   ) : reminderStatus === "denied" ? (
                     <Notice
+                      origin="action"
                       tone="primary"
                       icon="bell-off-outline"
                       text={t("firstWin.reminderDenied")}

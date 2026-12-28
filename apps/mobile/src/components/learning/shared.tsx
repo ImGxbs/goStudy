@@ -25,7 +25,7 @@ import {
 
 import { expandedOriginLabel, questionOriginKey } from "../../services/discovery-logic";
 
-import { FeedbackPulse, usePressMotion, useReducedMotion } from "../../motion";
+import { usePressMotion, useReducedMotion } from "../../motion";
 import { resolveMotion } from "../../motion-logic";
 import { DrawnCheck, GlowSweep } from "../../session/session-viva";
 import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
@@ -38,7 +38,6 @@ import {
 } from "../accessibility-logic";
 import { Chip } from "../chip";
 import { MetaLine, QuestionMetaLine, UnofficialBadge } from "../meta-line";
-import { ICON_SIZES, registryIcon } from "../icon-registry";
 import { RHYTHM, typeRoles } from "../ui-rhythm";
 import { richTextPlain } from "../../services/rich-text-logic";
 import { Icon, type IconName } from "../icon";
@@ -243,143 +242,10 @@ export function ChipRow({ label, options, selected, onSelect }: ChipRowProps) {
   );
 }
 
-export type NoticeTone = "primary" | "success" | "warning" | "error";
-
-interface NoticeProps {
-  tone: NoticeTone;
-  icon: IconName;
-  text: string;
-  /** Override the feedback choreography (soft-amber wrong answer). */
-  feedbackSignal?: "correct" | "wrong" | null | undefined;
-  /**
-   * Direction A: informational notices demote to a caption line
-   * (icon + muted text, no container) so banners mean feedback.
-   * Defaults to "caption" for tone="primary", "banner" otherwise.
-   */
-  emphasis?: "banner" | "caption" | undefined;
-  /** Inline recovery action (e.g. retry) — never a native Alert. */
-  actionLabel?: string | undefined;
-  onAction?: (() => void | Promise<void>) | undefined;
-}
-
-/**
- * Feedback banner: tinted container + icon + text (never color
- * alone), announced politely to assistive tech. Informational
- * (primary) notices render as a quiet caption line by default;
- * errors that can be retried carry the retry inline here.
- */
-export function Notice({
-  tone,
-  icon,
-  text,
-  feedbackSignal,
-  emphasis,
-  actionLabel,
-  onAction,
-}: NoticeProps) {
-  const theme = useTheme();
-  const typography = useTypography();
-  const press = usePressMotion({ haptic: "selection" });
-  const caption = (emphasis ?? (tone === "primary" ? "caption" : "banner")) === "caption";
-  const palette = {
-    primary: { bg: theme.colors.primaryContainer, fg: theme.colors.onPrimaryContainer },
-    success: { bg: theme.colors.successContainer, fg: theme.colors.onSuccessContainer },
-    warning: { bg: theme.colors.warningContainer, fg: theme.colors.onWarningContainer },
-    error: { bg: theme.colors.errorContainer, fg: theme.colors.onErrorContainer },
-  }[tone];
-  const styles = StyleSheet.create({
-    container: caption
-      ? {
-          flexDirection: "row" as const,
-          alignItems: "center" as const,
-          gap: theme.spacing.xs,
-          paddingVertical: theme.spacing.xs,
-        }
-      : {
-          flexDirection: "row" as const,
-          alignItems: "center" as const,
-          gap: theme.spacing.sm,
-          backgroundColor: palette.bg,
-          borderRadius: theme.shape.large,
-          padding: theme.spacing.md,
-        },
-    text: caption
-      ? {
-          flex: 1,
-          flexShrink: 1,
-          minWidth: 0,
-          color: theme.colors.onSurfaceMuted,
-          ...typeRoles(typography).meta,
-        }
-      : {
-          flex: 1,
-          flexShrink: 1,
-          minWidth: 0,
-          color: palette.fg,
-          fontSize: typography.body,
-          lineHeight: typography.body * typography.lineHeightMultiplier,
-          fontWeight: "600" as const,
-        },
-    action: {
-      minHeight: 48,
-      minWidth: 48,
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.sm,
-    },
-    actionLabel: {
-      color: caption ? theme.colors.primary : palette.fg,
-      fontSize: typography.label,
-      lineHeight: typography.label * typography.lineHeightMultiplier,
-      fontWeight: "800" as const,
-    },
-  });
-  // Pilot A: a banner informs, it does not compete with the option
-  // gesture — correct fades in delayed, wrong stays static with
-  // the amber seal (shake lives on the option alone).
-  const signal =
-    feedbackSignal === "correct"
-      ? "banner-correct"
-      : feedbackSignal === "wrong"
-        ? "banner-wrong"
-        : feedbackSignal !== undefined
-          ? null
-          : tone === "success"
-            ? "banner-correct"
-            : tone === "error"
-              ? "banner-wrong"
-              : null;
-  return (
-    <FeedbackPulse signal={signal} signalKey={text}>
-      <View style={styles.container} accessibilityLiveRegion="polite">
-        <Icon
-          name={icon}
-          size={caption ? ICON_SIZES.meta : ICON_SIZES.feature}
-          color={caption ? theme.colors.onSurfaceMuted : palette.fg}
-        />
-        <Text style={styles.text}>{text}</Text>
-        {actionLabel && onAction ? (
-          <Pressable
-            {...press.handlers}
-            onPress={onAction}
-            accessibilityRole="button"
-            accessibilityLabel={actionLabel}
-          >
-            <Animated.View style={[styles.action, press.style]}>
-              <Icon
-                name={registryIcon("retry")}
-                size={ICON_SIZES.meta}
-                color={caption ? theme.colors.primary : palette.fg}
-              />
-              <Text style={styles.actionLabel}>{actionLabel}</Text>
-            </Animated.View>
-          </Pressable>
-        ) : null}
-      </View>
-    </FeedbackPulse>
-  );
-}
+// Notice / NoticeSlot live in ./notice (Pilot D3: origin
+// static|action, reserved slot vs smooth opening, one polite
+// announcement); re-exported so existing imports keep working.
+export { Notice, NoticeSlot, type NoticeOrigin, type NoticeProps, type NoticeTone } from "./notice";
 
 export type OptionFeedbackState = "correct" | "wrong" | "reveal" | null;
 

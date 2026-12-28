@@ -76,6 +76,7 @@ export function RepairFeedbackPanel({
     <View style={styles.actions}>
       {feedback.messages.map((message, index) => (
         <Notice
+          origin="action"
           key={message.key}
           tone={index === 0 ? "warning" : "primary"}
           icon={index === 0 ? "alert-circle-outline" : "lightbulb-outline"}
@@ -85,7 +86,12 @@ export function RepairFeedbackPanel({
           })}
         />
       ))}
-      <Notice tone="primary" icon="refresh" text={t("learningLoops.repairRetry.offer")} />
+      <Notice
+        tone="primary"
+        icon="refresh"
+        text={t("learningLoops.repairRetry.offer")}
+        origin="action"
+      />
       <AppButton
         label={t("learningLoops.repairRetry.tryAgain")}
         icon="refresh"

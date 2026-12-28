@@ -42,7 +42,7 @@ import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
-import { Notice } from "../learning/shared";
+import { Notice, NoticeSlot } from "../learning/shared";
 import { MetaLine } from "../meta-line";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
@@ -192,8 +192,10 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
   const feedback = (
     <>
       {status ? <AssemblyStatus progress={status.progress} assembling={assembling} /> : null}
-      {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-      {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      <NoticeSlot reserved={false}>
+        {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+        {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      </NoticeSlot>
     </>
   );
 

@@ -104,6 +104,7 @@ import { useBackHandler } from "../../navigation/use-back-handler";
 import { loadRefinementData } from "../../refinement/refinement-service";
 import { useUiStore } from "../../store/ui-store";
 import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
+import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Text } from "../app-text";
 import { Card } from "../card";
@@ -1978,7 +1979,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
               </Text>
             </>
           ) : null}
-          {sheetExpanded ? (
+          <AccordionReveal expanded={sheetExpanded} spacing={8}>
             <View style={{ gap: 8 }}>
               {selectedEvidence && selectedEvidence.attempts > 0 ? (
                 <Text style={{ color: theme.colors.onSurfaceMuted }}>
@@ -2060,7 +2061,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                 );
               })}
             </View>
-          ) : null}
+          </AccordionReveal>
           <View style={styles.chips}>
             <AppButton
               compact
@@ -2079,6 +2080,8 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
             <AppButton
               compact
               label={sheetExpanded ? t("knowledgeWeb.collapse") : t("knowledgeWeb.expand")}
+              icon="chevron-down"
+              expanded={sheetExpanded}
               variant="ghost"
               onPress={() => setSheetExpanded(!sheetExpanded)}
             />
@@ -2095,9 +2098,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
           style={styles.collapseHeader}
         >
           <SectionHeader title={t("knowledgeWeb.legend")} icon="information-outline" />
-          <Text style={{ color: theme.colors.onSurfaceMuted, fontWeight: "800" }}>
-            {legendOpen ? "⌃" : "⌄"}
-          </Text>
+          <AccordionChevron expanded={legendOpen} size={22} color={theme.colors.onSurfaceMuted} />
         </Pressable>
 
         {/* Relations: one row per type, sample drawn exactly as in
@@ -2135,7 +2136,11 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
           ))}
         </View>
 
-        {legendOpen ? (
+        <AccordionReveal
+          expanded={legendOpen}
+          spacing={theme.spacing.sm}
+          contentStyle={{ gap: theme.spacing.sm }}
+        >
           <>
             {/* Learning states: the ring around the node, 2x2. */}
             <View
@@ -2245,7 +2250,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                 : t("knowledgeWeb.coverageNote")}
             </Text>
           </>
-        ) : null}
+        </AccordionReveal>
       </Card>
 
       {recommendations.length ? (
@@ -2320,11 +2325,9 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
         <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
           {t("knowledgeWeb.advanced")}
         </Text>
-        <Text style={{ color: theme.colors.onSurfaceMuted, fontWeight: "800" }}>
-          {advancedOpen ? "⌃" : "⌄"}
-        </Text>
+        <AccordionChevron expanded={advancedOpen} size={22} color={theme.colors.onSurfaceMuted} />
       </Pressable>
-      {advancedOpen ? (
+      <AccordionReveal expanded={advancedOpen} spacing={10} contentStyle={{ gap: 10 }}>
         <>
           {personal.history.length ? (
             <Card>
@@ -2371,7 +2374,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
             />
           </View>
         </>
-      ) : null}
+      </AccordionReveal>
     </Animated.View>
   );
 }

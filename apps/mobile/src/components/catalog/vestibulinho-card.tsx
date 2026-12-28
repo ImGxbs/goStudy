@@ -45,6 +45,7 @@ export function VestibulinhoCard({ institution }: { institution: VestibulinhoIns
           subtitle={vestibulinhoFormatLine(institution, t)}
         />
         <Notice
+          origin="static"
           tone={institution.ownBanca ? "success" : "warning"}
           icon={institution.ownBanca ? "check-circle-outline" : "information-outline"}
           text={

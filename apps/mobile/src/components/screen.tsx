@@ -14,7 +14,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -36,14 +35,23 @@ import { EntranceCascadeProvider, usePressMotion, useReducedMotion } from "../mo
 import { loadScrollOffset, saveScrollOffset } from "../store/section-state-logic";
 import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
+import { keyboardChromeStyle, useKeyboardChromePhase } from "../ux/keyboard-chrome";
+import {
+  KEYBOARD_CHROME_FAB_DELAY,
+  KEYBOARD_CHROME_FAB_TRAVEL_DP,
+} from "../ux/keyboard-chrome-logic";
 import { focusedFieldScrollY, shouldHideFloatingActions } from "../ux/keyboard-logic";
 import { useKeyboardHeight } from "../ux/use-keyboard";
 import {
-  anchorScrollY,
-  isAnchorOffScreen,
-  scrollPolicy,
-  scrollStateKey as makeScrollStateKey,
-} from "../ux/ux-logic";
+  anchorOffScreenDistanceDp,
+  pillInteractiveGate,
+  pillInterpolationRange,
+  pillMountGate,
+  resolveScrollOverlayVoice,
+  stickyInterpolationRange,
+  stickyMountGate,
+} from "../ux/sticky-pill-logic";
+import { anchorScrollY, scrollPolicy, scrollStateKey as makeScrollStateKey } from "../ux/ux-logic";
 import { AnswerPill } from "./answer-pill";
 import { AppBrandIcon } from "./app-brand-icon";
 import { FUNCTIONAL_GLASS } from "./glass-logic";
@@ -287,14 +295,34 @@ export function Screen({
   const scrollYRef = useRef(0);
   const lastSavedOffsetRef = useRef(0);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const [pillVisible, setPillVisible] = useState(false);
-  const [stickyVisible, setStickyVisible] = useState(false);
+  // D4 sticky/pill: mounted gates only (with hysteresis, see
+  // sticky-pill-logic) — inside the band, opacity/translateY are
+  // interpolated from scrollYAnim on the native driver, so the
+  // crossing follows the finger with zero re-render per frame.
+  // pillInteractive is the 50% touch/TalkBack gate.
+  const [pillMounted, setPillMounted] = useState(false);
+  const [pillInteractive, setPillInteractive] = useState(false);
+  const [stickyMounted, setStickyMounted] = useState(false);
+  const scrollYAnim = useRef(new Animated.Value(0)).current;
+  // Latest overlay gate updater, for the anchor-landing timer
+  // (defined below the landing effect).
+  const updateOverlaysRef = useRef<((scrollY: number, includePill?: boolean) => void) | null>(null);
+  // Anchor identity whose landing scroll already happened; the
+  // pill gate stays frozen until then so it cannot flash at
+  // scrollY 0 in the 60ms before the anchored open lands.
+  const landedScrollNonce = useRef<string | null>(null);
   const pillPress = usePressMotion({ haptic: "light" });
   useEffect(() => {
     if (lastScrollKey.current === scrollStateKey) return;
     lastScrollKey.current = scrollStateKey;
-    setPillVisible(false);
-    setStickyVisible(false);
+    setPillMounted(false);
+    setPillInteractive(false);
+    setStickyMounted(false);
+    // The new section starts at top/anchor/restore; drop the old
+    // offset so no overlay interpolates from a stale position
+    // before the landing/restore scroll event lands.
+    scrollYRef.current = 0;
+    scrollYAnim.setValue(0);
     if (policy !== "restore") {
       pendingRestore.current = null;
       if (policy === "top") scrollToOffsetY(0, false);
@@ -305,7 +333,7 @@ export function Screen({
     if (offset === 0) {
       scrollToOffsetY(0, false);
     }
-  }, [scrollStateKey, policy, scrollToOffsetY]);
+  }, [scrollStateKey, policy, scrollToOffsetY, scrollYAnim]);
   const restoreScroll = (contentHeight: number) => {
     const pending = pendingRestore.current;
     if (!pending || pending.key !== scrollStateKey) return;
@@ -326,17 +354,22 @@ export function Screen({
     const timer = setTimeout(() => {
       const current = anchorRef.current;
       if (!current || current.nonce !== anchor.nonce) return;
-      scrollToOffsetY(
-        anchorScrollY({
-          anchorY: current.y,
-          viewportHeight: viewportHeightRef.current,
-          contentHeight: contentHeightRef.current,
-        }),
-        false,
-      );
+      const targetY = anchorScrollY({
+        anchorY: current.y,
+        viewportHeight: viewportHeightRef.current,
+        contentHeight: contentHeightRef.current,
+      });
+      scrollToOffsetY(targetY, false);
+      // D4: the landing may not emit a scroll event (already
+      // there); sync the animated value and gates to the target
+      // so sticky/pill settle exactly where the list landed.
+      scrollYRef.current = targetY;
+      scrollYAnim.setValue(targetY);
+      landedScrollNonce.current = anchor.nonce;
+      updateOverlaysRef.current?.(targetY);
     }, 60);
     return () => clearTimeout(timer);
-  }, [anchor, scrollToOffsetY]);
+  }, [anchor, scrollToOffsetY, scrollYAnim]);
 
   const measureAnchor = useCallback(
     (node: MeasurableNode | null): Promise<ScreenAnchor | null> =>
@@ -400,25 +433,173 @@ export function Screen({
   );
   const keyboardHeight = useKeyboardHeight();
   const hideFloating = shouldHideFloatingActions(keyboardHeight);
-
-  const updateOverlays = useCallback(
-    (scrollY: number) => {
-      const current = anchorRef.current;
-      const showPill =
-        returnPill !== null &&
-        current !== null &&
-        isAnchorOffScreen({
-          anchorY: current.y,
-          anchorHeight: current.height,
-          scrollY,
-          viewportHeight: viewportHeightRef.current,
-        });
-      setPillVisible((previous) => (previous === showPill ? previous : showPill));
-      const showSticky = stickyHeader !== null && scrollY > stickyHeader.showAfterY;
-      setStickyVisible((previous) => (previous === showSticky ? previous : showSticky));
-    },
-    [returnPill, stickyHeader],
+  // Pilot D2: FAB/return pill stay mounted and leave/return on the
+  // shared keyboard-chrome progress (lagging the island by 8%),
+  // instead of unmounting in a dry cut after the keyboard rises.
+  // Reduced motion (not low-end) fades in place: travel 0.
+  // hideFloating now only gates the iOS Responder yield below.
+  const keyboardPhase = useKeyboardChromePhase();
+  const keyboardHidden = keyboardPhase === "hidden";
+  const keyboardVisible = keyboardPhase === "visible";
+  const chromeStyle = useMemo(
+    () =>
+      keyboardChromeStyle({
+        travelDp: reducedMotion ? 0 : KEYBOARD_CHROME_FAB_TRAVEL_DP,
+        delayFraction: KEYBOARD_CHROME_FAB_DELAY,
+        reducedMotion,
+      }),
+    [reducedMotion],
   );
+
+  // D4 overlay voice: band/offset/curve per theme over existing
+  // motion tokens; reduced and low-end are separate opacity-only
+  // voices here (the fused `reduced` above still owns section
+  // transitions and scroll-to-field/top).
+  const overlayVoice = useMemo(
+    () => resolveScrollOverlayVoice(theme.id, { reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  const hasReturnPill = returnPill !== null;
+  const stickyShowAfterY = stickyHeader?.showAfterY;
+  const hasScrollOverlays = hasReturnPill || stickyHeader !== null;
+  // Gate updates only: mount/unmount with hysteresis and the
+  // pill's 50% touch/TalkBack gate. The visible crossing itself
+  // is native interpolation of scrollYAnim (below), so this runs
+  // on scroll events but re-renders only when a gate flips.
+  const updateOverlays = useCallback(
+    (scrollY: number, includePill = true) => {
+      if (includePill) {
+        const current = anchorRef.current;
+        const distance =
+          hasReturnPill && current !== null
+            ? anchorOffScreenDistanceDp({
+                anchorY: current.y,
+                anchorHeight: current.height,
+                scrollY,
+                viewportHeight: viewportHeightRef.current,
+              })
+            : null;
+        setPillMounted((previous) => pillMountGate(previous, distance));
+        const interactive = pillInteractiveGate(distance, overlayVoice.pillBandDp);
+        setPillInteractive((previous) => (previous === interactive ? previous : interactive));
+      }
+      setStickyMounted((previous) =>
+        stickyShowAfterY === undefined
+          ? false
+          : stickyMountGate(previous, scrollY, stickyShowAfterY, overlayVoice.stickyBandDp),
+      );
+    },
+    [hasReturnPill, stickyShowAfterY, overlayVoice],
+  );
+  updateOverlaysRef.current = updateOverlays;
+  // Measurement landing, theme voice or viewport change can move
+  // the gates without a scroll event; recompute at the current
+  // offset. The pill gate waits for the anchor landing scroll
+  // (see landedScrollNonce) so it cannot flash before it.
+  const anchorY = anchor?.y;
+  const anchorHeight = anchor?.height;
+  const anchorNonce = anchor?.nonce;
+  useEffect(() => {
+    const pillReady = anchorNonce === undefined || landedScrollNonce.current === anchorNonce;
+    updateOverlays(scrollYRef.current, pillReady);
+  }, [updateOverlays, viewportHeight, anchorY, anchorHeight, anchorNonce]);
+
+  // D4 interpolations: opacity/translateY as a function of the
+  // scroll offset, native driver, theme curve shaping the band.
+  // Sticky band centered on showAfterY (crossfade with the module
+  // header); pill band measured in dp beyond the viewport edge,
+  // either direction, always rising from below. Null ranges
+  // (unmeasured geometry) fall back to settled values at render;
+  // the mount gates keep those surfaces unmounted meanwhile.
+  const overlayCurve = theme.motion.curve[overlayVoice.curve];
+  const overlayEasing = useMemo(
+    () => Easing.bezier(overlayCurve[0], overlayCurve[1], overlayCurve[2], overlayCurve[3]),
+    [overlayCurve],
+  );
+  const stickyOpacity = useMemo(() => {
+    const range =
+      stickyShowAfterY === undefined
+        ? null
+        : stickyInterpolationRange(stickyShowAfterY, overlayVoice.stickyBandDp);
+    return range
+      ? scrollYAnim.interpolate({
+          inputRange: range,
+          outputRange: [0, 1],
+          easing: overlayEasing,
+          extrapolate: "clamp",
+        })
+      : null;
+  }, [scrollYAnim, stickyShowAfterY, overlayVoice.stickyBandDp, overlayEasing]);
+  const stickyTranslateY = useMemo(() => {
+    const range =
+      stickyShowAfterY === undefined
+        ? null
+        : stickyInterpolationRange(stickyShowAfterY, overlayVoice.stickyBandDp);
+    return range
+      ? scrollYAnim.interpolate({
+          inputRange: range,
+          outputRange: [overlayVoice.stickyTranslateYDp, 0],
+          easing: overlayEasing,
+          extrapolate: "clamp",
+        })
+      : null;
+  }, [
+    scrollYAnim,
+    stickyShowAfterY,
+    overlayVoice.stickyBandDp,
+    overlayVoice.stickyTranslateYDp,
+    overlayEasing,
+  ]);
+  // Pill progress per exit segment, added (disjoint supports):
+  // the below exit runs the easing mirrored, so opacity at a
+  // given distance beyond the edge is the same whichever side
+  // the anchor left by — in particular the 50% touch gate never
+  // opens on a nearly invisible pill. See sticky-pill-logic.
+  const overlayEasingMirrored = useMemo(
+    () => (progress: number) => 1 - overlayEasing(1 - progress),
+    [overlayEasing],
+  );
+  const pillProgress = useMemo(() => {
+    const range =
+      anchorY === undefined
+        ? null
+        : pillInterpolationRange({
+            anchorY,
+            anchorHeight,
+            viewportHeight,
+            bandDp: overlayVoice.pillBandDp,
+          });
+    if (!range) return null;
+    const belowExit = scrollYAnim.interpolate({
+      inputRange: [range[0], range[1]],
+      outputRange: [1, 0],
+      easing: overlayEasingMirrored,
+      extrapolate: "clamp",
+    });
+    const aboveExit = scrollYAnim.interpolate({
+      inputRange: [range[2], range[3]],
+      outputRange: [0, 1],
+      easing: overlayEasing,
+      extrapolate: "clamp",
+    });
+    return Animated.add(belowExit, aboveExit);
+  }, [
+    scrollYAnim,
+    anchorY,
+    anchorHeight,
+    viewportHeight,
+    overlayVoice.pillBandDp,
+    overlayEasing,
+    overlayEasingMirrored,
+  ]);
+  const pillTranslateY = useMemo(
+    () =>
+      pillProgress
+        ? Animated.multiply(Animated.subtract(1, pillProgress), overlayVoice.pillTranslateYDp)
+        : null,
+    [pillProgress, overlayVoice.pillTranslateYDp],
+  );
+
   const firstMount = useRef(true);
   const exitNonce = useRef<number | null>(null);
   const [suppressCascade, setSuppressCascade] = useState(() =>
@@ -694,11 +875,16 @@ export function Screen({
           flexShrink: 1,
           minWidth: 0,
         },
-        stickyBar: {
+        // D4: position on the animated wrapper (opacity/translateY
+        // animate the whole surface, blur included — blur intensity
+        // itself is never animated); geometry/material unchanged.
+        stickyPosition: {
           position: "absolute",
           top: insets.top + theme.spacing.sm,
           left: theme.spacing.md,
           right: theme.spacing.md,
+        },
+        stickyBar: {
           minHeight: 52,
           justifyContent: "center",
           paddingHorizontal: theme.spacing.lg,
@@ -749,6 +935,31 @@ export function Screen({
     lastSavedOffsetRef.current = scrollY;
     saveScrollOffset(scrollStateKey, scrollY);
   };
+  // D4: with sticky/pill present, the scroll offset also feeds
+  // scrollYAnim on the native driver (same pattern as the Home
+  // flashcard carousel); handleScroll stays as the JS listener
+  // for gates/restore. The listener reads the latest closure
+  // through a ref so the native event mapping is created once.
+  // Screens without overlays keep the plain handler untouched.
+  // CRITICAL: Animated.event with useNativeDriver returns an
+  // AnimatedEvent OBJECT, not a callable handler — only an
+  // Animated component (Animated.ScrollView below) knows how to
+  // attach it. Handing it to a plain ScrollView/FlashList makes
+  // RN call it as a function on scroll ("Object is not a
+  // function", _handleScroll). The child list chrome therefore
+  // always receives the plain handleScroll.
+  const scrollListenerRef = useRef(handleScroll);
+  scrollListenerRef.current = handleScroll;
+  const animatedHandleScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollYAnim } } }], {
+        useNativeDriver: true,
+        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+          scrollListenerRef.current(event),
+      }),
+    [scrollYAnim],
+  );
+  const onScroll = hasScrollOverlays ? animatedHandleScroll : handleScroll;
   const handleContentSizeChange = (_width: number, height: number) => {
     contentHeightRef.current = height;
     restoreScroll(height);
@@ -826,6 +1037,8 @@ export function Screen({
   const listChrome: ScreenListChrome = {
     header: headerNode,
     contentContainerStyle: styles.content,
+    // Plain handler only: FlashList is not an Animated component
+    // and cannot consume the native AnimatedEvent object.
     onScroll: handleScroll,
     onContentSizeChange: handleContentSizeChange,
     onLayout: handleLayout,
@@ -869,15 +1082,19 @@ export function Screen({
               </EntranceCascadeProvider>
             </Animated.View>
           ) : (
-            <ScrollView
+            <Animated.ScrollView
               ref={scrollRef}
               style={styles.scroll}
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              scrollEventThrottle={64}
+              // D4: 16 only while sticky/pill interpolate from the
+              // offset (subject lessons today); every other screen
+              // keeps 64. The JS listener body is gate-guarded, so
+              // the cost is the call, not re-renders.
+              scrollEventThrottle={hasScrollOverlays ? 16 : 64}
               onLayout={handleLayout}
-              onScroll={handleScroll}
+              onScroll={onScroll}
               onContentSizeChange={handleContentSizeChange}
             >
               <Animated.View
@@ -900,24 +1117,53 @@ export function Screen({
                   </ScreenScrollContext.Provider>
                 </EntranceCascadeProvider>
               </Animated.View>
-            </ScrollView>
+            </Animated.ScrollView>
           )}
         </KeyboardAvoidingView>
-        {stickyHeader && stickyVisible ? (
-          <GlassSurface
-            material={FUNCTIONAL_GLASS}
-            style={styles.stickyBar}
-            intensityScale={1.2}
-            nativeBlur
+        {stickyHeader && stickyMounted ? (
+          // D4: duplicated visual context (the module name is
+          // already readable in the list header), so the sticky
+          // stays out of the accessibility tree always — mounted
+          // early, a focusable invisible text would be a defect.
+          <Animated.View
             pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.stickyPosition,
+              {
+                opacity: stickyOpacity ?? 1,
+                transform: [{ translateY: stickyTranslateY ?? 0 }],
+              },
+            ]}
           >
-            {stickyHeader.content}
-          </GlassSurface>
+            <GlassSurface
+              material={FUNCTIONAL_GLASS}
+              style={styles.stickyBar}
+              intensityScale={1.2}
+              nativeBlur
+              pointerEvents="none"
+            >
+              {stickyHeader.content}
+            </GlassSurface>
+          </Animated.View>
         ) : null}
-        {returnPill && pillVisible && anchor && !hideFloating && !footer ? (
+        {returnPill && pillMounted && anchor && !footer ? (
           <Pressable
             {...pillPress.handlers}
             style={styles.returnPillPosition}
+            // D4 50% gate: before it the pill is mounted but inert
+            // and out of the accessibility tree — never touch or
+            // focus something nearly invisible. No live region, no
+            // focus steal when it appears. Pilot D2 composes the
+            // keyboard gate on top: untappable from the exit's
+            // first frame until the return settles, out of the
+            // TalkBack tree while hidden behind the keyboard.
+            pointerEvents={pillInteractive && keyboardVisible ? "auto" : "none"}
+            accessibilityElementsHidden={!pillInteractive || keyboardHidden}
+            importantForAccessibility={
+              pillInteractive && !keyboardHidden ? "auto" : "no-hide-descendants"
+            }
             onPress={() =>
               scrollToOffsetY(
                 anchorScrollY({
@@ -925,17 +1171,32 @@ export function Screen({
                   viewportHeight: viewportHeightRef.current,
                   contentHeight: contentHeightRef.current,
                 }),
-                !reduced,
+                // D4 decision: system animated scroll is cheap;
+                // low-end gets it back, only reduced motion jumps.
+                !reducedMotion,
               )
             }
             accessibilityRole="button"
             accessibilityLabel={returnPill.label}
           >
-            <Animated.View style={pillPress.style}>
-              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.returnPill}>
-                <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
-                <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
-              </GlassSurface>
+            <Animated.View
+              style={{
+                // D4 scroll progress x D2 keyboard progress: either
+                // one can hide the pill; travels compose.
+                opacity: Animated.multiply(pillProgress ?? 1, chromeStyle.opacity),
+                transform: [{ translateY: pillTranslateY ?? 0 }, ...chromeStyle.transform],
+              }}
+            >
+              <Animated.View style={pillPress.style}>
+                <GlassSurface
+                  material={FUNCTIONAL_GLASS}
+                  nativeLiquidGlass
+                  style={styles.returnPill}
+                >
+                  <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
+                  <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
+                </GlassSurface>
+              </Animated.View>
             </Animated.View>
           </Pressable>
         ) : null}
@@ -957,15 +1218,25 @@ export function Screen({
             />
           </Animated.View>
         ) : null}
-        {fab && !hideFloating && !footer ? (
+        {fab && !footer ? (
           <Pressable
             {...fabPress.handlers}
             style={styles.fabPosition}
+            // Pilot D2 keyboard gate (see return pill above).
+            pointerEvents={keyboardVisible ? "auto" : "none"}
+            accessibilityElementsHidden={keyboardHidden}
+            importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
             onPress={fab.onPress}
             accessibilityRole="button"
             accessibilityLabel={fab.label}
           >
-            <Animated.View style={fabPress.style}>
+            <Animated.View
+              style={{
+                // Press motion x D2 keyboard progress, composed.
+                opacity: Animated.multiply(fabPress.style.opacity, chromeStyle.opacity),
+                transform: [...fabPress.style.transform, ...chromeStyle.transform],
+              }}
+            >
               <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.fab}>
                 <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
                 <Text style={styles.fabLabel}>{fab.label}</Text>

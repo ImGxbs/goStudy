@@ -6,7 +6,7 @@
  * starting module and marks the proven prefix as mastered.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -41,6 +41,7 @@ import { Chip } from "../chip";
 import type { IconName } from "../icon";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
+import { InlineLoading } from "../skeleton";
 import { SectionHeader } from "../section-header";
 import { QuestionRunner } from "./runners";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
@@ -137,8 +138,7 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
       />
     ) : (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={styles.body}>{t("ui.loading")}</Text>
+        <InlineLoading label={t("ui.loading")} />
       </Card>
     );
   }
@@ -259,6 +259,7 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
 
       {prepared?.partial ? (
         <Notice
+          origin="static"
           tone="warning"
           icon="information-outline"
           text={t("refinement.placementPartial", { count: prepared.questions.length })}

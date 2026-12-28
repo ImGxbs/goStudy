@@ -102,16 +102,17 @@ export function CalibrationFeedback({
         correct: correctAnswerText(question, labels),
       }),
     ].join(". ");
-    return <Notice tone="warning" icon="alert-circle-outline" text={text} />;
+    return <Notice tone="warning" icon="alert-circle-outline" text={text} origin="action" />;
   }
   if (kind === "luckyGuess") {
     const text = [t("learningScience.luckyGuessTitle"), t("learningScience.luckyGuessBody")].join(
       " ",
     );
-    return <Notice tone="primary" icon="lightbulb-outline" text={text} />;
+    return <Notice tone="primary" icon="lightbulb-outline" text={text} origin="action" />;
   }
   return (
     <Notice
+      origin="action"
       tone={kind === "calibratedSure" ? "success" : "primary"}
       icon={kind === "calibratedSure" ? "check-circle-outline" : "information-outline"}
       text={t(

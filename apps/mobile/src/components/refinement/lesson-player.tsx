@@ -9,7 +9,7 @@
  * gracefully to external open. Manual mark stays available.
  */
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -41,6 +41,7 @@ import { LessonSupportDiagram } from "../learning/lesson-support-diagram";
 import { Notice } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
+import { InlineLoading } from "../skeleton";
 
 /** Video letterbox stays black in every theme (player convention). */
 const VIDEO_LETTERBOX = "#000000";
@@ -285,13 +286,10 @@ export function LessonPlayer({
               />
               {loading ? (
                 <View style={styles.loadingOverlay} pointerEvents="none">
-                  <ActivityIndicator color={theme.colors.primary} />
-                  <Text style={[styles.body, styles.loadingText]} accessibilityLiveRegion="polite">
-                    {t("refinement2c.playerLoading")}
-                  </Text>
-                  <Text style={[styles.body, styles.loadingText]}>
-                    {t("refinement2c.playerOffline")}
-                  </Text>
+                  <InlineLoading
+                    label={t("refinement2c.playerLoading")}
+                    detail={t("refinement2c.playerOffline")}
+                  />
                 </View>
               ) : null}
             </View>

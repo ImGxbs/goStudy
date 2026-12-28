@@ -62,6 +62,11 @@ export default tseslint.config(
             "cta",
             "compact",
             "row",
+            // Pilot D3 notice origin/emphasis identifiers, not UI text.
+            "static",
+            "action",
+            "caption",
+            "banner",
             // Emphasis/motion intent identifiers (theory items 1+10).
             "supporting",
             "celebration",

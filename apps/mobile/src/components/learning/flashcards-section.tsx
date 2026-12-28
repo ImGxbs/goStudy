@@ -12,7 +12,7 @@
  */
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
@@ -72,6 +72,7 @@ import { EntranceCascadeProvider, FlipIn } from "../../motion";
 import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton, type ButtonVariant } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -79,9 +80,17 @@ import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
 import type { IconName } from "../icon";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
+import { InlineLoading } from "../skeleton";
 import { richTextPlain } from "../../services/rich-text-logic";
 import { SectionHeader } from "../section-header";
-import { ChipRow, Notice, TextField, confirmDestructive, useLearningStyles } from "./shared";
+import {
+  ChipRow,
+  Notice,
+  NoticeSlot,
+  TextField,
+  confirmDestructive,
+  useLearningStyles,
+} from "./shared";
 import { SectionFlashList } from "../section-flash-list";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
@@ -1079,7 +1088,12 @@ export function FlashcardsSection({
           {/* Creation redesign: hero + presets + quick capture +
           minimal manual, centered on current study. */}
           {data.subjects.length === 0 || !studyContext ? (
-            <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
+            <Notice
+              tone="warning"
+              icon="book-open"
+              text={t("practice.needSubjectHint")}
+              origin="static"
+            />
           ) : (
             <>
               <HeroCard
@@ -1171,15 +1185,7 @@ export function FlashcardsSection({
                 ))}
               {creatingId ? (
                 <Card>
-                  <View style={styles.rowActions}>
-                    <ActivityIndicator color={theme.colors.primary} size="small" />
-                    <Text
-                      style={[styles.body, { flex: 1, minWidth: 0 }]}
-                      accessibilityLiveRegion="polite"
-                    >
-                      {t("cardCreate.preparing")}
-                    </Text>
-                  </View>
+                  <InlineLoading label={t("cardCreate.preparing")} />
                   <AppButton
                     label={t("practice.cancel")}
                     icon="close"
@@ -1188,10 +1194,12 @@ export function FlashcardsSection({
                   />
                 </Card>
               ) : null}
-              {createError ? (
-                <Notice tone="error" icon="alert-circle-outline" text={createError} />
-              ) : null}
-              {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
+              <NoticeSlot reserved={false}>
+                {createError ? (
+                  <Notice tone="error" icon="alert-circle-outline" text={createError} />
+                ) : null}
+                {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
+              </NoticeSlot>
 
               <Card>
                 <SectionHeader title={t("cardCreate.quickTitle")} icon="clipboard-text-outline" />
@@ -1299,11 +1307,12 @@ export function FlashcardsSection({
                 ) : null}
                 <AppButton
                   label={t(showMoreOptions ? "cardCreate.hideOptions" : "cardCreate.moreOptions")}
-                  icon={showMoreOptions ? "chevron-up" : "chevron-down"}
+                  icon="chevron-down"
+                  expanded={showMoreOptions}
                   variant="ghost"
                   onPress={() => setShowMoreOptions((value) => !value)}
                 />
-                {showMoreOptions ? (
+                <AccordionReveal expanded={showMoreOptions} spacing={theme.spacing.sm}>
                   <View style={styles.sections}>
                     <ChipRow
                       label={t("practice.subjectLabel")}
@@ -1344,7 +1353,7 @@ export function FlashcardsSection({
                     <Text style={styles.caption}>{t("cardCreate.clozeHint")}</Text>
                     <Text style={styles.caption}>{t("cardCreate.imageHint")}</Text>
                   </View>
-                ) : null}
+                </AccordionReveal>
               </Card>
             </>
           )}
@@ -1386,7 +1395,12 @@ export function FlashcardsSection({
               body={t("practice.noCards")}
             />
           ) : visibleCards.length === 0 ? (
-            <Notice tone="warning" icon="filter-off" text={t("refinement2.emptyFilter.tagId")} />
+            <Notice
+              tone="warning"
+              icon="filter-off"
+              text={t("refinement2.emptyFilter.tagId")}
+              origin="static"
+            />
           ) : null}
         </View>
       }

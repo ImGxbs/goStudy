@@ -24,6 +24,7 @@ import {
 import { usePressMotion, useReducedMotion } from "../motion";
 
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
+import { AccordionChevron } from "./accordion";
 import { GlassSurface } from "./glass-surface";
 import { TABULAR_NUMBERS } from "./ui-rhythm";
 import { Icon, type IconName } from "./icon";
@@ -32,6 +33,14 @@ interface ChipProps {
   label: string;
   icon?: IconName | undefined;
   selected?: boolean | undefined;
+  /**
+   * Accordion toggle (Pilot D1): announced expanded/collapsed,
+   * and the slot shows the single rotating chevron instead of
+   * the icon->check selection crossfade.
+   */
+  expanded?: boolean | undefined;
+  /** False snaps the chevron (programmatic expand/collapse). */
+  animateExpanded?: boolean | undefined;
   tone?: "neutral" | "primary" | "success" | "warning" | "error";
   onPress?: (() => void | Promise<void>) | undefined;
   /** Slice 7: long-press secondary action (e.g. delete a saved preset). */
@@ -88,6 +97,8 @@ export const Chip = memo(function Chip({
   label,
   icon,
   selected = false,
+  expanded,
+  animateExpanded = true,
   tone = "neutral",
   onPress,
   onLongPress,
@@ -310,29 +321,43 @@ export const Chip = memo(function Chip({
         // Reveal-by-clip only where the voice draws; fade voices
         // (and reduced crossfade, whose width is already final)
         // let the glyph fade in place without being clipped.
-        overflow: motion.checkMode === "reveal" ? "hidden" : "visible",
+        // Accordion chevron rotates: never clip its diagonal.
+        overflow: expanded === undefined && motion.checkMode === "reveal" ? "hidden" : "visible",
       }}
     >
-      {icon ? (
-        <Animated.View
-          style={{ position: "absolute", left: 0, top: 0, opacity: iconOpacity }}
-          pointerEvents="none"
-        >
-          <Icon name={icon} size={iconSize} color={iconColor} />
-        </Animated.View>
-      ) : null}
-      <Animated.View
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          opacity: checkOpacity,
-          transform: [{ scale: checkScale }],
-        }}
-        pointerEvents="none"
-      >
-        <Icon name="check" size={iconSize} color={glyphColor} />
-      </Animated.View>
+      {expanded !== undefined ? (
+        <View style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
+          <AccordionChevron
+            expanded={expanded}
+            animate={animateExpanded}
+            size={iconSize}
+            color={glyphColor}
+          />
+        </View>
+      ) : (
+        <>
+          {icon ? (
+            <Animated.View
+              style={{ position: "absolute", left: 0, top: 0, opacity: iconOpacity }}
+              pointerEvents="none"
+            >
+              <Icon name={icon} size={iconSize} color={iconColor} />
+            </Animated.View>
+          ) : null}
+          <Animated.View
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              opacity: checkOpacity,
+              transform: [{ scale: checkScale }],
+            }}
+            pointerEvents="none"
+          >
+            <Icon name="check" size={iconSize} color={glyphColor} />
+          </Animated.View>
+        </>
+      )}
     </Animated.View>
   );
 
@@ -519,7 +544,7 @@ export const Chip = memo(function Chip({
             ? radioAccessibilityState(selected)
             : accessibilityRole === "switch"
               ? switchAccessibilityState(selected)
-              : { selected }
+              : { selected, ...(expanded !== undefined ? { expanded } : null) }
         }
       >
         <Animated.View style={press.style}>{inner}</Animated.View>

@@ -90,6 +90,7 @@ import { useBackHandler } from "../../navigation/use-back-handler";
 import { usePreservedState } from "../../store/use-preserved-state";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -203,6 +204,9 @@ export function QuestionBank({
   const [showAllSubjects, setShowAllSubjects] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Pilot D1: only the touched question's options animate; the
+  // previously open row settles instantly.
+  const [animatedQuestionId, setAnimatedQuestionId] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
   // Exposure memory (repetition fix): questions shown but not
@@ -733,13 +737,25 @@ export function QuestionBank({
           {isSeedQuestionId(question.id) ? null : (
             <Chip
               label={t("bankHome.moreOptions")}
-              icon={expanded ? "chevron-up" : "dots-horizontal"}
+              icon="chevron-down"
+              expanded={expanded}
+              animateExpanded={animatedQuestionId === question.id}
               selected={expanded}
-              onPress={() => setExpandedId(expanded ? null : question.id)}
+              onPress={() => {
+                setAnimatedQuestionId(question.id);
+                setExpandedId(expanded ? null : question.id);
+              }}
             />
           )}
         </View>
-        {expanded ? (
+        {/* Keyed by question: a recycled FlashList cell must
+            never carry another row's reveal state. */}
+        <AccordionReveal
+          key={question.id}
+          expanded={expanded}
+          animate={animatedQuestionId === question.id}
+          spacing={theme.spacing.sm}
+        >
           <View style={styles.actions}>
             <QuestionAnnotationBar
               key={question.id}
@@ -808,7 +824,7 @@ export function QuestionBank({
               />
             </View>
           </View>
-        ) : null}
+        </AccordionReveal>
       </Card>
     );
   };
@@ -1137,6 +1153,7 @@ export function QuestionBank({
         {draftQuestions.length === 0 ? (
           <View style={styles.actions}>
             <Notice
+              origin="static"
               tone="warning"
               icon="filter-off"
               text={
@@ -1185,11 +1202,60 @@ export function QuestionBank({
         .join(" · ")
     : t("bankHome.heroGoalSubtitle");
   const inProgressRows = subjectRows.filter((row) => row.inProgress);
-  const shownRows = showAllSubjects
-    ? subjectRows
-    : inProgressRows.length > 0
-      ? inProgressRows.slice(0, 4)
-      : subjectRows.slice(0, 4);
+  const baseSubjectRows =
+    inProgressRows.length > 0 ? inProgressRows.slice(0, 4) : subjectRows.slice(0, 4);
+  const baseSubjectIds = new Set(baseSubjectRows.map((row) => row.subjectId));
+  const extraSubjectRows = subjectRows.filter((row) => !baseSubjectIds.has(row.subjectId));
+  // Pilot D1: base subject rows stay mounted; the remaining
+  // rows are the accordion content (measured-height reveal),
+  // instead of the shown-rows slice swapping dry.
+  const subjectRow = (row: (typeof subjectRows)[number]) => {
+    const rowLabel = [row.subjectName, t("bankHome.continue")].join(". ");
+    return (
+      <Card key={row.subjectId}>
+        <ListRow
+          icon={profileSubjectIcon({ name: row.subjectName })}
+          label={row.subjectName}
+          subtitle={
+            row.currentTopicName ??
+            t("bankHome.answeredProgress", {
+              answered: row.answeredCount,
+              total: row.questionCount,
+            })
+          }
+          value={
+            row.currentTopicName
+              ? t("bankHome.answeredProgress", {
+                  answered: row.answeredCount,
+                  total: row.questionCount,
+                })
+              : undefined
+          }
+          selected={row.current}
+          accessibilityLabel={rowLabel}
+          onPress={
+            row.questionCount > 0
+              ? () =>
+                  startSession({
+                    ...EMPTY_BANK_FILTERS,
+                    subjectId: row.subjectId,
+                    state: (row.answeredCount < row.questionCount
+                      ? "unanswered"
+                      : "any") as BankFilters["state"],
+                  })
+              : undefined
+          }
+        />
+        <ProgressBar
+          value={row.fraction}
+          accessibilityLabel={t("bankHome.answeredProgress", {
+            answered: row.answeredCount,
+            total: row.questionCount,
+          })}
+        />
+      </Card>
+    );
+  };
 
   // Search results are the virtualized rows (FlashList): the full
   // filtered set scrolls with only the visible window mounted —
@@ -1287,7 +1353,12 @@ export function QuestionBank({
             {/* A — what you're studying, 1 tap to question 1. */}
             {data.subjects.length === 0 ? (
               <Card>
-                <Notice tone="warning" icon="book-open" text={t("practice.needSubjectHint")} />
+                <Notice
+                  tone="warning"
+                  icon="book-open"
+                  text={t("practice.needSubjectHint")}
+                  origin="static"
+                />
                 <AppButton
                   label={t("practice.goToStudy")}
                   icon="book-open"
@@ -1367,101 +1438,21 @@ export function QuestionBank({
                   />
                 ) : (
                   <>
-                    {/* A — one-tap intent presets. A lone preset in the
-                  last row spans full width (no empty half-card). */}
-                    {[presetList.slice(0, 2), presetList.slice(2)]
-                      .filter((row) => row.length > 0)
-                      .map((row) => (
-                        <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
-                          {row.map((preset) => (
-                            <View
-                              key={preset.id}
-                              style={row.length === 1 ? { flex: 1 } : styles.gridItem}
-                            >
-                              <FeatureCard
-                                area={theme.areas.practice}
-                                variant="compact"
-                                icon={PRESET_ICONS[preset.id]}
-                                title={t(
-                                  preset.id === "module" && context?.subjectScope
-                                    ? "bankHome.presetModuleSubject"
-                                    : `bankHome.preset${preset.id[0]?.toUpperCase()}${preset.id.slice(1)}`,
-                                )}
-                                subtitle={
-                                  preset.id === "banca" && banca
-                                    ? `${banca} · ${
-                                        preset.count > 0
-                                          ? t("bankHome.presetCount", { count: preset.count })
-                                          : t("bankHome.presetEmpty")
-                                      }`
-                                    : preset.count > 0
-                                      ? t("bankHome.presetCount", { count: preset.count })
-                                      : t("bankHome.presetEmpty")
-                                }
-                                onPress={
-                                  preset.count > 0 ? () => startSession(preset.filters) : undefined
-                                }
-                              />
-                            </View>
-                          ))}
-                        </View>
-                      ))}
-
-                    {/* B — subjects in progress first. */}
-                    <SectionHeader title={t("bankHome.yourSubjects")} icon="book-open" />
-                    {shownRows.map((row) => {
-                      const rowLabel = [row.subjectName, t("bankHome.continue")].join(". ");
-                      return (
-                        <Card key={row.subjectId}>
-                          <ListRow
-                            icon={profileSubjectIcon({ name: row.subjectName })}
-                            label={row.subjectName}
-                            subtitle={
-                              row.currentTopicName ??
-                              t("bankHome.answeredProgress", {
-                                answered: row.answeredCount,
-                                total: row.questionCount,
-                              })
-                            }
-                            value={
-                              row.currentTopicName
-                                ? t("bankHome.answeredProgress", {
-                                    answered: row.answeredCount,
-                                    total: row.questionCount,
-                                  })
-                                : undefined
-                            }
-                            selected={row.current}
-                            accessibilityLabel={rowLabel}
-                            onPress={
-                              row.questionCount > 0
-                                ? () =>
-                                    startSession({
-                                      ...EMPTY_BANK_FILTERS,
-                                      subjectId: row.subjectId,
-                                      state: (row.answeredCount < row.questionCount
-                                        ? "unanswered"
-                                        : "any") as BankFilters["state"],
-                                    })
-                                : undefined
-                            }
-                          />
-                          <ProgressBar
-                            value={row.fraction}
-                            accessibilityLabel={t("bankHome.answeredProgress", {
-                              answered: row.answeredCount,
-                              total: row.questionCount,
-                            })}
-                          />
-                        </Card>
-                      );
-                    })}
-                    {subjectRows.length > shownRows.length || showAllSubjects ? (
+                    {baseSubjectRows.map(subjectRow)}
+                    <AccordionReveal
+                      expanded={showAllSubjects}
+                      spacing={theme.spacing.md}
+                      contentStyle={{ gap: theme.spacing.md }}
+                    >
+                      {extraSubjectRows.map(subjectRow)}
+                    </AccordionReveal>
+                    {extraSubjectRows.length > 0 ? (
                       <AppButton
                         label={t(
                           showAllSubjects ? "bankHome.hideSubjects" : "bankHome.showAllSubjects",
                         )}
-                        icon={showAllSubjects ? "chevron-up" : "chevron-down"}
+                        icon="chevron-down"
+                        expanded={showAllSubjects}
                         variant="ghost"
                         onPress={() => setShowAllSubjects(!showAllSubjects)}
                       />
@@ -1557,7 +1548,12 @@ export function QuestionBank({
                     {searching ? (
                       visibleQuestions.length === 0 ? (
                         <View style={styles.actions}>
-                          <Notice tone="warning" icon="filter-off" text={t("bankHome.noResults")} />
+                          <Notice
+                            tone="warning"
+                            icon="filter-off"
+                            text={t("bankHome.noResults")}
+                            origin="static"
+                          />
                           <AppButton
                             label={t("bankHome.clearAll")}
                             icon="filter-off"
@@ -1584,9 +1580,10 @@ export function QuestionBank({
               icon="dots-horizontal"
               label={t("bankHome.moreOptions")}
               subtitle={[t("bankHome.newQuestionHint"), t("bankHome.listsHint")].join(" · ")}
+              expanded={moreOpen}
               onPress={() => setMoreOpen(!moreOpen)}
             />
-            {moreOpen ? (
+            <AccordionReveal expanded={moreOpen} spacing={theme.spacing.md}>
               <View style={styles.sections}>
                 {data.subjects.length > 0 && !showForm && !editing ? (
                   <AppButton
@@ -1598,7 +1595,12 @@ export function QuestionBank({
                 ) : null}
                 <SectionHeader title={t("practice.mostMissedTitle")} icon="trending-down" />
                 {data.mostMissed.length === 0 ? (
-                  <Notice tone="success" icon="check-circle" text={t("practice.mostMissedEmpty")} />
+                  <Notice
+                    tone="success"
+                    icon="check-circle"
+                    text={t("practice.mostMissedEmpty")}
+                    origin="static"
+                  />
                 ) : (
                   data.mostMissed.map((entry) => (
                     <View key={entry.question.id}>
@@ -1737,7 +1739,7 @@ export function QuestionBank({
                   )}
                 </Card>
               </View>
-            ) : null}
+            </AccordionReveal>
           </View>
         }
       />

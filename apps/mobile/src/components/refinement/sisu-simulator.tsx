@@ -186,7 +186,12 @@ export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | nul
           subtitle={t("refinement2b.sisuSubtitle")}
         />
         {prefilled && latestMock?.result ? (
-          <Notice tone="success" icon="check-circle" text={t("refinement2b.sisuPrefill")} />
+          <Notice
+            tone="success"
+            icon="check-circle"
+            text={t("refinement2b.sisuPrefill")}
+            origin="static"
+          />
         ) : null}
         <TextField
           label={t("refinement2b.sisuCourse")}

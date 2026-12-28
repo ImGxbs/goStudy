@@ -136,6 +136,7 @@ motion:
     press: { damping: 18, stiffness: 420, mass: 0.9 }
     pop: { damping: 11, stiffness: 320, mass: 0.8 }
     gentle: { damping: 24, stiffness: 260, mass: 1 }
+  accordion: { expand-ms: 240, collapse-ms: 180, chevron-ms: 200, slide-dp: 6, fade-fraction: 0.6, max-expand-ms: 360, max-collapse-ms: 280, reference-height-dp: 240, reduced-ms: 80, low-end-ms: 160 }
   stagger-ms: 30
   max-staggered-entrances: 6
   press: { scale: 0.97, translate-y: 2, hero-scale: 0.985 }

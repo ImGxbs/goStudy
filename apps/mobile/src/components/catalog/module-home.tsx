@@ -25,6 +25,7 @@ import { loadPracticeData, type PracticeData } from "../../services/learning-ser
 import { isCancellation, useAbortOnUnmount } from "../../services/use-abort-on-unmount";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -82,6 +83,9 @@ export function ModuleHome({
   // pretest + AI summary), so Revisão/manage was thousands of dp.
   // Only the next module starts expanded; others expand on tap.
   const [expandedOverride, setExpandedOverride] = useState<ReadonlySet<string> | null>(null);
+  // Pilot D1: only the directly touched module animates; the
+  // next module born open / changing by progress settles.
+  const [animatedModuleId, setAnimatedModuleId] = useState<string | null>(null);
   const abort = useAbortOnUnmount();
 
   useEffect(() => {
@@ -162,6 +166,7 @@ export function ModuleHome({
   const isModuleExpanded = (topicId: string) =>
     expandedOverride ? expandedOverride.has(topicId) : next?.topic.id === topicId;
   const toggleModule = (topicId: string) => {
+    setAnimatedModuleId(topicId);
     const base = new Set(expandedOverride ?? (next ? [next.topic.id] : []));
     if (base.has(topicId)) base.delete(topicId);
     else base.add(topicId);
@@ -289,21 +294,33 @@ export function ModuleHome({
               <AppButton
                 label={t(isModuleExpanded(entry.topic.id) ? "ui.showLess" : "ui.showMore")}
                 variant="ghost"
-                icon={isModuleExpanded(entry.topic.id) ? "chevron-up" : "chevron-down"}
+                icon="chevron-down"
+                expanded={isModuleExpanded(entry.topic.id)}
+                animateExpanded={animatedModuleId === entry.topic.id}
                 onPress={() => toggleModule(entry.topic.id)}
               />
             </View>
-            {practice && isModuleExpanded(entry.topic.id) ? (
-              <PretestPanel
-                subject={subject}
-                moduleTopic={entry.topic}
-                topics={topics}
-                questions={practice.questions}
-                attempts={practice.attempts}
-                moduleStarted={entry.progress.lessonsCompleted > 0}
-                onChanged={onChanged}
-              />
-            ) : null}
+            {/* Pilot D1: pretest + learning path are one logical
+                accordion split by always-visible remediation
+                notices — same groupId animates both together. */}
+            <AccordionReveal
+              expanded={isModuleExpanded(entry.topic.id)}
+              animate={animatedModuleId === entry.topic.id}
+              groupId={`module-home:${entry.topic.id}`}
+              spacing={theme.spacing.sm}
+            >
+              {practice ? (
+                <PretestPanel
+                  subject={subject}
+                  moduleTopic={entry.topic}
+                  topics={topics}
+                  questions={practice.questions}
+                  attempts={practice.attempts}
+                  moduleStarted={entry.progress.lessonsCompleted > 0}
+                  onChanged={onChanged}
+                />
+              ) : null}
+            </AccordionReveal>
             {remediation
               .filter(
                 (suggestion) =>
@@ -332,6 +349,7 @@ export function ModuleHome({
                   .join(". ");
                 return (
                   <Notice
+                    origin="static"
                     key={suggestion.topicId}
                     tone="warning"
                     icon="compass-outline"
@@ -339,7 +357,13 @@ export function ModuleHome({
                   />
                 );
               })}
-            {isModuleExpanded(entry.topic.id) ? (
+            <AccordionReveal
+              expanded={isModuleExpanded(entry.topic.id)}
+              animate={animatedModuleId === entry.topic.id}
+              groupId={`module-home:${entry.topic.id}`}
+              spacing={theme.spacing.sm}
+              contentStyle={{ gap: theme.spacing.sm }}
+            >
               <>
                 <SectionHeader title={t("catalog.learningPath")} icon="play-box-multiple" />
                 {entry.lessons.length > 0 ? (
@@ -453,7 +477,7 @@ export function ModuleHome({
                 />
                 <OpenResourcesPanel subjectName={subject.name} moduleName={entry.topic.name} />
               </>
-            ) : null}
+            </AccordionReveal>
             <View style={styles.rowActions}>
               <AppButton
                 label={t("catalog.startPractice")}

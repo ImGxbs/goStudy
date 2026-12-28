@@ -70,7 +70,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
-import { ChipRow, Notice, useLearningStyles } from "../learning/shared";
+import { ChipRow, Notice, NoticeSlot, useLearningStyles } from "../learning/shared";
 import { SectionHeader } from "../section-header";
 import { Segmented } from "../segmented";
 import { TextField } from "../text-field";
@@ -427,8 +427,10 @@ export function LessonDiscoverySection({
         </Text>
       </Card>
 
-      {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-      {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      <NoticeSlot reserved={false}>
+        {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+        {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      </NoticeSlot>
 
       {candidates !== null && candidates.length === 0 ? (
         <EmptyState
@@ -489,6 +491,7 @@ export function LessonDiscoverySection({
                   </View>
                   {duplicates.has(index) ? (
                     <Notice
+                      origin="static"
                       tone="warning"
                       icon="alert-outline"
                       text={t("discovery.duplicateLesson")}
@@ -1107,8 +1110,10 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
         </View>
       </Card>
 
-      {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-      {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      <NoticeSlot reserved={false}>
+        {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+        {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+      </NoticeSlot>
       {candidates !== null && candidates.length === 0 ? (
         <EmptyState
           icon="magnify"
@@ -1163,10 +1168,16 @@ export function QuestionDiscoverySection({ subjects, questions, onSaved }: Quest
                     ) : null}
                   </View>
                   {candidate.hasImages ? (
-                    <Notice tone="warning" icon="alert-outline" text={t("discovery.hasImages")} />
+                    <Notice
+                      tone="warning"
+                      icon="alert-outline"
+                      text={t("discovery.hasImages")}
+                      origin="static"
+                    />
                   ) : null}
                   {duplicates.has(index) ? (
                     <Notice
+                      origin="static"
                       tone="warning"
                       icon="alert-outline"
                       text={t("discovery.duplicateQuestion")}

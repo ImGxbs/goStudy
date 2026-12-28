@@ -16,6 +16,8 @@ import {
 import { formatClock } from "../services/learning-logic";
 import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
+import { keyboardChromeStyle, useKeyboardChromePhase } from "../ux/keyboard-chrome";
+import { islandKeyboardTravelDp } from "../ux/keyboard-chrome-logic";
 import { GlassSurface, shadowStyle } from "./glass-surface";
 import { Icon, type IconName } from "./icon";
 import {
@@ -774,6 +776,12 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   // must neither re-render nor restart the morph on those ticks.
   const active = useUiStore((state) => state.nowBar !== null);
   const setIslandHeight = useUiStore((state) => state.setIslandHeight);
+  // Pilot D2: measured rest height (tabs or Now Bar) sizes the
+  // keyboard exit travel; the phase drives touch/TalkBack presence.
+  const islandHeight = useUiStore((state) => state.islandHeight);
+  const keyboardPhase = useKeyboardChromePhase();
+  const keyboardHidden = keyboardPhase === "hidden";
+  const keyboardVisible = keyboardPhase === "visible";
   const spec = useMemo(
     () => resolveIslandMotion({ themeId: theme.id, reducedMotion, lowEnd }),
     [theme.id, reducedMotion, lowEnd],
@@ -1171,6 +1179,28 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
     phase === "tabs"
       ? theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent
       : theme.areas.practice.accent;
+  const islandBottom = Math.max(insets.bottom + 12, theme.components.islandMargin);
+  // Pilot D2 keyboard exit/return on an inner wrapper: the outer
+  // view carries the JS-driven morph height, so the native-driven
+  // translateY/opacity must live on a separate node. Format, rest
+  // position and glass shell are untouched; reduced motion fades
+  // in place (travel 0). While hidden the island is untappable
+  // and out of the TalkBack tree; on return it re-enters the tree
+  // immediately and touch only once settled.
+  const chromeStyle = useMemo(
+    () =>
+      keyboardChromeStyle({
+        travelDp: reducedMotion
+          ? 0
+          : islandKeyboardTravelDp(
+              Math.max(islandHeight, theme.components.islandMinHeight),
+              islandBottom,
+            ),
+        delayFraction: 0,
+        reducedMotion,
+      }),
+    [islandHeight, islandBottom, reducedMotion, theme.components.islandMinHeight],
+  );
 
   return (
     <Animated.View
@@ -1182,67 +1212,74 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
         // the approved geometry in both states; only height moves.
         left: theme.components.islandMargin,
         right: theme.components.islandMargin,
-        bottom: Math.max(insets.bottom + 12, theme.components.islandMargin),
+        bottom: islandBottom,
         // Floor guard for the first frame before measurement syncs;
         // both resting heights already sit at or above it.
         minHeight: theme.components.islandMinHeight,
         height: islandHeightAnim,
       }}
     >
-      <GlassSurface
-        nativeLiquidGlass
-        style={{
-          flex: 1,
-          backgroundColor: theme.colors.islandSurface,
-          borderRadius: theme.shape.island,
-          borderCurve: "circular",
-          borderWidth: theme.components.navigationBorderWidth,
-          borderColor: theme.colors.islandBorder,
-          overflow: "hidden",
-          ...shadowStyle(theme, theme.elevation.level3),
-        }}
-        intensityScale={1.35}
-        accessibilityRole="tablist"
+      <Animated.View
+        style={[{ flex: 1 }, chromeStyle]}
+        pointerEvents={keyboardVisible ? "auto" : "none"}
+        accessibilityElementsHidden={keyboardHidden}
+        importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
       >
-        {/* Adaptive tint behind the glass: current area accent at a
+        <GlassSurface
+          nativeLiquidGlass
+          style={{
+            flex: 1,
+            backgroundColor: theme.colors.islandSurface,
+            borderRadius: theme.shape.island,
+            borderCurve: "circular",
+            borderWidth: theme.components.navigationBorderWidth,
+            borderColor: theme.colors.islandBorder,
+            overflow: "hidden",
+            ...shadowStyle(theme, theme.elevation.level3),
+          }}
+          intensityScale={1.35}
+          accessibilityRole="tablist"
+        >
+          {/* Adaptive tint behind the glass: current area accent at a
             whisper opacity so vivid cards passing underneath never
             fight the labels. The glass stays translucent. Print
             island is solid: no tint overlay outside the translucent
             glass theme (also one less layer). */}
-        {theme.effects.translucent ? (
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: 0,
-              backgroundColor: tintColor,
-              opacity: values.tintOpacity,
-            }}
-          />
-        ) : null}
-        <TabsLayer
-          state={state}
-          descriptors={descriptors}
-          emitter={emitter}
-          navigateToTab={navigateToTab}
-          active={active}
-          opacity={values.tabsOpacity}
-          translateY={values.tabsTranslateY}
-          onMeasure={handleTabsMeasure}
-        />
-        {active || phase !== "tabs" ? (
-          <NowBarLayer
+          {theme.effects.translucent ? (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                top: 0,
+                bottom: 0,
+                backgroundColor: tintColor,
+                opacity: values.tintOpacity,
+              }}
+            />
+          ) : null}
+          <TabsLayer
+            state={state}
+            descriptors={descriptors}
+            emitter={emitter}
+            navigateToTab={navigateToTab}
             active={active}
-            spec={spec}
-            groups={values.groups}
-            buttonScale={values.buttonScale}
-            onMeasure={handleNowBarMeasure}
+            opacity={values.tabsOpacity}
+            translateY={values.tabsTranslateY}
+            onMeasure={handleTabsMeasure}
           />
-        ) : null}
-      </GlassSurface>
+          {active || phase !== "tabs" ? (
+            <NowBarLayer
+              active={active}
+              spec={spec}
+              groups={values.groups}
+              buttonScale={values.buttonScale}
+              onMeasure={handleNowBarMeasure}
+            />
+          ) : null}
+        </GlassSurface>
+      </Animated.View>
     </Animated.View>
   );
 }

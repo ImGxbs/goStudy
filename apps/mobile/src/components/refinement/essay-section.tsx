@@ -6,7 +6,7 @@
  * an official INEP grade; the text stays local except the request.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -31,10 +31,11 @@ import {
 import { useUiStore } from "../../store/ui-store";
 import { usePreservedState } from "../../store/use-preserved-state";
 import { useTheme } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { EmptyState } from "../empty-state";
-import { Notice, TextField, useLearningStyles } from "../learning/shared";
+import { Notice, NoticeSlot, TextField, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
@@ -64,7 +65,12 @@ function CorrectionView({ essay }: { essay: EssaySubmission }) {
           tone="success"
         />
       </View>
-      <Notice tone="warning" icon="information-outline" text={t("aiTools.essayEstimateLabel")} />
+      <Notice
+        tone="warning"
+        icon="information-outline"
+        text={t("aiTools.essayEstimateLabel")}
+        origin="static"
+      />
       {correction.competencies.map((competency) => (
         <View key={competency.id} style={styles.subCard}>
           <View style={[styles.rowActions, { flexWrap: "nowrap", alignItems: "center" }]}>
@@ -126,6 +132,9 @@ export function EssaySection() {
   const [current, setCurrent] = useState<EssaySubmission | null>(null);
   const [history, setHistory] = useState<EssaySubmission[]>([]);
   const [expandedId, setExpandedId] = usePreservedState<string | null>("essay:expandedId", null);
+  // Pilot D1: only the touched essay animates; the previously
+  // open one (and a restored expansion) settles instantly.
+  const [animatedEssayId, setAnimatedEssayId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -270,9 +279,11 @@ export function EssaySection() {
           <Text style={styles.caption}>
             {t("aiTools.essayStats", { words: stats.words, paragraphs: stats.paragraphs })}
           </Text>
-          {!ready && text.trim() ? (
-            <Notice tone="warning" icon="information-outline" text={t("aiTools.essayTooShort")} />
-          ) : null}
+          <NoticeSlot reserved={false}>
+            {!ready && text.trim() ? (
+              <Notice tone="warning" icon="information-outline" text={t("aiTools.essayTooShort")} />
+            ) : null}
+          </NoticeSlot>
           {text.trim() ? (
             <View style={styles.actions}>
               <SectionHeader
@@ -294,19 +305,15 @@ export function EssaySection() {
             disabled={!ready}
             onPress={() => void correct()}
           />
-          {busy ? (
-            <View style={styles.rowActions}>
-              <ActivityIndicator color={theme.colors.primary} size="small" />
-              <Text
-                style={[styles.body, { flex: 1, minWidth: 0 }]}
-                accessibilityLiveRegion="polite"
-              >
-                {progress ? t("aiTools.essayProgress", progress) : t("aiTools.essayCorrecting")}
-              </Text>
-            </View>
-          ) : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
-          <Text style={styles.caption}>{t("aiTools.essayPrivacy")}</Text>
+          <NoticeSlot
+            loading={busy}
+            loadingLabel={
+              progress ? t("aiTools.essayProgress", progress) : t("aiTools.essayCorrecting")
+            }
+            idle={<Text style={styles.caption}>{t("aiTools.essayPrivacy")}</Text>}
+          >
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
           <Text style={styles.caption}>{t("aiTools.essayLongNote")}</Text>
         </View>
       </Card>
@@ -374,9 +381,14 @@ export function EssaySection() {
                 <View style={styles.rowActions}>
                   <AppButton
                     label={t(expanded ? "ui.showLess" : "ui.showMore")}
-                    icon={expanded ? "chevron-up" : "chevron-down"}
+                    icon="chevron-down"
+                    expanded={expanded}
+                    animateExpanded={animatedEssayId === essay.id}
                     variant="tonal"
-                    onPress={() => setExpandedId(expanded ? null : essay.id)}
+                    onPress={() => {
+                      setAnimatedEssayId(essay.id);
+                      setExpandedId(expanded ? null : essay.id);
+                    }}
                   />
                   <AppButton
                     label={t("aiTools.essayRecorrect")}
@@ -392,14 +404,17 @@ export function EssaySection() {
                     onPress={() => remove(essay)}
                   />
                 </View>
-                {expanded ? (
-                  <>
-                    <View style={styles.subCard}>
-                      <Text style={styles.body}>{essay.text}</Text>
-                    </View>
-                    <CorrectionView essay={essay} />
-                  </>
-                ) : null}
+                <AccordionReveal
+                  expanded={expanded}
+                  animate={animatedEssayId === essay.id}
+                  spacing={theme.spacing.sm}
+                  contentStyle={{ gap: theme.spacing.sm }}
+                >
+                  <View style={styles.subCard}>
+                    <Text style={styles.body}>{essay.text}</Text>
+                  </View>
+                  <CorrectionView essay={essay} />
+                </AccordionReveal>
               </View>
             </Card>
           );

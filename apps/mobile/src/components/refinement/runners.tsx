@@ -32,7 +32,7 @@ import { QuestionAnnotationBar } from "../learning/annotation";
 import { ExpandedFlashcard } from "../learning/expanded-flashcard";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
-import { Notice, QuestionMeta, useLearningStyles } from "../learning/shared";
+import { Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
@@ -326,9 +326,11 @@ export function QuestionRunner({
             emit(index, nextDrafts, attempts);
           }}
         />
-        {needsAnswer ? (
-          <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-        ) : null}
+        <NoticeSlot reserved={false}>
+          {needsAnswer ? (
+            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+          ) : null}
+        </NoticeSlot>
         {repairFeedback ? (
           <RepairFeedbackPanel
             feedback={repairFeedback}
@@ -357,14 +359,24 @@ export function QuestionRunner({
           />
         ) : null}
         {repairSession?.phase === "repair_attempt" && !attempt ? (
-          <Notice tone="primary" icon="refresh" text={t("learningLoops.repairRetry.retryPrompt")} />
+          <Notice
+            tone="primary"
+            icon="refresh"
+            text={t("learningLoops.repairRetry.retryPrompt")}
+            origin="action"
+          />
         ) : null}
         {/* R2.12: bookmark anytime; note only post-answer. */}
         <QuestionAnnotationBar question={question} noteVisible={showFeedback || essayRevealed} />
         {feedback === "immediate" && essayRevealed && !attempt ? (
           <View style={styles.actions}>
             <AnswerKeyView question={question} />
-            <Notice tone="primary" icon="information-outline" text={t("practice.essaySelfHint")} />
+            <Notice
+              tone="primary"
+              icon="information-outline"
+              text={t("practice.essaySelfHint")}
+              origin="action"
+            />
             <View style={styles.actions}>
               <View>
                 <AppButton

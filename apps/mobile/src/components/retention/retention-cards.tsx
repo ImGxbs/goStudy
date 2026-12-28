@@ -12,7 +12,7 @@
  * Copy is invitation-only: no guilt, no loss threats, rest planned.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -56,12 +56,13 @@ import {
   reminderPermission,
   requestReminderPermission,
 } from "../../services/notifications-service";
-import { useTheme, useTypography } from "../../theme-context";
+import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
 import { HeroCard } from "../hero-card";
+import { InlineLoading } from "../skeleton";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { FlashcardRunner, QuestionRunner } from "../refinement/runners";
@@ -894,7 +895,6 @@ export function RetentionSessionSection({
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
-  const typography = useTypography();
   const [data, setData] = useState<RefinementData | null>(null);
   const [session, setSession] = useState<RetentionSession | null>(null);
   const [empty, setEmpty] = useState(false);
@@ -976,8 +976,7 @@ export function RetentionSessionSection({
   if (!data || !session) {
     return (
       <Card>
-        <ActivityIndicator color={theme.colors.primary} size="small" />
-        <Text style={[styles.body, { fontSize: typography.body }]}>{t("ui.loading")}</Text>
+        <InlineLoading label={t("ui.loading")} />
       </Card>
     );
   }

@@ -29,7 +29,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import type { IconName } from "../icon";
 import { SectionHeader } from "../section-header";
-import { ChipRow, Notice, TextField, useLearningStyles } from "./shared";
+import { ChipRow, Notice, NoticeSlot, TextField, useLearningStyles } from "./shared";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 export const QUESTION_TYPES: QuestionType[] = [
@@ -254,7 +254,12 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
         icon={TYPE_ICONS[type]}
       />
       {initial && initial.source === "imported" ? (
-        <Notice tone="warning" icon="pencil-outline" text={t("refinement2.editOfficialNote")} />
+        <Notice
+          tone="warning"
+          icon="pencil-outline"
+          text={t("refinement2.editOfficialNote")}
+          origin="static"
+        />
       ) : null}
       <ChipRow
         label={t("practice.filterType")}
@@ -475,9 +480,11 @@ export function QuestionForm({ subjects, topics, onSubmit, onCancel, initial }: 
         icon="lightbulb-outline"
         multiline
       />
-      {invalid ? (
-        <Notice tone="error" icon="alert-circle" text={t("practice.errorInvalidForm")} />
-      ) : null}
+      <NoticeSlot reserved={false}>
+        {invalid ? (
+          <Notice tone="error" icon="alert-circle" text={t("practice.errorInvalidForm")} />
+        ) : null}
+      </NoticeSlot>
       <View style={styles.actions}>
         <View>
           <AppButton

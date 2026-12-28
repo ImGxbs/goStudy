@@ -12,7 +12,7 @@
  * (timer, question map, answer key only at the end).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -53,6 +53,7 @@ import { DelayedSkeleton } from "../../session/session-viva";
 import { SKELETON_DELAY_MS } from "../../session/session-viva-logic";
 import { ContentArrival, useContentArrivalSignal } from "../content-arrival";
 import { Notice, TextField, useLearningStyles } from "../learning/shared";
+import { BusyRing } from "../quick-motion";
 
 const PAGE_SIZE = 20;
 const FILTER_COMPLETE = "complete";
@@ -463,7 +464,11 @@ export function PastExamsSection({
             }
           >
             {busy ? (
-              <ActivityIndicator color={theme.colors.onPrimary} />
+              <BusyRing
+                label={t("practice.pastExams.start")}
+                color={theme.colors.onPrimary}
+                trackColor={theme.colors.primaryContainer}
+              />
             ) : (
               <Icon name="play" size={24} color={theme.colors.onPrimary} />
             )}

@@ -9,7 +9,7 @@
  */
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { ActivityIndicator, Image, View } from "react-native";
+import { Image, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -27,7 +27,7 @@ import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
-import { Notice, TextField, useLearningStyles } from "../learning/shared";
+import { Notice, NoticeSlot, TextField, useLearningStyles } from "../learning/shared";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
 import { aiErrorText } from "./ai-tools";
@@ -180,6 +180,7 @@ export function PhotoSection() {
           {needsTranscription ? (
             <>
               <Notice
+                origin="static"
                 tone="warning"
                 icon="information-outline"
                 text={t("aiTools.photoVisionUnavailable")}
@@ -201,19 +202,13 @@ export function PhotoSection() {
               />
             </>
           ) : null}
-          {busy ? (
-            <View style={styles.rowActions}>
-              <ActivityIndicator color={theme.colors.primary} size="small" />
-              <Text
-                style={[styles.body, { flex: 1, minWidth: 0 }]}
-                accessibilityLiveRegion="polite"
-              >
-                {t("aiTools.photoSolving")}
-              </Text>
-            </View>
-          ) : null}
-          {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
-          <Text style={styles.caption}>{t("aiTools.photoPrivacy")}</Text>
+          <NoticeSlot
+            loading={busy}
+            loadingLabel={t("aiTools.photoSolving")}
+            idle={<Text style={styles.caption}>{t("aiTools.photoPrivacy")}</Text>}
+          >
+            {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+          </NoticeSlot>
         </View>
       </Card>
 

@@ -381,6 +381,46 @@ export interface MotionTokens {
      */
     returnSpring: SpringTokens;
   };
+  /**
+   * Accordion motion (Pilot D1): one rotating chevron + measured
+   * height, voiced per theme like the sheet. Expand uses
+   * `expandCurve`, collapse always uses curve.accelerate (leaving
+   * faster than entering, M3 asymmetry the sheet already follows).
+   * Duration grows with measured height past `referenceHeightDp`
+   * (sqrt scale, capped) so a 1200dp error notebook does not
+   * teleport in the short-content duration. No overshoot on
+   * height in any theme — siblings are pushed, never bounced
+   * (Material decision, Pilot D1). Accordion content is neutral
+   * content material in Liquid Glass: no glass is added here.
+   * Reduced motion: instant height + `reducedMs` fade, chevron
+   * swaps orientation instantly. Low-end is NOT reduced: the
+   * chevron still rotates (native-driver transform) and content
+   * fades in `lowEndMs` with instant height — what drops is the
+   * per-frame JS-driver relayout of siblings.
+   */
+  accordion: {
+    /** Expand duration for short content (<= referenceHeightDp). */
+    expandMs: number;
+    /** Collapse duration for short content; always < expandMs. */
+    collapseMs: number;
+    /** Chevron 0->180deg rotation duration. */
+    chevronMs: number;
+    expandCurve: MotionIntentTokens["curve"];
+    chevronCurve: MotionIntentTokens["curve"];
+    /** Inner content rise distance; 0 = fade only (Minimalist). */
+    slideDp: number;
+    /** Fraction of the expand at which inner opacity reaches 1. */
+    fadeFraction: number;
+    /** Height-scaled duration caps for tall content. */
+    maxExpandMs: number;
+    maxCollapseMs: number;
+    /** Height at/below which the base durations apply verbatim. */
+    referenceHeightDp: number;
+    /** Reduced motion fade (house 80ms collapse). */
+    reducedMs: number;
+    /** Low-end fade + chevron duration (no animated height). */
+    lowEndMs: number;
+  };
   /** Cascade step between entering siblings (M3: 30-60ms). */
   staggerMs: number;
   /** Long lists animate at most this many entrances. */
@@ -1166,6 +1206,23 @@ export const initialDarkTheme: Theme = {
       riseDp: 56,
       returnSpring: { damping: 24, stiffness: 260, mass: 1 },
     },
+    // goStudy/One UI accordion (Pilot D1): 240ms One UI curve in,
+    // 180ms accelerate out, chevron 200ms, 6dp inner slide, fade
+    // done at 60% of the opening. Tall content caps at 360/280.
+    accordion: {
+      expandMs: 240,
+      collapseMs: 180,
+      chevronMs: 200,
+      expandCurve: "oneUi",
+      chevronCurve: "oneUi",
+      slideDp: 6,
+      fadeFraction: 0.6,
+      maxExpandMs: 360,
+      maxCollapseMs: 280,
+      referenceHeightDp: 240,
+      reducedMs: 80,
+      lowEndMs: 160,
+    },
     // Perf: shorter, tighter cascade (was 45ms x 8) so a hub
     // settles in ~390ms instead of ~660ms of overlapping
     // native-driver entrances competing with first scroll.
@@ -1841,6 +1898,18 @@ const liquidGlassMotion: MotionTokens = {
     // Drag return: calm Apple settle, no bounce (zeta ~0.81).
     returnSpring: { damping: 28, stiffness: 300, mass: 1 },
   },
+  // Liquid Glass accordion (Pilot D1): Apple sheet curve, calmer
+  // 260ms opening; inner fade completes at ~200ms (200/260) so
+  // content reads before the height settles, like the gaveta
+  // shell opacity. Content stays neutral/opaque — no new glass.
+  accordion: {
+    ...initialDarkTheme.motion.accordion,
+    expandMs: 260,
+    chevronMs: 220,
+    expandCurve: "sheet",
+    chevronCurve: "sheet",
+    fadeFraction: 200 / 260,
+  },
   intent: {
     ...initialDarkTheme.motion.intent,
     sheet: { ...initialDarkTheme.motion.intent.sheet, durationMs: 260, curve: "sheet" },
@@ -2264,6 +2333,19 @@ const materialMotion: MotionTokens = {
     riseDp: 56,
     returnSpring: { damping: 31.19, stiffness: 380, mass: 1 },
   },
+  // Material accordion (Pilot D1): 300ms emphasized-decelerate
+  // in (medium band), 200ms emphasized-accelerate out, chevron
+  // 250ms emphasized. Height never overshoots — a spatial spring
+  // would bounce every sibling below; the Expressive voice is
+  // duration/curve, not a quique.
+  accordion: {
+    ...initialDarkTheme.motion.accordion,
+    expandMs: 300,
+    collapseMs: 200,
+    chevronMs: 250,
+    expandCurve: "decelerate",
+    chevronCurve: "emphasized",
+  },
   scheme: {
     spatialFast: { damping: 33.94, stiffness: 800, mass: 1 },
     spatialDefault: { damping: 31.19, stiffness: 380, mass: 1 },
@@ -2676,6 +2758,17 @@ export const materialLightTheme = makeTheme({
  */
 const minimalistMotion: MotionTokens = {
   ...initialDarkTheme.motion,
+  // Minimalist accordion (Pilot D1): contained — 180/140ms
+  // standard curve, chevron 160ms, no inner slide (height+fade).
+  accordion: {
+    ...initialDarkTheme.motion.accordion,
+    expandMs: 180,
+    collapseMs: 140,
+    chevronMs: 160,
+    expandCurve: "standard",
+    chevronCurve: "standard",
+    slideDp: 0,
+  },
   sheet: {
     ...initialDarkTheme.motion.sheet,
     returnSpring: { damping: 30, stiffness: 320, mass: 1 },

@@ -27,6 +27,7 @@ import {
 } from "../../services/ai-service";
 import { GlassIconTile } from "../gradient-surface";
 import { useTheme, useTypography } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -192,12 +193,20 @@ export function AiSettingsSection() {
       />
       <AppButton
         label={t("ai.autoAdvanced")}
-        icon={advancedOpen ? "chevron-up" : "chevron-down"}
+        icon="chevron-down"
+        expanded={advancedOpen}
         variant="ghost"
         onPress={() => setAdvancedOpen((open) => !open)}
       />
       <Text style={ui.body}>{t("ai.autoAdvancedBody")}</Text>
-      {advancedOpen ? (
+      {/* Pilot D1: advanced block + key help are one logical
+          accordion split by the always-visible divider. */}
+      <AccordionReveal
+        expanded={advancedOpen}
+        groupId="ai-advanced"
+        spacing={theme.spacing.sm}
+        contentStyle={{ gap: theme.spacing.sm }}
+      >
         <>
           <Picker
             label={t("ai.provider")}
@@ -308,18 +317,20 @@ export function AiSettingsSection() {
             </View>
           ) : null}
         </>
-      ) : null}
+      </AccordionReveal>
       <View style={ui.divider} />
-      {advancedOpen && !keyless ? (
-        <View style={ui.notice}>
-          <Icon name="help-circle-outline" size={22} color={theme.areas.ai.accent} />
-          <Text style={ui.body}>
-            {providerId === "openrouter"
-              ? t("ai.whereToGetKeyOpenRouter")
-              : t("ai.whereToGetKeyGemini")}
-          </Text>
-        </View>
-      ) : null}
+      <AccordionReveal expanded={advancedOpen} groupId="ai-advanced" spacing={theme.spacing.sm}>
+        {!keyless ? (
+          <View style={ui.notice}>
+            <Icon name="help-circle-outline" size={22} color={theme.areas.ai.accent} />
+            <Text style={ui.body}>
+              {providerId === "openrouter"
+                ? t("ai.whereToGetKeyOpenRouter")
+                : t("ai.whereToGetKeyGemini")}
+            </Text>
+          </View>
+        ) : null}
+      </AccordionReveal>
       <View style={ui.notice}>
         <Icon name="information-outline" size={22} color={theme.areas.ai.accent} />
         <Text style={ui.body}>{t("ai.freeTierNote")}</Text>

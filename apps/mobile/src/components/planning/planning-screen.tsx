@@ -97,6 +97,7 @@ import { ExamGoalSection } from "../refinement/exam-goal";
 import { useUiStore } from "../../store/ui-store";
 import { GlassIconTile } from "../gradient-surface";
 import { useTheme, useTypography } from "../../theme-context";
+import { AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -1684,11 +1685,16 @@ export function PlanningScreen() {
             {/* Everything else behind a discreet "Mais" toggle. */}
             <AppButton
               label={showMore ? t("ui.showLess") : t("declutter.more")}
-              icon={showMore ? "chevron-up" : "chevron-down"}
+              icon="chevron-down"
+              expanded={showMore}
               variant="ghost"
               onPress={() => setShowMore((current) => !current)}
             />
-            {showMore ? (
+            <AccordionReveal
+              expanded={showMore}
+              spacing={theme.spacing.md}
+              contentStyle={{ gap: theme.spacing.md }}
+            >
               <>
                 <BackupReminderCard />
                 <NextModuleSuggestion
@@ -1734,7 +1740,7 @@ export function PlanningScreen() {
                   />
                 </CardRow>
               </>
-            ) : null}
+            </AccordionReveal>
           </ContentArrivalStack>
         ) : (
           <ContentArrivalStack signal={arrival} gap={theme.spacing.md}>

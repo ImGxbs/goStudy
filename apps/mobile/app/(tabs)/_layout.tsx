@@ -8,8 +8,7 @@ import { useUiStore } from "../../src/store/ui-store";
 import { effectiveDurationMs } from "../../src/motion-logic";
 import { tabSceneStyleInterpolator, useReducedMotion } from "../../src/motion";
 import { useLowEndMode, useTheme } from "../../src/theme-context";
-import { shouldHideFloatingActions } from "../../src/ux/keyboard-logic";
-import { useKeyboardHeight } from "../../src/ux/use-keyboard";
+import { useKeyboardChromeController } from "../../src/ux/keyboard-chrome";
 
 /**
  * Fixed main navigation (declutter, Gabriel approved 2026-12-22):
@@ -39,11 +38,19 @@ export default function TabsLayout() {
   // R2.4 total focus: island hidden, overlay above the (still
   // mounted) screens so exiting restores the exact previous UI.
   const focusMode = useUiStore((state) => state.focusMode);
-  // M7: with adjustResize the island rides up above the keyboard
-  // and covers the focused field/bottom actions; hide it while
-  // typing (it returns on dismiss).
-  const keyboardHeight = useKeyboardHeight();
-  const hideIsland = focusMode || shouldHideFloatingActions(keyboardHeight);
+  // Pilot D2: with adjustResize the island would ride up above the
+  // keyboard and cover the focused field, so it leaves with the
+  // keyboard and returns with the theme voice — animated on the
+  // shared keyboard-chrome progress, never unmounted (the glass
+  // capture survives). Only focus mode still unmounts it. This
+  // layout owns the island, so it also voices the controller.
+  useKeyboardChromeController({
+    themeId: theme.id,
+    motion: theme.motion,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const hideIsland = focusMode;
   const tab = (labelKey: string) => ({
     title: t(labelKey),
     tabBarLabel: t(labelKey),
