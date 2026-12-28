@@ -17,6 +17,8 @@ export interface QuestionChrome {
     onPress: () => void;
     /** Setup summary bar: visible short action + selection texts. */
     actionLabel?: string;
+    /** Summary action icon name; defaults to "play" (setup start). */
+    actionIcon?: string;
     summaryTitle?: string;
     summarySubtitle?: string;
     testID?: string;

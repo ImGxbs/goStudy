@@ -409,23 +409,25 @@ export function Notice(props: NoticeProps) {
 
   const opening = decision.animateHeight && !heightSettled;
   return (
+    // Split nodes: the outer view carries the JS-driven animated
+    // height, the inner the native-driven opacity/translateY.
+    // Mixing them on one node makes the native animated module
+    // reject `height`.
     <Animated.View
       testID={testID}
       accessibilityLiveRegion={decision.liveRegion}
-      style={{
-        opacity,
-        transform: [{ translateY }],
-        ...(opening ? { height: heightAnim, overflow: "hidden" as const } : null),
-      }}
+      style={opening ? { height: heightAnim, overflow: "hidden" as const } : undefined}
     >
-      <View
-        ref={(node) => {
-          contentRef.current = node as unknown as typeof contentRef.current;
-        }}
-        onLayout={onContentLayout}
-      >
-        {renderContent({ tone, icon, text, caption, actionLabel }, true)}
-      </View>
+      <Animated.View style={{ opacity, transform: [{ translateY }] }}>
+        <View
+          ref={(node) => {
+            contentRef.current = node as unknown as typeof contentRef.current;
+          }}
+          onLayout={onContentLayout}
+        >
+          {renderContent({ tone, icon, text, caption, actionLabel }, true)}
+        </View>
+      </Animated.View>
       {exiting ? (
         <Animated.View
           pointerEvents="none"

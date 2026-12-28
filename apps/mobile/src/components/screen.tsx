@@ -1266,6 +1266,13 @@ export function Screen({
             // island while searching (keyboard chrome, Pilot D2)
             // instead of covering the results; the Responder pill
             // below keeps its own always-on rule.
+            // Split nodes (same pattern as the island shell): the
+            // outer view carries the JS-driven animated `bottom`
+            // (islandHeightAnim), the inner carries the
+            // native-driven keyboard chrome (opacity/transform).
+            // Mixing them on one node makes the native animated
+            // module reject `bottom` ("Style property 'bottom' is
+            // not supported by native animated module").
             <Animated.View
               pointerEvents={keyboardVisible ? "auto" : "none"}
               accessibilityElementsHidden={keyboardHidden}
@@ -1273,88 +1280,97 @@ export function Screen({
               style={[
                 styles.footerPosition,
                 { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
-                {
-                  opacity: chromeStyle.opacity,
-                  transform: chromeStyle.transform,
-                },
               ]}
             >
-              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.summaryBar}>
-                <View
-                  style={styles.summaryTexts}
-                  accessible
-                  accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
-                    .filter(Boolean)
-                    .join(". ")}
+              <Animated.View
+                style={{
+                  opacity: chromeStyle.opacity,
+                  transform: chromeStyle.transform,
+                }}
+              >
+                <GlassSurface
+                  material={FUNCTIONAL_GLASS}
+                  nativeLiquidGlass
+                  style={styles.summaryBar}
                 >
-                  <Text style={styles.summaryTitle} numberOfLines={1}>
-                    {footer.summaryTitle}
-                  </Text>
-                  {footer.summarySubtitle ? (
-                    <Text style={styles.summarySubtitle} numberOfLines={2}>
-                      {footer.summarySubtitle}
-                    </Text>
-                  ) : null}
-                </View>
-                <Pressable
-                  {...fabPress.handlers}
-                  testID={footer.testID}
-                  onPress={footer.onPress}
-                  disabled={footer.disabled || footer.busy}
-                  accessibilityRole="button"
-                  accessibilityLabel={footer.label}
-                  accessibilityState={{
-                    disabled: footer.disabled || footer.busy,
-                    busy: footer.busy,
-                  }}
-                >
-                  <Animated.View
-                    style={[
-                      styles.summaryAction,
-                      {
-                        backgroundColor: footer.disabled
-                          ? theme.colors.surfaceContainerHighest
-                          : theme.colors.filledButton,
-                      },
-                      fabPress.style,
-                    ]}
+                  <View
+                    style={styles.summaryTexts}
+                    accessible
+                    accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
+                      .filter(Boolean)
+                      .join(". ")}
                   >
-                    {theme.effects.brandGradientEnabled && !footer.disabled ? (
-                      <>
-                        <LinearGradient
-                          colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={StyleSheet.absoluteFill}
-                          pointerEvents="none"
-                        />
-                        <View
-                          style={[
-                            StyleSheet.absoluteFill,
-                            { backgroundColor: goStudyBrand.pillTextVeil },
-                          ]}
-                          pointerEvents="none"
-                        />
-                      </>
+                    <Text style={styles.summaryTitle} numberOfLines={1}>
+                      {footer.summaryTitle}
+                    </Text>
+                    {footer.summarySubtitle ? (
+                      <Text style={styles.summarySubtitle} numberOfLines={2}>
+                        {footer.summarySubtitle}
+                      </Text>
                     ) : null}
-                    <Icon
-                      name="play"
-                      size={20}
-                      color={
-                        footer.disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton
-                      }
-                    />
-                    <Text
+                  </View>
+                  <Pressable
+                    {...fabPress.handlers}
+                    testID={footer.testID}
+                    onPress={footer.onPress}
+                    disabled={footer.disabled || footer.busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={footer.label}
+                    accessibilityState={{
+                      disabled: footer.disabled || footer.busy,
+                      busy: footer.busy,
+                    }}
+                  >
+                    <Animated.View
                       style={[
-                        styles.summaryActionLabel,
-                        footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
+                        styles.summaryAction,
+                        {
+                          backgroundColor: footer.disabled
+                            ? theme.colors.surfaceContainerHighest
+                            : theme.colors.filledButton,
+                        },
+                        fabPress.style,
                       ]}
                     >
-                      {footer.actionLabel ?? footer.label}
-                    </Text>
-                  </Animated.View>
-                </Pressable>
-              </GlassSurface>
+                      {theme.effects.brandGradientEnabled && !footer.disabled ? (
+                        <>
+                          <LinearGradient
+                            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                            pointerEvents="none"
+                          />
+                          <View
+                            style={[
+                              StyleSheet.absoluteFill,
+                              { backgroundColor: goStudyBrand.pillTextVeil },
+                            ]}
+                            pointerEvents="none"
+                          />
+                        </>
+                      ) : null}
+                      <Icon
+                        name={(footer.actionIcon as IconName | undefined) ?? "play"}
+                        size={20}
+                        color={
+                          footer.disabled
+                            ? theme.colors.onSurfaceMuted
+                            : theme.colors.onFilledButton
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.summaryActionLabel,
+                          footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
+                        ]}
+                      >
+                        {footer.actionLabel ?? footer.label}
+                      </Text>
+                    </Animated.View>
+                  </Pressable>
+                </GlassSurface>
+              </Animated.View>
             </Animated.View>
           ) : (
             <Animated.View

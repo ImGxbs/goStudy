@@ -1598,6 +1598,7 @@ export default function StudyScreen() {
                 playlists={data.playlists}
                 lessons={data.lessons}
                 onSaved={() => void refresh()}
+                onOpenLesson={handleOpenLesson}
               />
             ) : null}
             {section === "knowledge" ? (
