@@ -2322,7 +2322,13 @@ export default function StudyScreen() {
             setPlayerLesson(null);
             router.navigate({
               pathname: "/practice",
-              params: { section: "bank", moduleSubjectId: playerLesson.subjectId ?? undefined },
+              params: {
+                section: "fixation",
+                count: "5",
+                moduleSubjectId: playerLesson.subjectId ?? undefined,
+                moduleTopicId: playerLesson.topicId ?? undefined,
+                nonce: String(Date.now()),
+              },
             });
           }}
           onReviewFlashcards={() => {
@@ -2331,7 +2337,9 @@ export default function StudyScreen() {
               pathname: "/practice",
               params: {
                 section: "flashcards",
+                start: "1",
                 moduleSubjectId: playerLesson.subjectId ?? undefined,
+                nonce: String(Date.now()),
               },
             });
           }}

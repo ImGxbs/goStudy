@@ -13,8 +13,8 @@
  * result. Attempts persist through the Stage 5 machinery.
  */
 import { usePathname } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,12 @@ import { formatPercent } from "@study-platform/i18n";
 import { goStudyBrand } from "@study-platform/theme";
 
 import { resultCelebration } from "../../celebration-logic";
+import {
+  AnimatedResultCount,
+  ResultDeltaEntrance,
+  useResultCountController,
+} from "../../result-count";
+import { countIntegerAt, countPercentPointsAt } from "../../result-count-logic";
 import { catalogName } from "../../catalog/catalog-logic";
 import { institutionForTrack } from "../../catalog/vestibulinho-logic";
 import { VestibulinhoCard, vestibulinhoFormatLine } from "../catalog/vestibulinho-card";
@@ -67,7 +73,7 @@ import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { useUiStore } from "../../store/ui-store";
 import { usePreservedState } from "../../store/use-preserved-state";
-import { useTheme } from "../../theme-context";
+import { useLowEndMode, useTheme } from "../../theme-context";
 import { warmQuestionSeedCandidates } from "../../practice/question-seed-logic";
 import { isLowEndModeActive } from "../../services/device-profile-service";
 import { AccordionChevron, AccordionReveal } from "../accordion";
@@ -96,7 +102,7 @@ import {
   useLearningStyles,
 } from "../learning/shared";
 import { ListRow } from "../list-row";
-import { CascadeEntrance } from "../../motion";
+import { CascadeEntrance, usePressMotion, useReducedMotion } from "../../motion";
 import { ProgressBar } from "../progress-bar";
 import {
   CalibrationFeedback,
@@ -150,7 +156,17 @@ import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-miles
 import { OfflinePackCard } from "./offline-pack-card";
 import { PastExamsSection } from "./past-exams";
 import type { PreparedPastExam } from "../../practice/past-exams-service";
-import { navigatorEntries, pendingCount } from "./session-navigator-logic";
+import {
+  NAVIGATOR_GRID_FADE_FLOOR,
+  navigatorCellEntrance,
+  navigatorEntries,
+  navigatorVoiceFor,
+  pendingCount,
+  resolveNavigatorMotion,
+  type NavigatorEntrancePhase,
+  type NavigatorEntry,
+  type NavigatorMotion,
+} from "./session-navigator-logic";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 // Sketch A (Gabriel, 2026-12-27): one distinct icon per mode —
@@ -2384,11 +2400,54 @@ function NavigatorSheet({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
   const entries = navigatorEntries(total, currentIndex, answeredIndexes, pendingOnly);
   const pending = pendingCount(total, answeredIndexes);
   // Pilot B1: the sheet body drags closed only while the grid
   // scroll is at the top; scrolled, the grid owns the gesture.
   const gridScrollOffsetRef = useRef(0);
+  // Pilot E2: cell press + capped stagger + filter fade-through.
+  // Decisions live in session-navigator-logic; this sheet only owns
+  // the grid fade value and the entrance generation (open vs filter
+  // toggle), so surviving and newly mounted cells stagger alike.
+  const motion = resolveNavigatorMotion(
+    navigatorVoiceFor(theme.id),
+    {
+      fadeThroughMs: theme.motion.transition.fadeThroughMs,
+      entranceMs: theme.motion.intent.entrance.durationMs,
+      staggerMs: theme.motion.staggerMs,
+      maxStaggeredEntrances: theme.motion.maxStaggeredEntrances,
+      themePressScale: theme.motion.press.scale,
+    },
+    { reducedMotion, lowEnd },
+  );
+  const [entrance, setEntrance] = useState<{ generation: number; phase: NavigatorEntrancePhase }>({
+    generation: 0,
+    phase: "open",
+  });
+  useEffect(() => {
+    if (!visible) return;
+    setEntrance((previous) => ({ generation: previous.generation + 1, phase: "open" }));
+  }, [visible]);
+  const gridFade = useRef(new Animated.Value(1)).current;
+  const previousPendingOnlyRef = useRef(pendingOnly);
+  const fadeCurve = theme.motion.curve[motion.curve];
+  useLayoutEffect(() => {
+    if (previousPendingOnlyRef.current === pendingOnly) return undefined;
+    previousPendingOnlyRef.current = pendingOnly;
+    // The accessible list already swapped with the state; this fade
+    // is paint only, so no ghost cells stay focusable mid-crossfade.
+    gridFade.setValue(0);
+    const animation = Animated.timing(gridFade, {
+      toValue: 1,
+      duration: motion.fadeThroughMs,
+      easing: Easing.bezier(fadeCurve[0], fadeCurve[1], fadeCurve[2], fadeCurve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [fadeCurve, gridFade, motion.fadeThroughMs, pendingOnly]);
   return (
     <GlassSheet
       visible={visible}
@@ -2410,7 +2469,10 @@ function NavigatorSheet({
         label={t("practice.modes.navigatorPendingOnly")}
         icon="filter-variant"
         selected={pendingOnly}
-        onPress={onTogglePendingOnly}
+        onPress={() => {
+          setEntrance((previous) => ({ generation: previous.generation + 1, phase: "filter" }));
+          onTogglePendingOnly();
+        }}
       />
       <ScrollView
         style={navigatorStyles.gridScroll}
@@ -2419,49 +2481,30 @@ function NavigatorSheet({
           gridScrollOffsetRef.current = event.nativeEvent.contentOffset.y;
         }}
       >
-        <View style={navigatorStyles.grid}>
-          {entries.map((entry) => (
-            <Pressable
+        <Animated.View
+          style={[
+            navigatorStyles.grid,
+            {
+              opacity: gridFade.interpolate({
+                inputRange: [0, 1],
+                outputRange: [NAVIGATOR_GRID_FADE_FLOOR, 1],
+              }),
+            },
+          ]}
+        >
+          {entries.map((entry, position) => (
+            <NavigatorCell
               key={entry.index}
-              onPress={() => onSelect(entry.index)}
-              accessibilityRole="button"
-              accessibilityLabel={[
-                t("practice.modes.progress", { current: entry.index + 1, total }),
-                t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
-              ].join(". ")}
-              accessibilityState={{ selected: entry.current }}
-              style={[
-                navigatorStyles.cell,
-                {
-                  backgroundColor: entry.current
-                    ? theme.colors.primaryContainer
-                    : entry.answered
-                      ? theme.colors.successContainer
-                      : theme.colors.surfaceContainerHigh,
-                  borderColor: entry.current
-                    ? theme.colors.islandSelected
-                    : theme.colors.outlineVariant,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  navigatorStyles.cellLabel,
-                  {
-                    color: entry.current
-                      ? theme.colors.onPrimaryContainer
-                      : entry.answered
-                        ? theme.colors.onSuccessContainer
-                        : theme.colors.onSurface,
-                  },
-                ]}
-              >
-                {entry.index + 1}
-              </Text>
-              {entry.answered ? <Icon name="check" size={14} color={theme.colors.success} /> : null}
-            </Pressable>
+              entry={entry}
+              total={total}
+              position={position}
+              motion={motion}
+              entranceGeneration={entrance.generation}
+              entrancePhase={entrance.phase}
+              onSelect={onSelect}
+            />
           ))}
-        </View>
+        </Animated.View>
       </ScrollView>
       <AppButton
         label={t("practice.modes.finishSimulado")}
@@ -2473,6 +2516,120 @@ function NavigatorSheet({
         onPress={onFinish}
       />
     </GlassSheet>
+  );
+}
+
+/**
+ * Pilot E2 cell: house press motion (usePressMotion, `selection`
+ * haptic — the proposed pending decision) on an Animated.View
+ * inside the Pressable, like OptionRow. Geometry, 52dp target,
+ * label and selected state are unchanged; the entrance is visual
+ * only and the cell is tappable from frame zero. Reduced motion
+ * loses the sink (opacity still answers) and the stagger; a weak
+ * phone keeps the press scale and loses only the stagger.
+ */
+function NavigatorCell({
+  entry,
+  total,
+  position,
+  motion,
+  entranceGeneration,
+  entrancePhase,
+  onSelect,
+}: {
+  entry: NavigatorEntry;
+  total: number;
+  position: number;
+  motion: NavigatorMotion;
+  entranceGeneration: number;
+  entrancePhase: NavigatorEntrancePhase;
+  onSelect: (index: number) => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const press = usePressMotion({ scale: motion.pressScale, haptic: "selection" });
+  const entrance = useRef(new Animated.Value(1)).current;
+  // Latest spec for the entrance effect, which must run only on
+  // mount and on an open/filter generation change — never replay
+  // because an answer landed or the theme object was re-derived.
+  const latestRef = useRef({
+    position,
+    motion,
+    entrancePhase,
+    curve: theme.motion.curve[motion.curve],
+  });
+  latestRef.current = { position, motion, entrancePhase, curve: theme.motion.curve[motion.curve] };
+  useLayoutEffect(() => {
+    const latest = latestRef.current;
+    const spec = navigatorCellEntrance(latest.position, latest.motion, latest.entrancePhase);
+    if (!spec.animate) {
+      entrance.setValue(1);
+      return undefined;
+    }
+    // Before paint, so a filtered grid never flashes at full
+    // opacity in its new positions and then fades.
+    entrance.setValue(0);
+    const animation = Animated.timing(entrance, {
+      toValue: 1,
+      duration: spec.durationMs,
+      delay: spec.delayMs,
+      easing: Easing.bezier(latest.curve[0], latest.curve[1], latest.curve[2], latest.curve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [entrance, entranceGeneration]);
+  return (
+    <Pressable
+      {...press.handlers}
+      onPress={() => onSelect(entry.index)}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        t("practice.modes.progress", { current: entry.index + 1, total }),
+        t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
+      ].join(". ")}
+      accessibilityState={{ selected: entry.current }}
+    >
+      <Animated.View
+        style={[
+          navigatorStyles.cell,
+          {
+            backgroundColor: entry.current
+              ? theme.colors.primaryContainer
+              : entry.answered
+                ? theme.colors.successContainer
+                : theme.colors.surfaceContainerHigh,
+            borderColor: entry.current ? theme.colors.islandSelected : theme.colors.outlineVariant,
+            opacity: Animated.multiply(entrance, press.style.opacity),
+            transform: [
+              ...press.style.transform,
+              {
+                translateY: entrance.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [motion.riseDp, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <Text
+          style={[
+            navigatorStyles.cellLabel,
+            {
+              color: entry.current
+                ? theme.colors.onPrimaryContainer
+                : entry.answered
+                  ? theme.colors.onSuccessContainer
+                  : theme.colors.onSurface,
+            },
+          ]}
+        >
+          {entry.index + 1}
+        </Text>
+        {entry.answered ? <Icon name="check" size={14} color={theme.colors.success} /> : null}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -2508,6 +2665,27 @@ function ResultView({
     formatPercent(summary.score, locale) +
     " · " +
     t("practice.modes.resultTime", { time: formatClock(result.timeUsedSeconds) });
+  // Pilot E1: score counts up to the real value (percent together,
+  // whole percent on the way, exact at the end; time/streak are
+  // context and never count). The accessible label is born final;
+  // any touch on the surface settles the count instantly.
+  const countController = useResultCountController();
+  const resultTitle = t("practice.modes.resultScore", {
+    correct: summary.correct,
+    total: summary.total,
+  });
+  const resultAccessibilityLabel = `${resultTitle}. ${resultSubtitle}`;
+  const countingSubtitle = (progress: number) =>
+    progress >= 1
+      ? resultSubtitle
+      : t("practice.modes.resultTitle") +
+        " · " +
+        new Intl.NumberFormat(locale, {
+          style: "percent",
+          maximumFractionDigits: 0,
+        }).format(countPercentPointsAt(progress, summary.score) / 100) +
+        " · " +
+        t("practice.modes.resultTime", { time: formatClock(result.timeUsedSeconds) });
   const [visibleCount, setVisibleCount] = useState(5);
   const [reviewWrongOnly, setReviewWrongOnly] = useState(false);
   // Sessão viva result: honest skill delta (pre-session ladder
@@ -2618,22 +2796,32 @@ function ResultView({
         rootRef.current = node as unknown as MeasurableNode | null;
       }}
       style={styles.sections}
+      // Pilot E1: a tap or scroll start anywhere settles the
+      // count on the real value; capture only observes, buttons
+      // stay tappable from frame 1 and keep their own press.
+      onTouchStartCapture={() => countController.settle()}
     >
-      <HeroCard
-        area={theme.areas.practice}
-        icon={MODE_ICONS[result.mode]}
-        title={t("practice.modes.resultScore", {
-          correct: summary.correct,
-          total: summary.total,
-        })}
-        subtitle={resultSubtitle}
-        badgeLabel={
-          result.streak !== null && result.streak > 0
-            ? t("practice.modes.streak", { count: result.streak })
-            : undefined
-        }
-        badgeIcon={STREAK_ICON}
-      />
+      <AnimatedResultCount controller={countController} celebration={celebration !== null}>
+        {(progress) => (
+          <HeroCard
+            area={theme.areas.practice}
+            icon={MODE_ICONS[result.mode]}
+            title={t("practice.modes.resultScore", {
+              correct: countIntegerAt(progress, summary.correct),
+              total: summary.total,
+            })}
+            subtitle={countingSubtitle(progress)}
+            accessibilityLabel={resultAccessibilityLabel}
+            tabularNumbers
+            badgeLabel={
+              result.streak !== null && result.streak > 0
+                ? t("practice.modes.streak", { count: result.streak })
+                : undefined
+            }
+            badgeIcon={STREAK_ICON}
+          />
+        )}
+      </AnimatedResultCount>
       {result.pastExam && !result.pastExam.complete ? (
         // Partial booklet: honest static text, no complete gesture.
         // (Complete: the celebration banner below carries the text.)
@@ -2780,28 +2968,31 @@ function ResultView({
       {deltas.length > 0 ? (
         <Card>
           <SectionHeader title={t("sessionViva.resultDeltaTitle")} icon="trending-up" />
-          {deltas.map((delta) => (
-            <ListRow
-              key={delta.subjectId}
-              icon={profileSubjectIcon({ name: subjectName(delta.subjectId) })}
-              label={
-                delta.leveledUp
-                  ? t("sessionViva.resultDeltaUp", {
-                      subject: subjectName(delta.subjectId),
-                      before: t(MASTERY_NAME_KEYS[delta.before]),
-                      after: t(MASTERY_NAME_KEYS[delta.after]),
-                    })
-                  : t("sessionViva.resultDeltaSame", {
-                      subject: subjectName(delta.subjectId),
-                      level: t(MASTERY_NAME_KEYS[delta.after]),
-                    })
-              }
-              subtitle={t("sessionViva.resultAreaHits", {
-                subject: subjectName(delta.subjectId),
-                correct: delta.correct,
-                total: delta.total,
-              })}
-            />
+          {deltas.map((delta, deltaIndex) => (
+            // Pilot E1: delta rows stagger in behind the score
+            // (visual only; accessible from mount).
+            <ResultDeltaEntrance key={delta.subjectId} index={deltaIndex}>
+              <ListRow
+                icon={profileSubjectIcon({ name: subjectName(delta.subjectId) })}
+                label={
+                  delta.leveledUp
+                    ? t("sessionViva.resultDeltaUp", {
+                        subject: subjectName(delta.subjectId),
+                        before: t(MASTERY_NAME_KEYS[delta.before]),
+                        after: t(MASTERY_NAME_KEYS[delta.after]),
+                      })
+                    : t("sessionViva.resultDeltaSame", {
+                        subject: subjectName(delta.subjectId),
+                        level: t(MASTERY_NAME_KEYS[delta.after]),
+                      })
+                }
+                subtitle={t("sessionViva.resultAreaHits", {
+                  subject: subjectName(delta.subjectId),
+                  correct: delta.correct,
+                  total: delta.total,
+                })}
+              />
+            </ResultDeltaEntrance>
           ))}
           {nextStepId ? (
             <Notice

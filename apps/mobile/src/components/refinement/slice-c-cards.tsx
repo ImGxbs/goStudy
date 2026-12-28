@@ -7,7 +7,15 @@
  */
 import { usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -40,11 +48,12 @@ import {
 } from "../../services/planning-service";
 import type { PerformanceData } from "../../services/performance-service";
 import { claimCelebrationOnce } from "../../celebration-logic";
-import { FeedbackPulse } from "../../motion";
+import { FeedbackPulse, useHaptics, useReducedMotion } from "../../motion";
+import { phaseTransition, resolveFocusMotion } from "./focus-motion-logic";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme, useTypography } from "../../theme-context";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -421,13 +430,43 @@ export function FocusEntryCard() {
  * deliberate (press-and-hold) with an always-visible emergency exit
  * that leaves immediately — the user is never trapped, and exiting
  * restores the exact previous UI (screens stay mounted underneath).
+ *
+ * Pilot E3 motion (focus-motion-logic): contained entry fade in
+ * the theme sheet duration (paint over the mount — the timer
+ * start below is never delayed), hold-to-exit fill over exactly
+ * the 1200ms threshold (kept under reduced motion/low-end: it is
+ * information), and a phase fade-through on foreground turns.
+ * Exit itself is never animated: emergency, Android back and a
+ * completed hold cut immediately in every tier.
  */
 export function FocusOverlay() {
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const haptics = useHaptics();
   const setFocusMode = useUiStore((state) => state.setFocusMode);
+  const motion = resolveFocusMotion(
+    {
+      id: theme.id,
+      sheetEnterMs: theme.motion.sheet.enterMs,
+      sheetLowEndMs: theme.motion.sheet.lowEndMs,
+      sheetReducedMs: theme.motion.sheet.reducedMs,
+    },
+    { reducedMotion, lowEnd },
+  );
+  const entryProgress = useRef(new Animated.Value(0)).current;
+  const holdProgressValue = useRef(new Animated.Value(0)).current;
+  const phaseProgress = useRef(new Animated.Value(1)).current;
+  const holdAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
+  useEffect(
+    () => () => {
+      holdAnimationRef.current?.stop();
+    },
+    [],
+  );
   const [snapshot, setSnapshot] = useState<{
     phase: string;
     status: string;
@@ -467,6 +506,80 @@ export function FocusOverlay() {
     };
     // Mount-only start; refresh is stable enough for the overlay.
   }, []);
+
+  // E3 entry: fade (+ 8dp settle where the voice allows) over the
+  // mount above. The overlay already blocks touch and the timer
+  // already started; this is paint only, resolved once at mount
+  // so a mid-focus theme/tier change cannot replay it.
+  const entryMotionRef = useRef(motion);
+  const entryCurveRef = useRef(theme.motion.curve[motion.entryCurve]);
+  useEffect(() => {
+    const entry = entryMotionRef.current;
+    const curve = entryCurveRef.current;
+    const animation = Animated.timing(entryProgress, {
+      toValue: 1,
+      duration: entry.entryMs,
+      easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Mount-only entry; theme curve is read once with the motion.
+  }, [entryProgress]);
+
+  // E3 phase turn: fade-through + one polite announcement on a
+  // real turn (never per tick, never stealing focus). A turn
+  // first seen after a background gap is born settled visually.
+  const previousSnapshotRef = useRef<{ phase: string; at: number } | null>(null);
+  const phaseMs = motion.phaseMs;
+  const phaseCurveName = motion.phaseCurve;
+  useEffect(() => {
+    if (!snapshot) return;
+    const now = Date.now();
+    const previous = previousSnapshotRef.current;
+    const nextPhase =
+      snapshot.phase === "break" ? "break" : snapshot.phase === "longBreak" ? "longBreak" : "focus";
+    const decision = phaseTransition({
+      previousPhase:
+        previous === null
+          ? null
+          : previous.phase === "break"
+            ? "break"
+            : previous.phase === "longBreak"
+              ? "longBreak"
+              : "focus",
+      nextPhase,
+      msSincePreviousSnapshot: previous === null ? null : now - previous.at,
+    });
+    previousSnapshotRef.current = { phase: snapshot.phase, at: now };
+    if (decision.announce) {
+      AccessibilityInfo.announceForAccessibility(
+        t(
+          nextPhase === "break"
+            ? "refinement2c.focusPhaseBreak"
+            : nextPhase === "longBreak"
+              ? "refinement2c.focusPhaseLongBreak"
+              : "refinement2c.focusPhaseFocus",
+        ),
+      );
+    }
+    if (decision.visual !== "crossfade") {
+      // Settled renders fully opaque; also un-sticks a crossfade
+      // interrupted by a pause/resume refresh inside its window.
+      phaseProgress.setValue(1);
+      return;
+    }
+    const curve = theme.motion.curve[phaseCurveName];
+    phaseProgress.setValue(0);
+    const animation = Animated.timing(phaseProgress, {
+      toValue: 1,
+      duration: phaseMs,
+      easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [snapshot, phaseProgress, phaseMs, phaseCurveName, t, theme]);
 
   const exit = async (finish: boolean) => {
     if (finish) await finishCurrentTimer().catch(() => undefined);
@@ -556,11 +669,25 @@ export function FocusOverlay() {
       borderRadius: theme.shape.full,
       borderWidth: 1,
       borderColor: theme.colors.divider,
-      backgroundColor: holding ? theme.colors.primaryContainer : theme.colors.surfaceElevated,
+      backgroundColor: theme.colors.surfaceElevated,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: theme.spacing.lg,
       paddingVertical: theme.spacing.sm,
+      // E3: the hold fill clips to the pill radius in every theme.
+      overflow: "hidden",
+    },
+    // E3 hold fill: scaleX from the left edge (native driver),
+    // exactly the 1200ms threshold; monochrome container tone in
+    // Minimalist, no glass/glow in Liquid Glass.
+    holdFill: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      backgroundColor: theme.colors.primaryContainer,
+      transformOrigin: "0% 50%",
     },
     holdLabel: {
       color: theme.colors.onSurface,
@@ -572,93 +699,163 @@ export function FocusOverlay() {
   });
 
   return (
-    <View style={styles.root} accessibilityViewIsModal>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Icon name="eye-off-outline" size={44} color={theme.colors.primary} />
-        <Text style={styles.phase} accessibilityRole="header">
-          {[t("refinement2c.focusTitle"), phaseLabel].join(" \u00b7 ")}
-        </Text>
-        <Text
-          style={styles.clock}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.6}
-          maxFontSizeMultiplier={1.2}
-          accessibilityLabel={
-            focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
-              ? t("refinement2c.focusRemaining", {
-                  time: formatClock(focus.remainingSeconds * 1000),
-                })
-              : phaseLabel
-          }
-        >
-          {focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
-            ? formatClock(focus.remainingSeconds * 1000)
-            : "--:--"}
-        </Text>
-        {/* Sessão viva focus Now Bar: timer + phase progress +
-            pause below, same pill language as the island. */}
-        {snapshot && snapshot.remainingMs !== null && snapshot.phaseMs > 0 ? (
-          <View style={{ alignSelf: "stretch" }}>
-            <ProgressBar
-              value={Math.max(0, Math.min(1, 1 - snapshot.remainingMs / snapshot.phaseMs))}
-              accessibilityLabel={phaseLabel}
-            />
-          </View>
-        ) : null}
-        <Text style={styles.body}>{t("refinement2c.focusInAppOnly")}</Text>
-        <View style={styles.actions}>
-          {snapshot?.status === "running" ? (
-            <AppButton
-              label={t("refinement2c.focusPause")}
-              icon="pause"
-              variant="tonal"
-              onPress={() =>
-                void pauseCurrentTimer()
-                  .then(refresh)
-                  .catch(() => undefined)
-              }
-            />
-          ) : (
-            <AppButton
-              label={t("refinement2c.focusResume")}
-              icon="play"
-              variant="tonal"
-              onPress={() =>
-                void startOrResumeTimer()
-                  .then(refresh)
-                  .catch(() => undefined)
-              }
-            />
-          )}
-          <Pressable
-            style={styles.holdButton}
-            accessibilityRole="button"
-            accessibilityLabel={t("refinement2c.focusExitHold")}
-            accessibilityHint={t("refinement2c.focusExitHint")}
-            onPressIn={() => {
-              holdStartedRef.current = Date.now();
-              setHolding(true);
-            }}
-            onPressOut={() => {
-              const held = holdStartedRef.current ? Date.now() - holdStartedRef.current : 0;
-              holdStartedRef.current = null;
-              setHolding(false);
-              if (isDeliberateExit(held)) void exit(true);
+    <Animated.View style={[styles.root, { opacity: entryProgress }]} accessibilityViewIsModal>
+      <Animated.View
+        style={{
+          flex: 1,
+          transform: [
+            {
+              translateY: entryProgress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [motion.entrySlideDp, 0],
+              }),
+            },
+          ],
+        }}
+      >
+        <ScrollView contentContainerStyle={styles.content}>
+          <Icon name="eye-off-outline" size={44} color={theme.colors.primary} />
+          {/* E3 phase fade-through: only the new phase exists in
+              the tree; opacity dips to the house floor and settles. */}
+          <Animated.View
+            style={{
+              alignSelf: "stretch",
+              alignItems: "center",
+              gap: theme.spacing.lg,
+              opacity: phaseProgress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.35, 1],
+              }),
             }}
           >
-            <Text style={styles.holdLabel}>{t("refinement2c.focusExitHold")}</Text>
-          </Pressable>
-          <AppButton
-            label={t("refinement2c.focusEmergencyExit")}
-            icon="exit-run"
-            variant="danger"
-            accessibilityHint={t("refinement2c.focusEmergencyHint")}
-            onPress={() => void exit(true)}
-          />
-        </View>
-      </ScrollView>
-    </View>
+            <Text style={styles.phase} accessibilityRole="header">
+              {[t("refinement2c.focusTitle"), phaseLabel].join(" \u00b7 ")}
+            </Text>
+            <Text
+              style={styles.clock}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              maxFontSizeMultiplier={1.2}
+              accessibilityLabel={
+                focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
+                  ? t("refinement2c.focusRemaining", {
+                      time: formatClock(focus.remainingSeconds * 1000),
+                    })
+                  : phaseLabel
+              }
+            >
+              {focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
+                ? formatClock(focus.remainingSeconds * 1000)
+                : "--:--"}
+            </Text>
+            {/* Sessão viva focus Now Bar: timer + phase progress +
+                pause below, same pill language as the island. E3:
+                bar color voices the phase (focus primary, break
+                success — monochrome in Minimalist) and crosses
+                with the label/clock fade-through above. */}
+            {snapshot && snapshot.remainingMs !== null && snapshot.phaseMs > 0 ? (
+              <View style={{ alignSelf: "stretch" }}>
+                <ProgressBar
+                  value={Math.max(0, Math.min(1, 1 - snapshot.remainingMs / snapshot.phaseMs))}
+                  accessibilityLabel={phaseLabel}
+                  color={
+                    focus?.phase === "break" || focus?.phase === "longBreak"
+                      ? theme.colors.success
+                      : theme.colors.primary
+                  }
+                />
+              </View>
+            ) : null}
+          </Animated.View>
+          <Text style={styles.body}>{t("refinement2c.focusInAppOnly")}</Text>
+          <View style={styles.actions}>
+            {snapshot?.status === "running" ? (
+              <AppButton
+                label={t("refinement2c.focusPause")}
+                icon="pause"
+                variant="tonal"
+                onPress={() =>
+                  void pauseCurrentTimer()
+                    .then(refresh)
+                    .catch(() => undefined)
+                }
+              />
+            ) : (
+              <AppButton
+                label={t("refinement2c.focusResume")}
+                icon="play"
+                variant="tonal"
+                onPress={() =>
+                  void startOrResumeTimer()
+                    .then(refresh)
+                    .catch(() => undefined)
+                }
+              />
+            )}
+            <Pressable
+              style={styles.holdButton}
+              accessibilityRole="button"
+              accessibilityLabel={t("refinement2c.focusExitHold")}
+              accessibilityHint={t("refinement2c.focusExitHint")}
+              onPressIn={() => {
+                holdStartedRef.current = Date.now();
+                setHolding(true);
+                // E3: fill left -> right over exactly the 1200ms
+                // threshold, linear, every tier (information).
+                holdAnimationRef.current?.stop();
+                holdProgressValue.setValue(0);
+                const animation = Animated.timing(holdProgressValue, {
+                  toValue: 1,
+                  duration: motion.holdFillMs,
+                  easing: Easing.linear,
+                  useNativeDriver: true,
+                });
+                holdAnimationRef.current = animation;
+                animation.start();
+              }}
+              onPressOut={() => {
+                const held = holdStartedRef.current ? Date.now() - holdStartedRef.current : 0;
+                holdStartedRef.current = null;
+                setHolding(false);
+                holdAnimationRef.current?.stop();
+                holdAnimationRef.current = null;
+                if (isDeliberateExit(held)) {
+                  // Completed hold: one light haptic, exit cuts now.
+                  haptics("light");
+                  void exit(true);
+                } else {
+                  // Released early: fill returns, nothing happens.
+                  const animation = Animated.timing(holdProgressValue, {
+                    toValue: 0,
+                    duration: motion.holdReleaseMs,
+                    easing: Easing.linear,
+                    useNativeDriver: true,
+                  });
+                  holdAnimationRef.current = animation;
+                  animation.start();
+                }
+              }}
+            >
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.holdFill, { transform: [{ scaleX: holdProgressValue }] }]}
+              />
+              <Text style={styles.holdLabel}>
+                {holding ? t("refinement2c.focusExitHolding") : t("refinement2c.focusExitHold")}
+              </Text>
+            </Pressable>
+            <AppButton
+              label={t("refinement2c.focusEmergencyExit")}
+              icon="exit-run"
+              variant="danger"
+              accessibilityHint={t("refinement2c.focusEmergencyHint")}
+              onPress={() => void exit(true)}
+            />
+          </View>
+        </ScrollView>
+      </Animated.View>
+    </Animated.View>
   );
 }
 

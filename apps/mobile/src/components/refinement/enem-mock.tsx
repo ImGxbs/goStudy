@@ -80,6 +80,12 @@ import { SectionHeader } from "../section-header";
 import { InlineLoading } from "../skeleton";
 import { TutorPanel } from "./ai-tools";
 import { resultCelebration } from "../../celebration-logic";
+import {
+  AnimatedResultCount,
+  ResultDeltaEntrance,
+  useResultCountController,
+} from "../../result-count";
+import { countIntegerAt } from "../../result-count-logic";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { MilestoneBanner } from "../../session/session-viva";
 import { isMilestoneSession } from "../../session/session-viva-logic";
@@ -1072,6 +1078,20 @@ function EnemResult({
           : t("sessionViva.milestoneStrong", { correct: areaCorrect, total: areaTotal })
       }`
     : t("refinement2b.enemResultComplete");
+  // Pilot E1 (same pass as Praticar): the estimate counts up to
+  // the real value only on a fresh finish; reopening this result
+  // from history renders settled, like the celebration. The
+  // accessible label is born final; any touch settles the count.
+  const countController = useResultCountController();
+  const resultTitle =
+    result?.overall != null
+      ? t("refinement2b.enemResultOverall", { estimate: result.overall })
+      : t("refinement2b.enemResultTitle");
+  const resultSubtitle =
+    result?.overallWithEssay != null
+      ? t("refinement2b.enemResultOverallEssay", { estimate: result.overallWithEssay })
+      : t("refinement2b.enemResultTitle");
+  const resultAccessibilityLabel = `${resultTitle}. ${resultSubtitle}`;
 
   return (
     <View
@@ -1079,21 +1099,37 @@ function EnemResult({
         rootRef.current = node as unknown as MeasurableNode | null;
       }}
       style={styles.sections}
+      // Pilot E1: tap/scroll settles the count; never consumed.
+      onTouchStartCapture={() => countController.settle()}
     >
-      <HeroCard
-        area={theme.areas.practice}
-        icon="medal-outline"
-        title={
-          result?.overall != null
-            ? t("refinement2b.enemResultOverall", { estimate: result.overall })
-            : t("refinement2b.enemResultTitle")
-        }
-        subtitle={
-          result?.overallWithEssay != null
-            ? t("refinement2b.enemResultOverallEssay", { estimate: result.overallWithEssay })
-            : t("refinement2b.enemResultTitle")
-        }
-      />
+      <AnimatedResultCount
+        controller={countController}
+        celebration={celebration !== null}
+        animate={justFinished}
+      >
+        {(progress) => (
+          <HeroCard
+            area={theme.areas.practice}
+            icon="medal-outline"
+            title={
+              result?.overall != null
+                ? t("refinement2b.enemResultOverall", {
+                    estimate: countIntegerAt(progress, result.overall),
+                  })
+                : resultTitle
+            }
+            subtitle={
+              result?.overallWithEssay != null
+                ? t("refinement2b.enemResultOverallEssay", {
+                    estimate: countIntegerAt(progress, result.overallWithEssay),
+                  })
+                : resultSubtitle
+            }
+            accessibilityLabel={resultAccessibilityLabel}
+            tabularNumbers
+          />
+        )}
+      </AnimatedResultCount>
       {expiredNotice ? (
         <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
       ) : null}
@@ -1116,18 +1152,22 @@ function EnemResult({
       ) : null}
       {result ? (
         <Card>
-          {result.areas.map((area) =>
+          {result.areas.map((area, areaIndex) =>
             area.estimate !== null ? (
-              <Text key={area.area} style={styles.body}>
-                {t("refinement2b.enemResultArea", {
-                  area: t(ENEM_AREA_LABEL_KEYS[area.area]),
-                  correct: area.correct,
-                  total: area.total,
-                  estimate: area.estimate,
-                  low: area.low,
-                  high: area.high,
-                })}
-              </Text>
+              // Pilot E1: area rows stagger behind the score on a
+              // fresh finish (visual only; accessible from mount).
+              <ResultDeltaEntrance key={area.area} index={areaIndex} animate={justFinished}>
+                <Text style={styles.body}>
+                  {t("refinement2b.enemResultArea", {
+                    area: t(ENEM_AREA_LABEL_KEYS[area.area]),
+                    correct: area.correct,
+                    total: area.total,
+                    estimate: area.estimate,
+                    low: area.low,
+                    high: area.high,
+                  })}
+                </Text>
+              </ResultDeltaEntrance>
             ) : null,
           )}
           {result.essayScore !== null ? (

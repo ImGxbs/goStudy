@@ -16,7 +16,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -55,7 +55,6 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { HeroCard } from "../hero-card";
-import { Icon } from "../icon";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
@@ -63,6 +62,7 @@ import { richTextPlain } from "../../services/rich-text-logic";
 import { Screen } from "../screen";
 import { PLAN_KEYS } from "../retention/retention-cards";
 import { SectionHeader } from "../section-header";
+import { FirstWinOption } from "./first-win-option";
 
 /**
  * Pilot C B: the victory day-close plays once per app session for
@@ -213,36 +213,6 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
       fontSize: typography.body,
       lineHeight: typography.body * typography.lineHeightMultiplier,
       fontWeight: "600",
-    },
-    option: {
-      minHeight: 56,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: theme.shape.medium,
-      borderWidth: theme.effects.cardBorderWidth,
-      borderColor: theme.colors.outlineVariant,
-      backgroundColor: theme.colors.surfaceContainerLow,
-    },
-    optionSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.surfaceVariant,
-    },
-    optionCorrect: { borderColor: theme.colors.success },
-    optionWrong: { borderColor: theme.colors.error },
-    optionLetter: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      fontWeight: "800",
-    },
-    optionText: {
-      flex: 1,
-      minWidth: 0,
-      color: theme.colors.onSurface,
-      fontSize: typography.questionAlternative,
-      lineHeight: typography.questionAlternative * typography.readingLineHeightMultiplier,
     },
     dots: { flexDirection: "row", gap: theme.spacing.xs, alignItems: "center" },
     dot: {
@@ -525,6 +495,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                     const showCorrect = result !== null && result.correctIndex === index;
                     const showWrong = result !== null && isSelected && !result.correct;
                     const optionKey = [currentQuestion.id, index].join("-");
+                    const optionTestID = ["first-win-option", index].join("-");
                     const optionLabel = [
                       `${String.fromCharCode(65 + index)}) ${richTextPlain(option) || option}`,
                       t("practice.alternativePosition", {
@@ -533,32 +504,18 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                       }),
                     ].join(". ");
                     return (
-                      <Pressable
+                      <FirstWinOption
                         key={optionKey}
-                        style={[
-                          local.option,
-                          isSelected ? local.optionSelected : null,
-                          showCorrect ? local.optionCorrect : null,
-                          showWrong ? local.optionWrong : null,
-                        ]}
+                        testID={optionTestID}
+                        label={option}
+                        letter={String.fromCharCode(65 + index)}
+                        selected={isSelected}
+                        showCorrect={showCorrect}
+                        showWrong={showWrong}
                         disabled={result !== null}
                         onPress={() => setSelected(index)}
-                        accessibilityRole="radio"
-                        accessibilityState={{
-                          selected: isSelected,
-                          checked: isSelected,
-                          disabled: result !== null,
-                        }}
                         accessibilityLabel={optionLabel}
-                      >
-                        <Text style={local.optionLetter}>{String.fromCharCode(65 + index)}</Text>
-                        <RichText text={option} style={local.optionText} />
-                        {showCorrect ? (
-                          <Icon name="check-circle" size={24} color={theme.colors.success} />
-                        ) : showWrong ? (
-                          <Icon name="close-circle" size={24} color={theme.colors.error} />
-                        ) : null}
-                      </Pressable>
+                      />
                     );
                   })}
                 </View>

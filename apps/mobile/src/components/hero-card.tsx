@@ -9,7 +9,7 @@ import type { AreaTokens } from "@study-platform/theme";
 import { useTheme, useTypography } from "../theme-context";
 import { GlassSurface } from "./glass-surface";
 import { GlassIconTile, GradientSurface, useEmphasisClaim } from "./gradient-surface";
-import { typeRoles } from "./ui-rhythm";
+import { TABULAR_NUMBERS, typeRoles } from "./ui-rhythm";
 import { Icon, type IconName } from "./icon";
 import { ProgressBar } from "./progress-bar";
 
@@ -34,7 +34,16 @@ interface HeroCardProps {
   secondaryCtaLabel?: string | undefined;
   onSecondaryPress?: (() => void | Promise<void>) | undefined;
   onPress?: (() => void | Promise<void>) | undefined;
+  /**
+   * Pressable hero: the button label. Informational hero (no
+   * onPress/CTA/progress): eyebrow/title/subtitle group under
+   * this label and the visual texts leave the a11y tree — the
+   * result count-up (Pilot E1) passes the FINAL score here so
+   * TalkBack announces it once, never the intermediates.
+   */
   accessibilityLabel?: string | undefined;
+  /** Tabular figures in title/subtitle (counting score, E1). */
+  tabularNumbers?: boolean | undefined;
   accessibilityHint?: string | undefined;
   /** Optional x/y progress bar under the subtitle (continue signal). */
   progress?: { value: number; label: string } | undefined;
@@ -71,6 +80,7 @@ export const HeroCard = memo(function HeroCard({
   onSecondaryPress,
   onPress,
   accessibilityLabel,
+  tabularNumbers = false,
   accessibilityHint,
   progress,
   footerLabel,
@@ -153,11 +163,13 @@ export const HeroCard = memo(function HeroCard({
           fontSize: roles.hero.fontSize,
           lineHeight: roles.hero.lineHeight,
           fontWeight: "800",
+          ...(tabularNumbers ? TABULAR_NUMBERS : null),
         },
         subtitle: {
           flexShrink: 1,
           minWidth: 0,
           color: mutedColor,
+          ...(tabularNumbers ? TABULAR_NUMBERS : null),
           // Print hero subtitle 31-32px = 14dp.
           fontSize: typography.label,
           lineHeight: typography.label * typography.lineHeightMultiplier,
@@ -222,8 +234,26 @@ export const HeroCard = memo(function HeroCard({
           textAlign: "center",
         },
       }),
-    [theme, typography, roles, vivid, titleColor, mutedColor, heroMinHeight, area.glassBorder],
+    [
+      theme,
+      typography,
+      roles,
+      vivid,
+      titleColor,
+      mutedColor,
+      heroMinHeight,
+      area.glassBorder,
+      tabularNumbers,
+    ],
   );
+  // Informational hero with an explicit label: the texts group
+  // under it (final result value) and leave the a11y tree as
+  // separate stops. Guarded to heroes with nothing interactive
+  // or progress-bearing inside the texts block.
+  const groupedLabel =
+    !onPress && accessibilityLabel && !ctaLabel && !secondaryCtaLabel && !progress && !progressDots
+      ? accessibilityLabel
+      : undefined;
   const content = (
     <GradientSurface
       area={area}
@@ -263,10 +293,36 @@ export const HeroCard = memo(function HeroCard({
             </GlassSurface>
           ) : null}
         </View>
-        <View style={styles.texts}>
-          {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <View
+          style={styles.texts}
+          accessible={groupedLabel ? true : undefined}
+          accessibilityLabel={groupedLabel}
+        >
+          {eyebrow ? (
+            <Text
+              style={styles.eyebrow}
+              accessibilityElementsHidden={groupedLabel ? true : undefined}
+              importantForAccessibility={groupedLabel ? "no-hide-descendants" : undefined}
+            >
+              {eyebrow}
+            </Text>
+          ) : null}
+          <Text
+            style={styles.title}
+            accessibilityElementsHidden={groupedLabel ? true : undefined}
+            importantForAccessibility={groupedLabel ? "no-hide-descendants" : undefined}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={styles.subtitle}
+              accessibilityElementsHidden={groupedLabel ? true : undefined}
+              importantForAccessibility={groupedLabel ? "no-hide-descendants" : undefined}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
           {progress ? (
             <ProgressBar
               value={progress.value}
