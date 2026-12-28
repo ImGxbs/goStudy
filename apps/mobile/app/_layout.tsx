@@ -37,7 +37,7 @@ import { repairExistingLessonLines } from "../src/catalog/module-prep-service";
 import { maybeAutoTopUpOfflinePack } from "../src/practice/offline-pack-service";
 import { maybeAutoCheckContentPacks } from "../src/practice/content-pack-service";
 import { useUiStore } from "../src/store/ui-store";
-import { ThemeProvider, useLowEndMode, useTheme } from "../src/theme-context";
+import { ThemeProvider, ThemeTransitionVeil, useLowEndMode, useTheme } from "../src/theme-context";
 import { loadPrintFonts } from "../src/fonts";
 import { staticNativeColor } from "../src/native-color";
 
@@ -305,6 +305,20 @@ function RootNavigator() {
   );
 }
 
+/**
+ * Pilot C B front 3: root theme-change veil. Lives inside the
+ * reduced-motion provider (so it reads the same signal as the rest
+ * of the app) and as a sibling above the glass-sheet host, so the
+ * crossfade covers navigation and sheets alike. It never captures
+ * touch (pointerEvents="none" inside) and renders nothing while no
+ * theme change is settling.
+ */
+function ThemeTransitionVeilHost() {
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  return <ThemeTransitionVeil reducedMotion={reduced} lowEnd={lowEnd} />;
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: bootBackground }}>
@@ -321,9 +335,12 @@ export default function RootLayout() {
                   backdrop capture saw only the dim layer and the
                   sheet rendered as flat opaque paint (device,
                   2026-12-27). */}
-              <GlassSheetHostProvider>
-                <RootNavigator />
-              </GlassSheetHostProvider>
+              <View style={{ flex: 1 }}>
+                <GlassSheetHostProvider>
+                  <RootNavigator />
+                </GlassSheetHostProvider>
+                <ThemeTransitionVeilHost />
+              </View>
             </ReducedMotionProvider>
           </ThemeProvider>
         </AppErrorBoundary>

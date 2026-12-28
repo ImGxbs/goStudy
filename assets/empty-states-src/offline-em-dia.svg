@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img"><defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF2D96"/><stop offset="1" stop-color="#913CFF"/></linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8C00"/><stop offset="1" stop-color="#FF2D6E"/></linearGradient>
+</defs><rect width="800" height="600" fill="#0B0714"/><circle cx="90" cy="70" r="150" fill="#913CFF" opacity="0.10"/><circle cx="730" cy="540" r="170" fill="#FF2D96" opacity="0.10"/><circle cx="700" cy="90" r="90" fill="#FF8C00" opacity="0.08"/>
+<rect x="282" y="78" width="236" height="444" rx="38" fill="#150F1F" stroke="#707888" stroke-width="4"/>
+<rect x="302" y="108" width="196" height="360" rx="24" fill="#1A1424"/>
+<rect x="372" y="92" width="56" height="10" rx="5" fill="#3A3E49"/>
+<g fill="url(#g)"><circle cx="362" cy="238" r="42"/><circle cx="420" cy="216" r="54"/><circle cx="456" cy="244" r="36"/>
+<rect x="330" y="232" width="150" height="52" rx="26"/></g>
+<path d="M376 250 L397 271 L436 228" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="336" y="326" width="128" height="16" rx="8" fill="#B8BDC9" opacity="0.55"/>
+<rect x="356" y="360" width="88" height="16" rx="8" fill="#B8BDC9" opacity="0.35"/>
+<circle cx="400" cy="428" r="9" fill="#59DB8F"/><circle cx="362" cy="428" r="9" fill="#59DB8F" opacity="0.55"/><circle cx="438" cy="428" r="9" fill="#59DB8F" opacity="0.55"/>
+<circle cx="548" cy="462" r="52" fill="#21242D" stroke="#3A3E49" stroke-width="3"/>
+<g fill="none" stroke="#B8BDC9" stroke-width="8" stroke-linecap="round">
+<path d="M522 452 a38 38 0 0 1 52 0"/><path d="M534 470 a22 22 0 0 1 28 0"/></g>
+<circle cx="548" cy="486" r="6" fill="#B8BDC9"/>
+<line x1="516" y1="494" x2="580" y2="430" stroke="#FF2D6E" stroke-width="10" stroke-linecap="round"/>
+<path d="M155 133 L159.8 145.2 L172 150 L159.8 154.8 L155 167 L150.2 154.8 L138 150 L150.2 145.2 Z" fill="#FFFFFF" opacity="1"/><path d="M655 127 L658.6 136.4 L668 140 L658.6 143.6 L655 153 L651.4 143.6 L642 140 L651.4 136.4 Z" fill="#FF8C00" opacity="1"/><path d="M150 439 L153.1 446.9 L161 450 L153.1 453.1 L150 461 L146.9 453.1 L139 450 L146.9 446.9 Z" fill="#FF2D96" opacity="1"/></svg>

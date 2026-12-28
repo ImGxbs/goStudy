@@ -607,6 +607,11 @@ export const META_KEYS = {
   // schema_meta is never exported. Key suffixed per profile:
   // `${META_KEYS.homeDayCelebratedPrefix}${profileId}`.
   homeDayCelebratedPrefix: "home_day_celebrated_",
+  // Pilot B learning motion: last-seen bar values + week-day /
+  // "Seu dia" step light-up record JSON, per profile. Device-local
+  // presentation state; schema_meta is never exported. Key
+  // suffixed per profile: `${META_KEYS.motionSeenPrefix}${profileId}`.
+  motionSeenPrefix: "motion_seen_",
 } as const;
 
 /**

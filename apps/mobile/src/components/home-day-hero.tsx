@@ -18,7 +18,12 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
-import { HOME_DAY_COMPLETION_LOW_END_MS, HOME_DAY_COMPLETION_MS } from "../home/home-day-logic";
+import {
+  HOME_DAY_COMPLETION_LOW_END_MS,
+  HOME_DAY_COMPLETION_MS,
+  HOME_DAY_STEP_CASCADE_LOW_END_MS,
+  HOME_DAY_STEP_CASCADE_MS,
+} from "../home/home-day-logic";
 import { Entrance, usePressMotion, useReducedMotion } from "../motion";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GradientSurface, useEmphasisClaim } from "./gradient-surface";
@@ -65,6 +70,18 @@ interface HomeDayHeroProps {
    */
   celebrateCompletion?: boolean | undefined;
   onCompletionCelebrated?: (() => void) | undefined;
+  /**
+   * Pilot B: key of the intermediate step just completed since
+   * the last visit. Its segment fills (300ms), connector follows
+   * (+60ms), the next row highlight fades in (+120ms) and its
+   * chip pops (+180ms), once per step — the caller persists via
+   * onStepAnimated. Never honored when every step is done (the
+   * Pilot A completion celebration owns that moment). Reduced
+   * motion renders the final state and still reports; low-end
+   * keeps segment + highlight fade only.
+   */
+  animateStepKey?: string | undefined;
+  onStepAnimated?: (() => void) | undefined;
 }
 
 export const HomeDayHero = memo(function HomeDayHero({
@@ -80,6 +97,8 @@ export const HomeDayHero = memo(function HomeDayHero({
   accessibilityLabel,
   celebrateCompletion = false,
   onCompletionCelebrated,
+  animateStepKey,
+  onStepAnimated,
 }: HomeDayHeroProps) {
   const theme = useTheme();
   const typography = useTypography();
@@ -356,6 +375,68 @@ export const HomeDayHero = memo(function HomeDayHero({
     outputRange: [0, 1],
     extrapolate: "clamp",
   });
+  // Pilot B next-step cascade latch, same pattern as the
+  // celebration: the parent marking it persisted (animateStepKey
+  // clearing) must not cut it mid-flight.
+  const shouldCascade = Boolean(animateStepKey) && !allDone && !reducedMotion;
+  const [cascading, setCascading] = useState(shouldCascade);
+  const [cascadeKey, setCascadeKey] = useState<string | undefined>(
+    shouldCascade ? animateStepKey : undefined,
+  );
+  const cascade = useRef(new Animated.Value(shouldCascade ? 0 : 1)).current;
+  const cascadePlayedRef = useRef(false);
+  const stepAnimatedRef = useRef(onStepAnimated);
+  stepAnimatedRef.current = onStepAnimated;
+  useEffect(() => {
+    if (!animateStepKey || allDone || cascadePlayedRef.current) return;
+    cascadePlayedRef.current = true;
+    stepAnimatedRef.current?.();
+    if (reducedMotion) return;
+    setCascadeKey(animateStepKey);
+    setCascading(true);
+    cascade.setValue(0);
+    const animation = Animated.timing(cascade, {
+      toValue: 1,
+      duration: lowEnd ? HOME_DAY_STEP_CASCADE_LOW_END_MS : HOME_DAY_STEP_CASCADE_MS,
+      easing: Easing.bezier(
+        theme.motion.curve.decelerate[0],
+        theme.motion.curve.decelerate[1],
+        theme.motion.curve.decelerate[2],
+        theme.motion.curve.decelerate[3],
+      ),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [allDone, animateStepKey, cascade, lowEnd, reducedMotion, theme]);
+  // Cascade timeline (480ms): segment 0-300, connector 60-300,
+  // next-row highlight 120-360, chip seal 180-420. Low-end
+  // (320ms): segment 0-200 + highlight fade only.
+  const cascadeSegmentFill = cascade.interpolate({
+    inputRange: lowEnd ? [0, 0.625] : [0, 0.625],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const cascadeConnectorFill = cascade.interpolate({
+    inputRange: [0.125, 0.625],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const cascadeHighlightOpacity = cascade.interpolate({
+    inputRange: lowEnd ? [0.375, 1] : [0.25, 0.75],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const cascadeSealScale = cascade.interpolate({
+    inputRange: [0.375, 0.65, 0.875],
+    outputRange: [0.85, 1.06, 1],
+    extrapolate: "clamp",
+  });
+  const cascadeSealOpacity = cascade.interpolate({
+    inputRange: [0.375, 0.625],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
   const heroContent = (
     <GradientSurface area={area} decorativeSize={0} radius={theme.shape.hero} vivid={vivid}>
       <View style={styles.content}>
@@ -387,6 +468,8 @@ export const HomeDayHero = memo(function HomeDayHero({
         >
           {items.map((item, index) => {
             const isCelebratedSegment = celebrating && index === items.length - 1;
+            const isCascadeSegment = cascading && item.key === cascadeKey;
+            const isFillingSegment = isCelebratedSegment || isCascadeSegment;
             return (
               <View
                 key={item.key}
@@ -394,7 +477,7 @@ export const HomeDayHero = memo(function HomeDayHero({
                   styles.segment,
                   {
                     overflow: "hidden",
-                    backgroundColor: isCelebratedSegment
+                    backgroundColor: isFillingSegment
                       ? vivid
                         ? theme.colors.badgeSurface
                         : theme.colors.surfaceContainerHighest
@@ -410,7 +493,7 @@ export const HomeDayHero = memo(function HomeDayHero({
                   },
                 ]}
               >
-                {isCelebratedSegment ? (
+                {isFillingSegment ? (
                   <Animated.View
                     style={{
                       position: "absolute",
@@ -421,7 +504,9 @@ export const HomeDayHero = memo(function HomeDayHero({
                       borderRadius: theme.shape.full,
                       backgroundColor: theme.colors.success,
                       transformOrigin: "0% 50%",
-                      transform: [{ scaleX: lastSegmentFill }],
+                      transform: [
+                        { scaleX: isCelebratedSegment ? lastSegmentFill : cascadeSegmentFill },
+                      ],
                     }}
                   />
                 ) : null}
@@ -432,8 +517,27 @@ export const HomeDayHero = memo(function HomeDayHero({
         <View style={styles.panel} testID="home-day-panel">
           {items.map((item, index) => {
             const done = item.status === "done";
+            const isCascadeRow = cascading && item.key === cascadeKey;
+            const isCascadeNext = cascading && Boolean(item.current) && !done;
             const row = (
               <>
+                {isCascadeNext ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      borderRadius: theme.shape.medium,
+                      borderWidth: 1,
+                      borderColor: panelOnGradient ? area.glassBorder : theme.colors.outlineVariant,
+                      backgroundColor: currentBackground,
+                      opacity: cascadeHighlightOpacity,
+                    }}
+                  />
+                ) : null}
                 <View style={styles.rail}>
                   {items.length > 1 ? (
                     <View
@@ -441,6 +545,21 @@ export const HomeDayHero = memo(function HomeDayHero({
                         styles.connector,
                         index === 0 ? { top: "50%" } : null,
                         index === items.length - 1 ? { bottom: "50%" } : null,
+                      ]}
+                    />
+                  ) : null}
+                  {isCascadeRow && !lowEnd && items.length > 1 ? (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.connector,
+                        index === 0 ? { top: "50%" } : null,
+                        index === items.length - 1 ? { bottom: "50%" } : null,
+                        {
+                          backgroundColor: theme.colors.success,
+                          transformOrigin: "50% 0%",
+                          transform: [{ scaleY: cascadeConnectorFill }],
+                        },
                       ]}
                     />
                   ) : null}
@@ -479,15 +598,31 @@ export const HomeDayHero = memo(function HomeDayHero({
                   ) : null}
                 </View>
                 {item.chipLabel ? (
-                  <View style={[styles.chip, done ? styles.chipDone : null]}>
+                  <Animated.View
+                    style={[
+                      styles.chip,
+                      done ? styles.chipDone : null,
+                      // "Agora" seal: the next step's chip pops in
+                      // last (+180ms); low-end keeps it static.
+                      isCascadeNext && !lowEnd
+                        ? {
+                            opacity: cascadeSealOpacity,
+                            transform: [{ scale: cascadeSealScale }],
+                          }
+                        : null,
+                    ]}
+                  >
                     <Text style={[styles.chipText, done ? styles.chipDoneText : null]}>
                       {item.chipLabel}
                     </Text>
-                  </View>
+                  </Animated.View>
                 ) : null}
               </>
             );
-            const rowStyle = [styles.row, item.current && !done ? styles.rowCurrent : null];
+            const rowStyle = [
+              styles.row,
+              item.current && !done && !isCascadeNext ? styles.rowCurrent : null,
+            ];
             return item.onPress && !done ? (
               <Pressable
                 key={item.key}
@@ -541,10 +676,12 @@ export const HomeDayHero = memo(function HomeDayHero({
       </View>
     </GradientSurface>
   );
-  // While celebrating, the completion settle replaces the entrance
-  // (one motion, not entrance + celebration stacked).
+  // While celebrating/cascading, the event motion replaces the
+  // entrance (one motion, not entrance + event stacked).
   return celebrating ? (
     <Animated.View style={{ transform: [{ scale: heroSettle }] }}>{heroContent}</Animated.View>
+  ) : cascading ? (
+    <View>{heroContent}</View>
   ) : (
     <Entrance hero>{heroContent}</Entrance>
   );

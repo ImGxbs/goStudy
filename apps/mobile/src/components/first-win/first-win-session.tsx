@@ -41,6 +41,7 @@ import {
   todayKey,
   updateFirstWin,
 } from "../../first-win/first-win-service";
+import { claimCelebrationOnce } from "../../celebration-logic";
 import { Entrance, FeedbackPulse } from "../../motion";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
@@ -62,6 +63,13 @@ import { richTextPlain } from "../../services/rich-text-logic";
 import { Screen } from "../screen";
 import { PLAN_KEYS } from "../retention/retention-cards";
 import { SectionHeader } from "../section-header";
+
+/**
+ * Pilot C B: the victory day-close plays once per app session for
+ * a given win; revisiting the victory screen renders the static
+ * trophy seal/text instead of replaying the gesture.
+ */
+const firstWinCelebrationClaims = new Set<string>();
 
 interface AnswerResult {
   correct: boolean;
@@ -408,6 +416,22 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
 
   const stepFraction = step === "concept" ? 0.15 : step === "questions" ? 0.3 + qIndex * 0.2 : 1;
   const victoryBadge = [answered.filter(Boolean).length, 3].join("/");
+  // Pilot C B: first victory was sub-celebrated at a plain correct
+  // (300ms). It closes day 1 of the arc, so it gets the day-close
+  // level (450ms, once) — above a common achievement, below the
+  // celebration ceiling reserved for booklets/marcos maiores.
+  // Preview (Settings replay) always shows the gesture.
+  const victoryClaimKey = `first-win:${fw?.chosenAt ?? "preview"}`;
+  const [victoryClaim, setVictoryClaim] = useState<{ key: string; celebrate: boolean } | null>(
+    null,
+  );
+  if (step === "victory" && victoryClaim?.key !== victoryClaimKey) {
+    setVictoryClaim({
+      key: victoryClaimKey,
+      celebrate: preview || claimCelebrationOnce(firstWinCelebrationClaims, victoryClaimKey),
+    });
+  }
+  const victoryCelebrates = step === "victory" && (victoryClaim?.celebrate ?? false);
   // Theory item 2: 3 ready if–then plans, each labelled with its
   // routine cue, the small action, and the reminder time.
   const planLabels = IF_THEN_PLANS.map((plan) => ({
@@ -584,7 +608,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
           )
         ) : (
           <View style={styles.sections}>
-            <FeedbackPulse signal="correct" signalKey={victoryBadge}>
+            <FeedbackPulse signal={victoryCelebrates ? "day-close" : null} signalKey={victoryBadge}>
               <HeroCard
                 area={theme.areas.practice}
                 icon="trophy-outline"

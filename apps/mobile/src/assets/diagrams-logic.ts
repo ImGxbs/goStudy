@@ -1,5 +1,5 @@
 /**
- * Support diagrams (Piloto A, integrated 2026-12-27): original
+ * Support diagrams (Pilotos A+B, integrated 2026-12-27): original
  * goStudy artwork, simplified, NEVER an official exam figure.
  *
  * Usage rule (inviolable, from the pilot): a diagram may only be
@@ -18,7 +18,14 @@
  * Pipeline/budgets/guardrails: docs/ASSET-PIPELINE.md.
  */
 
-export type SupportDiagramId = "celula-eucarionte" | "circuito-eletrico" | "funcao-quadratica";
+export type SupportDiagramId =
+  | "celula-eucarionte"
+  | "circuito-eletrico"
+  | "funcao-quadratica"
+  | "celula-vegetal"
+  | "vetores"
+  | "escala-ph"
+  | "ciclo-trigonometrico";
 
 export interface SupportDiagramMeta {
   id: SupportDiagramId;
@@ -43,6 +50,10 @@ export interface SupportDiagramMeta {
 
 const ORIGIN =
   "Arte original do goStudy (Piloto A, 2026-12-27), desenhada por " +
+  "código local (SVG em assets/diagrams-src/) e otimizada com " +
+  "tools/optimize-asset.py. Nenhum material de terceiros.";
+const ORIGIN_B =
+  "Arte original do goStudy (Piloto B, 2026-12-27), desenhada por " +
   "código local (SVG em assets/diagrams-src/) e otimizada com " +
   "tools/optimize-asset.py. Nenhum material de terceiros.";
 const LICENSE = "produção própria — diagrama simplificado, não é figura oficial de prova";
@@ -178,6 +189,185 @@ export const SUPPORT_DIAGRAM_META: readonly SupportDiagramMeta[] = [
       "Mostra onde cada elemento fica, não como calculá-lo (sem Bhaskara).",
     ],
   },
+  {
+    id: "celula-vegetal",
+    file: "celula-vegetal.webp",
+    width: 1080,
+    height: 1260,
+    title: { "pt-BR": "Célula vegetal", "en-US": "Plant cell" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado de uma célula vegetal sobre fundo escuro. A " +
+        "célula tem formato arredondado e é envolvida por uma parede celular " +
+        "verde espessa, com a membrana plasmática logo dentro dela. No centro, " +
+        "um grande vacúolo central azul ocupa a maior parte do interior. Ao " +
+        "redor dele há quatro cloroplastos verdes ovais, um núcleo violeta com " +
+        "centro rosa no canto inferior esquerdo, uma mitocôndria laranja no " +
+        "canto inferior direito e pequenos pontos rosa representando " +
+        "ribossomos. Rótulos ligam cada estrutura ao seu nome: parede celular, " +
+        "membrana plasmática, cloroplasto, vacúolo central, núcleo, " +
+        "mitocôndria e ribossomos. Rodapé: Diagrama de apoio do goStudy, " +
+        "simplificado, não é figura oficial de prova.",
+      "en-US":
+        "Simplified diagram of a plant cell on a dark background, with " +
+        "Portuguese labels. The rounded cell is surrounded by a thick green " +
+        "cell wall (“parede celular”), with the plasma membrane (“membrana " +
+        "plasmática”) just inside it. In the center, a large blue central " +
+        "vacuole (“vacúolo central”) takes up most of the interior. Around " +
+        "it are four oval green chloroplasts (“cloroplasto”), a violet " +
+        "nucleus (“núcleo”) with a pink center in the lower left corner, an " +
+        "orange mitochondrion (“mitocôndria”) in the lower right corner, " +
+        "and small pink dots for ribosomes (“ribossomos”). Labels link each " +
+        "structure to its name. Footer: goStudy support diagram, " +
+        "simplified, not an official exam figure.",
+    },
+    subjects: ["biologia", "ciencias", "ciencias da natureza"],
+    keywords: ["célula vegetal", "cloroplasto", "parede celular", "vacúolo central"],
+    origin: ORIGIN_B,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Forma e proporções esquemáticas; vacúolo grande é típico de célula vegetal adulta, não de todas.",
+      "Omitidos retículo endoplasmático, complexo golgiense, citoesqueleto, plasmodesmos e tonoplasto; cloroplastos sem tilacoides/grana detalhados.",
+      "Núcleo deslocado para a periferia pelo vacúolo; cores não são as reais (identidade gS + verde didático).",
+    ],
+  },
+  {
+    id: "vetores",
+    file: "vetores.webp",
+    width: 1080,
+    height: 1306,
+    title: { "pt-BR": "Vetores", "en-US": "Vectors" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado de vetores em dois painéis sobre fundo escuro. " +
+        "Painel 1, soma: dois vetores partem da mesma origem, o vetor a rosa, " +
+        "mais horizontal, e o vetor b laranja, mais inclinado; linhas " +
+        "tracejadas completam o paralelogramo e a resultante r, em branco, é a " +
+        "diagonal do paralelogramo, com r igual a a mais b. Painel 2, " +
+        "decomposição: um vetor força F rosa forma um ângulo teta com o eixo x; " +
+        "sua componente horizontal, em azul, vale Fx igual a F vezes cosseno de " +
+        "teta, e sua componente vertical, em amarelo, vale Fy igual a F vezes " +
+        "seno de teta, com linhas tracejadas ligando a ponta de F aos eixos. " +
+        "Rodapé: Diagrama de apoio do goStudy, simplificado, não é figura " +
+        "oficial de prova.",
+      "en-US":
+        "Simplified diagram of vectors in two panels on a dark background, " +
+        "with Portuguese labels. Panel 1, addition (“soma”): two vectors " +
+        "start from the same origin, vector a in pink, more horizontal, and " +
+        "vector b in orange, more slanted; dashed lines complete the " +
+        "parallelogram and the resultant r, in white, is its diagonal, with " +
+        "r equal to a plus b. Panel 2, decomposition (“decomposição”): a " +
+        "force vector F in pink makes an angle theta with the x axis; its " +
+        "horizontal component, in blue, is Fx equal to F times cosine of " +
+        "theta, and its vertical component, in yellow, is Fy equal to F " +
+        "times sine of theta, with dashed lines from the tip of F to the " +
+        "axes. Footer: goStudy support diagram, simplified, not an " +
+        "official exam figure.",
+    },
+    subjects: ["fisica", "matematica", "ciencias", "ciencias da natureza"],
+    keywords: ["vetores", "soma de vetores", "vetor resultante", "decomposição de força"],
+    origin: ORIGIN_B,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Vetores sem seta sobre a letra (a, b, r, F em negrito colorido); a convenção de seta/sobrescrito fica para o texto da explicação.",
+      "Um único ângulo genérico θ, sem valores numéricos, escala nem unidades.",
+      "Soma só pelo paralelogramo (sem regra do polígono/ponta-cauda); decomposição só em eixos perpendiculares x/y.",
+    ],
+  },
+  {
+    id: "escala-ph",
+    file: "escala-ph.webp",
+    width: 1080,
+    height: 972,
+    title: { "pt-BR": "Escala de pH", "en-US": "pH scale" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado da escala de pH de 0 a 14 sobre fundo escuro, " +
+        "com a fórmula pH igual a menos log da concentração de H mais. Uma " +
+        "barra horizontal em degradê vai do vermelho, no 0, ao violeta, no 14, " +
+        "passando por laranja, amarelo, verde e azul. Acima da barra, três " +
+        "faixas: ácido, à esquerda; neutro, no 7; e básico ou alcalino, à " +
+        "direita. Exemplos com valores aproximados marcados na barra: suco " +
+        "gástrico, pH de 1 a 2; limão, aproximadamente 2; café, aproximadamente " +
+        "5; água pura, 7; sangue, aproximadamente 7,4; sabão, aproximadamente " +
+        "9 a 10; e água sanitária, aproximadamente 12. Abaixo, um aviso: cada " +
+        "unidade a menos no pH significa 10 vezes mais H mais, ou seja, mais " +
+        "ácido; pH 3 é 100 vezes mais ácido que pH 5. Rodapé: Diagrama de " +
+        "apoio do goStudy, simplificado, não é figura oficial de prova.",
+      "en-US":
+        "Simplified diagram of the pH scale from 0 to 14 on a dark " +
+        "background, with Portuguese labels and the formula pH equals minus " +
+        "log of the H plus concentration. A horizontal gradient bar runs " +
+        "from red at 0 to violet at 14, through orange, yellow, green and " +
+        "blue. Above the bar, three bands: acidic (“ácido”) on the left; " +
+        "neutral (“neutro”) at 7; and basic or alkaline (“básico/alcalino”) " +
+        "on the right. Examples with approximate values marked on the bar: " +
+        "gastric juice, pH 1 to 2; lemon, about 2; coffee, about 5; pure " +
+        "water, 7; blood, about 7.4; soap, about 9 to 10; and bleach, " +
+        "about 12. Below, a note: each unit lower in pH means 10 times " +
+        "more H plus, that is, more acidic; pH 3 is 100 times more acidic " +
+        "than pH 5. Footer: goStudy support diagram, simplified, not an " +
+        "official exam figure.",
+    },
+    subjects: ["quimica", "ciencias", "ciencias da natureza"],
+    keywords: ["escala de pH", "pH", "ácido", "base", "alcalino"],
+    origin: ORIGIN_B,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Escala truncada em 0–14 (existem pH negativos e acima de 14 em soluções concentradas).",
+      "Valores dos exemplos são aproximados e variam com concentração/temperatura; neutralidade em 7 vale a 25 °C.",
+      "Cores do degradê são convenção didática, não cor real das substâncias; [H⁺] em mol/L implícito, sem atividade/coeficiente.",
+    ],
+  },
+  {
+    id: "ciclo-trigonometrico",
+    file: "ciclo-trigonometrico.webp",
+    width: 1080,
+    height: 1306,
+    title: { "pt-BR": "Ciclo trigonométrico", "en-US": "Trigonometric cycle (unit circle)" },
+    altText: {
+      "pt-BR":
+        "Diagrama simplificado do ciclo trigonométrico sobre fundo escuro: um " +
+        "círculo de raio 1 centrado na origem, cortado pelos eixos x e y, com " +
+        "os ângulos 0 grau à direita, 90 graus no topo, 180 graus à esquerda e " +
+        "270 graus embaixo. Um ponto laranja sobre o círculo no primeiro " +
+        "quadrante marca o ângulo teta de 30 graus a partir do eixo x; linhas " +
+        "tracejadas mostram suas projeções: no eixo x, cosseno de 30 graus " +
+        "igual a raiz de 3 sobre 2, em azul; no eixo y, seno de 30 graus igual " +
+        "a um meio, em rosa. Em cada quadrante, os sinais: primeiro quadrante, " +
+        "seno e cosseno positivos; segundo, seno positivo e cosseno negativo; " +
+        "terceiro, ambos negativos; quarto, seno negativo e cosseno positivo. " +
+        "Rodapé: Diagrama de apoio do goStudy, simplificado, não é figura " +
+        "oficial de prova.",
+      "en-US":
+        "Simplified diagram of the trigonometric cycle (unit circle) on a " +
+        "dark background, with Portuguese labels: a circle of radius 1 " +
+        "centered at the origin, cut by the x and y axes, with angles " +
+        "0 degrees on the right, 90 degrees at the top, 180 degrees on the " +
+        "left and 270 degrees at the bottom. An orange point on the circle " +
+        "in the first quadrant marks angle theta of 30 degrees from the " +
+        "x axis; dashed lines show its projections: on the x axis, cosine " +
+        "of 30 degrees equals square root of 3 over 2, in blue; on the " +
+        "y axis, sine of 30 degrees equals one half, in pink. In each " +
+        "quadrant, the signs: first quadrant, sine and cosine positive; " +
+        "second, sine positive and cosine negative; third, both negative; " +
+        "fourth, sine negative and cosine positive. Footer: goStudy " +
+        "support diagram, simplified, not an official exam figure.",
+    },
+    subjects: ["matematica"],
+    keywords: ["ciclo trigonométrico", "seno", "cosseno", "quadrantes", "ângulos notáveis"],
+    origin: ORIGIN_B,
+    license: LICENSE,
+    attribution: ATTRIBUTION,
+    limits: [
+      "Só o exemplo de 30° desenhado (45°/60° e os demais notáveis não marcados, para não poluir).",
+      "Sem tangente nem eixo das tangentes; ângulos só em graus (sem radianos); sinais só de seno/cosseno.",
+      "Ponto P = (cos θ, sen θ) descrito no subtítulo/alt text, sem rótulo na arte.",
+    ],
+  },
 ];
 
 /** Lowercase + strip accents, for keyword/subject comparison. */
@@ -271,10 +461,105 @@ function matchesQuadratic(prompt: string): boolean {
   );
 }
 
+function matchesPlantCell(prompt: string): boolean {
+  // Comparison animal x vegetal: neither single diagram suffices.
+  if (has(prompt, "celula animal")) return false;
+  // "Fotossíntese" alone is not enough (ecology/biochemistry may
+  // not be about plant-cell structure); it needs a plant marker.
+  return (
+    has(prompt, "celula vegetal") ||
+    has(prompt, "cloroplasto") ||
+    has(prompt, "parede celular") ||
+    has(prompt, "vacuolo central")
+  );
+}
+
+/** Biological/programming "vetor" must never get the physics one. */
+const VECTOR_EXCLUSIONS = [
+  "mosquito",
+  "dengue",
+  "doenca",
+  "transmissor",
+  "malaria",
+  "zika",
+  "chikungunya",
+  "febre amarela",
+  "hospedeiro",
+  "parasita",
+  "programacao",
+  "codigo",
+  "algoritmo",
+  "array",
+  "python",
+  "javascript",
+] as const;
+
+function matchesVectors(prompt: string): boolean {
+  if (VECTOR_EXCLUSIONS.some((term) => has(prompt, term))) return false;
+  if (has(prompt, "regra do paralelogramo")) return true;
+  if (has(prompt, "decomposicao de forca") || has(prompt, "componentes da forca")) return true;
+  // "Vetor" alone is not enough: require sum/decomposition terms.
+  if (!has(prompt, "vetor")) return false;
+  return (
+    countTerms(prompt, [
+      "soma",
+      "resultante",
+      "decomposicao",
+      "componente",
+      "paralelogramo",
+      "modulo",
+    ]) >= 1
+  );
+}
+
+function matchesPh(prompt: string): boolean {
+  if (has(prompt, "escala de ph") || has(prompt, "potencial hidrogenionico")) return true;
+  // Word-boundary pH (normalized lowercase) + acid/base context or
+  // a numeric value; "ácido/base" without pH gets no diagram.
+  if (!/\bph\b/.test(prompt)) return false;
+  if (/\bph\s*(de\s*)?[-=]?\s*\d/.test(prompt)) return true;
+  return (
+    countTerms(prompt, [
+      "acido",
+      "acidez",
+      "base",
+      "alcalin",
+      "neutro",
+      "neutralidade",
+      "escala",
+      "indicador",
+      "concentracao",
+      "hidrogenio",
+    ]) >= 1
+  );
+}
+
+function matchesTrigCycle(prompt: string): boolean {
+  if (has(prompt, "ciclo trigonometrico") || has(prompt, "circulo trigonometrico")) return true;
+  const hasSine = has(prompt, "seno");
+  const hasCosine = has(prompt, "cosseno");
+  // Right-triangle trig is not the cycle (unless cycle/quadrant).
+  if (has(prompt, "triangulo retangulo") && !has(prompt, "quadrante") && !has(prompt, "ciclo")) {
+    return false;
+  }
+  if (has(prompt, "angulos notaveis") && (hasSine || hasCosine || has(prompt, "trigonometr"))) {
+    return true;
+  }
+  // "Seno" (or "cosseno") alone is not enough.
+  if (!hasSine || !hasCosine) return false;
+  if (has(prompt, "quadrante") || has(prompt, "sinal") || has(prompt, "notave")) return true;
+  // Notable-angle values, e.g. "seno e cosseno de 30 graus".
+  return /\b(30|45|60|90|180|270|360)\s*(graus|°)/.test(prompt);
+}
+
 const MATCHERS: Record<SupportDiagramId, (prompt: string) => boolean> = {
   "celula-eucarionte": matchesCell,
   "circuito-eletrico": matchesCircuit,
   "funcao-quadratica": matchesQuadratic,
+  "celula-vegetal": matchesPlantCell,
+  vetores: matchesVectors,
+  "escala-ph": matchesPh,
+  "ciclo-trigonometrico": matchesTrigCycle,
 };
 
 export interface SupportDiagramQuery {

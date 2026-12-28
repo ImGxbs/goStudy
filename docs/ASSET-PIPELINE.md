@@ -1,6 +1,6 @@
 # Asset pipeline — FFmpeg fora do APK
 
-Piloto A (aprovado pelo Gabriel, integrado localmente em
+Pilotos A+B (aprovados pelo Gabriel, integrados localmente em
 2026-12-27). A ferramenta vive **fora do APK**; só o *resultado* —
 leve, acessível e com licença conferida item a item — entra no
 app, embutido (asset pequeno) ou via pacote de conteúdo
@@ -12,7 +12,7 @@ app, embutido (asset pequeno) ou via pacote de conteúdo
 |---|---|
 | `tools/optimize-asset.py` | Script reproduzível (Python só com biblioteca padrão + FFmpeg/ffprobe via CLI, argumentos em lista, nunca shell). Recebe imagem ou vídeo e gera pôster WebP/JPEG, vídeo H.264 leve (se for vídeo) e `report.json` com tamanhos, dimensões e SHA-256. |
 | `tools/assets.schema.json` | Schema do registro de origem/licença (JSON Schema 2020-12). Sem registro completo, o asset não entra — o schema reprova vídeo/áudio sem transcrição. |
-| `apps/mobile/assets/diagrams/assets.json` | Registro dos 3 diagramas embutidos (origem, autor, licença, atribuição, alt text, hash, bytes), validado em teste contra o schema. |
+| `apps/mobile/assets/diagrams/assets.json` | Registro dos 7 diagramas embutidos (origem, autor, licença, atribuição, alt text, hash, bytes), validado em teste contra o schema. |
 | `assets/diagrams-src/*.svg` | Fontes SVG dos diagramas (repo, **não** embutidas no APK; o app empacota só o WebP). |
 
 ```bash
@@ -45,10 +45,12 @@ confiável.
 ## Embutido ou pacote de conteúdo?
 
 - **Embutido no APK** quando o conjunto é pequeno, fixo e precisa
-  funcionar offline desde a primeira abertura. É o caso dos 3
-  diagramas do Piloto A: 73.486 + 51.312 + 40.834 = **165.632
-  bytes** no total — um pacote (manifesto, download, hash,
-  ativação) custaria mais complexidade que o próprio conteúdo.
+  funcionar offline desde a primeira abertura. É o caso dos 7
+  diagramas dos Pilotos A+B: Piloto A 73.486 + 51.312 + 40.834 =
+  165.632 bytes; Piloto B 59.366 + 47.236 + 44.368 + 40.758 =
+  191.728 bytes; **357.360 bytes** no total — um pacote
+  (manifesto, download, hash, ativação) custaria mais
+  complexidade que o próprio conteúdo.
 - **Pacote de conteúdo** (`docs/CONTENT-PACKS.md`) para conjuntos
   grandes ou que crescem sem novo APK: manifesto com arquivo,
   bytes, SHA-256, dimensões/duração, pôster, alt text,
@@ -57,12 +59,15 @@ confiável.
   permanente chaveado pelo hash; hash mudou = asset novo, nunca
   sobrescrever silenciosamente.
 
-## Diagramas de apoio (Piloto A)
+## Diagramas de apoio (Pilotos A+B)
 
-3 diagramas originais (clean-room, código local): célula
-eucarionte (animal), circuito elétrico simples (série) e função
-quadrática. Registry tipado em `apps/mobile/src/assets/diagrams.ts`
-(metadados + matcher puro em `diagrams-logic.ts`, testado).
+7 diagramas originais (clean-room, código local): Piloto A —
+célula eucarionte (animal), circuito elétrico simples (série) e
+função quadrática; Piloto B — célula vegetal, vetores (soma pelo
+paralelogramo + decomposição), escala de pH e ciclo
+trigonométrico. Registry tipado em
+`apps/mobile/src/assets/diagrams.ts` (metadados + matcher puro em
+`diagrams-logic.ts`, testado).
 
 **Regra de uso (inviolável):** só em explicação **após** a
 tentativa, verso de flashcard ou apoio de aula. Nunca antes de
@@ -74,10 +79,16 @@ Superfície atual: apenas dentro do `AnswerKeyView` (gabarito/
 explicação pós-resposta, incluindo revisão pós-prova), **nunca**
 na renderização do caderno de provas anteriores. O matcher é
 conservador (palavra-chave + matéria quando conhecida; ambíguo =
-nenhum): célula vegetal não recebe o diagrama animal, circuito
-só-paralelo não recebe o diagrama em série, "parábola" sem
-contexto de função não recebe o gráfico. Limites declarados por
-diagrama ficam no registry (`limits`) e no `assets.json`.
+nenhum): célula vegetal recebe o diagrama vegetal, nunca o
+animal (e vice-versa; "célula" genérica e "fotossíntese" sozinha
+não recebem nenhum; comparação animal × vegetal também não),
+circuito só-paralelo não recebe o diagrama em série, "parábola"
+sem contexto de função não recebe o gráfico, "vetor" biológico
+(mosquito/dengue/transmissor) ou de programação não recebe o de
+física/matemática, ácido/base sem pH não recebe a escala, e
+"seno" sozinho ou trigonometria no triângulo retângulo não
+recebe o ciclo. Limites declarados por diagrama ficam no
+registry (`limits`) e no `assets.json`.
 
 ## Orçamentos de tamanho (por tipo de asset)
 
@@ -87,7 +98,7 @@ registro, não exceção silenciosa:
 | Tipo | Orçamento | Observação |
 |---|---|---|
 | Pôster de vídeo (720px, WebP) | ≤ 40 KB | JPEG de reserva ≤ 60 KB. |
-| Figura/diagrama (1080px, WebP) | ≤ 120 KB | Zoom/detalhe fino: ≤ 250 KB. Diagramas atuais: 41–73 KB. |
+| Figura/diagrama (1080px, WebP) | ≤ 120 KB | Zoom/detalhe fino: ≤ 250 KB. Diagramas atuais: 41–73 KB (7 arquivos, 357.360 bytes). |
 | Vídeo explicativo curto (720px, CRF 28) | ≤ 3 MB/min, teto 5 MB/min | 5 min ≈ até 15 MB. |
 | Animação curta (loop, no lugar de GIF) | ≤ 500 KB por loop de ~5 s | Sempre com pôster/alternativa estática. |
 | Áudio de voz (AAC) | ≤ 480 KB/min (64 kbps) | Voz mono pode ir a 48 kbps (≈360 KB/min). |

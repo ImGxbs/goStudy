@@ -66,6 +66,8 @@ import { Notice, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { FlashcardRunner, QuestionRunner } from "../refinement/runners";
 import { SectionHeader } from "../section-header";
+import { CELEBRATION_SCALE, claimCelebrationOnce } from "../../celebration-logic";
+import { Entrance, FeedbackPulse } from "../../motion";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
 import { PeakEndClosingCard } from "./honest-milestones";
 
@@ -604,6 +606,8 @@ function MicroEntry({
   );
 }
 
+const returnWelcomeClaims = new Set<string>();
+
 function ReturnCard({
   performance,
   overview,
@@ -620,58 +624,88 @@ function ReturnCard({
   const theme = useTheme();
   const summary = performance.retentionSummary;
   const mode = summary.returnMode;
+  // One welcome gesture per return across surfaces (Home +
+  // Progresso both mount this card; tabs stay alive). The other
+  // surface renders the same card static. Ack persistence below
+  // remains the cross-session 1x/return rule.
+  const welcomeKey = mode.active && mode.lastActiveKey ? `return:${mode.lastActiveKey}` : null;
+  const [welcomeClaim, setWelcomeClaim] = useState<{ key: string; celebrate: boolean } | null>(
+    null,
+  );
+  if (welcomeKey && welcomeClaim?.key !== welcomeKey) {
+    setWelcomeClaim({
+      key: welcomeKey,
+      celebrate: claimCelebrationOnce(returnWelcomeClaims, welcomeKey),
+    });
+  }
+  const welcomeCelebrates = welcomeClaim?.celebrate ?? false;
   if (!mode.active || !mode.lastActiveKey) return null;
   if (overview.deviceState.returnAckKey === mode.lastActiveKey) return null;
   return (
-    <Card area={theme.areas.ai} decorativeIcon="sprout-outline">
-      <SectionHeader title={t("retention.returnTitle")} icon="sprout-outline" />
-      <Text style={styles.body}>
-        {t("retention.returnBody", {
-          lessons: summary.lessonsCompletedTotal,
-          questions: summary.questionsAnsweredTotal,
-        })}
-      </Text>
-      {overview.plan ? (
+    // Pilot C B welcome: entrance 240ms + sprout seal selection
+    // 180ms, once per return (existing ack below), copy unchanged —
+    // no guilt, no day count, never modal. Below day-close on
+    // purpose: being welcomed back is not an achievement. Reduced
+    // motion: fade + static sprout seal/text; low-end shortens the
+    // entrance (essential) instead of erasing it.
+    <Entrance essential animate={welcomeCelebrates} index={0}>
+      <Card area={theme.areas.ai} decorativeIcon="sprout-outline">
+        <FeedbackPulse
+          signal={welcomeCelebrates ? "pop" : null}
+          signalKey={mode.lastActiveKey}
+          haptic={false}
+          delayMs={CELEBRATION_SCALE.welcome.sealDelayMs}
+        >
+          <SectionHeader title={t("retention.returnTitle")} icon="sprout-outline" />
+        </FeedbackPulse>
         <Text style={styles.body}>
-          {t("retention.returnPlan", {
-            modules: overview.plan.modulesTotal,
-            weeks: overview.plan.weeks,
-            minutes: overview.plan.minutesPerDay,
+          {t("retention.returnBody", {
+            lessons: summary.lessonsCompletedTotal,
+            questions: summary.questionsAnsweredTotal,
           })}
         </Text>
-      ) : null}
-      {overview.budget.dueCards > 0 || overview.budget.dueWrong > 0 ? (
-        <Text style={styles.body}>
-          {t("retention.returnRedistributed", {
-            cardsText: t("retention.returnCards", {
-              count: overview.redistribution.todayCards,
-            }),
-            wrongText: t("retention.returnWrong", {
-              count: overview.redistribution.todayWrong,
-            }),
-            daysText: t("retention.returnDays", {
-              count: Math.max(1, overview.redistribution.daysToClear),
-            }),
-          })}
-        </Text>
-      ) : null}
-      <AppButton
-        label={t("retention.returnLightCta")}
-        icon="play"
-        variant="primary"
-        onPress={() => onOpenSession("return-light")}
-      />
-      <AppButton
-        label={t("retention.returnDismiss")}
-        icon="check"
-        variant="ghost"
-        onPress={() =>
-          void acknowledgeReturn(mode.lastActiveKey as string)
-            .then(onChanged)
-            .catch(() => undefined)
-        }
-      />
-    </Card>
+        {overview.plan ? (
+          <Text style={styles.body}>
+            {t("retention.returnPlan", {
+              modules: overview.plan.modulesTotal,
+              weeks: overview.plan.weeks,
+              minutes: overview.plan.minutesPerDay,
+            })}
+          </Text>
+        ) : null}
+        {overview.budget.dueCards > 0 || overview.budget.dueWrong > 0 ? (
+          <Text style={styles.body}>
+            {t("retention.returnRedistributed", {
+              cardsText: t("retention.returnCards", {
+                count: overview.redistribution.todayCards,
+              }),
+              wrongText: t("retention.returnWrong", {
+                count: overview.redistribution.todayWrong,
+              }),
+              daysText: t("retention.returnDays", {
+                count: Math.max(1, overview.redistribution.daysToClear),
+              }),
+            })}
+          </Text>
+        ) : null}
+        <AppButton
+          label={t("retention.returnLightCta")}
+          icon="play"
+          variant="primary"
+          onPress={() => onOpenSession("return-light")}
+        />
+        <AppButton
+          label={t("retention.returnDismiss")}
+          icon="check"
+          variant="ghost"
+          onPress={() =>
+            void acknowledgeReturn(mode.lastActiveKey as string)
+              .then(onChanged)
+              .catch(() => undefined)
+          }
+        />
+      </Card>
+    </Entrance>
   );
 }
 

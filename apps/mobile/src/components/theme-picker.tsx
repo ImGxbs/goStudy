@@ -1,12 +1,14 @@
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
-import { memo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { memo, useLayoutEffect, useRef } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { useTranslation } from "react-i18next";
 
 import { SYSTEM_THEME_ID, goStudyBrand, themes } from "@study-platform/theme";
 
-import { useTheme } from "../theme-context";
+import { useReducedMotion } from "../motion";
+import { useLowEndMode, useTheme } from "../theme-context";
+import { resolveThemeTransition } from "../theme-transition-logic";
 import { Icon } from "./icon";
 
 /**
@@ -19,7 +21,14 @@ import { Icon } from "./icon";
  * light variants, minimalist) follow in the same swatch grid so
  * nothing real is lost. Tapping applies instantly via the UI
  * store; persistence is the caller's job. Selection is check +
- * border + accessibility state, never color alone.
+ * border + accessibility state, never color alone. Pilot C B
+ * front 3: the root veil (theme-context) crossfades the surfaces
+ * while the newly selected swatch settles with a subtle scale /
+ * check fade in the destination theme's voice — hero and island
+ * are under the Settings stack at tap time, so the visible swatch
+ * carries the emphasis. State, check and ring are correct on
+ * frame zero; only the settle is animated, and it never blocks
+ * the next tap.
  *
  * Perf: one gradient per swatch (the old live mini-mock mounted
  * ~10 views and 3 gradients per option), memoized options, and
@@ -131,6 +140,53 @@ const ThemeSwatch = memo(function ThemeSwatch({
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Settle progress for the newly selected swatch: 1 = settled.
+  // Starts settled so opening Settings never replays the emphasis;
+  // only a false -> true selection change animates it.
+  const settle = useRef(new Animated.Value(1)).current;
+  const wasSelected = useRef(selected);
+  // Layout effect: reset/start before paint, so the check never
+  // flashes fully settled for one frame before the fade.
+  useLayoutEffect(() => {
+    const becameSelected = selected && !wasSelected.current;
+    wasSelected.current = selected;
+    if (!selected) {
+      settle.stopAnimation();
+      settle.setValue(1);
+      return;
+    }
+    if (!becameSelected) return;
+    // theme is already the destination theme (state swaps first),
+    // so its id/motion carry the destination voice.
+    const spec = resolveThemeTransition(theme.id, theme.motion, {
+      reducedMotion: reduced,
+      lowEnd,
+    });
+    if (spec.swatchEmphasis === "none") {
+      settle.setValue(1);
+      return;
+    }
+    settle.stopAnimation();
+    settle.setValue(0);
+    const animation = Animated.timing(settle, {
+      toValue: 1,
+      duration: spec.durationMs,
+      easing: Easing.bezier(spec.curve[0], spec.curve[1], spec.curve[2], spec.curve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // theme/reduced/lowEnd are read at selection time on purpose:
+    // later token churn must not replay the settle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, settle]);
+  const spec = resolveThemeTransition(theme.id, theme.motion, {
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const scaleEmphasis = spec.swatchEmphasis === "scale";
   return (
     <Pressable
       onPress={onPress}
@@ -139,12 +195,24 @@ const ThemeSwatch = memo(function ThemeSwatch({
       accessibilityLabel={[label, description].join(". ")}
       style={styles.swatchWrap}
     >
-      <View
+      <Animated.View
         style={[
           styles.swatch,
           selected
             ? { borderWidth: 2, borderColor: theme.colors.onSurface }
             : { borderWidth: 2, borderColor: "transparent" },
+          scaleEmphasis
+            ? {
+                transform: [
+                  {
+                    scale: settle.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.96, 1],
+                    }),
+                  },
+                ],
+              }
+            : null,
         ]}
       >
         <LinearGradient
@@ -155,11 +223,28 @@ const ThemeSwatch = memo(function ThemeSwatch({
           pointerEvents="none"
         />
         {selected ? (
-          <View style={styles.check}>
+          <Animated.View
+            style={[
+              styles.check,
+              {
+                opacity: settle,
+                transform: scaleEmphasis
+                  ? [
+                      {
+                        scale: settle.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.6, 1],
+                        }),
+                      },
+                    ]
+                  : [],
+              },
+            ]}
+          >
             <Icon name="check" size={16} color={CHECK_COLOR} />
-          </View>
+          </Animated.View>
         ) : null}
-      </View>
+      </Animated.View>
       <Text
         style={[
           styles.label,

@@ -39,6 +39,7 @@ import {
   startOrResumeTimer,
 } from "../../services/planning-service";
 import type { PerformanceData } from "../../services/performance-service";
+import { claimCelebrationOnce } from "../../celebration-logic";
 import { FeedbackPulse } from "../../motion";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
@@ -125,6 +126,14 @@ function GoalRing({
   );
 }
 
+/**
+ * Pilot C B: the day-close gesture is 1x/day across surfaces. The
+ * Home strip and the Progresso card can both be mounted (tabs stay
+ * alive) and race the persisted marker; the first to claim plays
+ * the 450ms close, the other renders the static seal/text.
+ */
+const dailyGoalCelebrationClaims = new Set<string>();
+
 export function DailyGoalCard({
   performance,
   editable = false,
@@ -161,7 +170,8 @@ export function DailyGoalCard({
           met: progress.met,
           todayKey: performance.todayKey,
           lastCelebratedKey: celebrated,
-        })
+        }) &&
+        claimCelebrationOnce(dailyGoalCelebrationClaims, `daily-goal:${performance.todayKey}`)
       ) {
         setCelebrating(true);
         void markDailyGoalCelebrated(performance.todayKey).catch(() => undefined);
@@ -216,8 +226,18 @@ export function DailyGoalCard({
         }}
         accessibilityLabel={stripLabel}
       >
-        {/* Sessão viva meso layer: today ring, fixed on Home. */}
-        <GoalRing fraction={progress.fraction} label={stripLabel} size={56} />
+        {/* Sessão viva meso layer: today ring, fixed on Home.
+            Pilot C B: the strip now plays the same 1x/day 450ms
+            day-close as the Progresso card (it used to return
+            before celebrating, so the ring was just born full).
+            Reduced motion: fade + the full ring/"Meta batida" text. */}
+        {celebrating && progress.met ? (
+          <FeedbackPulse signal="day-close" signalKey={performance.todayKey}>
+            <GoalRing fraction={progress.fraction} label={stripLabel} size={56} />
+          </FeedbackPulse>
+        ) : (
+          <GoalRing fraction={progress.fraction} label={stripLabel} size={56} />
+        )}
         <View style={{ flex: 1, minWidth: 0, gap: theme.spacing.xs }}>
           <Text
             style={{
@@ -310,7 +330,9 @@ export function DailyGoalCard({
         ].join(" \u00b7 ")}
       </Text>
       {celebrating && progress.met ? (
-        <FeedbackPulse signal="correct" signalKey={performance.todayKey}>
+        // Pilot C B N2: closing the day is 450ms once, above a
+        // single correct answer (300ms) and below the ceiling.
+        <FeedbackPulse signal="day-close" signalKey={performance.todayKey}>
           <View style={styles.chips}>
             <Chip
               label={t("refinement2c.dailyGoalCelebration")}

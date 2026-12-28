@@ -10,6 +10,7 @@
  * per-card overflow. Scheduling logic unchanged; backs stay
  * hidden until reveal.
  */
+import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
@@ -74,7 +75,7 @@ import { useTheme, useTypography } from "../../theme-context";
 import { AppButton, type ButtonVariant } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
-import { EmptyState } from "../empty-state";
+import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
 import type { IconName } from "../icon";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
@@ -292,6 +293,7 @@ export function FlashcardsSection({
   initialSubjectId = null,
 }: FlashcardsSectionProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const styles = useLearningStyles();
   const theme = useTheme();
   const typography = useTypography();
@@ -1056,7 +1058,22 @@ export function FlashcardsSection({
               onPress={() => void startReview()}
             />
           ) : data.flashcards.length > 0 ? (
-            <Notice tone="success" icon="check-circle" text={t("practice.reviewNoneDue")} />
+            // Useful empty state (Piloto C B): cards exist, none
+            // due — invite to practice instead of a dead-end
+            // notice. First use (no cards) never shows this.
+            <EmptyState
+              illustration={EMPTY_STATE_ART.flashcards}
+              title={t("emptyStates.flashcardsTitle")}
+              body={t("emptyStates.flashcardsBody")}
+              actionLabel={t("emptyStates.practiceDailyAction")}
+              actionIcon="play"
+              onAction={() =>
+                router.navigate({
+                  pathname: "/practice",
+                  params: { section: "daily", nonce: String(Date.now()) },
+                })
+              }
+            />
           ) : null}
 
           {/* Creation redesign: hero + presets + quick capture +

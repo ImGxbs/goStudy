@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { matchSupportDiagram, SUPPORT_DIAGRAM_META } from "./diagrams-logic";
 
 /**
- * Piloto A support diagrams: conservative matcher (keyword +
+ * Pilotos A+B support diagrams: conservative matcher (keyword +
  * subject), bundled-asset budgets, and the assets.json provenance
  * record validated against tools/assets.schema.json's contract
  * (required fields, patterns, hash/bytes of the real files).
@@ -73,6 +73,67 @@ describe("matchSupportDiagram — positives", () => {
     ).toBe("funcao-quadratica");
   });
 
+  it("matches plant cell by plant markers + subject (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt:
+          "Na célula vegetal, os cloroplastos realizam fotossíntese e a parede celular dá sustentação. Qual organela produz energia?",
+        subjectName: "Biologia",
+      }),
+    ).toBe("celula-vegetal");
+    expect(
+      matchSupportDiagram({
+        prompt: "Qual é a função do vacúolo central na célula?",
+        subjectName: "Ciências",
+      }),
+    ).toBe("celula-vegetal");
+  });
+
+  it("matches vector sum/decomposition in physics and math (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule a soma de vetores e o módulo do vetor resultante.",
+        subjectName: "Física",
+      }),
+    ).toBe("vetores");
+    expect(
+      matchSupportDiagram({
+        prompt: "Faça a decomposição de força e ache as componentes do vetor.",
+        subjectName: "Matemática",
+      }),
+    ).toBe("vetores");
+  });
+
+  it("matches pH scale with acid/base context (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Na escala de pH, uma solução com pH 3 é ácida ou básica?",
+        subjectName: "Química",
+      }),
+    ).toBe("escala-ph");
+    expect(
+      matchSupportDiagram({
+        prompt: "O pH do sangue é aproximadamente 7,4, próximo do neutro.",
+        subjectName: "Ciências",
+      }),
+    ).toBe("escala-ph");
+  });
+
+  it("matches trig cycle by quadrants/notable angles (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "No ciclo trigonométrico, qual é o sinal do seno no segundo quadrante?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("ciclo-trigonometrico");
+    expect(
+      matchSupportDiagram({
+        prompt: "Quais são o seno e o cosseno de 30 graus, ângulos notáveis?",
+        subjectName: "Matemática",
+      }),
+    ).toBe("ciclo-trigonometrico");
+  });
+
   it("uses exam area as subject fallback", () => {
     expect(
       matchSupportDiagram({
@@ -85,11 +146,77 @@ describe("matchSupportDiagram — positives", () => {
 
 describe("matchSupportDiagram — negatives (conservative)", () => {
   it("never gives the animal-cell diagram to a plant-cell question", () => {
+    // Now the plant diagram (Piloto B), never the animal one.
     expect(
       matchSupportDiagram({
         prompt:
           "Na célula vegetal, os cloroplastos realizam fotossíntese e a parede celular dá sustentação. Qual organela produz energia?",
         subjectName: "Biologia",
+      }),
+    ).toBe("celula-vegetal");
+  });
+
+  it("gives no cell diagram for generic cell, fotossíntese alone, or animal x vegetal comparison", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "A fotossíntese sustenta quase toda a vida na Terra. Explique.",
+        subjectName: "Biologia",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "Compare a célula animal com a célula vegetal e seus cloroplastos.",
+        subjectName: "Biologia",
+      }),
+    ).toBeNull();
+  });
+
+  it("excludes biological/programming vetor and lone vetor (Piloto B)", () => {
+    for (const prompt of [
+      "O mosquito é vetor da dengue, doença transmitida ao hospedeiro.",
+      "Em programação, um vetor guarda valores; some os elementos do código.",
+      "O que é um vetor?",
+    ]) {
+      expect(matchSupportDiagram({ prompt }), prompt).toBeNull();
+    }
+  });
+
+  it("ignores acid/base without pH and lone pH mention (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "O ácido clorídrico reage com uma base formando sal e água.",
+        subjectName: "Química",
+      }),
+    ).toBeNull();
+    expect(matchSupportDiagram({ prompt: "Mencione o pH.", subjectName: "Química" })).toBeNull();
+  });
+
+  it("ignores seno alone and right-triangle trig (Piloto B)", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Calcule o seno do ângulo no triângulo retângulo.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "No triângulo retângulo, seno e cosseno relacionam catetos e hipotenusa.",
+        subjectName: "Matemática",
+      }),
+    ).toBeNull();
+  });
+
+  it("blocks Piloto B diagrams under the wrong subject", () => {
+    expect(
+      matchSupportDiagram({
+        prompt: "Na escala de pH, pH 3 é ácido.",
+        subjectName: "História",
+      }),
+    ).toBeNull();
+    expect(
+      matchSupportDiagram({
+        prompt: "No ciclo trigonométrico, seno e cosseno no primeiro quadrante.",
+        subjectName: "Física",
       }),
     ).toBeNull();
   });

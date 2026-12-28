@@ -773,6 +773,7 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
                   value={entry.accuracy ?? 0}
                   accessibilityLabel={barLabel}
                   color={theme.colors.warning}
+                  seenKey={["weak", "subject", entry.subjectId].join(":")}
                 />
               </View>
             );

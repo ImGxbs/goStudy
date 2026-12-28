@@ -1,0 +1,25 @@
+WEBVTT - Função quadrática: o que cada coeficiente faz? (goStudy, piloto B)
+
+00:02.700 --> 00:04.500
+A parábola vem de f(x) = a·x² + b·x + c.
+
+00:04.500 --> 00:07.400
+a manda na abertura: maior |a|, mais estreita.
+
+00:07.400 --> 00:10.300
+a menor: a parábola abre mais.
+
+00:10.300 --> 00:13.500
+a negativo: a concavidade vira para baixo.
+
+00:13.500 --> 00:20.500
+b desloca o vértice para o lado e também muda a altura dele.
+
+00:20.500 --> 00:27.000
+c é o cruzamento com o eixo y: f(0) = c.
+
+00:27.000 --> 00:30.500
+Exemplo: f(x) = x² - 2x + 1, vértice em (1, 0).
+
+00:30.500 --> 00:33.900
+Resumo: a → abertura e concavidade. b → posição do vértice. c → cruza o eixo y em f(0) = c.

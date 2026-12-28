@@ -23,6 +23,7 @@ import { isAnnulledQuestion, type Attempt, type Question } from "@study-platform
 import { formatPercent } from "@study-platform/i18n";
 import { goStudyBrand } from "@study-platform/theme";
 
+import { resultCelebration } from "../../celebration-logic";
 import { catalogName } from "../../catalog/catalog-logic";
 import { institutionForTrack } from "../../catalog/vestibulinho-logic";
 import { VestibulinhoCard, vestibulinhoFormatLine } from "../catalog/vestibulinho-card";
@@ -93,6 +94,7 @@ import {
   useLearningStyles,
 } from "../learning/shared";
 import { ListRow } from "../list-row";
+import { CascadeEntrance } from "../../motion";
 import { ProgressBar } from "../progress-bar";
 import {
   CalibrationFeedback,
@@ -218,6 +220,12 @@ interface SessionResult {
   partial: boolean;
   targetCount: number;
   streak: number | null;
+  /**
+   * Pilot C B: daily questions were already closed earlier today,
+   * so this result is a repeat close (static streak text, no second
+   * day-close gesture). False = first close today (450ms gesture).
+   */
+  dailyAlreadyDone?: boolean;
 }
 
 interface PracticeModesProps {
@@ -1633,6 +1641,7 @@ function SessionView({
       /* non-exam result still shows what was recorded locally */
     }
     let streak: number | null = null;
+    let dailyAlreadyDone = false;
     if (session.mode === "daily" && session.dateKey) {
       const correct = session.questions.filter(
         (q) => finalAttempts[q.id]?.isCorrect === true,
@@ -1644,6 +1653,7 @@ function SessionView({
           correct,
         });
         streak = completed.streak;
+        dailyAlreadyDone = completed.alreadyDone;
       } catch {
         streak = null;
       }
@@ -1693,6 +1703,7 @@ function SessionView({
       partial: session.partial,
       targetCount: session.targetCount,
       streak,
+      dailyAlreadyDone,
     });
   }, [onFinish, repairSessions, repairedIds, selection.predictedCorrect, session, t]);
 
@@ -2156,7 +2167,12 @@ function SessionView({
             ) : null}
             {immediate && essayRevealed && !attempt ? (
               <View style={styles.actions}>
-                <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
+                <CascadeEntrance step={0} onceKey={["essay-explanation", question.id].join("-")}>
+                  <AnswerKeyView
+                    question={question}
+                    subjectName={subjectName(question.subjectId)}
+                  />
+                </CascadeEntrance>
                 <Notice
                   tone="primary"
                   icon="information-outline"
@@ -2237,17 +2253,25 @@ function SessionView({
         />
       ) : null}
       {showFeedback && attempt ? (
-        <Card>
-          {question.type !== "essay" ? (
-            <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
-          ) : null}
-          <TutorPanel
-            question={question}
-            attempt={attempt}
-            subjectName={subjectName(question.subjectId)}
-            topicName={topicName(question.topicId)}
-          />
-        </Card>
+        // Pilot B explanation cascade: the answer-key card arrives
+        // 120ms behind the option feedback, tutor 60ms behind it —
+        // the text the student must read no longer mounts dry.
+        // Support-diagram rendering inside AnswerKeyView is untouched.
+        <CascadeEntrance step={0} onceKey={["explanation", question.id].join("-")}>
+          <Card>
+            {question.type !== "essay" ? (
+              <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
+            ) : null}
+            <CascadeEntrance step={1} onceKey={["explanation-tutor", question.id].join("-")}>
+              <TutorPanel
+                question={question}
+                attempt={attempt}
+                subjectName={subjectName(question.subjectId)}
+                topicName={topicName(question.topicId)}
+              />
+            </CascadeEntrance>
+          </Card>
+        </CascadeEntrance>
       ) : null}
 
       {!immediate ? (
@@ -2445,6 +2469,27 @@ function ResultView({
       : summary.correct === summary.total
         ? t("sessionViva.milestonePerfect", { total: summary.total })
         : t("sessionViva.milestoneStrong", { correct: summary.correct, total: summary.total });
+  // Pilot C B proportional celebrations, one gesture on this
+  // surface (resultCelebration): a complete past exam celebrates
+  // finishing the booklet at 520ms whatever the grade (a high
+  // grade only adds its milestone wording to the same banner);
+  // a partial booklet gets no complete gesture, only the honest
+  // static notice below; closing the daily questions first time
+  // today is the 450ms day-close, a repeat stays static. This
+  // screen only exists after the result was recorded.
+  const celebration = resultCelebration({
+    pastExam: result.pastExam ? (result.pastExam.complete ? "complete" : "partial") : null,
+    milestone,
+    dailyFirstClose: result.mode === "daily" && result.streak !== null && !result.dailyAlreadyDone,
+  });
+  const celebrationText =
+    celebration?.reason === "exam-complete"
+      ? milestone
+        ? `${t("practice.pastExams.resultComplete")} ${milestoneText}`
+        : t("practice.pastExams.resultComplete")
+      : celebration?.reason === "daily-close"
+        ? t("practice.modes.dailyResultStreak", { count: result.streak ?? 0 })
+        : milestoneText;
   const reviewQuestions = (
     reviewWrongOnly
       ? result.questions.filter((question) => wrongIds.includes(question.id))
@@ -2532,18 +2577,16 @@ function ResultView({
         }
         badgeIcon={STREAK_ICON}
       />
-      {result.pastExam ? (
+      {result.pastExam && !result.pastExam.complete ? (
+        // Partial booklet: honest static text, no complete gesture.
+        // (Complete: the celebration banner below carries the text.)
         <Notice
-          tone={result.pastExam.complete ? "success" : "warning"}
-          icon={result.pastExam.complete ? "check-circle" : "alert-circle-outline"}
-          text={
-            result.pastExam.complete
-              ? t("practice.pastExams.resultComplete")
-              : t("practice.pastExams.resultPartial", {
-                  available: result.pastExam.available,
-                  expected: result.pastExam.expected ?? result.pastExam.available,
-                })
-          }
+          tone="warning"
+          icon="alert-circle-outline"
+          text={t("practice.pastExams.resultPartial", {
+            available: result.pastExam.available,
+            expected: result.pastExam.expected ?? result.pastExam.available,
+          })}
         />
       ) : null}
       {result.pastExam?.annulledNumbers && result.pastExam.annulledNumbers.length > 0 ? (
@@ -2566,7 +2609,11 @@ function ResultView({
           })}
         />
       ) : null}
-      {result.mode === "daily" && result.streak !== null ? (
+      {result.mode === "daily" &&
+      result.streak !== null &&
+      celebration?.reason !== "daily-close" ? (
+        // Static streak text when the day-close banner is not the
+        // gesture carrying it (repeat close, or milestone won).
         <Notice
           tone="success"
           icon={STREAK_ICON}
@@ -2632,10 +2679,17 @@ function ResultView({
           })}
         />
       ) : null}
-      {milestone ? (
+      {celebration ? (
         <MilestoneBanner
-          text={milestoneText}
-          signalKey={[result.mode, summary.correct, summary.total, result.streak ?? 0].join("-")}
+          text={celebrationText}
+          level={celebration.signal}
+          signalKey={[
+            result.mode,
+            celebration.reason,
+            summary.correct,
+            summary.total,
+            result.streak ?? 0,
+          ].join("-")}
         />
       ) : null}
       <PeakEndClosingCard

@@ -26,8 +26,8 @@ import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
 
+import { achievementGesture } from "../../celebration-logic";
 import { FeedbackPulse } from "../../motion";
-import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import {
@@ -47,7 +47,7 @@ import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
-import { EmptyState } from "../empty-state";
+import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
@@ -222,6 +222,14 @@ export function PerformanceSection({
 
   // Fresh-session nonce: a Train-5 tap always starts a new
   // restricted session, even if Praticar kept the old one mounted.
+  // No weak-point evidence yet: 1 tap generates evidence in
+  // Questões do dia instead of opening the empty ranking.
+  const practiceDaily = () =>
+    router.navigate({
+      pathname: "/practice",
+      params: { section: "daily", nonce: String(Date.now()) },
+    });
+
   const train5 = (subjectId: string, moduleId?: string) => {
     if (!subjectId) return;
     router.navigate({
@@ -396,9 +404,15 @@ export function PerformanceSection({
         />
         <Text style={local.cardMeta}>{t("performance.weakRankingHint", { days: periodDays })}</Text>
         {ranked.length === 0 ? (
-          <Card>
-            <Text style={styles.body}>{t("performance.weakRankingEmpty")}</Text>
-          </Card>
+          <EmptyState
+            illustration={EMPTY_STATE_ART.weakEvidence}
+            illustrationHeight={132}
+            title={t("performance.summaryWeakLowTitle")}
+            body={t("emptyStates.weakEvidenceBody")}
+            actionLabel={t("emptyStates.practiceDailyAction")}
+            actionIcon="play"
+            onAction={practiceDaily}
+          />
         ) : (
           ranked.map((group) => {
             const detail = [
@@ -433,6 +447,7 @@ export function PerformanceSection({
                               ? theme.colors.warning
                               : theme.colors.success
                         }
+                        seenKey={["weak", weakTab, group.key].join(":")}
                       />
                     ) : null}
                   </View>
@@ -638,6 +653,7 @@ export function PerformanceSection({
           <ProgressBar
             value={fraction}
             accessibilityLabel={[module.moduleName, detail].join(": ")}
+            seenKey={["module", module.moduleId].join(":")}
           />
         </View>
       );
@@ -912,6 +928,7 @@ export function PerformanceSection({
     period.weakModules.some((point) => point.lowEvidence);
   const coverage = moduleCoverage(data.moduleProgress);
   const unlocked = data.achievementStates.filter((state) => state.unlocked).length;
+  const unlockGesture = achievementGesture(data.newlyUnlocked);
   const next = nextAchievement(data.achievementStates);
   const improvingMeta =
     period.examTrend.finished > 0
@@ -937,17 +954,22 @@ export function PerformanceSection({
 
   return (
     <View style={local.stack}>
-      {data.newlyUnlocked.length > 0 ? (
-        // Pilot A: a rare unlock gets the rare motion — celebration
-        // token (520ms, 8%), medal pop delayed 60ms behind the card;
-        // reduced motion keeps the static medal seal + text.
-        <FeedbackPulse signal="celebration" signalKey={data.newlyUnlocked.join(",")}>
+      {unlockGesture ? (
+        // Pilot C B proportional celebrations: a common unlock is
+        // feedback (300ms) + medal at +60ms; only a "marco maior"
+        // (large/long target — never called rare, offline there is
+        // no population data) gets the celebration ceiling (520ms).
+        // Several unlocks together: one gesture at the highest
+        // level, every name stays as text. Reduced motion keeps
+        // the static medal seal + text; never re-celebrates
+        // (syncAchievements upstream).
+        <FeedbackPulse signal={unlockGesture.signal} signalKey={data.newlyUnlocked.join(",")}>
           <Card area={theme.areas.ai} decorativeIcon="medal-outline">
             <FeedbackPulse
               signal="pop"
               signalKey={data.newlyUnlocked.join(",")}
               haptic={false}
-              delayMs={ANSWER_CHOREOGRAPHY.achievementMedalDelayMs}
+              delayMs={unlockGesture.medalDelayMs}
             >
               <GlassIconTile area={theme.areas.ai} icon="medal-outline" />
             </FeedbackPulse>
@@ -958,6 +980,9 @@ export function PerformanceSection({
                     count: data.newlyUnlocked.length,
                   })}
             </Text>
+            {unlockGesture.level === "major" ? (
+              <Text style={local.heroBody}>{t("performance.achievementMajor")}</Text>
+            ) : null}
             <Text style={local.heroBody}>
               {data.newlyUnlocked.map((id) => t(ACHIEVEMENT_KEYS[id])).join(" · ")}
             </Text>
@@ -1039,6 +1064,7 @@ export function PerformanceSection({
               percent: percent(weak.accuracy),
             })}
             color={theme.colors.error}
+            seenKey={["weak", weak.kind, weak.key].join(":")}
           />
           <View style={local.actionsRow}>
             <AppButton
@@ -1059,22 +1085,32 @@ export function PerformanceSection({
           </View>
         </Card>
       ) : period.overall.accuracy !== null ? (
-        <Card onPress={() => setDestination("weak")}>
-          <Text style={local.eyebrow}>{t("performance.summaryWeakEyebrow")}</Text>
-          <View style={local.rowBetween}>
-            <Text style={[local.cardTitle, { flexShrink: 1 }]}>
-              {hasLowEvidenceWeak
-                ? t("performance.summaryWeakLowTitle")
-                : t("performance.summaryWeakNoneTitle")}
-            </Text>
-            <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
-          </View>
-          <Text style={local.cardMeta}>
-            {hasLowEvidenceWeak
-              ? t("performance.summaryWeakLowBody")
-              : t("performance.summaryWeakNoneBody")}
-          </Text>
-        </Card>
+        hasLowEvidenceWeak ? (
+          // No evidence: illustrated invite to generate it by
+          // practicing, not a tap into the empty ranking. With
+          // evidence and no weak point (below) the ranking is
+          // real, so that card keeps opening it.
+          <EmptyState
+            illustration={EMPTY_STATE_ART.weakEvidence}
+            illustrationHeight={132}
+            title={t("performance.summaryWeakLowTitle")}
+            body={t("emptyStates.weakEvidenceBody")}
+            actionLabel={t("emptyStates.practiceDailyAction")}
+            actionIcon="play"
+            onAction={practiceDaily}
+          />
+        ) : (
+          <Card onPress={() => setDestination("weak")}>
+            <Text style={local.eyebrow}>{t("performance.summaryWeakEyebrow")}</Text>
+            <View style={local.rowBetween}>
+              <Text style={[local.cardTitle, { flexShrink: 1 }]}>
+                {t("performance.summaryWeakNoneTitle")}
+              </Text>
+              <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
+            </View>
+            <Text style={local.cardMeta}>{t("performance.summaryWeakNoneBody")}</Text>
+          </Card>
+        )
       ) : null}
 
       <CardRow>

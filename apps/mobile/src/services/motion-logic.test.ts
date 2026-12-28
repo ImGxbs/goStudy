@@ -3,10 +3,16 @@ import { describe, expect, it } from "vitest";
 import { themes } from "@study-platform/theme";
 
 import {
+  bezierTimeForProgress,
   effectiveDurationMs,
   effectiveEntranceOffset,
   effectivePressScale,
+  parseMotionSeen,
+  pruneMotionSeen,
+  resolveCascadeEntrance,
+  resolveFlipMotion,
   sectionTransitionDirection,
+  seenValueDecision,
   sharedAxisDirection,
   shouldSuppressEntranceCascade,
   animationFrames,
@@ -188,8 +194,14 @@ describe("motion intent tokens (theory item 10)", () => {
     for (const theme of themes) {
       expect(motionFrequencyViolations(theme.motion)).toEqual([]);
       expect(theme.motion.intent.celebration.frequency).toBe("rare");
-      expect(theme.motion.intent.celebration.maxScaleDeviation).toBeGreaterThan(
+      // Pilot C B: Minimalist celebrates flat (celebration 3% =
+      // press deviation, still above its 2% feedback); every other
+      // theme keeps the expressive ceiling above press.
+      expect(theme.motion.intent.celebration.maxScaleDeviation).toBeGreaterThanOrEqual(
         theme.motion.intent.press.maxScaleDeviation,
+      );
+      expect(theme.motion.intent.celebration.maxScaleDeviation).toBeGreaterThan(
+        theme.motion.intent.feedback.maxScaleDeviation,
       );
     }
   });
@@ -260,6 +272,117 @@ describe("motion intent tokens (theory item 10)", () => {
       expect(lowEnd.enterMs).toBe(200);
       expect(lowEnd.riseDp).toBe(56);
     }
+  });
+
+  it("flip resolves one continuous curve per theme (Pilot B)", () => {
+    const byId = new Map(themes.map((theme) => [theme.id, theme]));
+    const gostudy = resolveFlipMotion(byId.get("initial-dark")!.motion, { reducedMotion: false });
+    expect(gostudy).toMatchObject({ durationMs: 320, dipScale: 0.985, crossfade: false });
+    expect(gostudy.curve).toEqual([0.5, 0, 0.3, 1]);
+    expect(
+      resolveFlipMotion(byId.get("liquid-glass")!.motion, { reducedMotion: false }).curve,
+    ).toEqual([0.45, 0.05, 0.25, 1]);
+    expect(
+      resolveFlipMotion(byId.get("material-dark")!.motion, { reducedMotion: false }).curve,
+    ).toEqual([0.4, 0, 0.2, 1]);
+    for (const theme of themes) {
+      expect(theme.motion.intent.flip.curve).toBe("flip");
+      expect(theme.motion.intent.flip.durationMs).toBe(320);
+      const reduced = resolveFlipMotion(theme.motion, { reducedMotion: true });
+      expect(reduced).toMatchObject({ durationMs: 80, dipScale: 1, crossfade: true });
+      // Low-end keeps the rotation, shorter and without the dip.
+      const lowEnd = resolveFlipMotion(theme.motion, { reducedMotion: false, lowEnd: true });
+      expect(lowEnd).toMatchObject({ durationMs: 240, dipScale: 1, crossfade: false });
+    }
+  });
+
+  it("bezier time-for-progress finds the profile crossing", () => {
+    // Symmetric curve crosses half progress at half time.
+    expect(bezierTimeForProgress([0.42, 0, 0.58, 1], 0.5)).toBeCloseTo(0.5, 3);
+    expect(bezierTimeForProgress([0.5, 0, 0.3, 1], 0)).toBe(0);
+    expect(bezierTimeForProgress([0.5, 0, 0.3, 1], 1)).toBe(1);
+    // Flip curve: profile (0.5) is crossed before the midpoint in
+    // time, so the back is already showing by ~half the turn —
+    // no edge-on hesitation.
+    const crossing = bezierTimeForProgress([0.5, 0, 0.3, 1], 0.5);
+    expect(crossing).toBeGreaterThan(0.3);
+    expect(crossing).toBeLessThan(0.5);
+    // Monotonic in target.
+    expect(bezierTimeForProgress([0.5, 0, 0.3, 1], 0.25)).toBeLessThan(crossing);
+    expect(bezierTimeForProgress([0.5, 0, 0.3, 1], 0.75)).toBeGreaterThan(crossing);
+  });
+
+  it("explanation cascade resolves per theme/reduced/low-end (Pilot B)", () => {
+    const byId = new Map(themes.map((theme) => [theme.id, theme]));
+    const gostudy = byId.get("initial-dark")!;
+    expect(
+      resolveCascadeEntrance(gostudy.motion, gostudy.id, { reducedMotion: false, step: 0 }),
+    ).toMatchObject({ delayMs: 120, durationMs: 240, riseDp: 12 });
+    expect(
+      resolveCascadeEntrance(gostudy.motion, gostudy.id, { reducedMotion: false, step: 1 }).delayMs,
+    ).toBe(180);
+    const glass = byId.get("liquid-glass")!;
+    expect(
+      resolveCascadeEntrance(glass.motion, glass.id, { reducedMotion: false, step: 0 }).curve,
+    ).toEqual([0.32, 0.72, 0, 1]);
+    const material = byId.get("material-dark")!;
+    expect(
+      resolveCascadeEntrance(material.motion, material.id, { reducedMotion: false, step: 0 }).curve,
+    ).toEqual(material.motion.curve.decelerate);
+    for (const theme of themes) {
+      expect(
+        resolveCascadeEntrance(theme.motion, theme.id, { reducedMotion: true, step: 1 }),
+      ).toMatchObject({ delayMs: 0, durationMs: 80, riseDp: 0 });
+      const lowEnd = resolveCascadeEntrance(theme.motion, theme.id, {
+        reducedMotion: false,
+        lowEnd: true,
+        step: 1,
+      });
+      expect(lowEnd).toMatchObject({ delayMs: 120, durationMs: 180, riseDp: 4 });
+    }
+  });
+
+  it("seen-value decision animates only real increases, once (Pilot B)", () => {
+    const base = { reducedMotion: false, longMs: 500 };
+    expect(seenValueDecision(0.38, 0.5, base)).toEqual({ animateFrom: 0.38, durationMs: 500 });
+    expect(seenValueDecision(0.38, 0.5, { ...base, lowEnd: true }).durationMs).toBe(300);
+    // First sight, no change, decrease, reduced: settled.
+    expect(seenValueDecision(null, 0.5, base).animateFrom).toBeNull();
+    expect(seenValueDecision(0.5, 0.5, base).animateFrom).toBeNull();
+    expect(seenValueDecision(0.58, 0.42, base).animateFrom).toBeNull();
+    expect(seenValueDecision(0.38, 0.5, { ...base, reducedMotion: true }).animateFrom).toBeNull();
+    // Sub-half-point noise does not animate.
+    expect(seenValueDecision(0.5, 0.503, base).animateFrom).toBeNull();
+  });
+
+  it("motion-seen state parses defensively and prunes (Pilot B)", () => {
+    expect(parseMotionSeen(null)).toEqual({ values: {}, litDays: [], litSteps: {} });
+    expect(parseMotionSeen("not json")).toEqual({ values: {}, litDays: [], litSteps: {} });
+    const parsed = parseMotionSeen(
+      JSON.stringify({
+        values: { "module:a": 0.5, bad: "x", over: 2 },
+        litDays: ["2026-12-27", "nope", 3],
+        litSteps: { "2026-12-27": ["lesson", 4], bad: ["daily"] },
+      }),
+    );
+    expect(parsed.values).toEqual({ "module:a": 0.5, over: 1 });
+    expect(parsed.litDays).toEqual(["2026-12-27"]);
+    expect(parsed.litSteps).toEqual({ "2026-12-27": ["lesson"] });
+    const many = {
+      values: Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`k${i}`, 0.5])),
+      litDays: Array.from({ length: 20 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`),
+      litSteps: Object.fromEntries(
+        Array.from({ length: 20 }, (_, i) => [
+          `2026-12-${String(i + 1).padStart(2, "0")}`,
+          ["lesson"],
+        ]),
+      ),
+    };
+    const pruned = pruneMotionSeen(many);
+    expect(Object.keys(pruned.values)).toHaveLength(200);
+    expect(pruned.litDays).toHaveLength(14);
+    expect(Object.keys(pruned.litSteps)).toHaveLength(14);
+    expect(pruned.litDays[13]).toBe("2026-12-20");
   });
 
   it("haptic palette maps legacy names; error retires to warning", () => {

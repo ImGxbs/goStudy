@@ -1,18 +1,24 @@
-import { useEffect, useRef, memo } from "react";
+import { memo } from "react";
 import { Animated, StyleSheet, View, type ColorValue } from "react-native";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
 
-import { resolveMotion } from "../motion-logic";
-import { useReducedMotion } from "../motion";
-import { useLowEndMode, useTheme } from "../theme-context";
+import { useSeenBarValue } from "../motion-seen";
+import { useTheme } from "../theme-context";
 
 interface ProgressBarProps {
   /** 0..1, clamped. */
   value: number;
   accessibilityLabel: string;
   color?: ColorValue;
+  /**
+   * Stable identity for Pilot B "animate from last seen": with a
+   * key, a real increase since the last visit animates from the
+   * persisted last-seen value once (device-local, never
+   * exported); without one the bar renders settled on mount.
+   */
+  seenKey?: string | undefined;
 }
 
 /**
@@ -21,39 +27,21 @@ interface ProgressBarProps {
  * (#FF2D96 -> #913CFF) unless a caller color wins (white on a
  * vivid hero, area accent on neutral cards). The fill springs
  * to its new value with native-driver transforms only, sampled
- * at the panel refresh rate; no mount animation, no glow head
- * (its animated elevation shadow was a per-frame raster cost),
- * no layout state. Reduced motion / low-end: short timing.
+ * at the panel refresh rate; no glow head (its animated
+ * elevation shadow was a per-frame raster cost), no layout
+ * state. Reduced motion / low-end: short timing. Pilot B: with
+ * a seenKey, an increase since the last visit animates from
+ * the last-seen value on mount, once (useSeenBarValue).
  */
 export const ProgressBar = memo(function ProgressBar({
   value,
   accessibilityLabel,
   color,
+  seenKey,
 }: ProgressBarProps) {
   const theme = useTheme();
-  const reducedMotion = useReducedMotion();
-  const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
   const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
-  const animated = useRef(new Animated.Value(clamped)).current;
-  const settled = useRef(clamped);
-  useEffect(() => {
-    if (settled.current === clamped) return;
-    settled.current = clamped;
-    const animation = reduced
-      ? Animated.timing(animated, {
-          toValue: clamped,
-          duration: resolveMotion(theme.motion, "card", { reducedMotion: reduced }).durationMs,
-          useNativeDriver: true,
-        })
-      : Animated.spring(animated, {
-          toValue: clamped,
-          ...resolveMotion(theme.motion, "card", { reducedMotion: reduced }).spring,
-          useNativeDriver: true,
-        });
-    animation.start();
-    return () => animation.stop();
-  }, [animated, clamped, reduced, theme]);
+  const animated = useSeenBarValue(seenKey, value);
   return (
     <View
       accessibilityRole="progressbar"

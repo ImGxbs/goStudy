@@ -8,6 +8,7 @@
  * download never uses mobile data. No question content or answers
  * are ever rendered here.
  */
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
@@ -28,6 +29,7 @@ import { logBestEffortFailure } from "../../services/diagnostics-service";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
+import { EMPTY_STATE_ART, EmptyStateIllustration } from "../empty-state";
 import { ProgressBar } from "../progress-bar";
 import { SectionHeader } from "../section-header";
 import { ContentPackCard } from "./content-pack-card";
@@ -48,6 +50,7 @@ export function OfflinePackCard({
   headless?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const theme = useTheme();
   const typography = useTypography();
   const [snapshot, setSnapshot] = useState<OfflinePackSnapshot | null>(null);
@@ -112,6 +115,16 @@ export function OfflinePackCard({
                   : "offlinePack.statusPendingWifi";
   const remaining = Math.max(0, snapshot.target - snapshot.usableCount);
   const canDownload = snapshot.hasGoal && remaining > 0 && !snapshot.running;
+  // "Offline em dia" (Piloto C B) only for the real ready state:
+  // target met, nothing left. Exhausted (no new questions for
+  // this goal) and capped (storage limit) are not "em dia" and
+  // keep their own honest status copy, without the art/CTA.
+  const offlineReady =
+    snapshot.hasGoal &&
+    snapshot.status === "ready" &&
+    remaining === 0 &&
+    !snapshot.running &&
+    !snapshot.paused;
 
   const runAction = (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -200,6 +213,14 @@ export function OfflinePackCard({
         subtitle={compact ? undefined : t("offlinePack.subtitle")}
       />
       <View style={styles.group}>
+        {offlineReady ? (
+          <>
+            <EmptyStateIllustration id={EMPTY_STATE_ART.offline} height={compact ? 96 : 120} />
+            <Text style={styles.strong} accessibilityRole="header">
+              {t("emptyStates.offlineTitle")}
+            </Text>
+          </>
+        ) : null}
         <Text style={styles.strong} accessibilityLiveRegion="polite">
           {t("offlinePack.count", { usable: snapshot.usableCount, target: snapshot.target })}
         </Text>
@@ -211,7 +232,12 @@ export function OfflinePackCard({
           })}
         />
         <Text style={styles.body} accessibilityLiveRegion="polite">
-          {t(statusKey)}
+          {offlineReady
+            ? t("emptyStates.offlineBody", {
+                usable: snapshot.usableCount,
+                target: snapshot.target,
+              })
+            : t(statusKey)}
         </Text>
         <Text style={styles.body}>
           {t("offlinePack.packCount", {
@@ -240,6 +266,21 @@ export function OfflinePackCard({
           </Text>
         ) : null}
         <View style={styles.actions}>
+          {offlineReady ? (
+            <View style={styles.action}>
+              <AppButton
+                label={t("emptyStates.offlineAction")}
+                icon={PLAY_ICON}
+                variant="primary"
+                onPress={() =>
+                  router.navigate({
+                    pathname: "/practice",
+                    params: { section: "daily", nonce: String(Date.now()) },
+                  })
+                }
+              />
+            </View>
+          ) : null}
           {snapshot.running ? (
             <View style={styles.action}>
               <AppButton

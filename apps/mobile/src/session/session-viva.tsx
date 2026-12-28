@@ -474,11 +474,22 @@ export function DelayedSkeleton({ rows = 3 }: { rows?: number }) {
 /* Milestone celebration --------------------------------------------- */
 
 /**
- * Contained, skippable celebration for milestones/records only
- * (see isMilestoneSession): one banner with a drawn check, a pop
- * and a dismiss target — no confetti, nothing blocking the result.
+ * Contained, skippable celebration banner (Pilot C B): one banner
+ * with a drawn check and a dismiss target — no confetti, nothing
+ * blocking the result or navigation. `level` is the proportional
+ * gesture: "celebration" (520ms ceiling: milestone, complete
+ * booklet, marco maior) or "day-close" (450ms: daily questions
+ * closed). Reduced motion: fade + static check seal + text.
  */
-export function MilestoneBanner({ text, signalKey }: { text: string; signalKey: string }) {
+export function MilestoneBanner({
+  text,
+  signalKey,
+  level = "celebration",
+}: {
+  text: string;
+  signalKey: string;
+  level?: "celebration" | "day-close";
+}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
@@ -486,8 +497,9 @@ export function MilestoneBanner({ text, signalKey }: { text: string; signalKey: 
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) return null;
   return (
-    <FeedbackPulse signal="celebration" signalKey={signalKey}>
+    <FeedbackPulse signal={level} signalKey={signalKey}>
       <View
+        testID="celebration-banner"
         style={{
           flexDirection: "row",
           alignItems: "center",

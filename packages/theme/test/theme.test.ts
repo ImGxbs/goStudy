@@ -273,6 +273,21 @@ describe("theme tokens", () => {
     expect(material.spring[material.intent.press.spring]).toEqual(material.scheme.spatialFast);
   });
 
+  it("flip curve per theme voice (Pilot B)", () => {
+    expect(initialDarkTheme.motion.curve.flip).toEqual([0.5, 0, 0.3, 1]);
+    expect(initialDarkTheme.motion.intent.flip).toMatchObject({
+      durationMs: 320,
+      curve: "flip",
+      reducedVariant: "crossfade",
+    });
+    for (const theme of [liquidGlassTheme, liquidGlassLightTheme]) {
+      expect(theme.motion.curve.flip).toEqual([0.45, 0.05, 0.25, 1]);
+      expect(theme.motion.intent.flip.curve).toBe("flip");
+    }
+    expect(getTheme("material-dark").motion.curve.flip).toEqual([0.4, 0, 0.2, 1]);
+    expect(getTheme("material-light").motion.curve.flip).toEqual([0.4, 0, 0.2, 1]);
+  });
+
   it("getTheme falls back to the default theme", () => {
     expect(getTheme("does-not-exist")).toBe(DEFAULT_THEME);
     expect(getTheme(initialDarkTheme.id)).toBe(initialDarkTheme);
@@ -318,8 +333,14 @@ describe("Stage 10 themes", () => {
       // byte-identical across themes; only color/type/shape/effects vary.
       expect(theme.spacing).toEqual(initialDarkTheme.spacing);
       // Material and Liquid Glass carry their own motion voice
-      // (Pilot A); every other theme keeps the shared motion.
-      if (!theme.id.startsWith("material-") && !theme.id.startsWith("liquid-glass")) {
+      // (Pilot A), Minimalist calms celebration/feedback (Pilot C
+      // B: flat celebrates flat); every other theme keeps the
+      // shared motion.
+      if (
+        !theme.id.startsWith("material-") &&
+        !theme.id.startsWith("liquid-glass") &&
+        !theme.id.startsWith("minimalist-")
+      ) {
         expect(theme.motion).toEqual(initialDarkTheme.motion);
       }
       expect(theme.subjectPalette.length).toBeGreaterThanOrEqual(6);

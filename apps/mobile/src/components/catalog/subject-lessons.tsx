@@ -496,6 +496,7 @@ export function SubjectLessons({
               total: progress.lessonsTotal,
             })}
             color={theme.colors.success}
+            seenKey={["subject", subject.id].join(":")}
           />
           {progress.nextLesson ? (
             <AppButton
@@ -613,6 +614,7 @@ export function SubjectLessons({
                     total: entry.lessons.length,
                   })}
                   color={theme.colors.success}
+                  seenKey={["module", entry.topic.id].join(":")}
                 />
                 {isExpanded ? (
                   entry.lessons.length === 0 ? (

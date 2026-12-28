@@ -9,6 +9,7 @@ import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 
 import { studyTimeParts, weekDotState, type HomeSubjectRow } from "../home/home-layout-logic";
 import { usePressMotion } from "../motion";
+import { LightUpOnce, useSeenBarValue } from "../motion-seen";
 import type { WeeklyConsistency } from "../retention/slice5-logic";
 import { useUiStore } from "../store/ui-store";
 import { useTheme, useTypography } from "../theme-context";
@@ -171,21 +172,23 @@ export function HomeStatCards({
                 );
                 return (
                   <View key={day.dateKey} style={styles.dotWrap}>
-                    <View
-                      style={[
-                        styles.dot,
-                        {
-                          backgroundColor: colors.backgroundColor,
-                          borderColor: colors.borderColor,
-                        },
-                      ]}
-                    >
-                      {state === "done" ? (
-                        <Icon name="check" size={14} color={colors.color} />
-                      ) : (
-                        <Text style={[styles.dotLetter, { color: colors.color }]}>{letter}</Text>
-                      )}
-                    </View>
+                    <LightUpOnce dateKey={day.dateKey} active={day.isToday && state === "done"}>
+                      <View
+                        style={[
+                          styles.dot,
+                          {
+                            backgroundColor: colors.backgroundColor,
+                            borderColor: colors.borderColor,
+                          },
+                        ]}
+                      >
+                        {state === "done" ? (
+                          <Icon name="check" size={14} color={colors.color} />
+                        ) : (
+                          <Text style={[styles.dotLetter, { color: colors.color }]}>{letter}</Text>
+                        )}
+                      </View>
+                    </LightUpOnce>
                   </View>
                 );
               })}
@@ -615,23 +618,32 @@ export function SubjectTilesSection({
 /* ------------------------------------------------------------------ */
 
 /**
- * Static gradient progress bar from the prints (g gradient on
- * Início, S gradient on Progresso's próximo marco): no spring, no
- * glow head, no layout state — one gradient fill, cheap to scroll.
+ * Gradient progress bar from the prints (g gradient on Início,
+ * S gradient on Progresso's próximo marco): no glow head, no
+ * layout state — one gradient fill, cheap to scroll. Pilot B:
+ * scaleX on the native driver (was static width %); with a
+ * seenKey an increase since the last visit animates from the
+ * last-seen value once, same rule as ProgressBar.
  */
 export function GradientProgressBar({
   value,
   colors,
   height = 12,
   accessibilityLabel,
+  seenKey,
 }: {
   value: number;
   colors: readonly [string, string];
   height?: number;
   accessibilityLabel: string;
+  seenKey?: string | undefined;
 }) {
   const theme = useTheme();
   const clamped = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  const animated = useSeenBarValue(seenKey, value);
+  const fillColors: [string, string] = theme.effects.brandGradientEnabled
+    ? [colors[0], colors[1]]
+    : [theme.colors.primary, theme.colors.primary];
   return (
     <View
       accessibilityRole="progressbar"
@@ -645,23 +657,41 @@ export function GradientProgressBar({
       }}
     >
       {clamped > 0 ? (
-        <LinearGradient
-          // Brand stops are print-theme only; authentic themes
-          // fill with their own primary (slice 4, no print leak).
-          colors={
-            theme.effects.brandGradientEnabled
-              ? [colors[0], colors[1]]
-              : [theme.colors.primary, theme.colors.primary]
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={{
-            height: "100%",
-            width: `${clamped * 100}%`,
-            minWidth: height,
-            borderRadius: theme.shape.full,
-          }}
-        />
+        <>
+          <Animated.View
+            style={{
+              height: "100%",
+              width: "100%",
+              borderRadius: theme.shape.full,
+              overflow: "hidden",
+              transformOrigin: "0% 50%",
+              transform: [{ scaleX: animated }],
+            }}
+          >
+            <LinearGradient
+              // Brand stops are print-theme only; authentic themes
+              // fill with their own primary (slice 4, no print leak).
+              colors={fillColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ height: "100%", width: "100%" }}
+            />
+          </Animated.View>
+          {/* Minimum cap: a tiny fraction still reads as started
+              (the old width% fill had minWidth = height). */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: height,
+              height,
+              borderRadius: theme.shape.full,
+              backgroundColor: fillColors[0],
+            }}
+          />
+        </>
       ) : null}
     </View>
   );

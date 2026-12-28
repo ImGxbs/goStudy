@@ -300,6 +300,209 @@ export function animationFrames(durationMs: number, refreshRateHz: number): numb
   return Math.max(1, Math.round(durationMs / frameBudgetMs(refreshRateHz)));
 }
 
+/* Pilot B: learning motion ---------------------------------------
+ * The gesture animated, its learning consequence did not: the
+ * explanation mounted dry, the module bar was born at the new
+ * value, the week day lit with a dry swap. The decisions below
+ * are pure so the once-only / only-up / reduced / low-end rules
+ * are unit-tested; components only render what they return.
+ */
+
+export interface ResolvedFlipMotion {
+  durationMs: number;
+  curve: CubicBezier;
+  /** Scale at profile (90deg); 1 = no dip (reduced / low-end). */
+  dipScale: number;
+  /** Reduced motion: crossfade, no rotation. Low-end KEEPS the
+   * rotation (meaning preserved), just shorter and dip-free. */
+  crossfade: boolean;
+}
+
+/**
+ * One continuous 0->180deg flip on the theme's own flip curve
+ * (320ms token). The old two 160ms easeInOut halves zeroed the
+ * angular velocity at profile — the card hesitated edge-on.
+ */
+export function resolveFlipMotion(
+  motion: MotionTokens,
+  options: { reducedMotion: boolean; lowEnd?: boolean },
+): ResolvedFlipMotion {
+  const token = motion.intent.flip;
+  if (options.reducedMotion) {
+    return {
+      durationMs: effectiveDurationMs(token.durationMs, true),
+      curve: motion.curve[token.curve],
+      dipScale: 1,
+      crossfade: true,
+    };
+  }
+  return {
+    durationMs: options.lowEnd ? 240 : token.durationMs,
+    curve: motion.curve[token.curve],
+    dipScale: options.lowEnd ? 1 : 0.985,
+    crossfade: false,
+  };
+}
+
+/**
+ * Time fraction (0..1) at which a cubic-bezier easing reaches
+ * `target` progress — e.g. when a flip crosses profile (0.5) so
+ * the face can swap edge-on. Numeric inversion (bisection on the
+ * bezier parameter); curves here are monotonic in both axes.
+ */
+export function bezierTimeForProgress(curve: CubicBezier, target: number): number {
+  const clamped = Math.min(1, Math.max(0, target));
+  if (clamped === 0) return 0;
+  if (clamped === 1) return 1;
+  const axis = (p1: number, p2: number, t: number) => {
+    const u = 1 - t;
+    return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t;
+  };
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 40; step += 1) {
+    const mid = (low + high) / 2;
+    if (axis(curve[1], curve[3], mid) < clamped) low = mid;
+    else high = mid;
+  }
+  return axis(curve[0], curve[2], (low + high) / 2);
+}
+
+export interface ResolvedCascadeEntrance {
+  delayMs: number;
+  durationMs: number;
+  curve: CubicBezier;
+  /** Rise distance; 0 under reduced motion (fade only). */
+  riseDp: number;
+}
+
+/**
+ * Explanation cascade (Pilot B): the answer-key card enters
+ * 120ms after the option feedback (240ms decelerate, rise 12),
+ * commentary/tutor 60ms behind it. Liquid Glass content settles
+ * on its sheet curve; Material's decelerate already IS Google's
+ * emphasized-decelerate. Reduced: 80ms fade, no delay, no rise.
+ * Low-end: 180ms, rise 4, and the stagger collapses (the second
+ * block rides the first delay instead of adding its own).
+ */
+export function resolveCascadeEntrance(
+  motion: MotionTokens,
+  themeId: string,
+  options: { reducedMotion: boolean; lowEnd?: boolean; step: 0 | 1 },
+): ResolvedCascadeEntrance {
+  const curve = themeId.startsWith("liquid-glass") ? motion.curve.sheet : motion.curve.decelerate;
+  if (options.reducedMotion) {
+    return { delayMs: 0, durationMs: 80, curve, riseDp: 0 };
+  }
+  if (options.lowEnd) {
+    return { delayMs: 120, durationMs: 180, curve, riseDp: 4 };
+  }
+  return {
+    delayMs: 120 + options.step * 60,
+    durationMs: motion.intent.entrance.durationMs,
+    curve,
+    riseDp: motion.entrance.translateY,
+  };
+}
+
+export interface SeenValueDecision {
+  /** Animate from this value on mount; null = render settled. */
+  animateFrom: number | null;
+  durationMs: number;
+}
+
+/**
+ * Progress bar "animate from last seen" (Pilot B): only a real
+ * increase since the last visit animates (500ms decelerate;
+ * low-end 300ms timing; reduced settles instantly — the final
+ * value + text carry the meaning). First sight, no change and
+ * decreases render settled: motion of gain, never of punishment,
+ * and never a replay on every visit. The caller persists the
+ * current value as seen either way.
+ */
+export function seenValueDecision(
+  lastSeen: number | null,
+  value: number,
+  options: { reducedMotion: boolean; lowEnd?: boolean; longMs: number },
+): SeenValueDecision {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  if (
+    lastSeen === null ||
+    !Number.isFinite(lastSeen) ||
+    clamped - lastSeen < 0.005 ||
+    options.reducedMotion
+  ) {
+    return { animateFrom: null, durationMs: 0 };
+  }
+  return {
+    animateFrom: Math.min(1, Math.max(0, lastSeen)),
+    durationMs: options.lowEnd ? 300 : options.longMs,
+  };
+}
+
+/**
+ * Device-local "already seen/lit" presentation state (Pilot B),
+ * persisted as one schema_meta JSON value per profile — same
+ * pattern as the Pilot A day celebration, never exported in
+ * .studyprofile. `values` = last-seen bar fraction per stable
+ * key; `litDays` = date keys whose week dot already lit up;
+ * `litSteps` = per-date "Seu dia" step keys already cascaded.
+ */
+export interface MotionSeenState {
+  values: Record<string, number>;
+  litDays: string[];
+  litSteps: Record<string, string[]>;
+}
+
+export const EMPTY_MOTION_SEEN: MotionSeenState = { values: {}, litDays: [], litSteps: {} };
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Parse persisted state defensively; anything malformed is empty. */
+export function parseMotionSeen(raw: string | null): MotionSeenState {
+  if (!raw) return { values: {}, litDays: [], litSteps: {} };
+  try {
+    const parsed = JSON.parse(raw) as Partial<MotionSeenState>;
+    const values: Record<string, number> = {};
+    if (parsed.values && typeof parsed.values === "object") {
+      for (const [key, value] of Object.entries(parsed.values)) {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          values[key] = Math.min(1, Math.max(0, value));
+        }
+      }
+    }
+    const litDays = Array.isArray(parsed.litDays)
+      ? parsed.litDays.filter((day): day is string => typeof day === "string" && DATE_KEY.test(day))
+      : [];
+    const litSteps: Record<string, string[]> = {};
+    if (parsed.litSteps && typeof parsed.litSteps === "object") {
+      for (const [dateKey, steps] of Object.entries(parsed.litSteps)) {
+        if (DATE_KEY.test(dateKey) && Array.isArray(steps)) {
+          litSteps[dateKey] = steps.filter((step): step is string => typeof step === "string");
+        }
+      }
+    }
+    return { values, litDays, litSteps };
+  } catch {
+    return { values: {}, litDays: [], litSteps: {} };
+  }
+}
+
+/**
+ * Bound the persisted state: keep the newest 14 lit days / step
+ * dates (older ones can never light again) and cap bar keys so a
+ * long-lived profile does not grow the JSON forever. Bar values
+ * keep insertion order; the cap drops the oldest keys first.
+ */
+export function pruneMotionSeen(state: MotionSeenState): MotionSeenState {
+  const litDays = [...new Set(state.litDays)].sort().slice(-14);
+  const stepDates = Object.keys(state.litSteps).sort().slice(-14);
+  const litSteps: Record<string, string[]> = {};
+  for (const dateKey of stepDates) litSteps[dateKey] = state.litSteps[dateKey] ?? [];
+  const valueEntries = Object.entries(state.values).slice(-200);
+  return { values: Object.fromEntries(valueEntries), litDays, litSteps };
+}
+
 export interface TierEffects {
   nativeBlur: boolean;
   specular: boolean;

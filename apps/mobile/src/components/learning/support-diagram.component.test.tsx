@@ -1,6 +1,6 @@
-/** Piloto A support diagram surface: only inside AnswerKeyView
- * (post-answer), labeled not-official, absent for plant-cell and
- * unrelated questions. */
+/** Pilotos A+B support diagram surface: only inside AnswerKeyView
+ * (post-answer), labeled not-official; plant-cell questions get
+ * the plant diagram (Piloto B), never the animal one. */
 import { screen } from "@testing-library/react-native";
 import type { Question } from "@study-platform/core";
 import { QUESTION_FIELD_DEFAULTS } from "@study-platform/core";
@@ -46,7 +46,7 @@ describe("support diagram in AnswerKeyView (post-answer only)", () => {
     expect(screen.getByText(/não é figura oficial de prova/)).toBeOnTheScreen();
   });
 
-  it("shows no diagram for a plant-cell question", async () => {
+  it("shows the plant diagram, never the animal one, for a plant-cell question", async () => {
     await renderWithProviders(
       <AnswerKeyView
         question={question(
@@ -56,7 +56,8 @@ describe("support diagram in AnswerKeyView (post-answer only)", () => {
       />,
     );
     expect(screen.queryByTestId("support-diagram-celula-eucarionte")).not.toBeOnTheScreen();
-    expect(screen.queryByText(/Diagrama de apoio/)).not.toBeOnTheScreen();
+    expect(screen.getByTestId("support-diagram-celula-vegetal")).toBeOnTheScreen();
+    expect(screen.getByText(/Diagrama de apoio do goStudy/)).toBeOnTheScreen();
   });
 
   it("shows no diagram under the wrong subject", async () => {

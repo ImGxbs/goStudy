@@ -11,7 +11,7 @@
  * hands the ordered questions to the simulado session machinery
  * (timer, question map, answer key only at the end).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
@@ -41,13 +41,14 @@ import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
-import { EmptyState } from "../empty-state";
+import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
 import { GlassSheet } from "../glass-sheet";
 import { SectionBack } from "../hub";
 import { Icon } from "../icon";
 import { IconButton } from "../icon-button";
 import { MetaLine } from "../meta-line";
 import { ProgressBar } from "../progress-bar";
+import { useScreenScroll, type MeasurableNode } from "../screen";
 import { DelayedSkeleton } from "../../session/session-viva";
 import { Notice, TextField, useLearningStyles } from "../learning/shared";
 
@@ -99,6 +100,11 @@ export function PastExamsSection({
   const [startFailed, setStartFailed] = useState(false);
   const [details, setDetails] = useState<PastExamCatalogEntry | null>(null);
   const [resume, setResume] = useState<ResumeInfo | null>(null);
+  // First-exam invite waits for the resume check so it never
+  // flashes for someone with a session to continue.
+  const [resumeChecked, setResumeChecked] = useState(false);
+  const screenScroll = useScreenScroll();
+  const boardGridRef = useRef<MeasurableNode | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -138,12 +144,16 @@ export function PastExamsSection({
               answered: Object.keys(state.attemptIds).length,
               total: state.questionIds.length,
             });
+            setResumeChecked(true);
             return;
           }
         }
         setResume(null);
+        setResumeChecked(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (alive) setResumeChecked(true);
+      });
     return () => {
       alive = false;
     };
@@ -767,6 +777,12 @@ export function PastExamsSection({
     `${t("practice.pastExams.boardExams", { count: total })} ✓`;
   const searching = search.trim().length > 0;
   const searchResults = searching ? searchPastExams(catalog, search) : [];
+  // First past exam (Piloto C B): no catalog exam in history and
+  // no resumable session. A plain simulado in history does not
+  // count — this is still their first past exam.
+  const catalogTitles = new Set(catalog.map((entry) => entry.title));
+  const firstPastExam =
+    resumeChecked && !resume && !data.exams.some((exam) => catalogTitles.has(exam.name));
   return (
     <View style={styles.sections}>
       <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
@@ -813,6 +829,16 @@ export function PastExamsSection({
         )
       ) : (
         <>
+          {firstPastExam ? (
+            <EmptyState
+              illustration={EMPTY_STATE_ART.firstExam}
+              title={t("emptyStates.firstExamTitle")}
+              body={t("emptyStates.firstExamBody")}
+              actionLabel={t("emptyStates.firstExamAction")}
+              actionIcon="play"
+              onAction={() => screenScroll?.scrollToField(boardGridRef.current)}
+            />
+          ) : null}
           {resume && resumeEntry ? (
             <Card
               backgroundColor={theme.colors.primaryContainer}
@@ -844,7 +870,12 @@ export function PastExamsSection({
               </View>
             </Card>
           ) : null}
-          <View style={local.sectionRow}>
+          <View
+            style={local.sectionRow}
+            ref={(node) => {
+              boardGridRef.current = node as unknown as MeasurableNode | null;
+            }}
+          >
             <Text style={styles.heading} accessibilityRole="header">
               {t("practice.pastExams.completeBoards")}
             </Text>

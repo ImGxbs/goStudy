@@ -241,6 +241,9 @@ export default tseslint.config(
             "pop",
             "correct",
             "wrong",
+            // Pilot C B proportional-celebration identifiers.
+            "day-close",
+            "celebration-banner",
             "motion-play-outline",
             "motion-pause-outline",
             "vibrate",

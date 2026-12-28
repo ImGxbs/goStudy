@@ -272,7 +272,7 @@ export type HapticToken = "tap" | "select" | "success" | "warning";
 
 export interface MotionIntentTokens {
   durationMs: number;
-  curve: "oneUi" | "emphasized" | "decelerate" | "accelerate" | "standard" | "sheet";
+  curve: "oneUi" | "emphasized" | "decelerate" | "accelerate" | "standard" | "sheet" | "flip";
   spring: "press" | "pop" | "gentle" | "celebration";
   frequency: MotionFrequency;
   /** Largest scale deviation from 1 (squash/bounce budget). */
@@ -311,6 +311,18 @@ export interface MotionTokens {
      * Never ease-in/easeInOut: a sheet must move immediately.
      */
     sheet: CubicBezier;
+    /**
+     * Flashcard flip curve (Pilot B), per theme voice. A full
+     * 0->180deg turn needs angular velocity that never zeroes at
+     * profile (90deg) and does not front-load so much that the
+     * front vanishes instantly — the generic oneUi/emphasized
+     * curves do the latter, easeInOut halves did the former.
+     * goStudy (0.5,0,0.3,1), Liquid Glass calmer settle
+     * (0.45,0.05,0.25,1), Material standard (0.4,0,0.2,1).
+     * Apple/Google publish no flip constants: starting values
+     * for device judgment, like the sheet curves.
+     */
+    flip: CubicBezier;
   };
   /** M3 Expressive motion physics. Spatial may overshoot; effects
       (color/opacity) are critically damped and never overshoot. */
@@ -1114,6 +1126,8 @@ export const initialDarkTheme: Theme = {
       standard: [0.2, 0, 0, 1],
       // goStudy/One UI sheet voice: the One UI path interpolator.
       sheet: [0.22, 0.25, 0, 1],
+      // Pilot B flip: continuous turn, no profile pause.
+      flip: [0.5, 0, 0.3, 1],
     },
     scheme: {
       spatialFast: { damping: 18, stiffness: 420, mass: 0.9 },
@@ -1210,7 +1224,7 @@ export const initialDarkTheme: Theme = {
       },
       flip: {
         durationMs: 320,
-        curve: "oneUi",
+        curve: "flip",
         spring: "gentle",
         frequency: "occasional",
         maxScaleDeviation: 0,
@@ -1796,6 +1810,8 @@ const liquidGlassMotion: MotionTokens = {
   curve: {
     ...initialDarkTheme.motion.curve,
     sheet: [0.32, 0.72, 0, 1],
+    // Pilot B flip, Liquid Glass voice: calmer settle.
+    flip: [0.45, 0.05, 0.25, 1],
   },
   spring: {
     ...initialDarkTheme.motion.spring,
@@ -2218,6 +2234,8 @@ const materialMotion: MotionTokens = {
     ...initialDarkTheme.motion.curve,
     // Container entering: emphasized-decelerate (Google criterion).
     sheet: [0.05, 0.7, 0.1, 1],
+    // Pilot B flip, Material voice: M3 standard easing.
+    flip: [0.4, 0, 0.2, 1],
   },
   // Gaveta Material: 300ms emphasized-decelerate in (medium band),
   // 200ms emphasized-accelerate (curve.accelerate) out.
@@ -2630,12 +2648,37 @@ export const materialLightTheme = makeTheme({
   ),
 });
 
+/**
+ * Minimalist motion voice (Pilot C B, proportional celebrations):
+ * flat celebrates flat. The celebration ceiling keeps its 520ms
+ * duration but calms the deviation 8% -> 3% on the gentle spring,
+ * and repeated feedback drops 3% -> 2% — the same moments, spoken
+ * in this theme's register. Everything else inherits; components
+ * ask for the intent and never branch by theme id.
+ */
+const minimalistMotion: MotionTokens = {
+  ...initialDarkTheme.motion,
+  intent: {
+    ...initialDarkTheme.motion.intent,
+    feedback: {
+      ...initialDarkTheme.motion.intent.feedback,
+      maxScaleDeviation: 0.02,
+    },
+    celebration: {
+      ...initialDarkTheme.motion.intent.celebration,
+      spring: "gentle",
+      maxScaleDeviation: 0.03,
+    },
+  },
+};
+
 /** Minimalist dark: near-monochrome, no decoration, high contrast. */
 export const minimalistDarkTheme = makeTheme({
   id: "minimalist-dark",
   nameKey: "settings.themeMinimalistDark",
   descriptionKey: "settings.themeMinimalistDarkDesc",
   dark: true,
+  motion: minimalistMotion,
   typography: {
     display: 30,
     title: 24,
@@ -2778,6 +2821,7 @@ export const minimalistLightTheme = makeTheme({
   nameKey: "settings.themeMinimalistLight",
   descriptionKey: "settings.themeMinimalistLightDesc",
   dark: false,
+  motion: minimalistMotion,
   typography: {
     display: 30,
     title: 24,

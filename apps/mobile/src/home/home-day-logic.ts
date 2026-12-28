@@ -78,6 +78,35 @@ export function shouldCelebrateHomeDay(options: {
   );
 }
 
+/**
+ * Pilot B next-step cascade: when an intermediate step was
+ * completed since the last Home visit, its segment fills, the
+ * connector follows, and the next row lights up — once per step,
+ * persisted device-locally (motion-seen-service). The final step
+ * belongs to the Pilot A completion celebration, never both.
+ * Several steps completed away from Home cascade only the most
+ * recent one; all done steps are marked lit so none replays.
+ * `litStepKeys` null = not loaded yet (never cascade blind).
+ */
+export const HOME_DAY_STEP_CASCADE_MS = 480;
+export const HOME_DAY_STEP_CASCADE_LOW_END_MS = 320;
+
+export function homeDayStepCascade(options: {
+  items: readonly { key: string; status: "pending" | "done" }[];
+  litStepKeys: readonly string[] | null;
+}): { animateKey: string; markKeys: string[] } | null {
+  if (options.litStepKeys === null || options.items.length === 0) return null;
+  const done = options.items.filter((item) => item.status === "done");
+  if (done.length === 0 || done.length === options.items.length) return null;
+  const lit = new Set(options.litStepKeys);
+  const unlit = done.filter((item) => !lit.has(item.key));
+  if (unlit.length === 0) return null;
+  return {
+    animateKey: unlit[unlit.length - 1]?.key ?? done[done.length - 1]?.key ?? "",
+    markKeys: done.map((item) => item.key),
+  };
+}
+
 export function planHomeDay(input: HomeDayInput): HomeDayPlan {
   const steps: HomeDayStep[] = [];
   if (input.hasResume) {

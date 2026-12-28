@@ -44,7 +44,7 @@ import { clozeFilledText, parseCloze } from "../../product/slice7-logic";
 import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { EmphasisBudgetProvider, GradientSurface } from "../gradient-surface";
-import { resolveMotion } from "../../motion-logic";
+import { bezierTimeForProgress, resolveFlipMotion, resolveMotion } from "../../motion-logic";
 import { Icon } from "../icon";
 import { IconButton } from "../icon-button";
 import { RichText } from "../rich-text";
@@ -116,7 +116,8 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   // Motion tokens by intent (theory item 10): card throw/return,
   // flip (reduced = crossfade), entrance settle.
   const cardMotion = resolveMotion(theme.motion, "card", { reducedMotion: reduced, lowEnd });
-  const flipMotion = resolveMotion(theme.motion, "flip", { reducedMotion: reduced, lowEnd });
+  // Pilot B: one continuous flip on the theme's own flip curve.
+  const flipMotion = resolveFlipMotion(theme.motion, { reducedMotion: reduced, lowEnd });
   const entranceMotion = resolveMotion(theme.motion, "entrance", {
     reducedMotion: reduced,
     lowEnd,
@@ -137,6 +138,10 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   /** 0 = pile at rest, 1 = card underneath fully risen to the top. */
   const lift = useRef(new Animated.Value(0)).current;
   const flipping = useRef(false);
+  /** Flip destination: 0 = front, 1 = back (progress value rests there). */
+  const flipTarget = useRef<0 | 1>(initialRevealed ? 1 : 0);
+  const flipSwapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealedRef = useRef(initialRevealed);
   /** Bumped to cancel a running throw/return (interruptible). */
   const generation = useRef(0);
   /** A grade is being recorded: the throw must land, no grabbing. */
@@ -159,6 +164,26 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     dragCurrent.current = { x: 0, y: 0 };
   };
 
+  /** Stop a running flip and rest it on `face` (stack moves win). */
+  const cancelFlip = (face: 0 | 1) => {
+    if (flipSwapTimer.current) clearTimeout(flipSwapTimer.current);
+    flipSwapTimer.current = null;
+    flipping.current = false;
+    flipTarget.current = face;
+    revealedRef.current = face === 1;
+    setRevealed(face === 1);
+    flip.stopAnimation();
+    flip.setValue(face);
+  };
+
+  // Never leave a face-swap timer behind on unmount.
+  useEffect(
+    () => () => {
+      if (flipSwapTimer.current) clearTimeout(flipSwapTimer.current);
+    },
+    [],
+  );
+
   // (Re)open at the requested card, expanding from center.
   useEffect(() => {
     if (!visible) return;
@@ -167,7 +192,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     setTransitioning(false);
     setIndex(Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0)));
     setRevealed(initialRevealed);
-    flip.setValue(0);
+    cancelFlip(initialRevealed ? 1 : 0);
     entrance.setValue(reduced ? 1 : 0);
     if (!reduced) {
       Animated.spring(entrance, {
@@ -210,7 +235,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     setTransitioning(false);
     setIndex(nextIndex);
     setRevealed(false);
-    flip.setValue(0);
+    cancelFlip(0);
     resetStack();
     onPositionChange?.(nextIndex, false);
   };
@@ -235,6 +260,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
       })();
       return;
     }
+    // A throw wins over a running flip: rest on the destination
+    // face so the card leaves flat, not edge-on.
+    cancelFlip(flipTarget.current);
     stopStackAnimations();
     setTransitioning(true);
     const gen = generation.current;
@@ -301,8 +329,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     const gen = generation.current;
     haptics("selection");
     setIndex(target);
-    setRevealed(false);
-    flip.setValue(0);
+    cancelFlip(0);
     onPositionChange?.(target, false);
     dragX.setValue(fromX ?? throwDistance);
     dragY.setValue(36);
@@ -353,23 +380,68 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     });
   };
 
-  const toggleFlip = () => {
-    if (flipping.current || grading.current || transitioning) return;
-    if (Math.abs(dragCurrent.current.x) > 24) return;
-    const next = !revealed;
+  /**
+   * Pilot B flip: ONE continuous 0->180deg turn (progress 0..1)
+   * on the theme's flip curve, face swapping as it crosses
+   * profile (0.5) — angular velocity never zeroes edge-on, unlike
+   * the old two easeInOut halves. Interruptible: tapping mid-turn
+   * reverses from the current angle toward the other face, with
+   * duration proportional to the remaining travel. Reduced motion
+   * rides the same progress as an 80ms crossfade (opacity dip,
+   * rotation zeroed below); low-end keeps the turn at 240ms.
+   */
+  const startFlip = (from: number, to: 0 | 1) => {
+    flipTarget.current = to;
     flipping.current = true;
-    // Reduced-motion variant: flip -> crossfade (opacity dip via
-    // the same value, rotation zeroed below), never a hard swap
-    // that loses which side changed.
-    const halfMs = Math.max(40, flipMotion.durationMs / 2);
-    Animated.timing(flip, { toValue: 1, duration: halfMs, useNativeDriver: true }).start(() => {
-      setRevealed(next);
-      onPositionChange?.(index, next);
-      flip.setValue(-1);
-      Animated.timing(flip, { toValue: 0, duration: halfMs, useNativeDriver: true }).start(() => {
-        flipping.current = false;
-      });
+    if (flipSwapTimer.current) clearTimeout(flipSwapTimer.current);
+    flipSwapTimer.current = null;
+    const distance = Math.abs(to - from);
+    const durationMs = Math.max(1, flipMotion.durationMs * distance);
+    const crossesProfile = (from - 0.5) * (to - 0.5) < 0;
+    if (crossesProfile && distance > 0) {
+      const easedFraction = (0.5 - from) / (to - from);
+      const swapMs = durationMs * bezierTimeForProgress(flipMotion.curve, easedFraction);
+      flipSwapTimer.current = setTimeout(() => {
+        flipSwapTimer.current = null;
+        revealedRef.current = to === 1;
+        setRevealed(to === 1);
+        onPositionChange?.(index, to === 1);
+      }, swapMs);
+    }
+    Animated.timing(flip, {
+      toValue: to,
+      duration: durationMs,
+      easing: Easing.bezier(
+        flipMotion.curve[0],
+        flipMotion.curve[1],
+        flipMotion.curve[2],
+        flipMotion.curve[3],
+      ),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      flipping.current = false;
+      // Safety net if the swap timer was starved: the resting
+      // face always matches the destination.
+      if (revealedRef.current !== (to === 1)) {
+        revealedRef.current = to === 1;
+        setRevealed(to === 1);
+        onPositionChange?.(index, to === 1);
+      }
     });
+  };
+
+  const toggleFlip = () => {
+    if (grading.current || transitioning) return;
+    if (Math.abs(dragCurrent.current.x) > 24) return;
+    const to: 0 | 1 = flipTarget.current === 1 ? 0 : 1;
+    if (flipping.current) {
+      // Reverse from exactly where the card is; stopAnimation
+      // reports the native-driven value.
+      flip.stopAnimation((current) => startFlip(current, to));
+      return;
+    }
+    startFlip(flipTarget.current, to);
   };
 
   // Perf + crash guard: ONE PanResponder for the modal's life,
@@ -573,13 +645,23 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const frontDisplay = revealed
     ? clozeFilledText(card.front)
     : (parseCloze(card.front)?.blankedText ?? card.front);
+  // Progress 0..1 = 0..180deg. The single surface swaps face at
+  // profile, so the displayed angle jumps +90 -> -90 edge-on
+  // (invisible) and keeps rising: angular velocity is continuous
+  // through the turn instead of zeroing at the side.
   const rotateY = flip.interpolate({
-    inputRange: [-1, 0, 1],
-    outputRange: reduced ? ["0deg", "0deg", "0deg"] : ["-90deg", "0deg", "90deg"],
+    inputRange: [0, 0.499, 0.501, 1],
+    outputRange: flipMotion.crossfade
+      ? ["0deg", "0deg", "0deg", "0deg"]
+      : ["0deg", "89.8deg", "-89.8deg", "0deg"],
   });
   const flipOpacity = flip.interpolate({
-    inputRange: [-1, 0, 1],
-    outputRange: reduced ? [0.25, 1, 0.25] : [1, 1, 1],
+    inputRange: [0, 0.5, 1],
+    outputRange: flipMotion.crossfade ? [1, 0.25, 1] : [1, 1, 1],
+  });
+  const flipScale = flip.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, flipMotion.dipScale, 1],
   });
   const entranceScale = entrance.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
   const dragRotate = dragX.interpolate({
@@ -728,7 +810,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                       { translateX: dragX },
                       { translateY: dragY },
                       { rotate: dragRotate },
-                      { scale: entranceScale },
+                      { scale: Animated.multiply(entranceScale, flipScale) },
                       { rotateY },
                     ],
                   },

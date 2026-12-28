@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   HOME_DAY_COMPLETION_LOW_END_MS,
   HOME_DAY_COMPLETION_MS,
+  HOME_DAY_STEP_CASCADE_LOW_END_MS,
+  HOME_DAY_STEP_CASCADE_MS,
   flashcardMinutes,
+  homeDayStepCascade,
   planHomeDay,
   shouldCelebrateHomeDay,
 } from "./home-day-logic";
@@ -124,5 +127,44 @@ describe("aula assistida hoje", () => {
     ]);
     expect(plan.next?.kind).toBe("flashcards");
     expect(plan.pendingMinutes).toBe(4);
+  });
+});
+
+describe("homeDayStepCascade (Pilot B)", () => {
+  const items = [
+    { key: "lesson", status: "done" as const },
+    { key: "flashcards", status: "pending" as const },
+    { key: "daily", status: "pending" as const },
+  ];
+
+  it("cascades a step completed since the last visit, once", () => {
+    expect(homeDayStepCascade({ items, litStepKeys: [] })).toEqual({
+      animateKey: "lesson",
+      markKeys: ["lesson"],
+    });
+    // Already lit: never replays.
+    expect(homeDayStepCascade({ items, litStepKeys: ["lesson"] })).toBeNull();
+    // Not loaded yet: never cascade blind.
+    expect(homeDayStepCascade({ items, litStepKeys: null })).toBeNull();
+  });
+
+  it("several steps done away cascade only the most recent, mark all", () => {
+    const two = [
+      { key: "lesson", status: "done" as const },
+      { key: "flashcards", status: "done" as const },
+      { key: "daily", status: "pending" as const },
+    ];
+    expect(homeDayStepCascade({ items: two, litStepKeys: [] })).toEqual({
+      animateKey: "flashcards",
+      markKeys: ["lesson", "flashcards"],
+    });
+  });
+
+  it("all done belongs to the Pilot A celebration, not the cascade", () => {
+    const all = items.map((item) => ({ ...item, status: "done" as const }));
+    expect(homeDayStepCascade({ items: all, litStepKeys: [] })).toBeNull();
+    expect(homeDayStepCascade({ items: [], litStepKeys: [] })).toBeNull();
+    expect(HOME_DAY_STEP_CASCADE_MS).toBe(480);
+    expect(HOME_DAY_STEP_CASCADE_LOW_END_MS).toBeLessThan(HOME_DAY_STEP_CASCADE_MS);
   });
 });

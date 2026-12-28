@@ -32,6 +32,7 @@ import { loadWatchProgress, saveWatchProgress } from "../../refinement/refinemen
 import { markLessonOpened, openLesson, setLessonCompleted } from "../../services/content-service";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
 import { markLessonEmbedUnavailable } from "../../services/video-health-service";
+import { CascadeEntrance } from "../../motion";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
@@ -75,6 +76,9 @@ export function LessonPlayer({
     emptyWatchProgress(lesson.durationSeconds, nowIso()),
   );
   const [completed, setCompleted] = useState(lesson.completedAt !== null);
+  // Pilot B: chip/next-lesson entrance only when completion
+  // happens in this session — reopening a watched lesson is calm.
+  const completedAtOpen = useRef(lesson.completedAt !== null);
   const progressRef = useRef(progress);
   const playingSinceRef = useRef<number | null>(null);
   const completedRef = useRef(completed);
@@ -91,6 +95,7 @@ export function LessonPlayer({
         setProgress(stored);
         if (stored.completed && !completedRef.current) {
           completedRef.current = true;
+          completedAtOpen.current = true;
           setCompleted(true);
         }
       })
@@ -313,44 +318,48 @@ export function LessonPlayer({
             </>
           ) : null}
           {completed ? (
-            <View style={styles.actions}>
-              <Chip label={t("refinement2c.playerDone")} tone="success" selected />
-            </View>
+            <CascadeEntrance step={0} animate={!completedAtOpen.current}>
+              <View style={styles.actions}>
+                <Chip label={t("refinement2c.playerDone")} tone="success" selected />
+              </View>
+            </CascadeEntrance>
           ) : null}
           {completed && (nextLesson || onPractice || onReviewFlashcards) ? (
-            <View style={{ gap: theme.spacing.sm }}>
-              <SectionHeader title={t("ux.nextLesson")} icon="play-circle-outline" />
-              {nextLesson && onNextLesson ? (
-                <>
-                  <Text style={styles.body}>{nextLesson.title}</Text>
-                  <AppButton
-                    label={t("ux.nextLesson")}
-                    accessibilityLabel={[t("ux.nextLesson"), nextLesson.title].join(": ")}
-                    icon="play"
-                    variant="cta"
-                    onPress={() => onNextLesson(nextLesson)}
-                  />
-                </>
-              ) : null}
-              <View style={styles.actions}>
-                {onPractice ? (
-                  <AppButton
-                    label={t("declutter.reviewPractice")}
-                    icon="target"
-                    variant={nextLesson ? "tonal" : "cta"}
-                    onPress={onPractice}
-                  />
+            <CascadeEntrance step={1} animate={!completedAtOpen.current}>
+              <View style={{ gap: theme.spacing.sm }}>
+                <SectionHeader title={t("ux.nextLesson")} icon="play-circle-outline" />
+                {nextLesson && onNextLesson ? (
+                  <>
+                    <Text style={styles.body}>{nextLesson.title}</Text>
+                    <AppButton
+                      label={t("ux.nextLesson")}
+                      accessibilityLabel={[t("ux.nextLesson"), nextLesson.title].join(": ")}
+                      icon="play"
+                      variant="cta"
+                      onPress={() => onNextLesson(nextLesson)}
+                    />
+                  </>
                 ) : null}
-                {onReviewFlashcards ? (
-                  <AppButton
-                    label={t("declutter.reviewFlashcards")}
-                    icon="cards-outline"
-                    variant="secondary"
-                    onPress={onReviewFlashcards}
-                  />
-                ) : null}
+                <View style={styles.actions}>
+                  {onPractice ? (
+                    <AppButton
+                      label={t("declutter.reviewPractice")}
+                      icon="target"
+                      variant={nextLesson ? "tonal" : "cta"}
+                      onPress={onPractice}
+                    />
+                  ) : null}
+                  {onReviewFlashcards ? (
+                    <AppButton
+                      label={t("declutter.reviewFlashcards")}
+                      icon="cards-outline"
+                      variant="secondary"
+                      onPress={onReviewFlashcards}
+                    />
+                  ) : null}
+                </View>
               </View>
-            </View>
+            </CascadeEntrance>
           ) : null}
           <View style={styles.actions}>
             {!completed ? (

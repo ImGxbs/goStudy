@@ -30,14 +30,19 @@ import {
   type ProgressHeroInput,
 } from "../../services/progress-hub-logic";
 import type { PerformanceData } from "../../services/performance-service";
+import { LightUpOnce } from "../../motion-seen";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { Card } from "../card";
+import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
 import { HeroCard } from "../hero-card";
 import { GradientProgressBar } from "../home-layout-sections";
 import { Icon } from "../icon";
 import { ProgressBar } from "../progress-bar";
 import { ACHIEVEMENT_KEYS } from "./performance-section";
+
+/** Pilot B last-seen identity for the level bar. */
+const LEVEL_SEEN_KEY = "level";
 
 export const ProgressAcHub = memo(function ProgressAcHub({
   performance,
@@ -351,25 +356,53 @@ export const ProgressAcHub = memo(function ProgressAcHub({
         </View>
         <View style={styles.days}>
           {weekly.days.map((day) => (
-            <View
-              key={day.dateKey}
-              accessible
-              accessibilityLabel={dayLabel(day)}
-              style={[
-                styles.day,
-                day.active ? styles.dayActive : null,
-                day.isRest && !day.active ? styles.dayRest : null,
-                day.isToday ? styles.dayToday : null,
-                day.isFuture ? styles.dayFuture : null,
-              ]}
-            >
-              <Text style={[styles.dayText, day.active ? styles.dayTextActive : null]}>
-                {dayLetter(day.dateKey)}
-              </Text>
-            </View>
+            <LightUpOnce key={day.dateKey} dateKey={day.dateKey} active={day.isToday && day.active}>
+              <View
+                accessible
+                accessibilityLabel={dayLabel(day)}
+                style={[
+                  styles.day,
+                  day.active ? styles.dayActive : null,
+                  day.isRest && !day.active ? styles.dayRest : null,
+                  day.isToday ? styles.dayToday : null,
+                  day.isFuture ? styles.dayFuture : null,
+                ]}
+              >
+                <Text style={[styles.dayText, day.active ? styles.dayTextActive : null]}>
+                  {dayLetter(day.dateKey)}
+                </Text>
+              </View>
+            </LightUpOnce>
           ))}
         </View>
         <Text style={styles.cardMeta}>{weekMeta}</Text>
+        {weekly.activeDays === 0 ? (
+          // Week with no study yet (Piloto C B): guilt-free
+          // invite with one tap. Today's lesson only when a
+          // module exists to resolve it; otherwise the honest
+          // destination is choosing a goal in Estudar.
+          <EmptyState
+            bare
+            illustration={EMPTY_STATE_ART.week}
+            illustrationHeight={110}
+            title={t("emptyStates.weekTitle")}
+            body={t("emptyStates.weekBody")}
+            actionLabel={t(
+              performance.moduleProgress.length > 0
+                ? "emptyStates.weekAction"
+                : "emptyStates.weekChooseGoalAction",
+            )}
+            actionIcon="play"
+            onAction={() =>
+              router.navigate({
+                pathname: "/study",
+                params: {
+                  section: performance.moduleProgress.length > 0 ? "now" : "subjects",
+                },
+              })
+            }
+          />
+        ) : null}
       </Card>
 
       <View style={styles.pair}>
@@ -399,6 +432,7 @@ export const ProgressAcHub = memo(function ProgressAcHub({
               value={level.progress}
               accessibilityLabel={t("performance.levelTitle", { level: level.level })}
               color={theme.colors.warning}
+              seenKey={LEVEL_SEEN_KEY}
             />
           </Card>
         </View>
@@ -450,6 +484,11 @@ export const ProgressAcHub = memo(function ProgressAcHub({
           colors={goStudyBrand.sGradient}
           height={11}
           accessibilityLabel={milestoneText}
+          seenKey={
+            milestone.current && milestone.lessonsLeft !== null && milestone.lessonsLeft > 0
+              ? ["module", milestone.current.moduleId].join(":")
+              : ["week", weekly.weekStartKey].join(":")
+          }
         />
       </Card>
     </View>

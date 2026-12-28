@@ -78,7 +78,9 @@ import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
 import { TutorPanel } from "./ai-tools";
+import { resultCelebration } from "../../celebration-logic";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
+import { MilestoneBanner } from "../../session/session-viva";
 import { isMilestoneSession } from "../../session/session-viva-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { QuestionReadAloud } from "./read-aloud";
@@ -110,7 +112,9 @@ type ViewState =
   | { kind: "preparing" }
   | { kind: "empty" }
   | { kind: "session"; session: SessionState }
-  | { kind: "result"; record: EnemMockRecord };
+  // Pilot C B: justFinished only when arriving from finishing the
+  // mock — opening a past result from history never re-celebrates.
+  | { kind: "result"; record: EnemMockRecord; justFinished?: boolean | undefined };
 
 function partTimeLimit(record: EnemMockRecord, part: Part): number {
   // Slice 7 tempo extra preset applies to every mock part.
@@ -274,7 +278,7 @@ export function EnemMockSection({
         if (expired) setExpiredNotice(true);
         if (record.status === "finished") {
           saveResumeStateSoon(null);
-          setView({ kind: "result", record });
+          setView({ kind: "result", record, justFinished: true });
         } else {
           setView({ kind: "home" });
         }
@@ -344,7 +348,8 @@ export function EnemMockSection({
                 try {
                   const updated = await attachEssayToMock(record, latestEssay);
                   await reload();
-                  if (view.kind === "result") setView({ kind: "result", record: updated });
+                  if (view.kind === "result")
+                    setView({ kind: "result", record: updated, justFinished: view.justFinished });
                   if (view.kind === "session") {
                     setView({
                       kind: "session",
@@ -477,6 +482,7 @@ export function EnemMockSection({
       return (
         <EnemResult
           record={view.record}
+          justFinished={view.justFinished ?? false}
           data={data}
           essaySlot={view.record.kind === "full" ? essaySlot(view.record) : null}
           coverage={coverageView(view.record)}
@@ -953,6 +959,7 @@ function EnemSession({
 
 function EnemResult({
   record,
+  justFinished,
   data,
   essaySlot,
   coverage,
@@ -960,6 +967,8 @@ function EnemResult({
   onBack,
 }: {
   record: EnemMockRecord;
+  /** Arrived by finishing the mock now (celebrate completion once). */
+  justFinished: boolean;
   data: PracticeData;
   essaySlot: React.ReactNode;
   coverage: React.ReactNode;
@@ -1036,6 +1045,27 @@ function EnemResult({
       streak: null,
     }),
   });
+  // Pilot C B: finishing the whole mock celebrates completion at
+  // 520ms on the result screen only, whatever the estimate; a
+  // strong score only adds its wording to the same banner. Opening
+  // this result from history (justFinished false) never replays it.
+  const areaCorrect = (result?.areas ?? []).reduce((sum, area) => sum + area.correct, 0);
+  const areaTotal = (result?.areas ?? []).reduce((sum, area) => sum + area.total, 0);
+  const mockMilestone = isMilestoneSession({
+    correct: areaCorrect,
+    total: areaTotal,
+    streak: null,
+  });
+  const celebration = justFinished
+    ? resultCelebration({ pastExam: "complete", milestone: mockMilestone, dailyFirstClose: false })
+    : null;
+  const celebrationText = mockMilestone
+    ? `${t("refinement2b.enemResultComplete")} ${
+        areaCorrect === areaTotal
+          ? t("sessionViva.milestonePerfect", { total: areaTotal })
+          : t("sessionViva.milestoneStrong", { correct: areaCorrect, total: areaTotal })
+      }`
+    : t("refinement2b.enemResultComplete");
 
   return (
     <View
@@ -1060,6 +1090,9 @@ function EnemResult({
       />
       {expiredNotice ? (
         <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
+      ) : null}
+      {celebration ? (
+        <MilestoneBanner text={celebrationText} level={celebration.signal} signalKey={record.id} />
       ) : null}
       {entries.length > 0 ? (
         <PeakEndClosingCard

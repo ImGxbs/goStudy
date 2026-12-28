@@ -29,6 +29,7 @@ import { parseCloze } from "../../product/slice7-logic";
 import { gradeFlashcard } from "../../services/learning-service";
 import { useTheme, useTypography } from "../../theme-context";
 import { Text } from "../app-text";
+import { EMPTY_STATE_ART, EmptyStateIllustration } from "../empty-state";
 import { GradientSurface } from "../gradient-surface";
 import { Icon } from "../icon";
 import { RichText } from "../rich-text";
@@ -46,8 +47,14 @@ export interface HomeFlashcardCarouselProps {
   /** Total live flashcards (0 = first-use invite). */
   totalFlashcards: number;
   subjectName: (card: Flashcard) => string;
-  /** Opens the full flashcards section (invite / all-done card). */
+  /** Opens the full flashcards section (first-use invite card). */
   onOpenSection: () => void;
+  /**
+   * Cards exist, none due: the all-done card's 1 tap goes to
+   * Questões do dia (named destination), not the empty due
+   * list. Falls back to onOpenSection when not wired.
+   */
+  onPracticeDaily?: (() => void) | undefined;
   /** Fired after graded cards leave the carousel on close. */
   onReviewed: (gradedCount: number) => void;
 }
@@ -64,6 +71,7 @@ export const HomeFlashcardCarousel = memo(function HomeFlashcardCarousel({
   totalFlashcards,
   subjectName,
   onOpenSection,
+  onPracticeDaily,
   onReviewed,
 }: HomeFlashcardCarouselProps) {
   const { t } = useTranslation();
@@ -135,24 +143,44 @@ export const HomeFlashcardCarousel = memo(function HomeFlashcardCarousel({
           fontSize: typography.body,
           lineHeight: typography.body * typography.lineHeightMultiplier,
         },
+        inviteRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.md,
+        },
+        inviteTexts: { flex: 1, minWidth: 0, gap: 2 },
+        inviteCta: {
+          color: theme.areas.ai.onContainer,
+          fontSize: typography.label,
+          fontWeight: "800",
+        },
       }),
     [cardWidth, theme, typography],
   );
 
   if (cards.length === 0) {
+    // First use (no cards at all) is not "em dia": it keeps the
+    // create invite with its own body. Cards exist + none due
+    // gets the illustrated all-done state whose 1 tap practices
+    // Questões do dia instead of opening the empty due list.
     const firstUse = totalFlashcards === 0;
+    const practiceDaily = !firstUse && onPracticeDaily !== undefined;
     return (
       <Pressable
-        onPress={onOpenSection}
+        onPress={practiceDaily ? onPracticeDaily : onOpenSection}
         accessibilityRole="button"
         accessibilityLabel={t(
-          firstUse ? "declutter.flashcardsFirst" : "declutter.flashcardsAllDone",
+          firstUse
+            ? "declutter.flashcardsFirst"
+            : practiceDaily
+              ? "emptyStates.practiceDailyAction"
+              : "emptyStates.flashcardsTitle",
         )}
       >
         <GradientSurface
           area={theme.areas.ai}
           emphasis="supporting"
-          style={{ height: CARD_HEIGHT }}
+          style={{ minHeight: CARD_HEIGHT }}
         >
           <View style={styles.surface}>
             <View style={styles.headerRow}>
@@ -161,13 +189,23 @@ export const HomeFlashcardCarousel = memo(function HomeFlashcardCarousel({
                 {t("declutter.flashcardsDueTitle")}
               </Text>
             </View>
-            <View>
-              <Text style={styles.inviteTitle}>
-                {t(firstUse ? "declutter.flashcardsFirst" : "declutter.flashcardsAllDone")}
-              </Text>
-              <Text style={styles.inviteBody} numberOfLines={2}>
-                {t("declutter.flashcardsAllDoneBody")}
-              </Text>
+            <View style={styles.inviteRow}>
+              <View style={styles.inviteTexts}>
+                <Text style={styles.inviteTitle} numberOfLines={1}>
+                  {t(firstUse ? "declutter.flashcardsFirst" : "emptyStates.flashcardsTitle")}
+                </Text>
+                <Text style={styles.inviteBody} numberOfLines={2}>
+                  {t(firstUse ? "emptyStates.flashcardsFirstBody" : "emptyStates.flashcardsBody")}
+                </Text>
+                {practiceDaily ? (
+                  <Text style={styles.inviteCta} numberOfLines={1}>
+                    {[t("emptyStates.practiceDailyAction"), "›"].join(" ")}
+                  </Text>
+                ) : null}
+              </View>
+              {!firstUse ? (
+                <EmptyStateIllustration id={EMPTY_STATE_ART.flashcards} height={84} />
+              ) : null}
             </View>
           </View>
         </GradientSurface>

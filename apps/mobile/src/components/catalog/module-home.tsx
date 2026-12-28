@@ -254,6 +254,7 @@ export function ModuleHome({
                 total: entry.progress.lessonsTotal,
               })}
               color={theme.colors.success}
+              seenKey={["module", entry.topic.id].join(":")}
             />
             <Text style={styles.body}>
               {t("catalog.moduleProgress", {

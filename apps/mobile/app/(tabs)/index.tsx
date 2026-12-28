@@ -16,6 +16,7 @@ import { Icon, type IconName } from "../../src/components/icon";
 import { useResumeSubtitle } from "../../src/components/refinement/home-cards";
 import { HomeDayHero, HomeNowCard } from "../../src/components/home-day-hero";
 import {
+  homeDayStepCascade,
   planHomeDay,
   shouldCelebrateHomeDay,
   type HomeDayStepKind,
@@ -24,6 +25,8 @@ import {
   loadHomeDayCelebratedDateKey,
   markHomeDayCelebrated,
 } from "../../src/home/home-day-celebration-service";
+import type { MotionSeenState } from "../../src/motion-logic";
+import { loadMotionSeen, recordLitSteps } from "../../src/motion-seen-service";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
 import { OnboardingCard } from "../../src/components/refinement/slice-c-cards";
 import { firstWinHomeMode, starterPackById } from "../../src/first-win/first-win-logic";
@@ -138,6 +141,10 @@ export default function HomeScreen() {
   const [dayCelebratedDateKey, setDayCelebratedDateKey] = useState<string | null | undefined>(
     undefined,
   );
+  // Pilot B: device-local last-seen/lit state. Loading it here
+  // warms the cache for progress bars and decides the next-step
+  // cascade; null = not loaded yet (never cascade blind).
+  const [motionSeen, setMotionSeen] = useState<MotionSeenState | null>(null);
   // Android back closes the lesson player overlay first (the
   // Modal's onRequestClose does the same; this is idempotent).
   useBackHandler(
@@ -182,6 +189,7 @@ export default function HomeScreen() {
           autoResult,
           refinementResult,
           dayCelebratedResult,
+          motionSeenResult,
         ] = await Promise.allSettled([
           listProfiles(),
           getContentCounts(),
@@ -192,6 +200,7 @@ export default function HomeScreen() {
           loadAutoTrackStatus(locale),
           loadRefinementData(),
           loadHomeDayCelebratedDateKey(),
+          loadMotionSeen(),
         ]);
         if (isStale()) return;
         if (profilesResult.status === "fulfilled") {
@@ -234,6 +243,9 @@ export default function HomeScreen() {
         if (refinementResult.status === "fulfilled") setRefinement(refinementResult.value);
         if (dayCelebratedResult.status === "fulfilled") {
           setDayCelebratedDateKey(dayCelebratedResult.value);
+        }
+        if (motionSeenResult.status === "fulfilled") {
+          setMotionSeen(motionSeenResult.value);
         }
         setAssembling(isAssembling());
         // Progressive assembly resumes automatically on Home mount, in
@@ -386,7 +398,10 @@ export default function HomeScreen() {
       },
     );
   }, []);
-  const openDaily = () => router.navigate({ pathname: "/practice", params: { section: "daily" } });
+  const openDaily = useCallback(
+    () => router.navigate({ pathname: "/practice", params: { section: "daily" } }),
+    [router],
+  );
   const openPracticeHub = () =>
     router.navigate({ pathname: "/practice", params: { section: undefined } });
 
@@ -858,6 +873,15 @@ export default function HomeScreen() {
         ]
           .filter(Boolean)
           .join(" · ");
+        // Pilot B: a step completed since the last visit cascades
+        // once (segment -> connector -> next row -> chip).
+        const todayKey = performance?.todayKey ?? "";
+        const stepCascade = todayKey
+          ? homeDayStepCascade({
+              items: orderedSteps.map((step) => ({ key: step.kind, status: step.status })),
+              litStepKeys: motionSeen ? (motionSeen.litSteps[todayKey] ?? []) : null,
+            })
+          : null;
         return (
           <HomeDayHero
             key={0}
@@ -895,6 +919,27 @@ export default function HomeScreen() {
                 : undefined
             }
             accessibilityLabel={[title, dayStepLabel(nextStepDay.kind, "pending")].join(". ")}
+            animateStepKey={stepCascade?.animateKey}
+            onStepAnimated={() => {
+              if (!stepCascade || !todayKey) return;
+              recordLitSteps(todayKey, stepCascade.markKeys);
+              setMotionSeen((current) =>
+                current
+                  ? {
+                      ...current,
+                      litSteps: {
+                        ...current.litSteps,
+                        [todayKey]: [
+                          ...new Set([
+                            ...(current.litSteps[todayKey] ?? []),
+                            ...stepCascade.markKeys,
+                          ]),
+                        ],
+                      },
+                    }
+                  : current,
+              );
+            }}
           />
         );
       }
@@ -1107,6 +1152,7 @@ export default function HomeScreen() {
                     totalFlashcards={learning?.total ?? 0}
                     subjectName={flashcardSubjectName}
                     onOpenSection={openFlashcardsSection}
+                    onPracticeDaily={openDaily}
                     onReviewed={handleFlashcardsReviewed}
                   />
                   {agenda?.first && agendaFirstTime ? (

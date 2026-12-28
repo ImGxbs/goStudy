@@ -31,12 +31,15 @@ import {
   effectiveEntranceOffset,
   effectivePressScale,
   hapticTokenFor,
+  resolveCascadeEntrance,
+  resolveFlipMotion,
   resolveMotion,
   staggerDelayMs,
   tabSceneRanges,
   type HapticToken,
   type LegacyHapticKind,
 } from "./motion-logic";
+import { resolveCelebration } from "./celebration-logic";
 import {
   ANSWER_CHOREOGRAPHY,
   PRESS_GLOW,
@@ -311,18 +314,34 @@ interface EntranceProps {
   index?: number | undefined;
   /** Hero scale-in instead of fade+rise. */
   hero?: boolean | undefined;
+  /**
+   * The entrance IS the gesture (return welcome, Pilot C B): never
+   * suppressed by cascade/low-end — low-end shortens it to 200ms
+   * instead of erasing it (low-end is not reduced motion).
+   */
+  essential?: boolean | undefined;
+  /** False renders settled (gesture already claimed elsewhere). */
+  animate?: boolean | undefined;
   style?: StyleProp<ViewStyle> | undefined;
 }
 
 /** M3 fade-through/rise entrance with stagger; hero gets scale-in. */
-export function Entrance({ children, index, hero = false, style }: EntranceProps) {
+export function Entrance({
+  children,
+  index,
+  hero = false,
+  essential = false,
+  animate = true,
+  style,
+}: EntranceProps) {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
   const cascadeSuppressed = useContext(EntranceCascadeContext);
   // Slice 3 M9: entrance cascades are heavy animation; low-end
-  // renders settled immediately.
-  const suppressed = cascadeSuppressed || lowEnd;
+  // renders settled immediately — unless the entrance itself is
+  // the meaning (essential), which low-end only shortens.
+  const suppressed = !animate || (!essential && (cascadeSuppressed || lowEnd));
   const progress = useRef(new Animated.Value(suppressed ? 1 : 0)).current;
   const [mountIndex] = useState(() => index ?? (suppressed ? 0 : nextEntranceIndex()));
   useEffect(() => {
@@ -339,8 +358,13 @@ export function Entrance({ children, index, hero = false, style }: EntranceProps
     });
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: entranceMotion.durationMs,
-      delay,
+      // Essential welcome on a weak phone: 240ms entrance capped at
+      // 200ms (resolveCelebration low-end rule), never settled dry.
+      duration:
+        essential && lowEnd && !reduced
+          ? resolveCelebration("welcome", { reducedMotion: false, lowEnd: true }).durationMs
+          : entranceMotion.durationMs,
+      delay: essential ? 0 : delay,
       easing: bezier(entranceMotion.curve),
       useNativeDriver: true,
     });
@@ -365,13 +389,23 @@ interface FeedbackPulseProps {
   /**
    * Change this value to replay. "correct" bounces (feedback
    * intent), "wrong" shakes gently, "pop" is the selection spring,
-   * "celebration" is the rare-moment spring. Pilot A banner
-   * signals: "banner-correct" only fades (150ms, delayed 60ms
-   * behind the option gesture — no simultaneous pop) and
-   * "banner-wrong" stays static with an amber seal (the shake
+   * "celebration" is the reserved-ceiling spring (marco maior /
+   * complete booklet). Pilot C B "day-close" is the N2 close:
+   * 450ms timing settle at the feedback deviation, once per day.
+   * Pilot A banner signals: "banner-correct" only fades (150ms,
+   * delayed 60ms behind the option gesture — no simultaneous pop)
+   * and "banner-wrong" stays static with an amber seal (the shake
    * belongs to the option alone, never two elements at once).
    */
-  signal: "correct" | "wrong" | "pop" | "celebration" | "banner-correct" | "banner-wrong" | null;
+  signal:
+    | "correct"
+    | "wrong"
+    | "pop"
+    | "day-close"
+    | "celebration"
+    | "banner-correct"
+    | "banner-wrong"
+    | null;
   /** Distinguishes repeated signals of the same kind. */
   signalKey?: string | number | undefined;
   /** Set false for decorative pops (badge, phase change). */
@@ -502,15 +536,50 @@ export function FeedbackPulse({
             }),
           ]
         : [];
+    if (signal === "day-close") {
+      // N2 day-close (Pilot C B): a 450ms timing settle at the
+      // feedback deviation — longer than a correct answer, calmer
+      // than the celebration ceiling. Low-end keeps the gesture at
+      // 240ms with half the deviation; reduced already returned
+      // above as fade + static seal/text. The deviation comes from
+      // the theme's feedback token, so Minimalist closes flatter
+      // with no component branch by theme id.
+      const resolved = resolveCelebration("day-close", {
+        reducedMotion: false,
+        lowEnd,
+      });
+      const deviation = feedbackMotion.maxScaleDeviation * (lowEnd ? 0.5 : 1);
+      if (delayMs === 0) scale.setValue(1 - deviation);
+      const settle = Animated.sequence([
+        ...squash(deviation),
+        Animated.timing(scale, {
+          toValue: 1 + deviation / 2,
+          duration: resolved.durationMs * 0.6,
+          easing: bezier(theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        }),
+        Animated.timing(scale, {
+          toValue: 1,
+          duration: resolved.durationMs * 0.4,
+          easing: bezier(theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        }),
+      ]);
+      settle.start();
+      return () => settle.stop();
+    }
     if (delayMs === 0) scale.setValue(1 - feedbackMotion.maxScaleDeviation);
     if (lowEnd) {
       // Weak phone: short timing settle, half the travel, no spring.
+      // Ceiling gestures cap at 240ms (a short settle with seal),
+      // repeated feedback at 200ms — shortened, never erased.
       if (delayMs === 0) scale.setValue(1 - feedbackMotion.maxScaleDeviation / 2);
+      const capMs = signal === "celebration" ? 240 : 200;
       const settle = Animated.sequence([
         ...squash(feedbackMotion.maxScaleDeviation / 2),
         Animated.timing(scale, {
           toValue: 1,
-          duration: Math.min(feedbackMotion.durationMs, 200),
+          duration: Math.min(feedbackMotion.durationMs, capMs),
           easing: bezier(theme.motion.curve.decelerate),
           useNativeDriver: true,
         }),
@@ -590,23 +659,23 @@ export function Float({ children, style }: { children: ReactNode; style?: StyleP
 /**
  * Flashcard flip (flip intent): mount (or remount via key when
  * front/back swaps) rotates in around the vertical axis with
- * perspective. Reduced-motion variant: crossfade, no rotation.
+ * perspective. Pilot B: same gesture, same physics as the
+ * expanded card — the theme's own flip curve, 320ms, subtle
+ * scale dip. Reduced-motion variant: 80ms crossfade, no
+ * rotation. Low-end KEEPS the rotation (meaning preserved) at
+ * 240ms without the dip — it used to lose the turn entirely.
  */
 export function FlipIn({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
-  const reducedMotion = useReducedMotion();
+  const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
+  const flip = resolveFlipMotion(theme.motion, { reducedMotion: reduced, lowEnd });
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const flipMotion = resolveMotion(theme.motion, "flip", {
-      reducedMotion: reduced,
-      lowEnd,
-    });
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: flipMotion.durationMs,
-      easing: bezier(flipMotion.curve),
+      duration: flip.durationMs,
+      easing: bezier(flip.curve),
       useNativeDriver: true,
     });
     animation.start();
@@ -615,12 +684,93 @@ export function FlipIn({ children, style }: { children: ReactNode; style?: Style
   }, []);
   const rotateY = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: reduced ? ["0deg", "0deg"] : ["72deg", "0deg"],
+    outputRange: flip.crossfade ? ["0deg", "0deg"] : ["72deg", "0deg"],
+  });
+  const scale = progress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, flip.dipScale, 1],
   });
   return (
     <Animated.View
-      style={[style, { opacity: progress, transform: [{ perspective: 900 }, { rotateY }] }]}
+      style={[
+        style,
+        { opacity: progress, transform: [{ perspective: 900 }, { rotateY }, { scale }] },
+      ]}
     >
+      {children}
+    </Animated.View>
+  );
+}
+
+interface CascadeEntranceProps {
+  children: ReactNode;
+  /** 0 = answer-key card, 1 = commentary/tutor behind it. */
+  step?: 0 | 1;
+  /**
+   * In-memory once key: revisiting an already-seen explanation
+   * in the same session renders settled instead of replaying
+   * the cascade on every navigation back.
+   */
+  onceKey?: string | undefined;
+  /** False renders settled (e.g. lesson already done on open). */
+  animate?: boolean;
+  style?: StyleProp<ViewStyle> | undefined;
+}
+
+const cascadeSeenKeys = new Set<string>();
+
+/**
+ * Explanation cascade entrance (Pilot B): content that mounts
+ * because the student just acted (answer graded, lesson
+ * completed) arrives 120ms behind the gesture, 240ms
+ * decelerate with a 12dp rise, instead of mounting dry at full
+ * height and shoving the screen. The card is touchable from
+ * frame zero — the animation never blocks Continuar. Reduced:
+ * 80ms fade, no delay/rise. Low-end: 180ms, rise 4, no stagger.
+ */
+export function CascadeEntrance({
+  children,
+  step = 0,
+  onceKey,
+  animate = true,
+  style,
+}: CascadeEntranceProps) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const [shouldAnimate] = useState(() => {
+    if (!animate) return false;
+    if (onceKey) {
+      if (cascadeSeenKeys.has(onceKey)) return false;
+      cascadeSeenKeys.add(onceKey);
+    }
+    return true;
+  });
+  const cascade = resolveCascadeEntrance(theme.motion, theme.id, {
+    reducedMotion: reduced,
+    lowEnd,
+    step,
+  });
+  const progress = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+  useEffect(() => {
+    if (!shouldAnimate) return;
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: cascade.durationMs,
+      delay: cascade.delayMs,
+      easing: bezier(cascade.curve),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Cascade runs once on mount; token changes don't replay it.
+  }, []);
+  const translateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [cascade.riseDp, 0],
+  });
+  return (
+    <Animated.View style={[style, { opacity: progress, transform: [{ translateY }] }]}>
       {children}
     </Animated.View>
   );

@@ -217,6 +217,23 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
     }
   });
 
+  it("minimalist celebrates flat: celebration 3% gentle, feedback 2% (Pilot C B)", () => {
+    for (const theme of [minimalistDarkTheme, minimalistLightTheme]) {
+      const { celebration, feedback } = theme.motion.intent;
+      // Same moments/durations, calmer voice — via token only.
+      expect(celebration.durationMs, theme.id).toBe(520);
+      expect(celebration.maxScaleDeviation, theme.id).toBe(0.03);
+      expect(celebration.spring, theme.id).toBe("gentle");
+      expect(celebration.frequency, theme.id).toBe("rare");
+      expect(feedback.durationMs, theme.id).toBe(300);
+      expect(feedback.maxScaleDeviation, theme.id).toBe(0.02);
+    }
+    // The vibrant default keeps the full bounce; only Minimalist calms.
+    expect(initialDarkTheme.motion.intent.celebration.maxScaleDeviation).toBe(0.08);
+    expect(initialDarkTheme.motion.intent.feedback.maxScaleDeviation).toBe(0.03);
+    expect(oneUiDarkTheme.motion.intent.celebration.maxScaleDeviation).toBe(0.08);
+  });
+
   it("system theme follows platform design language + appearance", () => {
     expect(resolveTheme(SYSTEM_THEME_ID, true, "android")).toBe(oneUiDarkTheme);
     expect(resolveTheme(SYSTEM_THEME_ID, false, "android")).toBe(oneUiLightTheme);
