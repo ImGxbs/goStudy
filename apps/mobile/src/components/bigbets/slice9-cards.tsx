@@ -21,23 +21,18 @@ import {
   assessMaterialText,
   buildFadingLadder,
   checkFadingAttempt,
-  compareFractions,
   CONCURSOS_INDEX,
   convertBrasiliaTime,
-  describeFunction,
   extractPdfText,
   fadingEntryRung,
   fadingNextRung,
-  fractionModel,
   isOfficialBancaUrl,
   materialTitle,
   parseOfflinePack,
   pickFadingConcept,
-  sampleFunction,
   UF_REGISTRY,
   ufInfo,
   type ConcursosIndexEntry,
-  type FunctionKind,
 } from "../../bigbets/slice9-logic";
 import {
   buildProfileOfflinePack,
@@ -55,7 +50,6 @@ import { logBestEffortFailure } from "../../services/diagnostics-service";
 import { deviceTimeZone } from "../../services/planning-logic";
 import { isCancellation, useAbortOnUnmount } from "../../services/use-abort-on-unmount";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -687,252 +681,10 @@ export function PacksSection({ onChanged }: { onChanged?: () => void }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 5. Manipulatives                                                    */
+/* 5. Manipulatives — Explorar A+B+C (explorar-section.tsx)            */
 /* ------------------------------------------------------------------ */
 
-function Stepper({
-  label,
-  value,
-  onChange,
-  step = 1,
-  min,
-  max,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  step?: number;
-  min: number;
-  max: number;
-}) {
-  const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const minus = "−";
-  const plus = "+";
-  const valueLabel = `${label}: ${value}`;
-  return (
-    <View style={styles.rowActions}>
-      <Chip
-        label={minus}
-        accessibilityLabel={t("slice9.manipDecrease", { name: label })}
-        onPress={() => onChange(Math.max(min, Math.round((value - step) * 10) / 10))}
-      />
-      <Text style={styles.label} accessibilityLabel={valueLabel}>
-        {valueLabel}
-      </Text>
-      <Chip
-        label={plus}
-        accessibilityLabel={t("slice9.manipIncrease", { name: label })}
-        onPress={() => onChange(Math.min(max, Math.round((value + step) * 10) / 10))}
-      />
-    </View>
-  );
-}
-
-export function ManipulativesSection() {
-  const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const theme = useTheme();
-  const [mode, setMode] = useState<"graph" | "fractions">("graph");
-  const [kind, setKind] = useState<FunctionKind>("quadratic");
-  const [params, setParams] = useState({ a: 1, b: 0, c: -4 });
-  const [fractionA, setFractionA] = useState({ numerator: 3, denominator: 4 });
-  const [fractionB, setFractionB] = useState({ numerator: 2, denominator: 3 });
-
-  const sampled = useMemo(() => sampleFunction(kind, params), [kind, params]);
-  const description = describeFunction(kind, params);
-  const modelA = fractionModel(fractionA.numerator, fractionA.denominator);
-  const modelB = fractionModel(fractionB.numerator, fractionB.denominator);
-  const comparison = compareFractions(fractionA, fractionB);
-  const fractionALabel = `${t("slice9.manipFractionA")}: ${modelA.numerator}/${modelA.denominator}`;
-  const fractionBLabel = `${t("slice9.manipFractionB")}: ${modelB.numerator}/${modelB.denominator}`;
-  const tableRows = sampled.table.map((row) => ({
-    x: row.x,
-    label: `x = ${row.x} → y = ${row.y}`,
-  }));
-
-  const bar = (model: typeof modelA, label: string) => (
-    <View
-      accessible
-      accessibilityLabel={label}
-      style={{ flexDirection: "row", gap: 2, minHeight: 28 }}
-    >
-      {Array.from({ length: model.segments.total }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            flex: 1,
-            borderRadius: 4,
-            backgroundColor:
-              i < model.segments.filled ? theme.colors.primary : theme.colors.surfaceVariant,
-            borderWidth: 1,
-            borderColor: theme.colors.outline,
-          }}
-        />
-      ))}
-    </View>
-  );
-
-  return (
-    <View style={styles.sections}>
-      <SectionHeader
-        title={t("slice9.manipTitle")}
-        icon="chart-bell-curve-cumulative"
-        subtitle={t("slice9.manipSub")}
-      />
-      <Card>
-        <View style={styles.actions}>
-          <ChipRow
-            options={[
-              { value: "graph", label: t("slice9.manipGraph") },
-              { value: "fractions", label: t("slice9.manipFractions") },
-            ]}
-            selected={mode}
-            onSelect={(value) => setMode(value as "graph" | "fractions")}
-          />
-          {mode === "graph" ? (
-            <>
-              <ChipRow
-                options={[
-                  { value: "linear", label: t("slice9.manipKindLinear") },
-                  { value: "quadratic", label: t("slice9.manipKindQuadratic") },
-                  { value: "sine", label: t("slice9.manipKindSine") },
-                ]}
-                selected={kind}
-                onSelect={(value) => setKind(value as FunctionKind)}
-              />
-              {(["a", "b", "c"] as const).map((name) => (
-                <Stepper
-                  key={name}
-                  label={t("slice9.manipParam", { name, value: params[name] })}
-                  value={params[name]}
-                  min={-5}
-                  max={5}
-                  step={0.5}
-                  onChange={(value) => setParams((prev) => ({ ...prev, [name]: value }))}
-                />
-              ))}
-              <View
-                accessible
-                accessibilityLabel={description}
-                style={{
-                  height: 220,
-                  borderRadius: theme.shape.large,
-                  backgroundColor: theme.colors.surfaceVariant,
-                  overflow: "hidden",
-                }}
-              >
-                <View
-                  style={{
-                    position: "absolute",
-                    left: "50%",
-                    top: 0,
-                    bottom: 0,
-                    width: 1,
-                    backgroundColor: theme.colors.outline,
-                  }}
-                />
-                <View
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    top: `${(1 - (0 - sampled.yMin) / (sampled.yMax - sampled.yMin)) * 100}%`,
-                    height: 1,
-                    backgroundColor: theme.colors.outline,
-                  }}
-                />
-                {sampled.points.map((point, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      position: "absolute",
-                      left: `${point.px * 100}%`,
-                      top: `${point.py * 100}%`,
-                      width: 6,
-                      height: 6,
-                      marginLeft: -3,
-                      marginTop: -3,
-                      borderRadius: 3,
-                      backgroundColor: theme.colors.primary,
-                    }}
-                  />
-                ))}
-              </View>
-              <Text style={styles.body}>{description}</Text>
-              <Text style={styles.label}>{t("slice9.manipTable")}</Text>
-              {tableRows.map((row) => (
-                <Text key={row.x} style={styles.caption}>
-                  {row.label}
-                </Text>
-              ))}
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>{fractionALabel}</Text>
-              {bar(modelA, t("slice9.manipFractionA"))}
-              <Stepper
-                label={t("slice9.manipNumerator")}
-                value={fractionA.numerator}
-                min={0}
-                max={24}
-                onChange={(value) => setFractionA((prev) => ({ ...prev, numerator: value }))}
-              />
-              <Stepper
-                label={t("slice9.manipDenominator")}
-                value={fractionA.denominator}
-                min={1}
-                max={24}
-                onChange={(value) => setFractionA((prev) => ({ ...prev, denominator: value }))}
-              />
-              <Text style={styles.body}>
-                {t("slice9.manipEquivalent", {
-                  simplified: `${modelA.simplified.numerator}/${modelA.simplified.denominator}`,
-                  decimal: modelA.decimal,
-                  percent: modelA.percent,
-                })}
-              </Text>
-              <Text style={styles.label}>{fractionBLabel}</Text>
-              {bar(modelB, t("slice9.manipFractionB"))}
-              <Stepper
-                label={t("slice9.manipNumerator")}
-                value={fractionB.numerator}
-                min={0}
-                max={24}
-                onChange={(value) => setFractionB((prev) => ({ ...prev, numerator: value }))}
-              />
-              <Stepper
-                label={t("slice9.manipDenominator")}
-                value={fractionB.denominator}
-                min={1}
-                max={24}
-                onChange={(value) => setFractionB((prev) => ({ ...prev, denominator: value }))}
-              />
-              <Text style={styles.body}>
-                {t("slice9.manipEquivalent", {
-                  simplified: `${modelB.simplified.numerator}/${modelB.simplified.denominator}`,
-                  decimal: modelB.decimal,
-                  percent: modelB.percent,
-                })}
-              </Text>
-              <Notice
-                tone="primary"
-                icon="scale-balance"
-                text={t(
-                  comparison < 0
-                    ? "slice9.manipCompareLess"
-                    : comparison > 0
-                      ? "slice9.manipCompareGreater"
-                      : "slice9.manipCompareEqual",
-                )}
-              />
-            </>
-          )}
-        </View>
-      </Card>
-    </View>
-  );
-}
+export { ExplorarSection as ManipulativesSection } from "./explorar-section";
 
 /* ------------------------------------------------------------------ */
 /* 6. Regionalization                                                  */
