@@ -26,9 +26,13 @@ import { loadStudyData } from "../../services/content-service";
 import type { ConceptNode } from "../../catalog/concept-graph";
 import {
   aggregatedSubjectRelations,
+  cameraFlightDistance,
+  centeredFocusView,
   childrenOf,
   clampKnowledgeView,
   coverageBySubject,
+  DIM_CIRCLE_OPACITY,
+  DIM_LABEL_OPACITY,
   displayNodeName,
   displaySubjectName,
   emptyPersonalState,
@@ -36,17 +40,24 @@ import {
   filtersForSelectedNode,
   fitBoundsView,
   fitKnowledgeView,
+  flightDurationMs,
+  focusScaleFor,
   hitTestKnowledge,
+  isElasticView,
   knowledgeNodes,
+  labelCounterScaleRanges,
+  labelFontSizeForScale,
+  labelZoomOpacityRanges,
   layoutBounds,
   layoutKnowledge,
   nextZoomTier,
   nodeById,
   nodeMatchesFilters,
-  panViewBy,
+  panViewByRaw,
   parentId,
   publishedRelations,
   pushHistory,
+  rawViewFromRubberBand,
   recommendationsFor,
   recommendedNodeIds,
   relationDegreeMap,
@@ -54,11 +65,16 @@ import {
   relationsForNode,
   relevantAggregatedEdges,
   relevantRelationEdges,
+  resolveKnowledgeCameraMotion,
+  rubberBandView,
   searchKnowledge,
   subjectColor,
   trimmedEdge,
   visibleLabelIds,
   zoomViewAtPoint,
+  zoomViewAtPointRaw,
+  type KnowledgeCameraMoveKind,
+  type KnowledgeDimLevel,
   type KnowledgeFilters,
   type KnowledgeLayout,
   type KnowledgeNodeEvidence,
@@ -87,7 +103,7 @@ import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { loadRefinementData } from "../../refinement/refinement-service";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme, useTypography } from "../../theme-context";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Text } from "../app-text";
 import { Card } from "../card";
@@ -169,6 +185,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   const theme = useTheme();
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
   const locale = useUiStore((s) => s.locale);
   const [pkg, setPkg] = useState<KnowledgePackage>(INITIAL_KNOWLEDGE_PACKAGE);
   const [personal, setPersonal] = useState<KnowledgePersonalState>(emptyPersonalState);
@@ -344,7 +361,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   );
   /* Counter-readable labels: type size compensates the committed
    * camera scale so labels stay ~11.5dp on screen. */
-  const labelFontSize = Math.min(17, Math.max(10.5, 11.5 / Math.max(0.3, committedScale)));
+  const labelFontSize = labelFontSizeForScale(committedScale);
 
   const stateLabel = useCallback(
     (state: LearningState) =>
@@ -362,7 +379,16 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   const camScale = useRef(new Animated.Value(0.85)).current;
   const camX = useRef(new Animated.Value(0)).current;
   const camY = useRef(new Animated.Value(0)).current;
+  /* Pilot C2: one focus progress (0 -> 1) drives the neighborhood
+   * dim of nodes/edges in the same rhythm as the flight; the
+   * reduced-motion framing swap fades through cameraFade. Both
+   * native driver, zero re-render per frame. */
+  const focusProgress = useRef(new Animated.Value(1)).current;
+  const cameraFade = useRef(new Animated.Value(1)).current;
   const liveCamera = useRef<KnowledgeViewTransform>({ scale: 0.85, x: 0, y: 0 });
+  /* Unresisted gesture camera; the screen shows its rubber-band
+   * image, commits always go through the hard clamp. */
+  const rawCamera = useRef<KnowledgeViewTransform>({ scale: 0.85, x: 0, y: 0 });
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const viewportRef = useRef(viewport);
@@ -371,6 +397,66 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   tierRef.current = tier;
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
+  const lowEndRef = useRef(lowEnd);
+  lowEndRef.current = lowEnd;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  /* Stable interpolation nodes for dim/label opacity: finite
+   * (from, to, ring) combinations, cached so memoized graph
+   * nodes/edges never re-render because an object identity moved. */
+  const interpCache = useRef(new Map<string, Animated.AnimatedInterpolation<number>>()).current;
+  const focusInterp = useCallback(
+    (from: number, to: number) => {
+      const key = `focus:${from}:${to}`;
+      let node = interpCache.get(key);
+      if (!node) {
+        node = focusProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [from, to],
+          extrapolate: "clamp",
+        });
+        interpCache.set(key, node);
+      }
+      return node;
+    },
+    [focusProgress, interpCache],
+  );
+  const labelOpacityNode = useCallback(
+    (fromDim: number, toDim: number, ring: 0 | 1 | 2) => {
+      const key = `label:${fromDim}:${toDim}:${ring}`;
+      let node = interpCache.get(key);
+      if (!node) {
+        const zoom = camScale.interpolate({
+          ...labelZoomOpacityRanges(ring),
+          extrapolate: "clamp",
+        });
+        node = Animated.multiply(
+          focusInterp(fromDim, toDim),
+          zoom,
+        ) as unknown as Animated.AnimatedInterpolation<number>;
+        interpCache.set(key, node);
+      }
+      return node;
+    },
+    [camScale, focusInterp, interpCache],
+  );
+  const continuousCamera = resolveKnowledgeCameraMotion(theme.id, "flight", {
+    reducedMotion,
+    lowEnd,
+  }).continuousDim;
+  /* Label counter-scale tracks the live zoom between commits;
+   * recreated only when the committed scale (and font) changes. */
+  const labelScaleNode = useMemo(
+    () =>
+      continuousCamera
+        ? camScale.interpolate({
+            ...labelCounterScaleRanges(committedScale),
+            extrapolate: "clamp",
+          })
+        : null,
+    [camScale, committedScale, continuousCamera],
+  );
 
   useEffect(() => {
     const scaleListener = camScale.addListener(({ value }) => {
@@ -389,8 +475,40 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     };
   }, [camScale, camX, camY]);
 
+  /* Resolve a named existing motion token against the live theme. */
+  const springTokenFor = useCallback((name: string) => {
+    const motion = themeRef.current.motion;
+    switch (name) {
+      case "returnSpring":
+        return motion.sheet.returnSpring;
+      case "spatialDefault":
+        return motion.scheme.spatialDefault;
+      case "spatialFast":
+        return motion.scheme.spatialFast;
+      case "effectsDefault":
+        return motion.scheme.effectsDefault;
+      default:
+        return motion.spring.gentle;
+    }
+  }, []);
+  const curveEasingFor = useCallback((name: string) => {
+    const curve = themeRef.current.motion.curve[name as keyof typeof themeRef.current.motion.curve];
+    return Easing.bezier(curve[0], curve[1], curve[2], curve[3]);
+  }, []);
+
+  /**
+   * The single camera animation point (Pilot C2): focus flight,
+   * zoom buttons, double-tap, recenter, overview, elastic border
+   * return and the inertia landing all inherit the theme voice
+   * resolved by resolveKnowledgeCameraMotion. The committed view
+   * is always the hard clamp — springs/elasticity are visual only.
+   */
   const applyCamera = useCallback(
-    (target: KnowledgeViewTransform, animate: boolean) => {
+    (
+      target: KnowledgeViewTransform,
+      animate: boolean,
+      move?: { kind: KnowledgeCameraMoveKind; velocity?: { x: number; y: number } },
+    ) => {
       const clamped = clampKnowledgeView(
         target,
         layoutRef.current,
@@ -411,42 +529,160 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
       camScale.stopAnimation();
       camX.stopAnimation();
       camY.stopAnimation();
-      if (animate && !reducedMotionRef.current) {
-        Animated.parallel([
-          Animated.timing(camScale, {
-            toValue: clamped.scale,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(camX, {
-            toValue: clamped.x,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(camY, {
-            toValue: clamped.y,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]).start();
-      } else {
+      focusProgress.stopAnimation();
+      cameraFade.stopAnimation();
+      const settle = (snapFocus = true) => {
         liveCamera.current = clamped;
+        rawCamera.current = clamped;
         camScale.setValue(clamped.scale);
         camX.setValue(clamped.x);
         camY.setValue(clamped.y);
+        if (snapFocus) focusProgress.setValue(1);
+        cameraFade.setValue(1);
+      };
+      if (!animate) {
+        /* Commit only: a dim fade interrupted by the grab resumes
+         * via resumeFocusProgress at the release site. */
+        settle(false);
+        return;
       }
+      const motion = resolveKnowledgeCameraMotion(themeRef.current.id, move?.kind ?? "flight", {
+        reducedMotion: reducedMotionRef.current,
+        lowEnd: lowEndRef.current,
+      });
+      if (motion.reduced) {
+        /* No flight/elastic/inertia: framing swaps in an 80ms
+         * fade (40 out, set, 40 in), dim/labels at destination. */
+        if (cameraFlightDistance(liveCamera.current, clamped) < 1) {
+          settle();
+          return;
+        }
+        const easing = curveEasingFor(motion.curve);
+        Animated.timing(cameraFade, {
+          toValue: 0,
+          duration: 40,
+          easing,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (!finished) return;
+          liveCamera.current = clamped;
+          rawCamera.current = clamped;
+          camScale.setValue(clamped.scale);
+          camX.setValue(clamped.x);
+          camY.setValue(clamped.y);
+          focusProgress.setValue(1);
+          Animated.timing(cameraFade, {
+            toValue: 1,
+            duration: 40,
+            easing,
+            useNativeDriver: true,
+          }).start();
+        });
+        return;
+      }
+      cameraFade.setValue(1);
+      rawCamera.current = clamped;
+      const distance = cameraFlightDistance(liveCamera.current, clamped);
+      const animationFor = (
+        value: Animated.Value,
+        toValue: number,
+        velocityDpPerMs: number,
+        restDisplacement: number,
+        restSpeed: number,
+      ) =>
+        motion.driver === "spring" && motion.spring
+          ? Animated.spring(value, {
+              toValue,
+              ...springTokenFor(motion.spring),
+              /* Gesture velocity carries into the landing: no
+               * speed break on release (dp/ms -> dp/s). */
+              velocity: velocityDpPerMs * 1000,
+              restDisplacementThreshold: restDisplacement,
+              restSpeedThreshold: restSpeed,
+              useNativeDriver: true,
+            })
+          : Animated.timing(value, {
+              toValue,
+              duration: flightDurationMs(motion.duration!, distance),
+              easing: curveEasingFor(motion.curve),
+              useNativeDriver: true,
+            });
+      const animations: Animated.CompositeAnimation[] = [
+        animationFor(camScale, clamped.scale, 0, 0.001, 0.01),
+        animationFor(camX, clamped.x, move?.velocity?.x ?? 0, 0.5, 5),
+        animationFor(camY, clamped.y, move?.velocity?.y ?? 0, 0.5, 5),
+      ];
+      if (motion.continuousDim) {
+        /* Dim rides the flight progress (Material: effectsDefault). */
+        animations.push(
+          motion.effectsSpring
+            ? Animated.spring(focusProgress, {
+                toValue: 1,
+                ...springTokenFor(motion.effectsSpring),
+                restDisplacementThreshold: 0.001,
+                restSpeedThreshold: 0.01,
+                useNativeDriver: true,
+              })
+            : animationFor(focusProgress, 1, 0, 0.001, 0.01),
+        );
+      } else {
+        focusProgress.setValue(1);
+      }
+      Animated.parallel(animations).start(({ finished }) => {
+        /* Snap the spring rest residue so live == committed. */
+        if (finished) settle();
+      });
     },
-    [camScale, camX, camY],
+    [camScale, camX, camY, focusProgress, cameraFade, springTokenFor, curveEasingFor],
   );
   const applyCameraRef = useRef(applyCamera);
   applyCameraRef.current = applyCamera;
 
-  /* Fit on focus change: overview/subject/module fit the whole
-   * layout (both dimensions); a selected subtopic fits its direct
-   * neighborhood when that is tighter than the whole layout. */
+  /* A grab interrupts the focus spring too; releasing without a
+   * camera move resumes the dim to its destination. */
+  const resumeFocusProgress = useCallback(() => {
+    const motion = resolveKnowledgeCameraMotion(themeRef.current.id, "flight", {
+      reducedMotion: reducedMotionRef.current,
+      lowEnd: lowEndRef.current,
+    });
+    if (!motion.continuousDim) {
+      focusProgress.setValue(1);
+      return;
+    }
+    if (motion.effectsSpring) {
+      Animated.spring(focusProgress, {
+        toValue: 1,
+        ...springTokenFor(motion.effectsSpring),
+        restDisplacementThreshold: 0.001,
+        restSpeedThreshold: 0.01,
+        useNativeDriver: true,
+      }).start();
+    } else if (motion.driver === "spring" && motion.spring) {
+      Animated.spring(focusProgress, {
+        toValue: 1,
+        ...springTokenFor(motion.spring),
+        restDisplacementThreshold: 0.001,
+        restSpeedThreshold: 0.01,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(focusProgress, {
+        toValue: 1,
+        duration: flightDurationMs(motion.duration!, 265),
+        easing: curveEasingFor(motion.curve),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [focusProgress, springTokenFor, curveEasingFor]);
+  const resumeFocusRef = useRef(resumeFocusProgress);
+  resumeFocusRef.current = resumeFocusProgress;
+
+  /* Fit on focus change (Pilot C2): overview fits the whole
+   * layout; with a selection the flight centers the tapped node
+   * in the NEW layout at neighborhood scale (cap 1.2, never
+   * looser than the whole-layout fit), starting from the current
+   * camera — no framing cut when expansion reshapes the layout.
+   * The hard clamp in applyCamera still respects the borders. */
   const fitKeyRef = useRef("");
   useEffect(() => {
     const key = [
@@ -460,16 +696,25 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     if (fitKeyRef.current === key) return;
     const animate = fitKeyRef.current !== "";
     fitKeyRef.current = key;
-    let target = fitAllView(layout, viewport);
-    if (selected?.kind === "submodule" && directIds) {
-      const bounds = layoutBounds(layout.nodes, directIds);
-      if (bounds) {
-        const neighborhood = fitBoundsView(bounds, viewport.width, viewport.height, {
-          padding: 18,
-          maxScale: 1.2,
-        });
-        if (neighborhood.scale > target.scale) target = neighborhood;
+    const fit = fitAllView(layout, viewport);
+    let target = fit;
+    const placed = selected ? layoutById.get(selected.id) : undefined;
+    if (selected && placed) {
+      let neighborhoodScale: number | null = null;
+      if (directIds) {
+        const bounds = layoutBounds(layout.nodes, directIds);
+        if (bounds)
+          neighborhoodScale = fitBoundsView(bounds, viewport.width, viewport.height, {
+            padding: 18,
+            maxScale: 1.2,
+          }).scale;
       }
+      target = centeredFocusView(
+        placed,
+        focusScaleFor(fit.scale, neighborhoodScale),
+        viewport.width,
+        viewport.height,
+      );
     }
     applyCamera(target, animate);
   }, [
@@ -479,6 +724,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     selected,
     directIds,
     layout,
+    layoutById,
     viewport,
     applyCamera,
   ]);
@@ -640,9 +886,26 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => {
         measureViewport();
+        /* Interruptible: grabbing mid-flight stops camera, focus
+         * dim and any reduced-motion fade, assuming the framing
+         * exactly as displayed (spring overshoot included). */
         camScale.stopAnimation();
         camX.stopAnimation();
         camY.stopAnimation();
+        focusProgress.stopAnimation();
+        cameraFade.stopAnimation();
+        cameraFade.setValue(1);
+        const vp = viewportRef.current;
+        const options = cameraOptions(layoutRef.current, vp);
+        rawCamera.current = reducedMotionRef.current
+          ? clampKnowledgeView(liveCamera.current, layoutRef.current, vp.width, vp.height, options)
+          : rawViewFromRubberBand(
+              liveCamera.current,
+              layoutRef.current,
+              vp.width,
+              vp.height,
+              options,
+            );
         const touches = event.nativeEvent.touches;
         gesture.current = {
           lastX: touches.reduce((a, touch) => a + touch.pageX, 0) / Math.max(1, touches.length),
@@ -683,7 +946,12 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
             : 1;
         const now = Date.now();
         const dt = Math.max(1, now - state.lastTime);
-        if (!rebased && touches.length === 1) {
+        if (rebased) {
+          /* Touch-count change: no phantom inertia from the
+           * previous finger configuration. */
+          state.velocityX = 0;
+          state.velocityY = 0;
+        } else if (touches.length === 1) {
           state.velocityX = state.velocityX * 0.65 + (dx / dt) * 0.35;
           state.velocityY = state.velocityY * 0.65 + (dy / dt) * 0.35;
         }
@@ -699,16 +967,15 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
         if (Math.abs(dx) + Math.abs(dy) > 0 || ratio !== 1) state.moved = true;
         const vp = viewportRef.current;
         const options = cameraOptions(layoutRef.current, vp);
-        const zoomed = zoomViewAtPoint(
-          liveCamera.current,
-          focal,
-          ratio,
-          layoutRef.current,
-          vp.width,
-          vp.height,
-          options,
-        );
-        const next = panViewBy(zoomed, dx, dy, layoutRef.current, vp.width, vp.height, options);
+        /* Raw camera accumulates the full finger travel; the
+         * screen shows its rubber-band image (~35% past the
+         * border). Reduced motion keeps the hard wall and the raw
+         * camera clamped, so reversing never jumps. */
+        const raw = panViewByRaw(zoomViewAtPointRaw(rawCamera.current, focal, ratio), dx, dy);
+        const next = reducedMotionRef.current
+          ? clampKnowledgeView(raw, layoutRef.current, vp.width, vp.height, options)
+          : rubberBandView(raw, layoutRef.current, vp.width, vp.height, options);
+        rawCamera.current = reducedMotionRef.current ? next : raw;
         liveCamera.current = next;
         camScale.setValue(next.scale);
         camX.setValue(next.x);
@@ -717,22 +984,30 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
       onPanResponderRelease: () => {
         const state = gesture.current;
         const speed = Math.hypot(state.velocityX, state.velocityY);
+        const velocity = { x: state.velocityX, y: state.velocityY };
         state.touches = 0;
         state.lastDistance = 0;
+        const vp = viewportRef.current;
+        const options = cameraOptions(layoutRef.current, vp);
         if (state.moved && speed > 0.35 && !reducedMotionRef.current) {
-          const vp = viewportRef.current;
-          const projected = panViewBy(
-            liveCamera.current,
-            state.velocityX * 140,
-            state.velocityY * 140,
-            layoutRef.current,
-            vp.width,
-            vp.height,
-            cameraOptions(layoutRef.current, vp),
-          );
-          applyCameraRef.current(projected, true);
+          /* Inertia: same projection as before (velocity x 140),
+           * landing with the theme spring at the gesture velocity
+           * — past the border it settles on the limit, no wall. */
+          const projected = panViewByRaw(rawCamera.current, velocity.x * 140, velocity.y * 140);
+          applyCameraRef.current(projected, true, { kind: "inertia", velocity });
+        } else if (
+          state.moved &&
+          !reducedMotionRef.current &&
+          isElasticView(liveCamera.current, layoutRef.current, vp.width, vp.height, options)
+        ) {
+          /* Elastic release: spring/timing return to the limit
+           * carrying the gesture velocity; commit stays clamped. */
+          applyCameraRef.current(liveCamera.current, true, { kind: "return", velocity });
         } else if (state.moved) {
           applyCameraRef.current(liveCamera.current, false);
+          resumeFocusRef.current();
+        } else {
+          resumeFocusRef.current();
         }
         state.moved = false;
         state.velocityX = 0;
@@ -742,8 +1017,26 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
         const state = gesture.current;
         state.touches = 0;
         state.lastDistance = 0;
-        if (state.moved) applyCameraRef.current(liveCamera.current, false);
+        const vp = viewportRef.current;
+        const options = cameraOptions(layoutRef.current, vp);
+        if (
+          state.moved &&
+          !reducedMotionRef.current &&
+          isElasticView(liveCamera.current, layoutRef.current, vp.width, vp.height, options)
+        ) {
+          applyCameraRef.current(liveCamera.current, true, {
+            kind: "return",
+            velocity: { x: 0, y: 0 },
+          });
+        } else if (state.moved) {
+          applyCameraRef.current(liveCamera.current, false);
+          resumeFocusRef.current();
+        } else {
+          resumeFocusRef.current();
+        }
         state.moved = false;
+        state.velocityX = 0;
+        state.velocityY = 0;
       },
     }),
   ).current;
@@ -1006,6 +1299,34 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     t,
     locale,
   ]);
+
+  /* Continuous neighborhood dim (Pilot C2): when the selection
+   * signature changes, capture the previous dim/edge opacities as
+   * the interpolation origin and restart focusProgress at 0 in
+   * the same render — the fit effect then animates it to 1 with
+   * the flight, so dim and camera share one rhythm with no
+   * destination flash. Low-end/reduced keep the static step. */
+  const dimLevelFor = (nodeId: string, ring: 0 | 1 | 2): KnowledgeDimLevel =>
+    !selected ? (ring === 2 ? 1 : 0) : directIds?.has(nodeId) ? 0 : ring <= 1 ? 1 : 2;
+  const lastDimRef = useRef(new Map<string, KnowledgeDimLevel>());
+  const dimFromRef = useRef(new Map<string, KnowledgeDimLevel>());
+  const lastEdgeOpacityRef = useRef(new Map<string, number>());
+  const edgeOpacityFromRef = useRef(new Map<string, number>());
+  const focusSignature = `${selectedNodeId ?? ""}|${expandedSubjectId ?? ""}|${expandedModuleId ?? ""}`;
+  const focusSignatureRef = useRef(focusSignature);
+  if (focusSignatureRef.current !== focusSignature) {
+    focusSignatureRef.current = focusSignature;
+    dimFromRef.current = lastDimRef.current;
+    edgeOpacityFromRef.current = lastEdgeOpacityRef.current;
+    focusProgress.stopAnimation();
+    focusProgress.setValue(continuousCamera ? 0 : 1);
+  }
+  useEffect(() => {
+    lastDimRef.current = new Map(
+      layout.nodes.map((placed) => [placed.node.id, dimLevelFor(placed.node.id, placed.ring)]),
+    );
+    lastEdgeOpacityRef.current = new Map(edges.map((edge) => [edge.id, edge.opacity]));
+  });
 
   const scopeLabel = (scope: string) =>
     t(
@@ -1391,6 +1712,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
             style={{
               width: layout.width,
               height: layout.height,
+              opacity: cameraFade,
               transformOrigin: "0 0",
               transform: [{ translateX: camX }, { translateY: camY }, { scale: camScale }],
             }}
@@ -1405,7 +1727,14 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                 angle={edge.angle}
                 color={edge.color}
                 width={edge.width}
-                opacity={edge.opacity}
+                opacity={
+                  continuousCamera
+                    ? focusInterp(
+                        edgeOpacityFromRef.current.get(edge.id) ?? edge.opacity,
+                        edge.opacity,
+                      )
+                    : edge.opacity
+                }
                 dashed={edge.dashed}
                 dotted={edge.dotted}
                 arrow={edge.arrow}
@@ -1417,15 +1746,8 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
             {layout.nodes.map((placed) => {
               const node = placed.node;
               const state = evidence.get(node.id)?.state ?? "no_evidence";
-              const dimLevel = !selected
-                ? placed.ring === 2
-                  ? 1
-                  : 0
-                : directIds?.has(node.id)
-                  ? 0
-                  : placed.ring <= 1
-                    ? 1
-                    : 2;
+              const dimLevel = dimLevelFor(node.id, placed.ring);
+              const fromDim = dimFromRef.current.get(node.id) ?? dimLevel;
               return (
                 <GraphNode
                   key={node.id}
@@ -1443,7 +1765,21 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                   recommended={recommended.has(node.id)}
                   explored={explored.has(node.id)}
                   hasRelations={(degree.get(node.id) ?? 0) > 0}
-                  dimLevel={dimLevel}
+                  circleOpacity={
+                    continuousCamera
+                      ? focusInterp(DIM_CIRCLE_OPACITY[fromDim], DIM_CIRCLE_OPACITY[dimLevel])
+                      : DIM_CIRCLE_OPACITY[dimLevel]
+                  }
+                  labelOpacity={
+                    continuousCamera
+                      ? labelOpacityNode(
+                          DIM_LABEL_OPACITY[fromDim],
+                          DIM_LABEL_OPACITY[dimLevel],
+                          placed.ring,
+                        )
+                      : DIM_LABEL_OPACITY[dimLevel]
+                  }
+                  labelScale={labelScaleNode}
                   labelVisible={labelIds.has(node.id)}
                   labelFontSize={labelFontSize}
                   labelColor={theme.colors.onSurface}
@@ -2165,15 +2501,18 @@ const GraphNode = memo(function GraphNode(props: {
   recommended: boolean;
   explored: boolean;
   hasRelations: boolean;
-  dimLevel: 0 | 1 | 2;
+  /** Dim destination or focus-progress interpolation (C2). */
+  circleOpacity: number | Animated.AnimatedInterpolation<number>;
+  /** Dim x live-zoom label presence, or the static dim (C2). */
+  labelOpacity: number | Animated.AnimatedInterpolation<number>;
+  /** Live counter-scale keeping ~11.5dp labels; null = static. */
+  labelScale: Animated.AnimatedInterpolation<number> | null;
   labelVisible: boolean;
   labelFontSize: number;
   labelColor: string;
   accessibilityLabel: string;
   onPress: (id: string) => void;
 }) {
-  const circleOpacity = props.dimLevel === 0 ? 1 : props.dimLevel === 1 ? 0.75 : 0.4;
-  const labelOpacity = props.dimLevel === 0 ? 1 : props.dimLevel === 1 ? 0.9 : 0.72;
   return (
     <Pressable
       onPress={() => props.onPress(props.id)}
@@ -2189,10 +2528,10 @@ const GraphNode = memo(function GraphNode(props: {
         alignItems: "center",
       }}
     >
-      <View
+      <Animated.View
         style={{
           marginTop: 24 - props.r - 4,
-          opacity: circleOpacity,
+          opacity: props.circleOpacity,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -2263,27 +2602,35 @@ const GraphNode = memo(function GraphNode(props: {
             {STAR}
           </Text>
         ) : null}
-      </View>
+      </Animated.View>
       {props.labelVisible ? (
-        <Text
+        <Animated.View
           pointerEvents="none"
-          numberOfLines={2}
-          ellipsizeMode={ELLIPSIZE_TAIL}
           style={{
             position: "absolute",
             left: -14,
             top: 24 + props.r + 7,
             width: 92,
-            textAlign: "center",
-            color: props.labelColor,
-            opacity: labelOpacity,
-            fontSize: props.labelFontSize,
-            lineHeight: props.labelFontSize * 1.15,
-            fontWeight: props.ring === 0 || props.selected ? "800" : "600",
+            opacity: props.labelOpacity,
+            transformOrigin: "50% 0%",
+            transform: props.labelScale ? [{ scale: props.labelScale }] : undefined,
           }}
         >
-          {props.name}
-        </Text>
+          <Text
+            numberOfLines={2}
+            ellipsizeMode={ELLIPSIZE_TAIL}
+            style={{
+              width: 92,
+              textAlign: "center",
+              color: props.labelColor,
+              fontSize: props.labelFontSize,
+              lineHeight: props.labelFontSize * 1.15,
+              fontWeight: props.ring === 0 || props.selected ? "800" : "600",
+            }}
+          >
+            {props.name}
+          </Text>
+        </Animated.View>
       ) : null}
     </Pressable>
   );
@@ -2298,7 +2645,8 @@ const GraphEdge = memo(function GraphEdge(props: {
   angle: number;
   color: string;
   width: number;
-  opacity: number;
+  /** Static opacity or focus-progress interpolation (C2). */
+  opacity: number | Animated.AnimatedInterpolation<number>;
   dashed: boolean;
   dotted: boolean;
   arrow: boolean;
@@ -2352,18 +2700,20 @@ const GraphEdge = memo(function GraphEdge(props: {
     transformOrigin: "0 50%" as const,
   };
   return props.pressable ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      onPress={() => props.onPress(props.id)}
-      style={style}
-    >
-      {content}
-    </Pressable>
+    <Animated.View style={style}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.accessibilityLabel}
+        onPress={() => props.onPress(props.id)}
+        style={StyleSheet.absoluteFill}
+      >
+        {content}
+      </Pressable>
+    </Animated.View>
   ) : (
-    <View pointerEvents="none" style={style}>
+    <Animated.View pointerEvents="none" style={style}>
       {content}
-    </View>
+    </Animated.View>
   );
 });
 

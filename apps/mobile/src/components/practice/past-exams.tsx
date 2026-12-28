@@ -50,6 +50,8 @@ import { MetaLine } from "../meta-line";
 import { ProgressBar } from "../progress-bar";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { DelayedSkeleton } from "../../session/session-viva";
+import { SKELETON_DELAY_MS } from "../../session/session-viva-logic";
+import { ContentArrival, useContentArrivalSignal } from "../content-arrival";
 import { Notice, TextField, useLearningStyles } from "../learning/shared";
 
 const PAGE_SIZE = 20;
@@ -90,6 +92,12 @@ export function PastExamsSection({
   const locale = useUiStore((state) => state.locale);
   const [catalog, setCatalog] = useState<PastExamCatalogEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // Pilot C4: catalog content fades in only if the
+  // DelayedSkeleton actually appeared (250ms); the back/title
+  // already on screen during the wait never fade.
+  const arrival = useContentArrivalSignal(catalog === null && !failed, {
+    visibleAfterMs: SKELETON_DELAY_MS,
+  });
   const [reloadNonce, setReloadNonce] = useState(0);
   const [screen, setScreen] = useState<Screen>({ kind: "entry" });
   const [search, setSearch] = useState("");
@@ -584,13 +592,15 @@ export function PastExamsSection({
     return (
       <View style={styles.sections}>
         <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
-        <EmptyState
-          icon="alert-circle-outline"
-          title={t("practice.errorGeneric")}
-          body={t("practice.pastExams.loadFailedBody")}
-          actionLabel={t("practice.modes.retry")}
-          onAction={() => setReloadNonce((nonce) => nonce + 1)}
-        />
+        <ContentArrival signal={arrival}>
+          <EmptyState
+            icon="alert-circle-outline"
+            title={t("practice.errorGeneric")}
+            body={t("practice.pastExams.loadFailedBody")}
+            actionLabel={t("practice.modes.retry")}
+            onAction={() => setReloadNonce((nonce) => nonce + 1)}
+          />
+        </ContentArrival>
       </View>
     );
   }
@@ -800,137 +810,145 @@ export function PastExamsSection({
         </Text>
       </View>
       {startFailedNotice}
-      <TextField
-        value={search}
-        onChangeText={(value) => {
-          setSearch(value);
-          setVisible(PAGE_SIZE);
-        }}
-        placeholder={t("practice.pastExams.searchExamples")}
-        icon="magnify"
-      />
-      {searching ? (
-        searchResults.length === 0 ? (
-          <EmptyState
-            icon="clipboard-text-outline"
-            title={t("practice.pastExams.emptyTitle")}
-            body={t("practice.pastExams.emptyBody")}
-          />
+      <ContentArrival signal={arrival} step={0}>
+        <TextField
+          value={search}
+          onChangeText={(value) => {
+            setSearch(value);
+            setVisible(PAGE_SIZE);
+          }}
+          placeholder={t("practice.pastExams.searchExamples")}
+          icon="magnify"
+        />
+      </ContentArrival>
+      <ContentArrival signal={arrival} step={1} style={{ gap: theme.spacing.md }}>
+        {searching ? (
+          searchResults.length === 0 ? (
+            <EmptyState
+              icon="clipboard-text-outline"
+              title={t("practice.pastExams.emptyTitle")}
+              body={t("practice.pastExams.emptyBody")}
+            />
+          ) : (
+            <>
+              <Text style={styles.label}>
+                {t("practice.pastExams.searchResults", { count: searchResults.length })}
+              </Text>
+              {searchResults.slice(0, visible).map((entry) => renderRow(entry, true))}
+              {searchResults.length > visible ? (
+                <AppButton
+                  label={t("ui.showMore")}
+                  icon="chevron-down"
+                  variant="tonal"
+                  onPress={() => setVisible((count) => count + PAGE_SIZE)}
+                />
+              ) : null}
+            </>
+          )
         ) : (
           <>
-            <Text style={styles.label}>
-              {t("practice.pastExams.searchResults", { count: searchResults.length })}
-            </Text>
-            {searchResults.slice(0, visible).map((entry) => renderRow(entry, true))}
-            {searchResults.length > visible ? (
-              <AppButton
-                label={t("ui.showMore")}
-                icon="chevron-down"
-                variant="tonal"
-                onPress={() => setVisible((count) => count + PAGE_SIZE)}
+            {firstPastExam ? (
+              <EmptyState
+                illustration={EMPTY_STATE_ART.firstExam}
+                title={t("emptyStates.firstExamTitle")}
+                body={t("emptyStates.firstExamBody")}
+                actionLabel={t("emptyStates.firstExamAction")}
+                actionIcon="play"
+                onAction={() => screenScroll?.scrollToField(boardGridRef.current)}
               />
             ) : null}
-          </>
-        )
-      ) : (
-        <>
-          {firstPastExam ? (
-            <EmptyState
-              illustration={EMPTY_STATE_ART.firstExam}
-              title={t("emptyStates.firstExamTitle")}
-              body={t("emptyStates.firstExamBody")}
-              actionLabel={t("emptyStates.firstExamAction")}
-              actionIcon="play"
-              onAction={() => screenScroll?.scrollToField(boardGridRef.current)}
-            />
-          ) : null}
-          {resume && resumeEntry ? (
-            <Card
-              backgroundColor={theme.colors.primaryContainer}
-              accessibilityLabel={continueLabel}
-              onPress={() => {
-                if (onResume) onResume();
-                else {
-                  const board =
-                    completeBoards.find((candidate) => candidate.name === resumeEntry.bancaNome) ??
-                    otherBoards.find((candidate) => candidate.name === resumeEntry.bancaNome);
-                  if (board) openBoard(board, board.allComplete ? "entry" : "other");
-                }
+            {resume && resumeEntry ? (
+              <Card
+                backgroundColor={theme.colors.primaryContainer}
+                accessibilityLabel={continueLabel}
+                onPress={() => {
+                  if (onResume) onResume();
+                  else {
+                    const board =
+                      completeBoards.find(
+                        (candidate) => candidate.name === resumeEntry.bancaNome,
+                      ) ??
+                      otherBoards.find((candidate) => candidate.name === resumeEntry.bancaNome);
+                    if (board) openBoard(board, board.allComplete ? "entry" : "other");
+                  }
+                }}
+              >
+                <View style={local.continueCard}>
+                  <Text style={local.continueLabel}>
+                    {t("practice.pastExams.continueWhereLeft")}
+                  </Text>
+                  <View style={local.continueRow}>
+                    <Text style={local.continueTitle}>{resume.title}</Text>
+                    <Text style={local.continueCount}>{continueCount}</Text>
+                  </View>
+                  <ProgressBar
+                    value={resume.total > 0 ? resume.answered / resume.total : 0}
+                    accessibilityLabel={t("practice.pastExams.statusContinue", {
+                      answered: resume.answered,
+                      total: resume.total,
+                    })}
+                    color={theme.colors.primary}
+                  />
+                </View>
+              </Card>
+            ) : null}
+            <View
+              style={local.sectionRow}
+              ref={(node) => {
+                boardGridRef.current = node as unknown as MeasurableNode | null;
               }}
             >
-              <View style={local.continueCard}>
-                <Text style={local.continueLabel}>{t("practice.pastExams.continueWhereLeft")}</Text>
-                <View style={local.continueRow}>
-                  <Text style={local.continueTitle}>{resume.title}</Text>
-                  <Text style={local.continueCount}>{continueCount}</Text>
-                </View>
-                <ProgressBar
-                  value={resume.total > 0 ? resume.answered / resume.total : 0}
-                  accessibilityLabel={t("practice.pastExams.statusContinue", {
-                    answered: resume.answered,
-                    total: resume.total,
-                  })}
-                  color={theme.colors.primary}
-                />
-              </View>
-            </Card>
-          ) : null}
-          <View
-            style={local.sectionRow}
-            ref={(node) => {
-              boardGridRef.current = node as unknown as MeasurableNode | null;
-            }}
-          >
-            <Text style={styles.heading} accessibilityRole="header">
-              {t("practice.pastExams.completeBoards")}
-            </Text>
-            <Text style={styles.caption}>
-              {t("practice.pastExams.boardCount", { count: completeBoards.length })}
-            </Text>
-          </View>
-          <View style={local.grid}>
-            {completeBoards.map((board, index) => (
-              <View key={board.name} style={local.gridItem}>
-                <Card accessibilityLabel={board.name} onPress={() => openBoard(board, "entry")}>
-                  <View style={local.boardCard}>
-                    <View
-                      style={[
-                        local.accentBar,
-                        { backgroundColor: accents[index % accents.length] },
-                      ]}
-                      accessibilityElementsHidden
-                    />
-                    <View style={local.boardTexts}>
-                      <Text style={local.boardName}>{board.name}</Text>
-                      <Text style={local.boardMeta}>{completeBoardMeta(board.total)}</Text>
+              <Text style={styles.heading} accessibilityRole="header">
+                {t("practice.pastExams.completeBoards")}
+              </Text>
+              <Text style={styles.caption}>
+                {t("practice.pastExams.boardCount", { count: completeBoards.length })}
+              </Text>
+            </View>
+            <View style={local.grid}>
+              {completeBoards.map((board, index) => (
+                <View key={board.name} style={local.gridItem}>
+                  <Card accessibilityLabel={board.name} onPress={() => openBoard(board, "entry")}>
+                    <View style={local.boardCard}>
+                      <View
+                        style={[
+                          local.accentBar,
+                          { backgroundColor: accents[index % accents.length] },
+                        ]}
+                        accessibilityElementsHidden
+                      />
+                      <View style={local.boardTexts}>
+                        <Text style={local.boardName}>{board.name}</Text>
+                        <Text style={local.boardMeta}>{completeBoardMeta(board.total)}</Text>
+                      </View>
+                      <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
                     </View>
-                    <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
-                  </View>
-                </Card>
-              </View>
-            ))}
-          </View>
-          {otherBoards.length > 0 ? (
-            <Card
-              accessibilityLabel={t("practice.pastExams.otherBoards")}
-              onPress={() => setScreen({ kind: "other" })}
-            >
-              <View style={local.boardCard}>
-                <View style={local.boardTexts}>
-                  <Text style={local.boardName}>{t("practice.pastExams.otherBoards")}</Text>
-                  <Text style={[local.boardMeta, local.boardMetaPartial]}>
-                    {t("practice.pastExams.otherBoardsSubtitle", {
-                      boards: otherBoards.length,
-                    })}
-                  </Text>
+                  </Card>
                 </View>
-                <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
-              </View>
-            </Card>
-          ) : null}
-          <Text style={local.hint}>{t("practice.pastExams.tapBoardHint")}</Text>
-        </>
-      )}
+              ))}
+            </View>
+            {otherBoards.length > 0 ? (
+              <Card
+                accessibilityLabel={t("practice.pastExams.otherBoards")}
+                onPress={() => setScreen({ kind: "other" })}
+              >
+                <View style={local.boardCard}>
+                  <View style={local.boardTexts}>
+                    <Text style={local.boardName}>{t("practice.pastExams.otherBoards")}</Text>
+                    <Text style={[local.boardMeta, local.boardMetaPartial]}>
+                      {t("practice.pastExams.otherBoardsSubtitle", {
+                        boards: otherBoards.length,
+                      })}
+                    </Text>
+                  </View>
+                  <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
+                </View>
+              </Card>
+            ) : null}
+            <Text style={local.hint}>{t("practice.pastExams.tapBoardHint")}</Text>
+          </>
+        )}
+      </ContentArrival>
       {detailsSheet}
     </View>
   );

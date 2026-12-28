@@ -71,6 +71,7 @@ import { loadPerformanceData, type PerformanceData } from "../../src/services/pe
 import { listProfiles } from "../../src/services/profile-service";
 import { applyStoredSettings } from "../../src/services/settings-service";
 import { Entrance, usePressMotion } from "../../src/motion";
+import { ContentArrival, useContentArrivalSignal } from "../../src/components/content-arrival";
 import { createLoaderGate } from "../../src/store/loader-gate";
 import { useUiStore } from "../../src/store/ui-store";
 import { useTheme, useTypography } from "../../src/theme-context";
@@ -307,6 +308,8 @@ export default function HomeScreen() {
     canStudyNow: (subjects ?? 0) > 0,
   });
   const featuredState = heroPlan.hero;
+  // Pilot C4: the real hero fades in only if its skeleton showed.
+  const heroArrival = useContentArrivalSignal(featuredState === "loading");
 
   const onboardingView =
     loaded && onboardingLoaded
@@ -717,7 +720,7 @@ export default function HomeScreen() {
     },
   });
 
-  const hero = (() => {
+  const heroContent = (() => {
     switch (featuredState) {
       case "loading":
         return (
@@ -945,6 +948,14 @@ export default function HomeScreen() {
       }
     }
   })();
+  const hero =
+    featuredState === "loading" ? (
+      heroContent
+    ) : (
+      <ContentArrival signal={heroArrival} step={0}>
+        {heroContent}
+      </ContentArrival>
+    );
 
   // Home A+ subtitle: weekday · streak · today already counts
   // (the passive streak card left the fold; Progresso owns it).

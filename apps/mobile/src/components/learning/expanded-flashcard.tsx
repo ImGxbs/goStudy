@@ -13,16 +13,32 @@
  * Closing (backdrop, close button, Android back) returns to the
  * exact position underneath — nothing underneath unmounts.
  *
+ * Front C1 (animation package C): when the caller passes the
+ * tapped card's measured rect (`originRect`, Home carousel), one
+ * progress value flies the pile from that rect to its centered
+ * rect (backdrop coupled, peeks/controls fading with it) and
+ * closing returns to the origin card re-measured where the row
+ * rests — unless a grade was recorded or the pile navigated to
+ * another card, which fade at center instead of chasing a card
+ * that left the row. Without an origin (review contexts) the
+ * centered entrance stays, now with a real exit. Per-theme
+ * voices and degradations live in carousel-motion-logic:
+ * low-end short timing flights, reduced motion an 80ms fade
+ * (never the old instant swap).
+ *
  * Motion: native-driver transform/opacity only, sampled by the UI
  * thread at the display refresh rate (60/90/120/144Hz identical
  * feel). Interruptible: grabbing the card mid-throw cancels the
- * throw and hands control back to the finger. Reduced motion:
- * every transition is an instant swap, no drag travel.
+ * throw and hands control back to the finger; tapping/dragging
+ * during opening/closing retargets the progress from where it
+ * is. Reduced motion: short fades, no drag travel.
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   Easing,
+  findNodeHandle,
   Modal,
   PanResponder,
   Pressable,
@@ -58,6 +74,19 @@ import {
   stackThrowDistance,
   STACK_VERTICAL_FOLLOW,
 } from "./card-stack-logic";
+import {
+  CENTERED_ENTRANCE_SCALE_FROM,
+  isUsableCarouselOriginRect,
+  originFlightTransform,
+  proportionalDurationMs,
+  resolveExpandedCloseMode,
+  resolveExpandedFlightMotion,
+  resolveExpandedOpenMode,
+  type CarouselOriginRect,
+  type ExpandedCloseMode,
+  type ExpandedOpenMode,
+  type OriginFlightTransform,
+} from "./carousel-motion-logic";
 import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
 import { SupportDiagramView } from "./support-diagram";
 import { flashcardSupportDiagramId } from "./support-diagram-surfaces-logic";
@@ -87,6 +116,27 @@ export interface ExpandedFlashcardProps {
   busy?: boolean;
   /** Home context: primary action under the card (open full review). */
   primaryAction?: { label: string; onPress: () => void } | undefined;
+  /**
+   * Front C1: window rect of the tapped card (Home carousel).
+   * Optional — without it the entrance/exit stay centered, as in
+   * the review contexts. An unusable rect also falls back.
+   */
+  originRect?: CarouselOriginRect | null | undefined;
+  /**
+   * Re-measure the origin card at close time (the row may have
+   * settled since the tap). Null/unusable fades at center.
+   */
+  onMeasureOriginRect?: (() => Promise<CarouselOriginRect | null>) | undefined;
+}
+
+type ExpandedPhase = "closed" | "opening" | "open" | "closing";
+
+interface FlightState {
+  mode: ExpandedOpenMode | ExpandedCloseMode;
+  /** Start transform for flight/return; null for center/fade. */
+  transform: OriginFlightTransform | null;
+  /** False for the one transparent frame before layout is known. */
+  started: boolean;
 }
 
 /**
@@ -108,6 +158,8 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   gradeLabel,
   busy = false,
   primaryAction,
+  originRect,
+  onMeasureOriginRect,
 }: ExpandedFlashcardProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -120,7 +172,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const cardMotion = resolveMotion(theme.motion, "card", { reducedMotion: reduced, lowEnd });
   // Pilot B: one continuous flip on the theme's own flip curve.
   const flipMotion = resolveFlipMotion(theme.motion, { reducedMotion: reduced, lowEnd });
-  const entranceMotion = resolveMotion(theme.motion, "entrance", {
+  // Front C1: open/close voice per theme (spring or timing),
+  // degraded for low-end / reduced motion in the logic module.
+  const flightMotion = resolveExpandedFlightMotion(theme.id, {
     reducedMotion: reduced,
     lowEnd,
   });
@@ -133,8 +187,18 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   // jump back and forth (Gabriel's 2026-12-25 video). Grabbing
   // the card itself still interrupts, via the pan handler.
   const [transitioning, setTransitioning] = useState(false);
+  // Front C1 phase machine: closing keeps the modal mounted
+  // until the return/fade lands, only then onClose unmounts it.
+  const [phase, setPhase] = useState<ExpandedPhase>("closed");
+  const [flightState, setFlightState] = useState<FlightState>({
+    mode: "center-scale",
+    transform: null,
+    started: false,
+  });
+  const phaseRef = useRef<ExpandedPhase>("closed");
   const flip = useRef(new Animated.Value(0)).current;
-  const entrance = useRef(new Animated.Value(0)).current;
+  /** 0 = at the origin/closed, 1 = fully expanded at center. */
+  const progress = useRef(new Animated.Value(0)).current;
   const dragX = useRef(new Animated.Value(0)).current;
   const dragY = useRef(new Animated.Value(0)).current;
   /** 0 = pile at rest, 1 = card underneath fully risen to the top. */
@@ -150,6 +214,22 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const grading = useRef(false);
   const dragBase = useRef({ x: 0, y: 0 });
   const dragCurrent = useRef({ x: 0, y: 0 });
+  /** A grade was recorded this opening: close fades at center. */
+  const gradedRef = useRef(false);
+  const initialIndexRef = useRef(initialIndex);
+  const indexRef = useRef(initialIndex);
+  /** Layout rect of the pile (content coordinates) + scroll offset. */
+  const stackLayoutRef = useRef<CarouselOriginRect | null>(null);
+  const modalScrollOffsetY = useRef(0);
+  const openingStartedRef = useRef(false);
+  const openingFallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Bumped to invalidate a pending close re-measurement. */
+  const closeTokenRef = useRef(0);
+  /** Bumped per progress retarget so stale completions no-op. */
+  const progressGenerationRef = useRef(0);
+  /** Last reported progress, for proportional retarget durations. */
+  const progressValueRef = useRef(0);
+  const deckLabelRef = useRef<unknown>(null);
 
   const stopStackAnimations = () => {
     generation.current += 1;
@@ -178,42 +258,25 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     flip.setValue(face);
   };
 
-  // Never leave a face-swap timer behind on unmount.
+  // Never leave timers behind on unmount.
   useEffect(
     () => () => {
       if (flipSwapTimer.current) clearTimeout(flipSwapTimer.current);
+      if (openingFallbackTimer.current) clearTimeout(openingFallbackTimer.current);
     },
     [],
   );
 
-  // (Re)open at the requested card, expanding from center.
+  // Track the flight progress so an interrupt can retarget with a
+  // duration proportional to the remaining travel, synchronously
+  // (stopAnimation's native value report is async). The listener
+  // only writes a ref — no re-render per frame.
   useEffect(() => {
-    if (!visible) return;
-    stopStackAnimations();
-    resetStack();
-    setTransitioning(false);
-    setIndex(Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0)));
-    setRevealed(initialRevealed);
-    cancelFlip(initialRevealed ? 1 : 0);
-    entrance.setValue(reduced ? 1 : 0);
-    if (!reduced) {
-      Animated.spring(entrance, {
-        toValue: 1,
-        ...entranceMotion.spring,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [visible]);
-
-  // Android back closes the expanded card first, back to position.
-  useBackHandler(
-    BACK_PRIORITY.overlay,
-    () => {
-      onClose();
-      return true;
-    },
-    { enabled: visible },
-  );
+    const id = progress.addListener(({ value }) => {
+      progressValueRef.current = value;
+    });
+    return () => progress.removeListener(id);
+  }, [progress]);
 
   const cardWidth = Math.min(windowWidth - theme.spacing.md * 2, 520);
   // Height budget: card + controls + safe-area padding must fit the
@@ -233,8 +296,221 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const cardHeight = Math.max(220, Math.min(cardWidth * 1.35, availableHeight, 640));
   const throwDistance = stackThrowDistance(windowWidth, cardWidth);
 
+  const setPhaseBoth = (next: ExpandedPhase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  };
+
+  /** Final centered rect in window coordinates, once laid out. */
+  const finalRectNow = (): CarouselOriginRect | null => {
+    const layout = stackLayoutRef.current;
+    if (!layout) return null;
+    return { ...layout, y: layout.y - modalScrollOffsetY.current };
+  };
+
+  /**
+   * Drive the one open/close progress to `to`, retargeting from
+   * wherever it currently is (interruptible, never queued):
+   * springs keep their physics, timings scale with the remaining
+   * travel. `onDone` runs only if this run actually lands.
+   */
+  const animateProgress = (to: 0 | 1, direction: "open" | "close", onDone?: () => void) => {
+    const spec = direction === "open" ? flightMotion.open : flightMotion.close;
+    const generation = ++progressGenerationRef.current;
+    const done = ({ finished }: { finished: boolean }) => {
+      // A newer retarget superseded this run: never complete stale.
+      if (finished && progressGenerationRef.current === generation) onDone?.();
+    };
+    if (spec.kind === "spring") {
+      const spring =
+        spec.spring === "spatialDefault"
+          ? theme.motion.scheme.spatialDefault
+          : spec.spring === "spatialFast"
+            ? theme.motion.scheme.spatialFast
+            : theme.motion.spring.gentle;
+      Animated.spring(progress, { toValue: to, ...spring, useNativeDriver: true }).start(done);
+      return;
+    }
+    const durationMs = proportionalDurationMs(spec.durationMs, progressValueRef.current, to);
+    if (durationMs <= 0) {
+      progress.setValue(to);
+      progressValueRef.current = to;
+      onDone?.();
+      return;
+    }
+    const curve = theme.motion.curve[spec.curve];
+    Animated.timing(progress, {
+      toValue: to,
+      duration: durationMs,
+      easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
+      useNativeDriver: true,
+    }).start(done);
+  };
+
+  /** TalkBack focus into the expanded card (deck label) on open. */
+  const focusDeckLabel = () => {
+    setTimeout(() => {
+      try {
+        const node = deckLabelRef.current;
+        const handle = node
+          ? findNodeHandle(node as unknown as Parameters<typeof findNodeHandle>[0])
+          : null;
+        if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+      } catch {
+        // Focus is an enhancement; never break opening for it.
+      }
+    }, 60);
+  };
+
+  /**
+   * Start the opening once the final rect is known (first layout,
+   * or the fallback estimate if layout never reports). Until then
+   * the modal is transparent over the row, so the first visible
+   * frame is already exactly over the tapped card.
+   */
+  const startOpening = (finalRect: CarouselOriginRect) => {
+    if (openingStartedRef.current || phaseRef.current !== "opening") return;
+    openingStartedRef.current = true;
+    if (openingFallbackTimer.current) clearTimeout(openingFallbackTimer.current);
+    openingFallbackTimer.current = null;
+    const hasOrigin = isUsableCarouselOriginRect(originRect, windowWidth, windowHeight);
+    let mode = resolveExpandedOpenMode({ hasOrigin, reducedMotion: reduced });
+    let transform: OriginFlightTransform | null = null;
+    if (mode === "flight" && originRect) {
+      transform = originFlightTransform(originRect, finalRect);
+      // Degenerate geometry degrades to the centered entrance.
+      if (!transform) mode = "center-scale";
+    }
+    setFlightState({ mode, transform, started: true });
+    focusDeckLabel();
+    animateProgress(1, "open", () => {
+      if (phaseRef.current === "opening") setPhaseBoth("open");
+    });
+  };
+
+  const finishClose = () => {
+    setPhaseBoth("closed");
+    onClose();
+  };
+
+  const beginClose = (mode: ExpandedCloseMode, transform: OriginFlightTransform | null) => {
+    setFlightState({ mode, transform, started: true });
+    animateProgress(0, "close", () => {
+      if (phaseRef.current === "closing") finishClose();
+    });
+  };
+
+  /**
+   * Close request from backdrop, close button, Android back or
+   * the end of the deck after a grade. The modal stays mounted
+   * through the return/fade; onClose fires only once it lands.
+   * Returning re-measures the origin card where the row rests
+   * now; a failed measurement fades at center instead.
+   */
+  const requestClose = () => {
+    if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
+    // A close wins over a running flip/stack move: rest flat.
+    cancelFlip(flipTarget.current);
+    stopStackAnimations();
+    setTransitioning(false);
+    const mode = resolveExpandedCloseMode({
+      hasOrigin: Boolean(originRect && onMeasureOriginRect),
+      graded: gradedRef.current,
+      navigatedAway: indexRef.current !== initialIndexRef.current,
+      reducedMotion: reduced,
+    });
+    setPhaseBoth("closing");
+    if (mode !== "return" || !onMeasureOriginRect) {
+      beginClose(mode, null);
+      return;
+    }
+    const token = ++closeTokenRef.current;
+    void onMeasureOriginRect()
+      .catch(() => null)
+      .then((rect) => {
+        if (closeTokenRef.current !== token || phaseRef.current !== "closing") return;
+        const finalRect = finalRectNow();
+        const transform =
+          rect && finalRect && isUsableCarouselOriginRect(rect, windowWidth, windowHeight)
+            ? originFlightTransform(rect, finalRect)
+            : null;
+        if (transform) beginClose("return", transform);
+        else beginClose("fade-center", null);
+      });
+  };
+
+  /** Tap/drag during closing (or opening) retargets back to open. */
+  const resumeOpen = () => {
+    if (phaseRef.current === "closing") {
+      closeTokenRef.current += 1;
+      setPhaseBoth("opening");
+    }
+    if (phaseRef.current !== "opening") return;
+    // Opening has not started yet (waiting for first layout):
+    // it will fly on its own; do not run progress ahead of it.
+    if (!openingStartedRef.current) return;
+    animateProgress(1, "open", () => {
+      if (phaseRef.current === "opening") setPhaseBoth("open");
+    });
+  };
+
+  // (Re)open at the requested card. The flight itself starts on
+  // first layout (startOpening) so its target rect is measured,
+  // not estimated; the fallback covers a layout that never fires.
+  useEffect(() => {
+    if (!visible) {
+      // Parent forced it gone (not our animated close, which sets
+      // phase closed before calling onClose): respect it at once.
+      if (phaseRef.current !== "closed") {
+        closeTokenRef.current += 1;
+        progressGenerationRef.current += 1;
+        if (openingFallbackTimer.current) clearTimeout(openingFallbackTimer.current);
+        progress.stopAnimation();
+        setPhaseBoth("closed");
+      }
+      return;
+    }
+    if (phaseRef.current !== "closed") return;
+    stopStackAnimations();
+    resetStack();
+    setTransitioning(false);
+    const startIndex = Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0));
+    initialIndexRef.current = startIndex;
+    indexRef.current = startIndex;
+    gradedRef.current = false;
+    setIndex(startIndex);
+    setRevealed(initialRevealed);
+    cancelFlip(initialRevealed ? 1 : 0);
+    openingStartedRef.current = false;
+    progressGenerationRef.current += 1;
+    progress.setValue(0);
+    progressValueRef.current = 0;
+    setFlightState({ mode: "center-scale", transform: null, started: false });
+    setPhaseBoth("opening");
+    openingFallbackTimer.current = setTimeout(() => {
+      startOpening({
+        x: (windowWidth - cardWidth) / 2,
+        y: (windowHeight - cardHeight) / 2,
+        width: cardWidth,
+        height: cardHeight,
+      });
+    }, 150);
+  }, [visible]);
+
+  // Android back closes the expanded card first, back to position
+  // (same return/fade as backdrop and the close button).
+  useBackHandler(
+    BACK_PRIORITY.overlay,
+    () => {
+      requestClose();
+      return true;
+    },
+    { enabled: visible },
+  );
+
   const settleOn = (nextIndex: number) => {
     setTransitioning(false);
+    indexRef.current = nextIndex;
     setIndex(nextIndex);
     setRevealed(false);
     cancelFlip(0);
@@ -330,6 +606,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     setTransitioning(true);
     const gen = generation.current;
     haptics("selection");
+    indexRef.current = target;
     setIndex(target);
     cancelFlip(0);
     onPositionChange?.(target, false);
@@ -434,6 +711,12 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   };
 
   const toggleFlip = () => {
+    // Tapping the card while it is leaving cancels the close and
+    // retargets the flight back open instead of flipping mid-exit.
+    if (phaseRef.current === "closing") {
+      resumeOpen();
+      return;
+    }
     if (grading.current || transitioning) return;
     if (Math.abs(dragCurrent.current.x) > 24) return;
     const to: 0 | 1 = flipTarget.current === 1 ? 0 : 1;
@@ -465,6 +748,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   handlersRef.current = {
     canDrag: () => !grading.current,
     onGrant: () => {
+      // Grabbing during opening/closing retargets the flight
+      // back to open; the drag then wins as usual.
+      if (phaseRef.current === "closing" || phaseRef.current === "opening") resumeOpen();
       // Grabbing mid-throw/return interrupts it: the finger takes
       // over from exactly where the card is.
       stopStackAnimations();
@@ -525,7 +811,18 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)" },
+        // Container stays transparent; the darkening is its own
+        // layer so its opacity can ride the open/close progress
+        // (0 → 0.9) without fading the card with it.
+        backdrop: { flex: 1 },
+        backdropDim: {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: "rgba(0,0,0,0.9)",
+        },
         backdropPress: {
           position: "absolute",
           top: 0,
@@ -571,6 +868,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
           justifyContent: "space-between",
           gap: theme.spacing.md,
         },
+        deckLabelWrap: { flex: 1, minWidth: 0 },
         deckLabel: {
           flex: 1,
           minWidth: 0,
@@ -649,7 +947,10 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
       }),
     [area, cardHeight, cardWidth, insets.bottom, insets.top, theme, typography],
   );
-  if (!visible || !card) return null;
+  // Rendered through the closing flight/fade even though the
+  // parent still holds visible=true; phase closed is the only
+  // unmount (finishClose fires onClose right after setting it).
+  if (phase === "closed" || !card) return null;
   // Low-end tier: one peeking card instead of two (frame budget).
   const peekCount = Math.min(stackPeekCount(cards.length - 1 - index), lowEnd ? 1 : 2);
 
@@ -684,7 +985,59 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     inputRange: [0, 0.5, 1],
     outputRange: [1, flipMotion.dipScale, 1],
   });
-  const entranceScale = entrance.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
+  // Front C1 progress wiring: backdrop/peeks/controls fade with
+  // the same progress (clamped against spring overshoot); the
+  // pile itself flies (origin transform), scales from center, or
+  // stays put for a fade, per the resolved mode. In flight the
+  // top card is opaque from the first frame — it starts exactly
+  // over the tapped card, same front, no answer shown.
+  const progressClamped = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const controlsOpacity = progress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, 0, 1],
+    extrapolate: "clamp",
+  });
+  const flight = flightState.transform;
+  const stackTransform = flight
+    ? [
+        {
+          translateX: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [flight.translateX, 0],
+          }),
+        },
+        {
+          translateY: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [flight.translateY, 0],
+          }),
+        },
+        {
+          scaleX: progress.interpolate({ inputRange: [0, 1], outputRange: [flight.scaleX, 1] }),
+        },
+        {
+          scaleY: progress.interpolate({ inputRange: [0, 1], outputRange: [flight.scaleY, 1] }),
+        },
+      ]
+    : flightState.mode === "center-scale"
+      ? [
+          {
+            scale: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [CENTERED_ENTRANCE_SCALE_FROM, 1],
+            }),
+          },
+        ]
+      : [];
+  const topCardOpacity = !flightState.started
+    ? 0
+    : flight
+      ? flipOpacity
+      : Animated.multiply(progressClamped, flipOpacity);
   const dragRotate = dragX.interpolate({
     inputRange: [-260, 0, 260],
     outputRange: [`${stackDragRotation(-260)}deg`, "0deg", `${stackDragRotation(260)}deg`],
@@ -710,8 +1063,10 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
         style={[
           styles.stackLayer,
           {
+            // Peeks enter/leave with the same open/close progress,
+            // no animation of their own (front C1 spec).
             opacity: Animated.multiply(
-              entrance,
+              progressClamped,
               lift.interpolate({ inputRange: [0, 1], outputRange: [from.opacity, to.opacity] }),
             ),
             transform: [
@@ -801,7 +1156,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
       visible
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={requestClose}
       statusBarTranslucent
       navigationBarTranslucent
     >
@@ -815,9 +1170,30 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
           stay neutral + tint. */}
       <EmphasisBudgetProvider>
         <View style={styles.backdrop}>
-          <Pressable style={styles.backdropPress} onPress={onClose} accessible={false} />
-          <ScrollView contentContainerStyle={styles.scrollContent}>
-            <View style={styles.stackWrap}>
+          <Animated.View
+            style={[styles.backdropDim, { opacity: progressClamped }]}
+            pointerEvents="none"
+          />
+          <Pressable style={styles.backdropPress} onPress={requestClose} accessible={false} />
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              modalScrollOffsetY.current = event.nativeEvent.contentOffset.y;
+            }}
+          >
+            <Animated.View
+              style={[styles.stackWrap, { transform: stackTransform }]}
+              onLayout={(event) => {
+                const { x, y, width, height } = event.nativeEvent.layout;
+                stackLayoutRef.current = { x, y, width, height };
+                // First layout of an opening: the flight target is
+                // now measured, start from the origin rect.
+                if (phaseRef.current === "opening" && !openingStartedRef.current) {
+                  startOpening({ x, y: y - modalScrollOffsetY.current, width, height });
+                }
+              }}
+            >
               {/* Deepest first so the nearer card paints above it. */}
               {peekCount >= 2 ? renderStackLayer(2) : null}
               {peekCount >= 1 ? renderStackLayer(1) : null}
@@ -825,13 +1201,13 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                 style={[
                   styles.topCard,
                   {
-                    opacity: Animated.multiply(entrance, flipOpacity),
+                    opacity: topCardOpacity,
                     transform: [
                       { perspective: 900 },
                       { translateX: dragX },
                       { translateY: dragY },
                       { rotate: dragRotate },
-                      { scale: Animated.multiply(entranceScale, flipScale) },
+                      { scale: flipScale },
                       { rotateY },
                     ],
                   },
@@ -852,14 +1228,26 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                       <View style={styles.topRow}>
                         <SubjectBadge subjectName={subjectName(card)} size={28} />
                         {/* 2-line visual cap; TalkBack gets the full
-                          deck label, never the ellipsized text. */}
-                        <Text
-                          style={styles.deckLabel}
-                          numberOfLines={2}
+                          deck label, never the ellipsized text. The
+                          wrapper is the focus target on open (front
+                          C1: focus goes to the expanded card). */}
+                        <View
+                          ref={(node) => {
+                            deckLabelRef.current = node;
+                          }}
+                          accessible
                           accessibilityLabel={subjectName(card)}
+                          style={styles.deckLabelWrap}
                         >
-                          {subjectName(card)}
-                        </Text>
+                          <Text
+                            style={styles.deckLabel}
+                            numberOfLines={2}
+                            accessibilityElementsHidden
+                            importantForAccessibility="no-hide-descendants"
+                          >
+                            {subjectName(card)}
+                          </Text>
+                        </View>
                         <View style={styles.badge}>
                           <Text style={styles.badgeText}>
                             {[index + 1, cards.length].join(" / ")}
@@ -870,7 +1258,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                           icon="close"
                           label={t("practice.close")}
                           glass
-                          onPress={onClose}
+                          onPress={requestClose}
                         />
                       </View>
                       <ScrollView
@@ -901,9 +1289,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                   </GradientSurface>
                 </Pressable>
               </Animated.View>
-            </View>
+            </Animated.View>
 
-            <View style={styles.controls}>
+            <Animated.View style={[styles.controls, { opacity: controlsOpacity }]}>
               {onGrade && revealed ? (
                 <View style={styles.gradeGrid}>
                   {GRADES.map((grade, gradeIndex) => (
@@ -919,6 +1307,10 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                         onPress={() => {
                           if (grading.current) return;
                           grading.current = true;
+                          // The graded card leaves the row on
+                          // close: closing fades at center rather
+                          // than returning to its old slot (C1).
+                          gradedRef.current = true;
                           const gradedCard = card;
                           const target = index + 1;
                           throwOff(
@@ -926,7 +1318,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                             () => {
                               grading.current = false;
                               if (target < cards.length) settleOn(target);
-                              else onClose();
+                              else requestClose();
                             },
                             async () => {
                               await onGrade(gradedCard, grade);
@@ -982,7 +1374,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                   />
                 </View>
               </View>
-            </View>
+            </Animated.View>
           </ScrollView>
         </View>
       </EmphasisBudgetProvider>

@@ -130,7 +130,9 @@ import { RichText } from "../rich-text";
 import { prefetchQuestionImages } from "../../services/image-cache-service";
 import { logDiagnostic } from "../../services/diagnostics-service";
 import { DelayedSkeleton, MilestoneBanner, QuestionSwap } from "../../session/session-viva";
+import { ContentArrival, useContentArrivalSignal } from "../content-arrival";
 import {
+  SKELETON_DELAY_MS,
   MASTERY_NAME_KEYS,
   isMilestoneSession,
   nextStepSubject,
@@ -277,6 +279,15 @@ export function PracticeModes({
   const [modesData, setModesData] = useState<PracticeModesData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [view, setView] = useState<ViewState>({ kind: "home" });
+  // Pilot C4: the DelayedSkeleton branches (setup/past-exams
+  // waiting on modes data, preparing waiting on the fill) fade
+  // their content in only if the placeholder actually appeared
+  // (250ms). The cold home paints real cards and never fades.
+  const arrival = useContentArrivalSignal(
+    (!modesData && !loadFailed && view.kind !== "home" && view.kind !== "preparing") ||
+      view.kind === "preparing",
+    { visibleAfterMs: SKELETON_DELAY_MS },
+  );
   const [progress, setProgress] = useState<PrepareProgress | null>(null);
   const prepareAbort = useRef<AbortController | null>(null);
   // Generation guard: a cancelled preparation that settles late
@@ -554,13 +565,15 @@ export function PracticeModes({
   if (!modesData) {
     if (loadFailed) {
       return (
-        <EmptyState
-          icon="alert-circle-outline"
-          title={t("practice.errorGeneric")}
-          body={t("practice.noProfileBody")}
-          actionLabel={t("practice.modes.retry")}
-          onAction={() => void reload().catch(() => setLoadFailed(true))}
-        />
+        <ContentArrival signal={arrival}>
+          <EmptyState
+            icon="alert-circle-outline"
+            title={t("practice.errorGeneric")}
+            body={t("practice.noProfileBody")}
+            actionLabel={t("practice.modes.retry")}
+            onAction={() => void reload().catch(() => setLoadFailed(true))}
+          />
+        </ContentArrival>
       );
     }
     // Cold hub paints instantly (Gabriel 2026-12-25): hero + mode
@@ -606,65 +619,73 @@ export function PracticeModes({
       );
     case "pastExams":
       return (
-        <PastExamsSection
-          data={modesData.practice}
-          onBack={backHome}
-          onStart={startPastExam}
-          onResume={() => void openResume()}
-        />
+        <ContentArrival signal={arrival} step={0}>
+          <PastExamsSection
+            data={modesData.practice}
+            onBack={backHome}
+            onStart={startPastExam}
+            onResume={() => void openResume()}
+          />
+        </ContentArrival>
       );
     case "setup":
       return (
-        <ModeSetup
-          mode={view.mode}
-          modesData={modesData}
-          onBack={backHome}
-          onStart={(selection) => void start(view.mode, selection)}
-        />
+        <ContentArrival signal={arrival} step={0}>
+          <ModeSetup
+            mode={view.mode}
+            modesData={modesData}
+            onBack={backHome}
+            onStart={(selection) => void start(view.mode, selection)}
+          />
+        </ContentArrival>
       );
     case "preparing":
       return <PreparingView mode={view.mode} progress={progress} onCancel={cancelPreparing} />;
     case "empty":
       return (
-        <View style={styles.sections}>
-          <SectionBack onBack={backHome} label={t("practice.modes.backToModes")} />
-          <EmptyState
-            icon={MODE_ICONS[view.mode]}
-            title={t("practice.modes.emptyTitle")}
-            body={t("practice.modes.emptyBody")}
-            actionLabel={t("practice.modes.emptyGoStudy")}
-            onAction={onGoStudy}
-          />
-          <AppButton
-            label={t("practice.modes.emptyGoTools")}
-            icon={TOOLS_ICON}
-            variant="tonal"
-            onPress={onOpenTools}
-          />
-          <AppButton
-            label={t("practice.modes.retry")}
-            icon="refresh"
-            variant="ghost"
-            onPress={() => void start(view.mode, view.selection)}
-          />
-        </View>
+        <ContentArrival signal={arrival} step={0}>
+          <View style={styles.sections}>
+            <SectionBack onBack={backHome} label={t("practice.modes.backToModes")} />
+            <EmptyState
+              icon={MODE_ICONS[view.mode]}
+              title={t("practice.modes.emptyTitle")}
+              body={t("practice.modes.emptyBody")}
+              actionLabel={t("practice.modes.emptyGoStudy")}
+              onAction={onGoStudy}
+            />
+            <AppButton
+              label={t("practice.modes.emptyGoTools")}
+              icon={TOOLS_ICON}
+              variant="tonal"
+              onPress={onOpenTools}
+            />
+            <AppButton
+              label={t("practice.modes.retry")}
+              icon="refresh"
+              variant="ghost"
+              onPress={() => void start(view.mode, view.selection)}
+            />
+          </View>
+        </ContentArrival>
       );
     case "session":
       return (
-        <SessionView
-          key={sessionKey(view.session)}
-          session={view.session}
-          selection={view.selection}
-          examId={view.examId}
-          resume={view.resume}
-          modesData={modesData}
-          onQuit={backHome}
-          onFinish={(result) => {
-            if (result.prediction) void appendPrediction(result.prediction);
-            setView({ kind: "result", result, selection: view.selection });
-            onChanged();
-          }}
-        />
+        <ContentArrival signal={arrival} step={0}>
+          <SessionView
+            key={sessionKey(view.session)}
+            session={view.session}
+            selection={view.selection}
+            examId={view.examId}
+            resume={view.resume}
+            modesData={modesData}
+            onQuit={backHome}
+            onFinish={(result) => {
+              if (result.prediction) void appendPrediction(result.prediction);
+              setView({ kind: "result", result, selection: view.selection });
+              onChanged();
+            }}
+          />
+        </ContentArrival>
       );
     case "result":
       return (

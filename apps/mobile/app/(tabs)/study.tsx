@@ -15,6 +15,11 @@ import { HeroCard } from "../../src/components/hero-card";
 import { SubjectTilesSection } from "../../src/components/home-layout-sections";
 import { CardRow, useSectionParam } from "../../src/components/hub";
 import { HubSkeleton } from "../../src/components/skeleton";
+import {
+  ContentArrival,
+  ContentArrivalStack,
+  useContentArrivalSignal,
+} from "../../src/components/content-arrival";
 import { Icon, type IconName } from "../../src/components/icon";
 import { Notice } from "../../src/components/learning/shared";
 import { ListRow, NavGroup } from "../../src/components/list-row";
@@ -272,6 +277,9 @@ export default function StudyScreen() {
     getLoaderSnapshot<StudyData>("study-data"),
   );
   const [loaded, setLoaded] = useState(false);
+  // Pilot C4: fade only if the HubSkeleton was visible (a warm
+  // loader snapshot paints content directly, no fade).
+  const arrival = useContentArrivalSignal(!data && !loaded);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
@@ -678,13 +686,15 @@ export default function StudyScreen() {
         title={t("study.title")}
         subtitle={t("declutter.studySubtitle")}
       >
-        <EmptyState
-          icon="account-plus"
-          title={t("study.noProfileTitle")}
-          body={t("study.noProfileBody")}
-          actionLabel={t("study.createProfile")}
-          onAction={() => router.push("/profiles")}
-        />
+        <ContentArrival signal={arrival}>
+          <EmptyState
+            icon="account-plus"
+            title={t("study.noProfileTitle")}
+            body={t("study.noProfileBody")}
+            actionLabel={t("study.createProfile")}
+            onAction={() => router.push("/profiles")}
+          />
+        </ContentArrival>
       </Screen>
     );
   }
@@ -1256,22 +1266,24 @@ export default function StudyScreen() {
           />
         ) : null}
         {heroSubject ? (
-          <SubjectLessons
-            key={heroSubject.id + (focusModuleName ?? "")}
-            focusModuleName={focusModuleName}
-            subject={heroSubject}
-            topics={data.topics}
-            lessons={data.lessons}
-            trackId={autoStatus?.state.trackId ?? null}
-            statuses={prepStatuses}
-            assembling={assembling}
-            highlightLessonId={highlightLessonId}
-            onAnchorChange={setSubjectAnchor}
-            onOpenLesson={handleOpenLesson}
-            onToggleLesson={(lesson) => void run(() => toggleLessonCompleted(lesson))}
-          />
+          <ContentArrival signal={arrival} step={0}>
+            <SubjectLessons
+              key={heroSubject.id + (focusModuleName ?? "")}
+              focusModuleName={focusModuleName}
+              subject={heroSubject}
+              topics={data.topics}
+              lessons={data.lessons}
+              trackId={autoStatus?.state.trackId ?? null}
+              statuses={prepStatuses}
+              assembling={assembling}
+              highlightLessonId={highlightLessonId}
+              onAnchorChange={setSubjectAnchor}
+              onOpenLesson={handleOpenLesson}
+              onToggleLesson={(lesson) => void run(() => toggleLessonCompleted(lesson))}
+            />
+          </ContentArrival>
         ) : section === null ? (
-          <>
+          <ContentArrivalStack signal={arrival} gap={13}>
             {hero.kind === "goal" ? goalPicker : null}
             {heroCard}
             {chosenTrack && otherSubjectRows.length > 0 ? (
@@ -1387,9 +1399,9 @@ export default function StudyScreen() {
                 {assemblyStatus}
               </>
             ) : null}
-          </>
+          </ContentArrivalStack>
         ) : (
-          <>
+          <ContentArrivalStack signal={arrival} gap={22}>
             {section === "now" ? (
               <GuidedSessionSection onGoCatalog={() => open("subjects")} />
             ) : null}
@@ -2280,7 +2292,7 @@ export default function StudyScreen() {
                 </Card>
               </>
             ) : null}
-          </>
+          </ContentArrivalStack>
         )}
       </View>
       {playerLesson ? (

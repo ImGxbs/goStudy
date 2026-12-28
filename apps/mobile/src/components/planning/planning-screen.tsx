@@ -105,6 +105,7 @@ import { FeatureCard } from "../feature-card";
 import { NextModuleSuggestion } from "../catalog/suggestion-card";
 import { CardRow, useSectionParam } from "../hub";
 import { HubSkeleton } from "../skeleton";
+import { ContentArrival, ContentArrivalStack, useContentArrivalSignal } from "../content-arrival";
 import { TABULAR_NUMBERS } from "../ui-rhythm";
 import { Icon, type IconName } from "../icon";
 import { useLearningStyles } from "../learning/shared";
@@ -193,6 +194,8 @@ export function PlanningScreen() {
     }
   }, [section, routeParams.destination]);
   const [loaded, setLoaded] = useState(false);
+  // Pilot C4: fade only if the HubSkeleton was visible.
+  const arrival = useContentArrivalSignal(!loaded);
   const [loadFailed, setLoadFailed] = useState(false);
   const runningRef = useRef(false);
   const cfgSeededFor = useRef<string | null>(null);
@@ -371,19 +374,23 @@ export function PlanningScreen() {
         backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
       >
         {loaded && loadFailed ? (
-          <EmptyState
-            icon="alert-circle-outline"
-            title={t("planning.error")}
-            body={t("planning.noProfileBody")}
-            actionLabel={t("practice.modes.retry")}
-            onAction={() => void reload()}
-          />
+          <ContentArrival signal={arrival}>
+            <EmptyState
+              icon="alert-circle-outline"
+              title={t("planning.error")}
+              body={t("planning.noProfileBody")}
+              actionLabel={t("practice.modes.retry")}
+              onAction={() => void reload()}
+            />
+          </ContentArrival>
         ) : loaded ? (
-          <EmptyState
-            icon="account-plus"
-            title={t("planning.noProfileTitle")}
-            body={t("planning.noProfileBody")}
-          />
+          <ContentArrival signal={arrival}>
+            <EmptyState
+              icon="account-plus"
+              title={t("planning.noProfileTitle")}
+              body={t("planning.noProfileBody")}
+            />
+          </ContentArrival>
         ) : (
           <HubSkeleton />
         )}
@@ -1616,7 +1623,7 @@ export function PlanningScreen() {
         ) : null}
 
         {section === null ? (
-          <>
+          <ContentArrivalStack signal={arrival} gap={24}>
             {/* Progresso A+C (Gabriel approved the mix 2026-12-27):
                 corrective hero + week + level/achievements +
                 milestone; tools in one thin row below. */}
@@ -1728,9 +1735,9 @@ export function PlanningScreen() {
                 </CardRow>
               </>
             ) : null}
-          </>
+          </ContentArrivalStack>
         ) : (
-          <>
+          <ContentArrivalStack signal={arrival} gap={theme.spacing.md}>
             {section === "timer" ? (
               <>
                 <FocusEntryCard />
@@ -2199,7 +2206,7 @@ export function PlanningScreen() {
                 </Card>
               )
             ) : null}
-          </>
+          </ContentArrivalStack>
         )}
       </View>
     </Screen>

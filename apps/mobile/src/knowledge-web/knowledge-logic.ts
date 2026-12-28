@@ -738,6 +738,25 @@ export function clampKnowledgeView(
     !finitePositive(viewportH)
   )
     return { scale: 1, x: 0, y: 0 };
+  const { fitScale, minScale, maxScale } = viewScaleBounds(layout, viewportW, viewportH, options);
+  const scale = Math.min(
+    maxScale,
+    Math.max(minScale, finitePositive(view.scale) ? view.scale : fitScale),
+  );
+  return {
+    scale,
+    x: clampAxisAt(view.x, layout.width, viewportW, scale),
+    y: clampAxisAt(view.y, layout.height, viewportH, scale),
+  };
+}
+
+/** Scale limits shared by the hard clamp and the elastic border. */
+function viewScaleBounds(
+  layout: Pick<KnowledgeLayout, "width" | "height">,
+  viewportW: number,
+  viewportH: number,
+  options: KnowledgeViewOptions,
+): { fitScale: number; minScale: number; maxScale: number } {
   const fitScale = fitKnowledgeView(layout, viewportW, viewportH, {
     padding: 0,
     maxScale: Number.POSITIVE_INFINITY,
@@ -747,22 +766,31 @@ export function clampKnowledgeView(
     finitePositive(options.minScale ?? NaN) ? options.minScale! : Math.min(0.1, fitScale),
     maxScale,
   );
-  const scale = Math.min(
-    maxScale,
-    Math.max(minScale, finitePositive(view.scale) ? view.scale : fitScale),
-  );
-  const clampAxis = (value: number, layoutSize: number, viewportSize: number) => {
-    const scaled = layoutSize * scale;
-    if (scaled <= viewportSize) return (viewportSize - scaled) / 2;
-    const safe = Number.isFinite(value) ? value : 0;
-    return Math.min(0, Math.max(viewportSize - scaled, safe));
-  };
-  return {
-    scale,
-    x: clampAxis(view.x, layout.width, viewportW),
-    y: clampAxis(view.y, layout.height, viewportH),
-  };
+  return { fitScale, minScale, maxScale };
 }
+
+/** One axis of the hard clamp at a given (possibly elastic) scale. */
+function clampAxisAt(
+  value: number,
+  layoutSize: number,
+  viewportSize: number,
+  scale: number,
+): number {
+  const scaled = layoutSize * scale;
+  if (scaled <= viewportSize) return (viewportSize - scaled) / 2;
+  const safe = Number.isFinite(value) ? value : 0;
+  return Math.min(0, Math.max(viewportSize - scaled, safe));
+}
+
+const degenerateView = (
+  layout: Pick<KnowledgeLayout, "width" | "height">,
+  viewportW: number,
+  viewportH: number,
+) =>
+  !finitePositive(layout.width) ||
+  !finitePositive(layout.height) ||
+  !finitePositive(viewportW) ||
+  !finitePositive(viewportH);
 
 /**
  * Focal-point zoom: the world point under `focal` (viewport
@@ -811,6 +839,414 @@ export function panViewBy(
     viewportH,
     options,
   );
+}
+
+/* ---- Pilot C2: camera voice, elastic border, continuous focus ----
+ * Pure decisions only. The gesture keeps a RAW (unclamped) camera;
+ * what is drawn is rubberBandView(raw) and what is committed or
+ * persisted is always clampKnowledgeView(...) — elasticity is a
+ * visual-only overshoot during the touch, never stored state. */
+
+/** Beyond the border the camera follows ~35% of the finger. */
+export const RUBBER_BAND_FACTOR = 0.35;
+
+const resist = (value: number, bound: number, factor: number) => bound + (value - bound) * factor;
+
+/**
+ * Elastic variant of the clamp: inside the limits this is the
+ * identity; beyond them (pan past an edge, pinch past min/max
+ * scale) only `factor` of the excess shows. Axis bounds are taken
+ * at the elastic scale, so a zoomed-past-max layout still centers
+ * or edges correctly. Release springs back to the hard clamp.
+ */
+export function rubberBandView(
+  view: KnowledgeViewTransform,
+  layout: Pick<KnowledgeLayout, "width" | "height">,
+  viewportW: number,
+  viewportH: number,
+  options: KnowledgeViewOptions = {},
+  factor: number = RUBBER_BAND_FACTOR,
+): KnowledgeViewTransform {
+  if (degenerateView(layout, viewportW, viewportH)) return { scale: 1, x: 0, y: 0 };
+  const safeFactor = finitePositive(factor) ? Math.min(1, factor) : RUBBER_BAND_FACTOR;
+  const { fitScale, minScale, maxScale } = viewScaleBounds(layout, viewportW, viewportH, options);
+  const rawScale = finitePositive(view.scale) ? view.scale : fitScale;
+  const scale =
+    rawScale > maxScale
+      ? resist(rawScale, maxScale, safeFactor)
+      : rawScale < minScale
+        ? resist(rawScale, minScale, safeFactor)
+        : rawScale;
+  const axis = (value: number, layoutSize: number, viewportSize: number) => {
+    const bound = clampAxisAt(value, layoutSize, viewportSize, scale);
+    return Number.isFinite(value) ? resist(value, bound, safeFactor) : bound;
+  };
+  return {
+    scale,
+    x: axis(view.x, layout.width, viewportW),
+    y: axis(view.y, layout.height, viewportH),
+  };
+}
+
+/**
+ * Inverse of rubberBandView: recover the raw camera from what is
+ * on screen, so grabbing the canvas mid-flight (spring overshoot
+ * included) continues from exactly the displayed framing.
+ */
+export function rawViewFromRubberBand(
+  displayed: KnowledgeViewTransform,
+  layout: Pick<KnowledgeLayout, "width" | "height">,
+  viewportW: number,
+  viewportH: number,
+  options: KnowledgeViewOptions = {},
+  factor: number = RUBBER_BAND_FACTOR,
+): KnowledgeViewTransform {
+  if (degenerateView(layout, viewportW, viewportH)) return { scale: 1, x: 0, y: 0 };
+  const safeFactor = finitePositive(factor) ? Math.min(1, factor) : RUBBER_BAND_FACTOR;
+  const { fitScale, minScale, maxScale } = viewScaleBounds(layout, viewportW, viewportH, options);
+  const shownScale = finitePositive(displayed.scale) ? displayed.scale : fitScale;
+  const scale =
+    shownScale > maxScale
+      ? maxScale + (shownScale - maxScale) / safeFactor
+      : shownScale < minScale
+        ? minScale - (minScale - shownScale) / safeFactor
+        : shownScale;
+  const axis = (value: number, layoutSize: number, viewportSize: number) => {
+    const bound = clampAxisAt(value, layoutSize, viewportSize, shownScale);
+    return Number.isFinite(value) ? bound + (value - bound) / safeFactor : bound;
+  };
+  return {
+    scale,
+    x: axis(displayed.x, layout.width, viewportW),
+    y: axis(displayed.y, layout.height, viewportH),
+  };
+}
+
+/** True when the displayed camera sits beyond the hard limits. */
+export function isElasticView(
+  view: KnowledgeViewTransform,
+  layout: Pick<KnowledgeLayout, "width" | "height">,
+  viewportW: number,
+  viewportH: number,
+  options: KnowledgeViewOptions = {},
+): boolean {
+  const clamped = clampKnowledgeView(view, layout, viewportW, viewportH, options);
+  return (
+    Math.abs(clamped.scale - view.scale) > 0.0005 ||
+    Math.abs(clamped.x - view.x) > 0.5 ||
+    Math.abs(clamped.y - view.y) > 0.5
+  );
+}
+
+/** Raw focal zoom with no clamp: the gesture's unresisted camera. */
+export function zoomViewAtPointRaw(
+  view: KnowledgeViewTransform,
+  focal: { x: number; y: number },
+  ratio: number,
+): KnowledgeViewTransform {
+  if (!finitePositive(view.scale)) return { scale: 1, x: 0, y: 0 };
+  const safeRatio = finitePositive(ratio) ? Math.min(1.35, Math.max(0.74, ratio)) : 1;
+  const scale = view.scale * safeRatio;
+  const worldX = (focal.x - view.x) / view.scale;
+  const worldY = (focal.y - view.y) / view.scale;
+  return { scale, x: focal.x - worldX * scale, y: focal.y - worldY * scale };
+}
+
+/** Raw pan with no clamp: the gesture's unresisted camera. */
+export function panViewByRaw(
+  view: KnowledgeViewTransform,
+  dx: number,
+  dy: number,
+): KnowledgeViewTransform {
+  return {
+    scale: view.scale,
+    x: view.x + (Number.isFinite(dx) ? dx : 0),
+    y: view.y + (Number.isFinite(dy) ? dy : 0),
+  };
+}
+
+/**
+ * Focus flight target: the tapped node lands at the viewport
+ * center (the hard clamp in applyCamera still has the last word
+ * near the borders, so content is never lost).
+ */
+export function centeredFocusView(
+  point: { x: number; y: number },
+  scale: number,
+  viewportW: number,
+  viewportH: number,
+): KnowledgeViewTransform {
+  const safeScale = finitePositive(scale) ? scale : 1;
+  return {
+    scale: safeScale,
+    x: viewportW / 2 - point.x * safeScale,
+    y: viewportH / 2 - point.y * safeScale,
+  };
+}
+
+/**
+ * Focus scale: the neighborhood fit (capped at 1.2, as before)
+ * when it is tighter than fitting the whole layout, never looser
+ * than the whole-layout fit.
+ */
+export function focusScaleFor(fitScale: number, neighborhoodScale: number | null): number {
+  const fit = finitePositive(fitScale) ? fitScale : 1;
+  if (neighborhoodScale === null || !finitePositive(neighborhoodScale)) return fit;
+  return Math.max(fit, Math.min(1.2, neighborhoodScale));
+}
+
+/** Neighborhood dim destinations (unchanged values, now animated). */
+export const DIM_CIRCLE_OPACITY = [1, 0.75, 0.4] as const;
+export const DIM_LABEL_OPACITY = [1, 0.9, 0.72] as const;
+export type KnowledgeDimLevel = 0 | 1 | 2;
+
+/**
+ * Continuous label presence by live zoom, inside the existing
+ * tier/budget selection of WHICH labels exist: ring 0 always,
+ * ring 1 fades in over scale 0.55 -> 1.0, ring 2 over 0.95 -> 1.4.
+ * Multiplies the dim label opacity; driven by camScale
+ * interpolation on the native driver, never per-frame setState.
+ */
+export function labelZoomOpacity(ring: KnowledgeRing, scale: number): number {
+  if (ring === 0) return 1;
+  const safe = finitePositive(scale) ? scale : 0;
+  const [from, to] = ring === 1 ? [0.55, 1.0] : [0.95, 1.4];
+  return Math.min(1, Math.max(0, (safe - from) / (to - from)));
+}
+
+export interface KnowledgeInterpolationRanges {
+  inputRange: number[];
+  outputRange: number[];
+}
+
+/** labelZoomOpacity as native-driver interpolation ranges. */
+export function labelZoomOpacityRanges(ring: KnowledgeRing): KnowledgeInterpolationRanges {
+  if (ring === 0) return { inputRange: [0.3, 2.6], outputRange: [1, 1] };
+  if (ring === 1) return { inputRange: [0.55, 1.0], outputRange: [0, 1] };
+  return { inputRange: [0.95, 1.4], outputRange: [0, 1] };
+}
+
+/** Counter-readable label size: ~11.5dp on screen, clamped. */
+export function labelFontSizeForScale(scale: number): number {
+  return Math.min(17, Math.max(10.5, 11.5 / Math.max(0.3, scale)));
+}
+
+/**
+ * Live counter-scale for a label rendered at the committed font
+ * size: transform scale = fontSize(live) / fontSize(committed),
+ * so the on-screen size tracks the live zoom between commits
+ * with no jump when the commit lands (native driver transform).
+ */
+export function labelCounterScaleRanges(committedScale: number): KnowledgeInterpolationRanges {
+  const committed = labelFontSizeForScale(committedScale);
+  /* The committed scale is itself a sample (output exactly 1), so
+   * landing the commit never jumps the label size. */
+  const committedSample = Math.min(2.6, Math.max(0.3, committedScale));
+  const inputRange = [
+    ...new Set([0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.4, 1.8, 2.6, committedSample]),
+  ].sort((a, b) => a - b);
+  return {
+    inputRange,
+    outputRange: inputRange.map((scale) => labelFontSizeForScale(scale) / committed),
+  };
+}
+
+/**
+ * Flight distance in screen dp: translation plus the scale change
+ * expressed as equivalent travel, so a pure zoom-in still earns a
+ * longer flight than a nudge.
+ */
+export function cameraFlightDistance(
+  from: KnowledgeViewTransform,
+  to: KnowledgeViewTransform,
+): number {
+  const fromScale = finitePositive(from.scale) ? from.scale : 1;
+  const toScale = finitePositive(to.scale) ? to.scale : 1;
+  return Math.hypot(to.x - from.x, to.y - from.y) + Math.abs(Math.log(toScale / fromScale)) * 260;
+}
+
+export interface KnowledgeDurationBand {
+  minMs: number;
+  baseMs: number;
+  maxMs: number;
+}
+
+/**
+ * Timing-voice duration by flight distance: short hops near
+ * minMs, long flights up to maxMs, baseMs mid-distance. Spring
+ * voices need no table — physics stretches with distance itself.
+ */
+export function flightDurationMs(band: KnowledgeDurationBand, distance: number): number {
+  const safe = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  const t = Math.min(1, Math.max(0, (safe - 30) / 470));
+  const ms =
+    t < 0.5
+      ? band.minMs + (band.baseMs - band.minMs) * (t * 2)
+      : band.baseMs + (band.maxMs - band.baseMs) * ((t - 0.5) * 2);
+  return Math.round(ms);
+}
+
+/* Camera voice per theme, naming EXISTING motion tokens only
+ * (no new token): the section resolves spring/curve names against
+ * theme.motion. Voice is read from the theme id family, the same
+ * prefixes the chip/island logic already use. */
+export type KnowledgeCameraVoice = "gostudy" | "oneui" | "liquid-glass" | "material" | "minimalist";
+export type KnowledgeCameraMoveKind = "flight" | "return" | "inertia";
+export type KnowledgeCameraSpringName =
+  "gentle" | "returnSpring" | "spatialDefault" | "spatialFast" | "effectsDefault";
+export type KnowledgeCameraCurveName = "oneUi" | "sheet" | "standard" | "emphasized";
+
+export function knowledgeCameraVoiceFor(themeId: string): KnowledgeCameraVoice {
+  if (themeId.startsWith("liquid-glass")) return "liquid-glass";
+  if (themeId.startsWith("material")) return "material";
+  if (themeId.startsWith("minimalist")) return "minimalist";
+  if (themeId.startsWith("one-ui")) return "oneui";
+  return "gostudy";
+}
+
+export interface KnowledgeCameraMotion {
+  voice: KnowledgeCameraVoice;
+  moveKind: KnowledgeCameraMoveKind;
+  driver: "spring" | "timing";
+  /** Spring token name when driver is spring, else null. */
+  spring: KnowledgeCameraSpringName | null;
+  /** Curve token name for timing (and the low-end fallback). */
+  curve: KnowledgeCameraCurveName;
+  /** Duration band when driver is timing, else null. */
+  duration: KnowledgeDurationBand | null;
+  /** Material dim rides effectsDefault; others ride the flight. */
+  effectsSpring: KnowledgeCameraSpringName | null;
+  /** Dim interpolates with the flight (full tier only). */
+  continuousDim: boolean;
+  /** Labels fade/counter-scale with live zoom (full tier only). */
+  continuousLabels: boolean;
+  /** Rubber-band border (off only under reduced motion). */
+  elastic: boolean;
+  reduced: boolean;
+  lowEnd: boolean;
+}
+
+const CAMERA_VOICE_TABLE: Record<
+  KnowledgeCameraVoice,
+  {
+    curve: KnowledgeCameraCurveName;
+    flight: { spring: KnowledgeCameraSpringName } | { duration: KnowledgeDurationBand };
+    border: { spring: KnowledgeCameraSpringName } | { duration: KnowledgeDurationBand };
+    inertia: { spring: KnowledgeCameraSpringName } | { duration: KnowledgeDurationBand };
+    effectsSpring: KnowledgeCameraSpringName | null;
+  }
+> = {
+  // goStudy: gentle spring (24/260) for flight, border and the
+  // inertia landing alike; distance stretches it naturally.
+  gostudy: {
+    curve: "oneUi",
+    flight: { spring: "gentle" },
+    border: { spring: "gentle" },
+    inertia: { spring: "gentle" },
+    effectsSpring: null,
+  },
+  // One UI: calm 340ms path-curve flight, 260ms border return.
+  oneui: {
+    curve: "oneUi",
+    flight: { duration: { minMs: 240, baseMs: 340, maxMs: 420 } },
+    border: { duration: { minMs: 260, baseMs: 260, maxMs: 260 } },
+    inertia: { duration: { minMs: 200, baseMs: 260, maxMs: 340 } },
+    effectsSpring: null,
+  },
+  // Liquid Glass: 320ms Apple sheet-curve flight, contained
+  // returnSpring (28/300) at the border / inertia landing.
+  "liquid-glass": {
+    curve: "sheet",
+    flight: { duration: { minMs: 230, baseMs: 320, maxMs: 400 } },
+    border: { spring: "returnSpring" },
+    inertia: { spring: "returnSpring" },
+    effectsSpring: null,
+  },
+  // Material 3 Expressive: spatialDefault flight/inertia,
+  // spatialFast border, effectsDefault for the dim effect.
+  material: {
+    curve: "emphasized",
+    flight: { spring: "spatialDefault" },
+    border: { spring: "spatialFast" },
+    inertia: { spring: "spatialDefault" },
+    effectsSpring: "effectsDefault",
+  },
+  // Minimalist: short 220ms standard flight, 180ms border, no
+  // spring and no overshoot anywhere.
+  minimalist: {
+    curve: "standard",
+    flight: { duration: { minMs: 180, baseMs: 220, maxMs: 260 } },
+    border: { duration: { minMs: 180, baseMs: 180, maxMs: 180 } },
+    inertia: { duration: { minMs: 180, baseMs: 180, maxMs: 220 } },
+    effectsSpring: null,
+  },
+};
+
+/**
+ * Resolve the camera motion for a theme + move + device tier.
+ * Priority: reduced motion > low-end > full voice.
+ * - Reduced: no flight, no elasticity, no inertia — the framing
+ *   swaps in an 80ms fade and dim/labels sit at destination.
+ * - Low-end: 200ms timing flight / 160ms border return on the
+ *   theme curve, elasticity kept, but dim stays a step and labels
+ *   stay tier-driven (no per-frame interpolation).
+ */
+export function resolveKnowledgeCameraMotion(
+  themeId: string,
+  moveKind: KnowledgeCameraMoveKind,
+  options: { reducedMotion: boolean; lowEnd: boolean },
+): KnowledgeCameraMotion {
+  const voice = knowledgeCameraVoiceFor(themeId);
+  const table = CAMERA_VOICE_TABLE[voice];
+  if (options.reducedMotion) {
+    return {
+      voice,
+      moveKind,
+      driver: "timing",
+      spring: null,
+      curve: table.curve,
+      duration: { minMs: 80, baseMs: 80, maxMs: 80 },
+      effectsSpring: null,
+      continuousDim: false,
+      continuousLabels: false,
+      elastic: false,
+      reduced: true,
+      lowEnd: options.lowEnd,
+    };
+  }
+  if (options.lowEnd) {
+    const ms = moveKind === "return" ? 160 : 200;
+    return {
+      voice,
+      moveKind,
+      driver: "timing",
+      spring: null,
+      curve: table.curve,
+      duration: { minMs: ms, baseMs: ms, maxMs: ms },
+      effectsSpring: null,
+      continuousDim: false,
+      continuousLabels: false,
+      elastic: true,
+      reduced: false,
+      lowEnd: true,
+    };
+  }
+  const move =
+    moveKind === "flight" ? table.flight : moveKind === "return" ? table.border : table.inertia;
+  return {
+    voice,
+    moveKind,
+    driver: "spring" in move ? "spring" : "timing",
+    spring: "spring" in move ? move.spring : null,
+    curve: table.curve,
+    duration: "duration" in move ? move.duration : null,
+    effectsSpring: table.effectsSpring,
+    continuousDim: true,
+    continuousLabels: true,
+    elastic: true,
+    reduced: false,
+    lowEnd: false,
+  };
 }
 
 /* Semantic zoom bands with hysteresis, committed on gesture

@@ -10,10 +10,7 @@
  */
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  View,
-} from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +25,7 @@ import { useLearningStyles } from "../src/components/learning/shared";
 import { Notice } from "../src/components/learning/shared";
 import { Screen } from "../src/components/screen";
 import { SectionSkeleton } from "../src/components/skeleton";
+import { ContentArrival, useContentArrivalSignal } from "../src/components/content-arrival";
 import { aiErrorMessageKey } from "../src/services/ai-logic";
 import { automaticAiActions, type AutomaticAiAction } from "../src/services/automatic-ai-logic";
 import { runAutomaticAiAction } from "../src/services/automatic-ai-service";
@@ -62,6 +60,8 @@ export default function AiScreen() {
   const locale = useUiStore((state) => state.locale);
   const [data, setData] = useState<PracticeData | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Pilot C4: fade only if the SectionSkeleton was visible.
+  const arrival = useContentArrivalSignal(!loaded);
   const [busyId, setBusyId] = useState<AutomaticAiAction["id"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -132,13 +132,15 @@ export default function AiScreen() {
   if (loaded && !data) {
     return (
       <Screen title={t("ai.autoTitle")} backAction={backAction}>
-        <EmptyState
-          icon="account-plus"
-          title={t("practice.noProfileTitle")}
-          body={t("practice.noProfileBody")}
-          actionLabel={t("practice.createProfile")}
-          onAction={() => router.push("/profiles")}
-        />
+        <ContentArrival signal={arrival}>
+          <EmptyState
+            icon="account-plus"
+            title={t("practice.noProfileTitle")}
+            body={t("practice.noProfileBody")}
+            actionLabel={t("practice.createProfile")}
+            onAction={() => router.push("/profiles")}
+          />
+        </ContentArrival>
       </Screen>
     );
   }
@@ -151,60 +153,70 @@ export default function AiScreen() {
         {!loaded ? (
           <SectionSkeleton />
         ) : actions.length === 0 ? (
-          <EmptyState
-            icon="book-open-outline"
-            title={t("ai.autoNoSubjectTitle")}
-            body={t("ai.autoNoSubjectBody")}
-            actionLabel={t("ai.autoGoStudy")}
-            onAction={() => router.navigate({ pathname: "/study", params: { section: "catalog" } })}
-          />
+          <ContentArrival signal={arrival}>
+            <EmptyState
+              icon="book-open-outline"
+              title={t("ai.autoNoSubjectTitle")}
+              body={t("ai.autoNoSubjectBody")}
+              actionLabel={t("ai.autoGoStudy")}
+              onAction={() =>
+                router.navigate({ pathname: "/study", params: { section: "catalog" } })
+              }
+            />
+          </ContentArrival>
         ) : (
           <>
-            <CardRow>
-              {actions.slice(0, 2).map((action, index) => {
-                const copy = ACTION_COPY[action.id]!;
-                const bodyKey =
-                  action.id === "flashcards-errors" && action.errorCount === 0
-                    ? "ai.autoErrorsNoneBody"
-                    : copy.body;
-                return (
-                  <FeatureCard
-                    key={action.id}
-                    // Emphasis budget: first action is the vivid
-                    // "do now" hero; the rest stay neutral + tint.
-                    variant={index === 0 ? "vivid" : "compact"}
-                    area={theme.areas.ai}
-                    icon={copy.icon}
-                    title={t(copy.title)}
-                    subtitle={t(bodyKey, {
-                      subject: action.subjectName,
-                      topic: action.topicName ? ` · ${action.topicName}` : "",
-                    })}
-                    onPress={() => void run(action)}
-                  />
-                );
-              })}
-            </CardRow>
+            <ContentArrival signal={arrival} step={0}>
+              <CardRow>
+                {actions.slice(0, 2).map((action, index) => {
+                  const copy = ACTION_COPY[action.id]!;
+                  const bodyKey =
+                    action.id === "flashcards-errors" && action.errorCount === 0
+                      ? "ai.autoErrorsNoneBody"
+                      : copy.body;
+                  return (
+                    <FeatureCard
+                      key={action.id}
+                      // Emphasis budget: first action is the vivid
+                      // "do now" hero; the rest stay neutral + tint.
+                      variant={index === 0 ? "vivid" : "compact"}
+                      area={theme.areas.ai}
+                      icon={copy.icon}
+                      title={t(copy.title)}
+                      subtitle={t(bodyKey, {
+                        subject: action.subjectName,
+                        topic: action.topicName ? ` · ${action.topicName}` : "",
+                      })}
+                      onPress={() => void run(action)}
+                    />
+                  );
+                })}
+              </CardRow>
+            </ContentArrival>
             {/* Third action stays a demoted compact full-width card
                 (CardRow now full-widths odd items itself; compact
                 here is hierarchy, not a spacer workaround). */}
-            {actions.slice(2).map((action) => {
-              const copy = ACTION_COPY[action.id]!;
-              return (
-                <FeatureCard
-                  key={action.id}
-                  variant="compact"
-                  area={theme.areas.ai}
-                  icon={copy.icon}
-                  title={t(copy.title)}
-                  subtitle={t(copy.body, {
-                    subject: action.subjectName,
-                    topic: action.topicName ? ` · ${action.topicName}` : "",
-                  })}
-                  onPress={() => void run(action)}
-                />
-              );
-            })}
+            {actions.length > 2 ? (
+              <ContentArrival signal={arrival} step={1}>
+                {actions.slice(2).map((action) => {
+                  const copy = ACTION_COPY[action.id]!;
+                  return (
+                    <FeatureCard
+                      key={action.id}
+                      variant="compact"
+                      area={theme.areas.ai}
+                      icon={copy.icon}
+                      title={t(copy.title)}
+                      subtitle={t(copy.body, {
+                        subject: action.subjectName,
+                        topic: action.topicName ? ` · ${action.topicName}` : "",
+                      })}
+                      onPress={() => void run(action)}
+                    />
+                  );
+                })}
+              </ContentArrival>
+            ) : null}
           </>
         )}
 
