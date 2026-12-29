@@ -1313,22 +1313,47 @@ export function Screen({
                   nativeLiquidGlass
                   style={styles.summaryBar}
                 >
-                  <View
-                    style={styles.summaryTexts}
-                    accessible
-                    accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
-                      .filter(Boolean)
-                      .join(". ")}
-                  >
-                    <Text style={styles.summaryTitle} numberOfLines={1}>
-                      {footer.summaryTitle}
-                    </Text>
-                    {footer.summarySubtitle ? (
-                      <Text style={styles.summarySubtitle} numberOfLines={2}>
-                        {footer.summarySubtitle}
+                  {footer.onSummaryPress ? (
+                    <Pressable
+                      testID={footer.summaryTestID}
+                      onPress={footer.onSummaryPress}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        footer.summaryAccessibilityLabel ??
+                        [footer.summaryTitle, footer.summarySubtitle].filter(Boolean).join(". ")
+                      }
+                      style={({ pressed }) => [
+                        styles.summaryTexts,
+                        { minHeight: 48, justifyContent: "center", opacity: pressed ? 0.75 : 1 },
+                      ]}
+                    >
+                      <Text style={styles.summaryTitle} numberOfLines={1}>
+                        {footer.summaryTitle}
                       </Text>
-                    ) : null}
-                  </View>
+                      {footer.summarySubtitle ? (
+                        <Text style={styles.summarySubtitle} numberOfLines={2}>
+                          {footer.summarySubtitle}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  ) : (
+                    <View
+                      style={styles.summaryTexts}
+                      accessible
+                      accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
+                        .filter(Boolean)
+                        .join(". ")}
+                    >
+                      <Text style={styles.summaryTitle} numberOfLines={1}>
+                        {footer.summaryTitle}
+                      </Text>
+                      {footer.summarySubtitle ? (
+                        <Text style={styles.summarySubtitle} numberOfLines={2}>
+                          {footer.summarySubtitle}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
                   {footer.secondary ? (
                     <Pressable
                       testID={footer.secondary.testID}

@@ -932,7 +932,9 @@ export default function StudyScreen() {
                   ? t("refinement2d.searchSubtitle")
                   : section === "tags"
                     ? t("tagsUi.subtitle", { count: data.tags.length })
-                    : undefined
+                    : section === "knowledge"
+                      ? t("knowledgeWeb.subtitle")
+                      : undefined
       }
       backAction={
         heroSubject

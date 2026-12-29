@@ -22,6 +22,11 @@ export interface QuestionChrome {
     summaryTitle?: string;
     summarySubtitle?: string;
     testID?: string;
+    /** Teia B+ peek: tapping the summary texts expands the sheet.
+     * Absent everywhere else, so other bars render as before. */
+    onSummaryPress?: () => void;
+    summaryAccessibilityLabel?: string;
+    summaryTestID?: string;
     /** Timer C+: quiet second action left of the primary pill
      * (Encerrar beside Pausar/Continuar). Absent everywhere else,
      * so the Responder/setup bars render exactly as before. */

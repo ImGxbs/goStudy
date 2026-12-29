@@ -11,6 +11,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type GestureResponderEvent,
 } from "react-native";
@@ -102,16 +103,26 @@ import { useReducedMotion } from "../../motion";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { loadRefinementData } from "../../refinement/refinement-service";
-import { useUiStore } from "../../store/ui-store";
+import { useUiStore, type QuestionChrome } from "../../store/ui-store";
+import { usePreservedState } from "../../store/use-preserved-state";
 import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
-import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Text } from "../app-text";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { Icon, type IconName } from "../icon";
+import { FUNCTIONAL_GLASS } from "../glass-logic";
+import { GlassSheet } from "../glass-sheet";
+import { GlassSurface } from "../glass-surface";
 import { SectionHeader } from "../section-header";
 import { TextField } from "../text-field";
+import { useOwnedQuestionChrome } from "../use-owned-question-chrome";
+import {
+  activeFilterCount as countActiveFilters,
+  resolvePeekNodeId,
+  suggestedFocus,
+  trackDimLevel,
+} from "../../knowledge-web/knowledge-suggestion";
 
 const STATE_COLORS: Record<LearningState, string> = {
   no_evidence: "#9E9E9E",
@@ -141,15 +152,32 @@ const DASH = "-";
 const PLUS = "+";
 const MINUS = "−";
 const CRUMB_SEP = "›";
-const BACK_ARROW = "‹ ";
-const ARROW = "→ ";
 const BOX_NONE = "box-none" as const;
 const ELLIPSIZE_TAIL = "tail" as const;
 const SUBJECT_NODES = knowledgeNodes().filter((n) => n.kind === "subject");
 const RELATION_TYPES = ["prerequisite", "complementary", "interdisciplinary"] as const;
 const INTERDISCIPLINARY = "interdisciplinary" as const;
 const ICON_ON_FILL = "#FFFFFF";
+const SEARCH_SHEET = "search" as const;
+const FILTERS_SHEET = "filters" as const;
+const LEGEND_SHEET = "legend" as const;
+const PEEK_SHEET = "peek" as const;
+const SUGGESTION_TEST_ID = "knowledge-suggestion";
+const SUGGESTION_DISMISS_TEST_ID = "knowledge-suggestion-dismiss";
+const SKELETON_TEST_ID = "knowledge-skeleton";
+const RECENTER_ICON = "crosshairs-gps" as const;
+const SUGGESTION_MARK = "◎ ";
 
+/**
+ * Teia B+ "Explorar o mapa, guiado sem hero" (Gabriel approved
+ * 2026-12-29): no hero, no grade — the map owns the fold. Guidance
+ * lives inside the map (yellow ring + glass suggestion chip with
+ * the reason stated, dismissible for the session), controls are
+ * glass over the canvas, search/filters/legend live in GlassSheets,
+ * and the peek sheet is the fixed bar above the island (collapsed)
+ * expanding into the node detail. Canvas/graph/camera/symbols and
+ * the direct Abrir aulas / Praticar 10 shortcuts are untouched.
+ */
 interface Props {
   subjects: Subject[];
   /** Catalog ids: the shell materializes the subject/module into
@@ -197,12 +225,20 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   }>({ trackId: null, topics: [] });
   const [query, setQuery] = useState("");
   const [listMode, setListMode] = useState(false);
-  const [sheetExpanded, setSheetExpanded] = useState(false);
+  const [sheet, setSheet] = useState<"search" | "filters" | "legend" | "peek" | null>(null);
+  const [scope, setScope] = usePreservedState<"track" | "all">("knowledge:scope", "track");
+  // Dismissing the suggestion lasts the session (survives section
+  // switches via preserved state, resets on app restart).
+  const [dismissedSuggestion, setDismissedSuggestion] = usePreservedState<string | null>(
+    "knowledge:dismissedSuggestion",
+    null,
+  );
   const [selectedRelation, setSelectedRelation] = useState<KnowledgeRelation | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; retry: "practice" | null } | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const windowHeight = useWindowDimensions().height;
   const [viewport, setViewport] = useState({ width: 360, height: 520 });
   const [tier, setTier] = useState<KnowledgeZoomTier>("mid");
   const loaded = useRef(false);
@@ -213,32 +249,38 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
 
   useEffect(() => {
     let alive = true;
+    setLoadError(false);
     void Promise.all([
       loadActiveKnowledgePackage(),
       loadKnowledgePersonal(),
       loadRefinementData().catch(() => null),
-    ]).then(([activePkg, saved, refinement]) => {
-      if (!alive) return;
-      setPkg(activePkg);
-      setPersonal(saved);
-      setEvidence(buildKnowledgeEvidence(refinement));
-      if (refinement)
-        setIdentity({
-          trackId: refinement.goalTrackId,
-          topics: refinement.topics.map((topic) => ({
-            subjectId: topic.subjectId,
-            parentTopicId: topic.parentTopicId,
-            name: topic.name,
-          })),
-        });
-      loaded.current = true;
-    });
+    ])
+      .then(([activePkg, saved, refinement]) => {
+        if (!alive) return;
+        setPkg(activePkg);
+        setPersonal(saved);
+        setEvidence(buildKnowledgeEvidence(refinement));
+        if (refinement)
+          setIdentity({
+            trackId: refinement.goalTrackId,
+            topics: refinement.topics.map((topic) => ({
+              subjectId: topic.subjectId,
+              parentTopicId: topic.parentTopicId,
+              name: topic.name,
+            })),
+          });
+        loaded.current = true;
+        setIsLoaded(true);
+      })
+      .catch(() => {
+        if (alive) setLoadError(true);
+      });
     if (!reducedMotion)
       Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
     return () => {
       alive = false;
     };
-  }, [fade, reducedMotion]);
+  }, [fade, reducedMotion, loadNonce]);
 
   useEffect(() => {
     if (!loaded.current) return;
@@ -270,6 +312,28 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     () => recommendedNodeIds(selectedNodeId, relations, evidence),
     [selectedNodeId, relations, evidence],
   );
+  /* Teia B+ guidance: track subjects, suggested focus with stated
+   * reason, first visit, and the peek node (never a dead bar). */
+  const trackSubjectIds = useMemo(
+    () => (identity.trackId ? (trackById(identity.trackId)?.subjectIds ?? []) : []),
+    [identity.trackId],
+  );
+  const suggestion = useMemo(
+    () => (isLoaded ? suggestedFocus({ relations, evidence, trackSubjectIds }) : null),
+    [isLoaded, relations, evidence, trackSubjectIds],
+  );
+  const firstVisit =
+    isLoaded && personal.exploredNodeIds.length === 0 && personal.history.length === 0;
+  const peekNodeId = resolvePeekNodeId({
+    selectedNodeId,
+    history: personal.history,
+    suggestedNodeId: suggestion?.nodeId ?? null,
+  });
+  const peekNode = nodeById(peekNodeId);
+  const showSuggestionChip =
+    suggestion !== null &&
+    dismissedSuggestion !== suggestion.nodeId &&
+    selectedNodeId !== suggestion.nodeId;
   const relationTypeIds = useMemo(
     () => (filters.relationType ? relationTypeNodeIds(relations, filters.relationType) : null),
     [filters.relationType, relations],
@@ -735,7 +799,6 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
       const node = nodeById(nodeId);
       if (!node) return;
       setSelectedRelation(null);
-      setSheetExpanded(false);
       setPersonal((prev) => ({
         ...prev,
         // A stale filter must never hide the explicitly tapped /
@@ -781,7 +844,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   useBackHandler(
     BACK_PRIORITY.view,
     () => {
-      if (selectedRelation) {
+      if (selectedRelation && sheet !== "peek") {
         setSelectedRelation(null);
         return true;
       }
@@ -1086,18 +1149,17 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     return matches.length === 1 ? matches[0] : null;
   };
   const handoffBusy = useRef(false);
-  const openLessons = () => {
-    const catalogSubjectId = selected?.subjectId ?? expandedSubjectId;
+  const openLessons = (node: ConceptNode | null) => {
+    const catalogSubjectId = node ? (node.subjectId ?? node.id) : expandedSubjectId;
     if (!catalogSubjectId) return;
-    const catalogModuleId =
-      selected && selected.kind !== "subject" ? selected.moduleId : expandedModuleId;
+    const catalogModuleId = node && node.kind !== "subject" ? node.moduleId : expandedModuleId;
+    setSheet(null);
     onOpenSubject(catalogSubjectId, catalogModuleId ?? null);
   };
-  const openPractice = async () => {
-    const catalogSubjectId = selected?.subjectId ?? expandedSubjectId;
+  const openPractice = async (node: ConceptNode | null) => {
+    const catalogSubjectId = node ? (node.subjectId ?? node.id) : expandedSubjectId;
     if (!catalogSubjectId || handoffBusy.current) return;
-    const catalogModuleId =
-      selected && selected.kind !== "subject" ? selected.moduleId : expandedModuleId;
+    const catalogModuleId = node && node.kind !== "subject" ? node.moduleId : expandedModuleId;
     handoffBusy.current = true;
     try {
       // Materialize first: a Teia subject outside the chosen track
@@ -1128,17 +1190,18 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                   normalizeSearchText(catalogModule.name["en-US"])),
           )?.id ?? null;
       }
+      setSheet(null);
       router.navigate({
         pathname: "/practice",
         params: {
           section: "knowledge",
           moduleSubjectId: profileSubjectId,
           moduleTopicId: profileTopicId ?? undefined,
-          keyword: selected ? displayNodeName(selected, locale) : undefined,
+          keyword: node ? displayNodeName(node, locale) : undefined,
         },
       });
     } catch {
-      setNotice(t("practice.errorGeneric"));
+      setNotice({ text: t("practice.errorGeneric"), retry: "practice" });
     } finally {
       handoffBusy.current = false;
     }
@@ -1152,7 +1215,10 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     const text = await new File(result.assets[0].uri).text();
     const staged = await stageKnowledgePackageText(text);
     if (!staged.pkg) {
-      setNotice(t("knowledgeWeb.packageInvalid", { errors: staged.errors.slice(0, 3).join(", ") }));
+      setNotice({
+        text: t("knowledgeWeb.packageInvalid", { errors: staged.errors.slice(0, 3).join(", ") }),
+        retry: null,
+      });
       return;
     }
     Alert.alert(
@@ -1168,7 +1234,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
           onPress: () =>
             void installStagedKnowledgePackage().then((installed) => {
               setPkg(installed);
-              setNotice(t("knowledgeWeb.packageInstalled"));
+              setNotice({ text: t("knowledgeWeb.packageInstalled"), retry: null });
             }),
         },
       ],
@@ -1188,7 +1254,10 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
   edgeRelationRef.current = edgeRelationById;
   const onEdgePress = useCallback((edgeId: string) => {
     const relation = edgeRelationRef.current.get(edgeId);
-    if (relation) setSelectedRelation(relation);
+    if (relation) {
+      setSelectedRelation(relation);
+      setSheet("peek");
+    }
   }, []);
 
   const edges = useMemo(() => {
@@ -1307,8 +1376,17 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
    * the same render — the fit effect then animates it to 1 with
    * the flight, so dim and camera share one rhythm with no
    * destination flash. Low-end/reduced keep the static step. */
-  const dimLevelFor = (nodeId: string, ring: 0 | 1 | 2): KnowledgeDimLevel =>
-    !selected ? (ring === 2 ? 1 : 0) : directIds?.has(nodeId) ? 0 : ring <= 1 ? 1 : 2;
+  const dimLevelFor = (nodeId: string, ring: 0 | 1 | 2): KnowledgeDimLevel => {
+    if (selected) return directIds?.has(nodeId) ? 0 : ring <= 1 ? 1 : 2;
+    if (ring === 2) return 1;
+    const node = nodeById(nodeId);
+    return trackDimLevel({
+      scope,
+      nodeSubjectId: node?.subjectId ?? nodeId,
+      trackSubjectIds,
+      overview: !expandedSubjectId,
+    });
+  };
   const lastDimRef = useRef(new Map<string, KnowledgeDimLevel>());
   const dimFromRef = useRef(new Map<string, KnowledgeDimLevel>());
   const lastEdgeOpacityRef = useRef(new Map<string, number>());
@@ -1329,23 +1407,21 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     lastEdgeOpacityRef.current = new Map(edges.map((edge) => [edge.id, edge.opacity]));
   });
 
-  const scopeLabel = (scope: string) =>
+  const scopeLabel = (evidenceScope: string) =>
     t(
-      `knowledgeWeb.scope${scope === "subtopic" ? "Subtopic" : scope === "module" ? "Module" : scope === "subject" ? "Subject" : "None"}`,
+      `knowledgeWeb.scope${evidenceScope === "subtopic" ? "Subtopic" : evidenceScope === "module" ? "Module" : evidenceScope === "subject" ? "Subject" : "None"}`,
     );
-  const explanation = selected ? pkg.explanations.find((e) => e.nodeId === selected.id) : null;
-  const selectedRelations = selected ? relationsForNode(relations, selected.id) : [];
-  const selectedEvidence = selected ? evidence.get(selected.id) : null;
+  /* Peek detail follows the peek node, so first visit / no
+   * selection already expand into real content, never a dead bar. */
+  const explanation = peekNode ? pkg.explanations.find((e) => e.nodeId === peekNode.id) : null;
+  const peekRelations = peekNode ? relationsForNode(relations, peekNode.id) : [];
+  const peekEvidence = peekNode ? evidence.get(peekNode.id) : null;
   const hint = !expandedSubjectId
     ? t("knowledgeWeb.overviewHint")
     : !expandedModuleId
       ? t("knowledgeWeb.moduleHint")
       : t("knowledgeWeb.subtopicHint");
-  const activeFilterCount =
-    (filters.subjectId ? 1 : 0) +
-    (filters.state ? 1 : 0) +
-    (filters.relationType ? 1 : 0) +
-    (filters.explored !== ALL_FILTER ? 1 : 0);
+  const activeFilterCount = countActiveFilters(filters);
   const packageLine = t("knowledgeWeb.packageVersion", {
     version: pkg.packageVersion,
     count: relations.length,
@@ -1361,10 +1437,355 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
     : "";
   const expandedSubjectNode = nodeById(expandedSubjectId);
   const expandedModuleNode = nodeById(expandedModuleId);
+  const clearFilters = () =>
+    setFilters({ subjectId: null, state: null, relationType: null, explored: ALL_FILTER });
+  const canvasHeight = Math.round(
+    Math.min(580, Math.max(420, windowHeight * (lowEnd ? 0.54 : 0.6))),
+  );
+  const suggestionNode = suggestion ? nodeById(suggestion.nodeId) : null;
+  const suggestionReason = suggestion
+    ? suggestion.reason === "pending_prerequisite" && suggestion.dependentId
+      ? t("knowledgeWeb.suggestedReasonPrerequisite", {
+          dependent: displayNodeName(nodeById(suggestion.dependentId)!, locale),
+        })
+      : suggestion.reason === "in_progress_track"
+        ? t("knowledgeWeb.suggestedReasonInProgress")
+        : t("knowledgeWeb.suggestedReasonFirstTrack")
+    : "";
+
+  /* Peek collapsed = fixed bar above the island (focus-owned,
+   * pathname /study, setup B pattern): name + state, honest line,
+   * Aulas + Praticar 10; tapping the texts expands the peek. */
+  const peekBarRef = useRef<{ lessons: () => void; practice: () => void; expand: () => void }>({
+    lessons: () => undefined,
+    practice: () => undefined,
+    expand: () => undefined,
+  });
+  peekBarRef.current = {
+    lessons: () => openLessons(peekNode),
+    practice: () => void openPractice(peekNode),
+    expand: () => setSheet("peek"),
+  };
+  const peekSubtitle = peekNode
+    ? [
+        peekEvidence && peekEvidence.lessonsTotal > 0
+          ? t("knowledgeWeb.peekLessons", {
+              done: peekEvidence.lessonsCompleted,
+              total: peekEvidence.lessonsTotal,
+            })
+          : null,
+        peekEvidence && peekEvidence.flashcardsDue > 0
+          ? t("knowledgeWeb.flashcardsDue", { count: peekEvidence.flashcardsDue })
+          : null,
+      ]
+        .filter(Boolean)
+        .join(SEP) ||
+      (firstVisit
+        ? t("knowledgeWeb.readyModules")
+        : displaySubjectName(peekNode.subjectId ?? peekNode.id, locale))
+    : "";
+  const chrome = useMemo<QuestionChrome | null>(() => {
+    if (!isLoaded || !peekNode) return null;
+    return {
+      pathname: "/study",
+      hideHeader: false,
+      footer: {
+        label: t("knowledgeWeb.practice10"),
+        actionLabel: t("knowledgeWeb.practice10"),
+        actionIcon: "target",
+        summaryTitle:
+          displayNodeName(peekNode, locale) +
+          SEP +
+          (firstVisit && !selectedNodeId
+            ? t("knowledgeWeb.fromTrack")
+            : stateLabel(peekEvidence?.state ?? "no_evidence")),
+        summarySubtitle: peekSubtitle + SPACE + CRUMB_SEP,
+        summaryTestID: "knowledge-peek-expand",
+        summaryAccessibilityLabel: t("knowledgeWeb.peekExpand", {
+          name: displayNodeName(peekNode, locale),
+        }),
+        onSummaryPress: () => peekBarRef.current.expand(),
+        busy: false,
+        disabled: false,
+        testID: "knowledge-peek-practice",
+        onPress: () => peekBarRef.current.practice(),
+        secondary: {
+          label: t("knowledgeWeb.openLessons"),
+          actionLabel: t("knowledgeWeb.lessons"),
+          actionIcon: "play-circle-outline",
+          testID: "knowledge-peek-lessons",
+          onPress: () => peekBarRef.current.lessons(),
+        },
+      },
+    };
+  }, [
+    isLoaded,
+    peekNode,
+    peekEvidence,
+    peekSubtitle,
+    firstVisit,
+    selectedNodeId,
+    locale,
+    stateLabel,
+    t,
+  ]);
+  useOwnedQuestionChrome(chrome);
+
+  const glassIconButton = (input: {
+    label: string;
+    icon: IconName;
+    onPress: () => void;
+    badge?: number;
+    selected?: boolean;
+    testID: string;
+  }) => (
+    <Pressable
+      testID={input.testID}
+      accessibilityRole="button"
+      accessibilityLabel={input.label}
+      accessibilityState={{ selected: input.selected ?? false }}
+      onPress={input.onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+    >
+      <GlassSurface
+        material={FUNCTIONAL_GLASS}
+        style={{
+          ...styles.glassIcon,
+          borderColor: input.selected ? theme.colors.primary : theme.colors.outlineVariant,
+          backgroundColor: theme.colors.surfaceContainerLow,
+        }}
+      >
+        <Icon name={input.icon} size={22} color={theme.colors.onSurface} />
+        {input.badge ? (
+          <View style={[styles.badge, { backgroundColor: theme.colors.primary }]}>
+            <Text style={styles.badgeText}>{input.badge}</Text>
+          </View>
+        ) : null}
+      </GlassSurface>
+    </Pressable>
+  );
+
+  const breadcrumb = (
+    <GlassSurface
+      material={FUNCTIONAL_GLASS}
+      style={{
+        ...styles.breadcrumb,
+        backgroundColor: theme.colors.surfaceContainerLow,
+        borderColor: theme.colors.outlineVariant,
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: !expandedSubjectId }}
+        onPress={overview}
+        style={styles.crumb}
+      >
+        <Text
+          numberOfLines={1}
+          style={{ color: theme.colors.onSurface, fontWeight: expandedSubjectId ? "600" : "900" }}
+        >
+          {t("knowledgeWeb.mapView")}
+        </Text>
+      </Pressable>
+      {expandedSubjectNode ? (
+        <>
+          <Text style={{ color: theme.colors.onSurfaceMuted }}>{CRUMB_SEP}</Text>
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.crumb, styles.crumbRow]}
+            accessibilityState={{ selected: !expandedModuleId }}
+            onPress={() => selectById(expandedSubjectNode.id)}
+          >
+            <Icon
+              name={nodeIcon(expandedSubjectNode)}
+              size={18}
+              color={subjectColor(expandedSubjectNode.id)}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: subjectColor(expandedSubjectNode.id),
+                fontWeight: expandedModuleId ? "600" : "900",
+                maxWidth: 110,
+              }}
+            >
+              {displayNodeName(expandedSubjectNode, locale)}
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
+      {expandedModuleNode ? (
+        <>
+          <Text style={{ color: theme.colors.onSurfaceMuted }}>{CRUMB_SEP}</Text>
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.crumb, styles.crumbRow]}
+            accessibilityState={{ selected: true }}
+            onPress={() => selectById(expandedModuleNode.id)}
+          >
+            <Text
+              numberOfLines={1}
+              style={{ color: theme.colors.onSurface, fontWeight: "900", maxWidth: 110 }}
+            >
+              {displayNodeName(expandedModuleNode, locale)}
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
+    </GlassSurface>
+  );
+
+  const controls = (
+    <View style={styles.controlsRow}>
+      <View style={{ flexShrink: 1, minWidth: 0 }}>{breadcrumb}</View>
+      <View style={styles.controlsIcons}>
+        {glassIconButton({
+          label: t("knowledgeWeb.openSearch"),
+          icon: "magnify",
+          testID: "knowledge-open-search",
+          onPress: () => setSheet("search"),
+        })}
+        {glassIconButton({
+          label: activeFilterCount
+            ? t("knowledgeWeb.filtersActive", { count: activeFilterCount })
+            : t("knowledgeWeb.openFilters"),
+          icon: "filter-variant",
+          badge: activeFilterCount,
+          selected: activeFilterCount > 0,
+          testID: "knowledge-open-filters",
+          onPress: () => setSheet("filters"),
+        })}
+        {glassIconButton({
+          label: listMode ? t("knowledgeWeb.mapView") : t("knowledgeWeb.listView"),
+          icon: listMode ? "sitemap-outline" : "format-list-bulleted",
+          selected: listMode,
+          testID: "knowledge-toggle-list",
+          onPress: () => setListMode(!listMode),
+        })}
+        {glassIconButton({
+          label: t("knowledgeWeb.openLegend"),
+          icon: "information-outline",
+          testID: "knowledge-open-legend",
+          onPress: () => setSheet("legend"),
+        })}
+      </View>
+    </View>
+  );
+
+  const segmented = (
+    <GlassSurface
+      material={FUNCTIONAL_GLASS}
+      style={{
+        ...styles.segmented,
+        backgroundColor: theme.colors.surfaceContainerLow,
+        borderColor: theme.colors.outlineVariant,
+      }}
+    >
+      {(["track", "all"] as const).map((value) => (
+        <Pressable
+          key={value}
+          testID={value === "track" ? "knowledge-scope-track" : "knowledge-scope-all"}
+          accessibilityRole="button"
+          accessibilityState={{ selected: scope === value }}
+          accessibilityLabel={
+            value === "track" ? t("knowledgeWeb.myTrack") : t("knowledgeWeb.allSubjects")
+          }
+          onPress={() => setScope(value)}
+          style={[
+            styles.segment,
+            scope === value ? { backgroundColor: theme.colors.primary } : null,
+          ]}
+        >
+          <Text
+            style={{
+              color: scope === value ? theme.colors.onPrimary : theme.colors.onSurface,
+              fontWeight: "800",
+            }}
+          >
+            {value === "track" ? t("knowledgeWeb.myTrack") : t("knowledgeWeb.allSubjects")}
+          </Text>
+        </Pressable>
+      ))}
+    </GlassSurface>
+  );
+
+  const suggestionChip =
+    showSuggestionChip && suggestionNode ? (
+      <GlassSurface
+        material={FUNCTIONAL_GLASS}
+        style={{ ...styles.suggestionChip, borderColor: "#FFD54F" }}
+      >
+        <Pressable
+          testID={SUGGESTION_TEST_ID}
+          accessibilityRole="button"
+          accessibilityLabel={
+            (firstVisit
+              ? t("knowledgeWeb.startWithTrack")
+              : t("knowledgeWeb.suggested", { name: displayNodeName(suggestionNode, locale) })) +
+            SEP +
+            suggestionReason
+          }
+          onPress={() => selectById(suggestionNode.id)}
+          style={{ flex: 1, minHeight: 48, justifyContent: "center" }}
+        >
+          <Text numberOfLines={1} style={{ color: "#FFD54F", fontWeight: "900" }}>
+            {SUGGESTION_MARK +
+              (firstVisit
+                ? t("knowledgeWeb.startWithTrack")
+                : t("knowledgeWeb.suggested", {
+                    name: displayNodeName(suggestionNode, locale),
+                  }))}
+          </Text>
+          <Text numberOfLines={1} style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+            {firstVisit
+              ? t("knowledgeWeb.startWithTrackSub", {
+                  subject: displayNodeName(suggestionNode, locale),
+                })
+              : suggestionReason}
+          </Text>
+        </Pressable>
+        <Pressable
+          testID={SUGGESTION_DISMISS_TEST_ID}
+          accessibilityRole="button"
+          accessibilityLabel={t("knowledgeWeb.dismissSuggestion")}
+          onPress={() => setDismissedSuggestion(suggestionNode.id)}
+          style={styles.dismissButton}
+        >
+          <Icon name="close" size={20} color={theme.colors.onSurfaceMuted} />
+        </Pressable>
+      </GlassSurface>
+    ) : null;
+
+  const emptyState = (
+    <Card>
+      <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
+        {t("knowledgeWeb.emptyMap")}
+      </Text>
+      <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+        {t("knowledgeWeb.emptyMapHint")}
+      </Text>
+      <View style={styles.chips}>
+        <AppButton
+          compact
+          label={t("knowledgeWeb.clearFilters")}
+          variant="primary"
+          onPress={clearFilters}
+        />
+        <AppButton
+          compact
+          label={t("knowledgeWeb.viewAll")}
+          variant="ghost"
+          onPress={() => {
+            clearFilters();
+            setScope("all");
+          }}
+        />
+      </View>
+    </Card>
+  );
 
   return (
-    <Animated.View style={{ opacity: fade, gap: 10, paddingBottom: 132 }}>
-      <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>{hint}</Text>
+    <Animated.View style={{ opacity: fade, gap: 10, paddingBottom: 8 }}>
       {personal.unresolvedNodeIds.length ? (
         <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
           {t("knowledgeWeb.unresolved", { count: personal.unresolvedNodeIds.length })}
@@ -1372,108 +1793,318 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
       ) : null}
       {notice ? (
         <Card>
-          <Text style={{ color: theme.colors.onSurface }}>{notice}</Text>
+          <Text style={{ color: theme.colors.onSurface }}>{notice.text}</Text>
+          {notice.retry === "practice" ? (
+            <AppButton
+              compact
+              label={t("knowledgeWeb.retry")}
+              variant="primary"
+              onPress={() => {
+                setNotice(null);
+                void openPractice(peekNode);
+              }}
+            />
+          ) : null}
         </Card>
       ) : null}
 
-      {/* Breadcrumb: Mapa > Matéria > Módulo, each crumb a way back. */}
-      <View
-        style={[
-          styles.breadcrumb,
-          {
-            backgroundColor: theme.colors.surfaceContainerLow,
-            borderColor: theme.colors.outlineVariant,
-          },
-        ]}
-      >
-        {expandedSubjectId ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("knowledgeWeb.back")}
-            onPress={collapse}
-            style={styles.crumb}
-          >
-            <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
-              {BACK_ARROW + t("knowledgeWeb.back")}
-            </Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={overview}
-          style={styles.crumb}
-          accessibilityState={{ selected: !expandedSubjectId }}
-        >
-          <Text
-            style={{ color: theme.colors.onSurface, fontWeight: expandedSubjectId ? "600" : "900" }}
-          >
-            {t("knowledgeWeb.mapView")}
-          </Text>
-        </Pressable>
-        {expandedSubjectNode ? (
-          <>
-            <Text style={{ color: theme.colors.onSurfaceMuted }}>{CRUMB_SEP}</Text>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.crumb, styles.crumbRow]}
-              accessibilityState={{ selected: !expandedModuleId }}
-              onPress={() => selectById(expandedSubjectNode.id)}
-            >
-              <Icon
-                name={nodeIcon(expandedSubjectNode)}
-                size={18}
-                color={subjectColor(expandedSubjectNode.id)}
-              />
-              <Text
-                style={{
-                  color: subjectColor(expandedSubjectNode.id),
-                  fontWeight: expandedModuleId ? "600" : "900",
-                }}
-              >
-                {displayNodeName(expandedSubjectNode, locale)}
-              </Text>
-            </Pressable>
-          </>
-        ) : null}
-        {expandedModuleNode ? (
-          <>
-            <Text style={{ color: theme.colors.onSurfaceMuted }}>{CRUMB_SEP}</Text>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.crumb, styles.crumbRow]}
-              accessibilityState={{ selected: true }}
-              onPress={() => selectById(expandedModuleNode.id)}
-            >
-              <Icon
-                name={nodeIcon(expandedModuleNode)}
-                size={18}
-                color={subjectColor(expandedModuleNode.subjectId ?? expandedModuleNode.id)}
-              />
-              <Text style={{ color: theme.colors.onSurface, fontWeight: "900" }}>
-                {displayNodeName(expandedModuleNode, locale)}
-              </Text>
-            </Pressable>
-          </>
-        ) : null}
-      </View>
-
-      <TextField
-        label={t("knowledgeWeb.search")}
-        icon="magnify"
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t("knowledgeWeb.searchPlaceholder")}
-      />
-      {query.trim() ? (
+      {!isLoaded && loadError ? (
         <Card>
-          <SectionHeader title={t("knowledgeWeb.searchResults")} icon="magnify" />
-          {searchGroups.length === 0 ? (
-            <Text style={{ color: theme.colors.onSurfaceMuted }}>
-              {t("knowledgeWeb.noResults")}
-            </Text>
+          <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
+            {t("knowledgeWeb.loadError")}
+          </Text>
+          <AppButton
+            compact
+            label={t("knowledgeWeb.retry")}
+            variant="primary"
+            onPress={() => setLoadNonce((value) => value + 1)}
+          />
+        </Card>
+      ) : !isLoaded ? (
+        <View
+          testID={SKELETON_TEST_ID}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("ui.loading")}
+          style={[
+            styles.viewport,
+            {
+              height: canvasHeight,
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.divider,
+            },
+          ]}
+        >
+          {[0, 1, 2, 3, 4].map((index) => (
+            <View
+              key={index}
+              style={[
+                styles.skeletonNode,
+                {
+                  backgroundColor: theme.colors.surfaceVariant,
+                  left: `${18 + index * 16}%`,
+                  top: index % 2 === 0 ? "30%" : "58%",
+                },
+              ]}
+            />
+          ))}
+          <View style={[styles.skeletonBar, { backgroundColor: theme.colors.surfaceVariant }]} />
+        </View>
+      ) : listMode ? (
+        <>
+          {controls}
+          {layout.nodes.length === 0 ? (
+            emptyState
+          ) : (
+            <Card>
+              {layout.nodes.map(({ node }) => (
+                <Pressable
+                  key={node.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selected?.id === node.id }}
+                  onPress={() => selectNode(node)}
+                  style={{
+                    minHeight: 52,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: theme.colors.divider,
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.nodeIconBadge,
+                      { backgroundColor: subjectColor(node.subjectId ?? node.id) },
+                    ]}
+                  >
+                    <Icon name={nodeIcon(node)} size={20} color={ICON_ON_FILL} />
+                  </View>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text
+                      style={{
+                        color: theme.colors.onSurface,
+                        fontWeight: selected?.id === node.id ? "800" : "500",
+                      }}
+                    >
+                      {STATE_ICONS[evidence.get(node.id)?.state ?? "no_evidence"] +
+                        SPACE +
+                        displayNodeName(node, locale)}
+                    </Text>
+                    <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                      {displaySubjectName(node.subjectId ?? node.id, locale) +
+                        SEP +
+                        stateLabel(evidence.get(node.id)?.state ?? "no_evidence")}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </Card>
+          )}
+        </>
+      ) : (
+        <>
+          <View
+            ref={(node) => {
+              containerRef.current = node as unknown as Measurable | null;
+            }}
+            {...panResponder.panHandlers}
+            onLayout={(event) => {
+              const { width, height } = event.nativeEvent.layout;
+              measureViewport();
+              if (Math.abs(width - viewport.width) > 2 || Math.abs(height - viewport.height) > 2)
+                setViewport({ width, height });
+            }}
+            style={[
+              styles.viewport,
+              {
+                height: canvasHeight,
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.divider,
+              },
+            ]}
+          >
+            <Animated.View
+              pointerEvents={BOX_NONE}
+              style={{
+                width: layout.width,
+                height: layout.height,
+                opacity: cameraFade,
+                transformOrigin: "0 0",
+                transform: [{ translateX: camX }, { translateY: camY }, { scale: camScale }],
+              }}
+            >
+              {edges.map((edge) => (
+                <GraphEdge
+                  key={edge.id}
+                  id={edge.id}
+                  x1={edge.x1}
+                  y1={edge.y1}
+                  length={edge.length}
+                  angle={edge.angle}
+                  color={edge.color}
+                  width={edge.width}
+                  opacity={
+                    continuousCamera
+                      ? focusInterp(
+                          edgeOpacityFromRef.current.get(edge.id) ?? edge.opacity,
+                          edge.opacity,
+                        )
+                      : edge.opacity
+                  }
+                  dashed={edge.dashed}
+                  dotted={edge.dotted}
+                  arrow={edge.arrow}
+                  pressable={edge.pressable}
+                  accessibilityLabel={edge.accessibilityLabel}
+                  onPress={onEdgePress}
+                />
+              ))}
+              {layout.nodes.map((placed) => {
+                const node = placed.node;
+                const state = evidence.get(node.id)?.state ?? "no_evidence";
+                const dimLevel = dimLevelFor(node.id, placed.ring);
+                const fromDim = dimFromRef.current.get(node.id) ?? dimLevel;
+                return (
+                  <GraphNode
+                    key={node.id}
+                    id={node.id}
+                    name={displayNodeName(node, locale)}
+                    x={placed.x}
+                    y={placed.y}
+                    r={placed.r}
+                    ring={placed.ring}
+                    color={subjectColor(node.subjectId ?? node.id)}
+                    icon={nodeIcon(node)}
+                    stateColor={STATE_COLORS[state]}
+                    selected={selected?.id === node.id}
+                    expanded={expandedSubjectId === node.id || expandedModuleId === node.id}
+                    recommended={recommended.has(node.id)}
+                    suggested={showSuggestionChip && suggestion?.nodeId === node.id}
+                    pulseSuggested={!reducedMotion && !lowEnd}
+                    explored={explored.has(node.id)}
+                    hasRelations={(degree.get(node.id) ?? 0) > 0}
+                    circleOpacity={
+                      continuousCamera
+                        ? focusInterp(DIM_CIRCLE_OPACITY[fromDim], DIM_CIRCLE_OPACITY[dimLevel])
+                        : DIM_CIRCLE_OPACITY[dimLevel]
+                    }
+                    labelOpacity={
+                      continuousCamera
+                        ? labelOpacityNode(
+                            DIM_LABEL_OPACITY[fromDim],
+                            DIM_LABEL_OPACITY[dimLevel],
+                            placed.ring,
+                          )
+                        : DIM_LABEL_OPACITY[dimLevel]
+                    }
+                    labelScale={labelScaleNode}
+                    labelVisible={labelIds.has(node.id)}
+                    labelFontSize={labelFontSize}
+                    labelColor={theme.colors.onSurface}
+                    accessibilityLabel={
+                      t("knowledgeWeb.nodeLabel", {
+                        name: displayNodeName(node, locale),
+                        subject: displaySubjectName(node.subjectId ?? node.id, locale),
+                        state: stateLabel(state),
+                      }) +
+                      (showSuggestionChip && suggestion?.nodeId === node.id
+                        ? SEP + t("knowledgeWeb.suggestedNode")
+                        : "") +
+                      (recommended.has(node.id) ? SEP + t("knowledgeWeb.recommended") : "") +
+                      (!explored.has(node.id) ? SEP + t("knowledgeWeb.unexplored") : "")
+                    }
+                    onPress={selectById}
+                  />
+                );
+              })}
+            </Animated.View>
+            {/* Physical taps resolve geometrically (nearest node /
+                edge), never by render stacking. Node/edge
+                pressables remain for TalkBack activation. */}
+            <Pressable
+              accessible={false}
+              onPress={(event) => {
+                const { locationX, locationY } = event.nativeEvent;
+                const camera = liveCamera.current;
+                const hit = hitTestKnowledge(
+                  layout,
+                  edges,
+                  {
+                    x: (locationX - camera.x) / camera.scale,
+                    y: (locationY - camera.y) / camera.scale,
+                  },
+                  labelIds,
+                );
+                if (hit?.kind === "node") {
+                  lastTap.current = null;
+                  selectById(hit.id);
+                } else if (hit?.kind === "edge") {
+                  lastTap.current = null;
+                  onEdgePress(hit.id);
+                } else {
+                  onCanvasTap(event);
+                }
+              }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.canvasTop}>{controls}</View>
+            {visibleIds.size === 0 ? <View style={styles.canvasEmpty}>{emptyState}</View> : null}
+            {suggestionChip ? <View style={styles.canvasSuggestion}>{suggestionChip}</View> : null}
+            <View style={styles.canvasBottomLeft}>{segmented}</View>
+            <View style={styles.canvasBottomRight}>
+              {glassIconButton({
+                label: t("knowledgeWeb.recenter"),
+                icon: "crosshairs-gps",
+                testID: "knowledge-recenter",
+                onPress: recenter,
+              })}
+            </View>
+          </View>
+          <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>{hint}</Text>
+        </>
+      )}
+
+      {/* Search sheet */}
+      <GlassSheet
+        visible={sheet === SEARCH_SHEET}
+        onClose={() => setSheet(null)}
+        closeLabel={t("ui.close")}
+      >
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+          <SectionHeader title={t("knowledgeWeb.search")} icon="magnify" />
+          <TextField
+            label={t("knowledgeWeb.search")}
+            icon="magnify"
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("knowledgeWeb.searchPlaceholder")}
+          />
+          {query.trim() && searchGroups.length === 0 ? (
+            <>
+              <Text style={{ color: theme.colors.onSurfaceMuted }}>
+                {t("knowledgeWeb.noResults")}
+              </Text>
+              <View style={styles.chips}>
+                <AppButton
+                  compact
+                  label={t("knowledgeWeb.viewAll")}
+                  variant="primary"
+                  onPress={() => setQuery("")}
+                />
+                {activeFilterCount ? (
+                  <AppButton
+                    compact
+                    label={t("knowledgeWeb.clearFilters")}
+                    variant="ghost"
+                    onPress={clearFilters}
+                  />
+                ) : null}
+              </View>
+            </>
           ) : null}
           {searchGroups.map((group) => (
-            <View key={group.subjectId} style={{ gap: 6, marginTop: 8 }}>
+            <View key={group.subjectId} style={{ gap: 6 }}>
               <View style={styles.iconRow}>
                 <Icon
                   name={subjectIcon(group.subjectId)}
@@ -1491,6 +2122,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                   onPress={() => {
                     selectNode(node);
                     setQuery("");
+                    setSheet(null);
                   }}
                   style={{ minHeight: 48, justifyContent: "center" }}
                 >
@@ -1514,46 +2146,34 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
               ))}
             </View>
           ))}
-        </Card>
-      ) : null}
+        </ScrollView>
+      </GlassSheet>
 
-      {/* Controls wrap instead of truncating: + / − / recenter / fit. */}
-      <View style={styles.chips}>
-        <Chip
-          label={MINUS}
-          accessibilityLabel={t("knowledgeWeb.zoomOut")}
-          onPress={() => zoomBy(1 / 1.28)}
-        />
-        <Chip
-          label={PLUS}
-          accessibilityLabel={t("knowledgeWeb.zoomIn")}
-          onPress={() => zoomBy(1.28)}
-        />
-        <Chip label={t("knowledgeWeb.recenter")} icon="map-marker-outline" onPress={recenter} />
-        <Chip
-          label={t("knowledgeWeb.overview")}
-          icon="home-outline"
-          selected={!expandedSubjectId}
-          onPress={overview}
-        />
-        <Chip
-          label={
-            t("knowledgeWeb.filters") + (activeFilterCount ? " (" + activeFilterCount + ")" : "")
-          }
-          icon="filter-variant"
-          selected={filtersOpen || activeFilterCount > 0}
-          onPress={() => setFiltersOpen(!filtersOpen)}
-        />
-        <Chip
-          label={listMode ? t("knowledgeWeb.mapView") : t("knowledgeWeb.listView")}
-          icon={listMode ? "sitemap-outline" : "format-list-bulleted"}
-          onPress={() => setListMode(!listMode)}
-        />
-      </View>
-
-      {filtersOpen ? (
-        <Card>
+      {/* Filters sheet (zoom accessible here, gesture on canvas) */}
+      <GlassSheet
+        visible={sheet === FILTERS_SHEET}
+        onClose={() => setSheet(null)}
+        closeLabel={t("ui.close")}
+      >
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
           <SectionHeader title={t("knowledgeWeb.filters")} icon="filter-variant" />
+          {visibleIds.size === 0 ? emptyState : null}
+          <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+            {t("knowledgeWeb.zoom")}
+          </Text>
+          <View style={styles.chips}>
+            <Chip
+              label={MINUS}
+              accessibilityLabel={t("knowledgeWeb.zoomOut")}
+              onPress={() => zoomBy(1 / 1.28)}
+            />
+            <Chip
+              label={PLUS}
+              accessibilityLabel={t("knowledgeWeb.zoomIn")}
+              onPress={() => zoomBy(1.28)}
+            />
+            <Chip label={t("knowledgeWeb.recenter")} icon={RECENTER_ICON} onPress={recenter} />
+          </View>
           <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
             {t("knowledgeWeb.state")}
           </Text>
@@ -1612,6 +2232,7 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                 onPress={() => {
                   setFilters({ subjectId: subject.id });
                   selectNode(subject);
+                  setSheet(null);
                 }}
               />
             ))}
@@ -1632,706 +2253,182 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
               selected={filters.explored === UNEXPLORED}
               onPress={() => setFilters({ explored: UNEXPLORED })}
             />
-            <Chip
-              label={t("knowledgeWeb.clearFilters")}
-              onPress={() =>
-                setFilters({
-                  subjectId: null,
-                  state: null,
-                  relationType: null,
-                  explored: ALL_FILTER,
-                })
-              }
-            />
+            <Chip label={t("knowledgeWeb.clearFilters")} onPress={clearFilters} />
           </View>
-        </Card>
-      ) : null}
+        </ScrollView>
+      </GlassSheet>
 
-      {listMode ? (
-        <Card>
-          {layout.nodes.map(({ node }) => (
-            <Pressable
-              key={node.id}
-              accessibilityRole="button"
-              onPress={() => selectNode(node)}
-              style={{
-                minHeight: 52,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: theme.colors.divider,
-              }}
-            >
-              <View
-                style={[
-                  styles.nodeIconBadge,
-                  { backgroundColor: subjectColor(node.subjectId ?? node.id) },
-                ]}
-              >
-                <Icon name={nodeIcon(node)} size={20} color={ICON_ON_FILL} />
-              </View>
-              <View style={{ flex: 1, gap: 1 }}>
-                <Text
-                  style={{
-                    color: theme.colors.onSurface,
-                    fontWeight: selected?.id === node.id ? "800" : "500",
-                  }}
-                >
-                  {STATE_ICONS[evidence.get(node.id)?.state ?? "no_evidence"] +
-                    SPACE +
-                    displayNodeName(node, locale)}
-                </Text>
-                <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                  {displaySubjectName(node.subjectId ?? node.id, locale) +
-                    SEP +
-                    stateLabel(evidence.get(node.id)?.state ?? "no_evidence")}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </Card>
-      ) : (
-        <View
-          ref={(node) => {
-            containerRef.current = node as unknown as Measurable | null;
-          }}
-          {...panResponder.panHandlers}
-          onLayout={(event) => {
-            const { width, height } = event.nativeEvent.layout;
-            measureViewport();
-            if (Math.abs(width - viewport.width) > 2 || Math.abs(height - viewport.height) > 2)
-              setViewport({ width, height });
-          }}
-          style={[
-            styles.viewport,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider },
-          ]}
-        >
-          <Animated.View
-            pointerEvents={BOX_NONE}
-            style={{
-              width: layout.width,
-              height: layout.height,
-              opacity: cameraFade,
-              transformOrigin: "0 0",
-              transform: [{ translateX: camX }, { translateY: camY }, { scale: camScale }],
-            }}
-          >
-            {edges.map((edge) => (
-              <GraphEdge
-                key={edge.id}
-                id={edge.id}
-                x1={edge.x1}
-                y1={edge.y1}
-                length={edge.length}
-                angle={edge.angle}
-                color={edge.color}
-                width={edge.width}
-                opacity={
-                  continuousCamera
-                    ? focusInterp(
-                        edgeOpacityFromRef.current.get(edge.id) ?? edge.opacity,
-                        edge.opacity,
-                      )
-                    : edge.opacity
-                }
-                dashed={edge.dashed}
-                dotted={edge.dotted}
-                arrow={edge.arrow}
-                pressable={edge.pressable}
-                accessibilityLabel={edge.accessibilityLabel}
-                onPress={onEdgePress}
-              />
-            ))}
-            {layout.nodes.map((placed) => {
-              const node = placed.node;
-              const state = evidence.get(node.id)?.state ?? "no_evidence";
-              const dimLevel = dimLevelFor(node.id, placed.ring);
-              const fromDim = dimFromRef.current.get(node.id) ?? dimLevel;
-              return (
-                <GraphNode
-                  key={node.id}
-                  id={node.id}
-                  name={displayNodeName(node, locale)}
-                  x={placed.x}
-                  y={placed.y}
-                  r={placed.r}
-                  ring={placed.ring}
-                  color={subjectColor(node.subjectId ?? node.id)}
-                  icon={nodeIcon(node)}
-                  stateColor={STATE_COLORS[state]}
-                  selected={selected?.id === node.id}
-                  expanded={expandedSubjectId === node.id || expandedModuleId === node.id}
-                  recommended={recommended.has(node.id)}
-                  explored={explored.has(node.id)}
-                  hasRelations={(degree.get(node.id) ?? 0) > 0}
-                  circleOpacity={
-                    continuousCamera
-                      ? focusInterp(DIM_CIRCLE_OPACITY[fromDim], DIM_CIRCLE_OPACITY[dimLevel])
-                      : DIM_CIRCLE_OPACITY[dimLevel]
-                  }
-                  labelOpacity={
-                    continuousCamera
-                      ? labelOpacityNode(
-                          DIM_LABEL_OPACITY[fromDim],
-                          DIM_LABEL_OPACITY[dimLevel],
-                          placed.ring,
-                        )
-                      : DIM_LABEL_OPACITY[dimLevel]
-                  }
-                  labelScale={labelScaleNode}
-                  labelVisible={labelIds.has(node.id)}
-                  labelFontSize={labelFontSize}
-                  labelColor={theme.colors.onSurface}
-                  accessibilityLabel={
-                    t("knowledgeWeb.nodeLabel", {
-                      name: displayNodeName(node, locale),
-                      subject: displaySubjectName(node.subjectId ?? node.id, locale),
-                      state: stateLabel(state),
-                    }) +
-                    (recommended.has(node.id) ? SEP + t("knowledgeWeb.recommended") : "") +
-                    (!explored.has(node.id) ? SEP + t("knowledgeWeb.unexplored") : "")
-                  }
-                  onPress={selectById}
-                />
-              );
-            })}
-          </Animated.View>
-          {/* Physical taps resolve geometrically (nearest node /
-              edge), never by render stacking: overlapping node
-              boxes used to let a later node steal the tap —
-              tapping Português opened Artes. Node/edge pressables
-              remain for TalkBack activation. */}
-          <Pressable
-            accessible={false}
-            onPress={(event) => {
-              const { locationX, locationY } = event.nativeEvent;
-              const camera = liveCamera.current;
-              const hit = hitTestKnowledge(
-                layout,
-                edges,
-                {
-                  x: (locationX - camera.x) / camera.scale,
-                  y: (locationY - camera.y) / camera.scale,
-                },
-                labelIds,
-              );
-              if (hit?.kind === "node") {
-                lastTap.current = null;
-                selectById(hit.id);
-              } else if (hit?.kind === "edge") {
-                lastTap.current = null;
-                onEdgePress(hit.id);
-              } else {
-                onCanvasTap(event);
-              }
-            }}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            pointerEvents="none"
-            style={[
-              styles.canvasHint,
-              {
-                backgroundColor: theme.colors.surfaceContainerLow,
-                borderColor: theme.colors.outlineVariant,
-              },
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}
-            >
-              {hint}
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {selectedRelation ? (
-        <Card>
-          <SectionHeader title={t("knowledgeWeb.relationDetails")} icon="link-variant" />
-          <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
-            {t(`knowledgeWeb.${selectedRelation.type}`)}
-          </Text>
-          <Text style={{ color: theme.colors.onSurfaceMuted }}>{relationLine}</Text>
-          {(() => {
-            const aggregate = aggregated.find(
-              (edge) => edge.representativeRelation.id === selectedRelation.id && edge.count > 1,
-            );
-            return aggregate ? (
-              <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                {t("knowledgeWeb.aggregatedEdgeLabel", {
-                  type: t(`knowledgeWeb.${aggregate.type}`),
-                  from: displaySubjectName(aggregate.fromSubjectId, locale),
-                  to: displaySubjectName(aggregate.toSubjectId, locale),
-                  count: aggregate.count,
-                })}
-              </Text>
-            ) : null;
-          })()}
-          <Text style={{ color: theme.colors.onSurface }}>
-            {selectedRelation.justification[locale === "en-US" ? "en-US" : "pt-BR"]}
-          </Text>
-          <AppButton
-            label={t("knowledgeWeb.close")}
-            variant="ghost"
-            onPress={() => setSelectedRelation(null)}
-          />
-        </Card>
-      ) : null}
-
-      {selected ? (
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outlineVariant,
-              borderTopColor: subjectColor(selected.subjectId ?? selected.id),
-            },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: sheetExpanded }}
-            accessibilityLabel={
-              sheetExpanded ? t("knowledgeWeb.collapse") : t("knowledgeWeb.expand")
-            }
-            onPress={() => setSheetExpanded(!sheetExpanded)}
-            style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}
-          >
-            <View
-              style={{
-                width: 44,
-                height: 5,
-                borderRadius: 3,
-                backgroundColor: theme.colors.divider,
-              }}
-            />
-          </Pressable>
-          <View style={styles.iconRow}>
-            <View
-              style={[
-                styles.nodeIconBadge,
-                { backgroundColor: subjectColor(selected.subjectId ?? selected.id) },
-              ]}
-            >
-              <Icon name={nodeIcon(selected)} size={20} color={ICON_ON_FILL} />
-            </View>
-            <Text
-              style={{
-                flex: 1,
-                color: theme.colors.onSurface,
-                fontSize: typography.title,
-                fontWeight: "900",
-              }}
-            >
-              {displayNodeName(selected, locale)}
-            </Text>
-          </View>
-          <Text
-            style={[
-              styles.caption,
-              { color: subjectColor(selected.subjectId ?? selected.id), fontWeight: "800" },
-            ]}
-          >
-            {displaySubjectName(selected.subjectId ?? selected.id, locale)}
-            {selected.moduleId && selected.kind === "submodule"
-              ? SEP + displayNodeName(nodeById(selected.moduleId) ?? selected, locale)
-              : ""}
-          </Text>
-          <View
-            style={[
-              styles.statePill,
-              {
-                borderColor: STATE_COLORS[selectedEvidence?.state ?? "no_evidence"],
-                backgroundColor: theme.colors.surfaceContainerLow,
-              },
-            ]}
-          >
-            <Text style={{ color: theme.colors.onSurface, fontWeight: "700" }}>
-              {STATE_ICONS[selectedEvidence?.state ?? "no_evidence"] +
-                SPACE +
-                stateLabel(selectedEvidence?.state ?? "no_evidence")}
-            </Text>
-          </View>
-          <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-            {t("knowledgeWeb.evidenceScope", {
-              scope: scopeLabel(selectedEvidence?.scope ?? "none"),
-            })}
-          </Text>
-          {(selectedEvidence?.state ?? "no_evidence") === "no_evidence" ? (
-            <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-              {t("knowledgeWeb.noEvidenceNote")}
-            </Text>
-          ) : null}
-          {explanation ? (
-            <>
-              <Text style={{ color: theme.colors.onSurface }}>
-                {explanation.overview[locale === "en-US" ? "en-US" : "pt-BR"]}
-              </Text>
-              <Text style={{ color: theme.colors.onSurfaceMuted }}>
-                {t("knowledgeWeb.whyItMatters") +
-                  COLON +
-                  explanation.whyItMatters[locale === "en-US" ? "en-US" : "pt-BR"]}
-              </Text>
-            </>
-          ) : null}
-          <AccordionReveal expanded={sheetExpanded} spacing={8}>
-            <View style={{ gap: 8 }}>
-              {selectedEvidence && selectedEvidence.attempts > 0 ? (
-                <Text style={{ color: theme.colors.onSurfaceMuted }}>
-                  {t("knowledgeWeb.attempts", { count: selectedEvidence.attempts })}
-                </Text>
-              ) : null}
-              {selectedEvidence && selectedEvidence.flashcardsDue > 0 ? (
-                <Text style={{ color: theme.colors.onSurfaceMuted }}>
-                  {t("knowledgeWeb.flashcardsDue", { count: selectedEvidence.flashcardsDue })}
-                </Text>
-              ) : null}
-              {selectedEvidence?.lastEvidenceAt ? (
-                <Text style={{ color: theme.colors.onSurfaceMuted }}>
-                  {t("knowledgeWeb.lastEvidence", {
-                    date: selectedEvidence.lastEvidenceAt.slice(0, 10),
-                  })}
-                </Text>
-              ) : null}
-              {RELATION_TYPES.map((type) => {
-                const group = selectedRelations.filter((r) => r.type === type);
-                return (
-                  <View key={type} style={{ gap: 4 }}>
-                    <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
-                      {t(
-                        type === "prerequisite"
-                          ? "knowledgeWeb.prerequisites"
-                          : type === "complementary"
-                            ? "knowledgeWeb.complementaryRelations"
-                            : "knowledgeWeb.interdisciplinaryRelations",
-                      )}
-                    </Text>
-                    {group.length === 0 ? (
-                      <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                        {t("knowledgeWeb.noRelations")}
-                      </Text>
-                    ) : null}
-                    {group.map((relation) => {
-                      const other = nodeById(
-                        relation.fromId === selected.id ? relation.toId : relation.fromId,
-                      )!;
-                      return (
-                        <Pressable
-                          key={relation.id}
-                          accessibilityRole="button"
-                          style={[
-                            styles.relationRow,
-                            {
-                              backgroundColor: theme.colors.surfaceContainerLow,
-                              borderLeftColor: EDGE_COLORS[type],
-                            },
-                          ]}
-                          onPress={() => setSelectedRelation(relation)}
-                          onLongPress={() => selectNode(other)}
-                        >
-                          <View style={styles.iconRow}>
-                            <Icon
-                              name={nodeIcon(other)}
-                              size={18}
-                              color={subjectColor(other.subjectId ?? other.id)}
-                            />
-                            <Text style={{ flex: 1, color: theme.colors.onSurface }}>
-                              {type === "prerequisite"
-                                ? displayNodeName(nodeById(relation.fromId)!, locale) +
-                                  SPACE +
-                                  ARROW +
-                                  displayNodeName(nodeById(relation.toId)!, locale)
-                                : displayNodeName(other, locale)}
-                            </Text>
-                          </View>
-                          <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                            {displaySubjectName(other.subjectId ?? other.id, locale) +
-                              SEP +
-                              relation.justification[locale === "en-US" ? "en-US" : "pt-BR"]}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                );
-              })}
-            </View>
-          </AccordionReveal>
-          <View style={styles.chips}>
-            <AppButton
-              compact
-              label={t("knowledgeWeb.openLessons")}
-              icon="play-circle-outline"
-              variant="primary"
-              onPress={openLessons}
-            />
-            <AppButton
-              compact
-              label={t("knowledgeWeb.practice")}
-              icon="target"
-              variant="tonal"
-              onPress={() => void openPractice()}
-            />
-            <AppButton
-              compact
-              label={sheetExpanded ? t("knowledgeWeb.collapse") : t("knowledgeWeb.expand")}
-              icon="chevron-down"
-              expanded={sheetExpanded}
-              variant="ghost"
-              onPress={() => setSheetExpanded(!sheetExpanded)}
-            />
-          </View>
-        </View>
-      ) : null}
-
-      <Card>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: legendOpen }}
-          accessibilityLabel={t("knowledgeWeb.legend")}
-          onPress={() => setLegendOpen(!legendOpen)}
-          style={styles.collapseHeader}
-        >
+      {/* Legend / suggestions / history / package sheet */}
+      <GlassSheet
+        visible={sheet === LEGEND_SHEET}
+        onClose={() => setSheet(null)}
+        closeLabel={t("ui.close")}
+      >
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
           <SectionHeader title={t("knowledgeWeb.legend")} icon="information-outline" />
-          <AccordionChevron expanded={legendOpen} size={22} color={theme.colors.onSurfaceMuted} />
-        </Pressable>
-
-        {/* Relations: one row per type, sample drawn exactly as in
-            the graph (same color, dash pattern and arrowhead). */}
-        <View style={styles.legendSection}>
+          <View style={styles.legendSection}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
+            >
+              {t("knowledgeWeb.legendRelations")}
+            </Text>
+            {RELATION_TYPES.map((type) => (
+              <View
+                key={type}
+                style={[styles.legendRow, { borderTopColor: theme.colors.outlineVariant }]}
+              >
+                <View style={styles.legendSampleSlot}>
+                  <LegendLineSample type={type} />
+                </View>
+                <View style={styles.legendRowText}>
+                  <Text style={[styles.legendRowTitle, { color: theme.colors.onSurface }]}>
+                    {t(`knowledgeWeb.${type}`)}
+                  </Text>
+                  <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                    {t(
+                      type === "prerequisite"
+                        ? "knowledgeWeb.legendPrerequisiteHint"
+                        : type === "complementary"
+                          ? "knowledgeWeb.legendComplementaryHint"
+                          : "knowledgeWeb.legendInterdisciplinaryHint",
+                    )}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          <View style={styles.legendSection}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
+            >
+              {t("knowledgeWeb.state")}
+            </Text>
+            <View style={styles.legendGrid}>
+              {(Object.keys(STATE_COLORS) as LearningState[]).map((state) => (
+                <View key={state} style={styles.legendCell}>
+                  <LegendNodeSample ringColor={STATE_COLORS[state]} />
+                  <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
+                    {stateLabel(state)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={styles.legendSection}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
+            >
+              {t("knowledgeWeb.legendMarkers")}
+            </Text>
+            <View style={styles.legendGrid}>
+              <View style={styles.legendCell}>
+                <LegendNodeSample ringColor={STATE_COLORS.no_evidence} hollow />
+                <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
+                  {t("knowledgeWeb.unexplored")}
+                </Text>
+              </View>
+              <View style={styles.legendCell}>
+                <LegendNodeSample ringColor={STATE_COLORS.no_evidence} recommended />
+                <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
+                  {t("knowledgeWeb.recommended")}
+                </Text>
+              </View>
+              <View style={styles.legendCell}>
+                <LegendNodeSample ringColor={STATE_COLORS.no_evidence} dashedRing />
+                <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
+                  {t("knowledgeWeb.legendNoRelations")}
+                </Text>
+              </View>
+              <View style={styles.legendCell}>
+                <View style={styles.legendSampleSlot}>
+                  <LegendLineSample type={INTERDISCIPLINARY} thick />
+                </View>
+                <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
+                  {t("knowledgeWeb.legendThickness")}
+                </Text>
+              </View>
+            </View>
+          </View>
           <Text
             accessibilityRole="header"
             style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
           >
-            {t("knowledgeWeb.legendRelations")}
+            {t("knowledgeWeb.legendIcons")}
           </Text>
-          {RELATION_TYPES.map((type) => (
-            <View
-              key={type}
-              style={[styles.legendRow, { borderTopColor: theme.colors.outlineVariant }]}
-            >
-              <View style={styles.legendSampleSlot}>
-                <LegendLineSample type={type} />
-              </View>
-              <View style={styles.legendRowText}>
-                <Text style={[styles.legendRowTitle, { color: theme.colors.onSurface }]}>
-                  {t(`knowledgeWeb.${type}`)}
-                </Text>
-                <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                  {t(
-                    type === "prerequisite"
-                      ? "knowledgeWeb.legendPrerequisiteHint"
-                      : type === "complementary"
-                        ? "knowledgeWeb.legendComplementaryHint"
-                        : "knowledgeWeb.legendInterdisciplinaryHint",
-                  )}
-                </Text>
+          <View style={styles.legendRow}>
+            <View style={styles.legendSampleSlot}>
+              <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
+                <Icon name={subjectIcon("fisica")} size={18} color={subjectColor("fisica")} />
+                <Icon name={subjectIcon("geografia")} size={18} color={subjectColor("geografia")} />
+                <Icon name={subjectIcon("artes")} size={18} color={subjectColor("artes")} />
               </View>
             </View>
-          ))}
-        </View>
-
-        <AccordionReveal
-          expanded={legendOpen}
-          spacing={theme.spacing.sm}
-          contentStyle={{ gap: theme.spacing.sm }}
-        >
-          <>
-            {/* Learning states: the ring around the node, 2x2. */}
-            <View
-              style={[styles.legendDivider, { backgroundColor: theme.colors.outlineVariant }]}
-            />
-            <View style={styles.legendSection}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
-              >
-                {t("knowledgeWeb.state")}
+            <View style={styles.legendRowText}>
+              <Text style={[styles.legendRowTitle, { color: theme.colors.onSurface }]}>
+                {t("knowledgeWeb.legendIconsTitle")}
               </Text>
-              <View style={styles.legendGrid}>
-                {(Object.keys(STATE_COLORS) as LearningState[]).map((state) => (
-                  <View key={state} style={styles.legendCell}>
-                    <LegendNodeSample ringColor={STATE_COLORS[state]} />
-                    <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
-                      {stateLabel(state)}
+              <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                {t("knowledgeWeb.legendIconsHint")}
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+            {expandedSubjectId
+              ? t(
+                  "knowledgeWeb.partialCoverage",
+                  coverage.get(expandedSubjectId) ?? { covered: 0, total: 0 },
+                )
+              : t("knowledgeWeb.coverageNote")}
+          </Text>
+
+          {recommendations.length ? (
+            <>
+              <SectionHeader title={t("knowledgeWeb.recommendations")} icon="star-outline" />
+              {recommendations.map((rec) => {
+                const node = nodeById(rec.nodeId)!;
+                return (
+                  <Pressable
+                    key={rec.group + DASH + rec.relation.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      selectNode(node);
+                      setSheet(null);
+                    }}
+                    style={[
+                      styles.recommendationRow,
+                      { backgroundColor: theme.colors.surfaceContainerLow },
+                    ]}
+                  >
+                    <View style={styles.iconRow}>
+                      <Icon
+                        name={nodeIcon(node)}
+                        size={18}
+                        color={subjectColor(node.subjectId ?? node.id)}
+                      />
+                      <Text style={{ flex: 1, color: theme.colors.onSurface }}>
+                        {STAR + SPACE + displayNodeName(node, locale)}
+                      </Text>
+                    </View>
+                    <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                      {displaySubjectName(node.subjectId ?? node.id, locale) +
+                        SEP +
+                        t(rec.reasonKey)}
                     </Text>
-                  </View>
-                ))}
-              </View>
-            </View>
+                  </Pressable>
+                );
+              })}
+            </>
+          ) : null}
 
-            {/* Markers: hollow, star, dashed ring, thick line. */}
-            <View
-              style={[styles.legendDivider, { backgroundColor: theme.colors.outlineVariant }]}
-            />
-            <View style={styles.legendSection}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
-              >
-                {t("knowledgeWeb.legendMarkers")}
-              </Text>
-              <View style={styles.legendGrid}>
-                <View style={styles.legendCell}>
-                  <LegendNodeSample ringColor={STATE_COLORS.no_evidence} hollow />
-                  <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
-                    {t("knowledgeWeb.unexplored")}
-                  </Text>
-                </View>
-                <View style={styles.legendCell}>
-                  <LegendNodeSample ringColor={STATE_COLORS.no_evidence} recommended />
-                  <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
-                    {t("knowledgeWeb.recommended")}
-                  </Text>
-                </View>
-                <View style={styles.legendCell}>
-                  <LegendNodeSample ringColor={STATE_COLORS.no_evidence} dashedRing />
-                  <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
-                    {t("knowledgeWeb.legendNoRelations")}
-                  </Text>
-                </View>
-                <View style={styles.legendCell}>
-                  <View style={styles.legendSampleSlot}>
-                    <LegendLineSample type={INTERDISCIPLINARY} thick />
-                  </View>
-                  <Text style={[styles.legendCellLabel, { color: theme.colors.onSurface }]}>
-                    {t("knowledgeWeb.legendThickness")}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View
-              style={[styles.legendDivider, { backgroundColor: theme.colors.outlineVariant }]}
-            />
-            <View style={styles.legendSection}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.legendSectionTitle, { color: theme.colors.onSurfaceMuted }]}
-              >
-                {t("knowledgeWeb.legendIcons")}
-              </Text>
-              <View style={[styles.legendRow, { borderTopColor: theme.colors.outlineVariant }]}>
-                <View style={styles.legendSampleSlot}>
-                  <View style={styles.legendIconSamples}>
-                    <Icon name={subjectIcon("fisica")} size={18} color={subjectColor("fisica")} />
-                    <Icon
-                      name={subjectIcon("geografia")}
-                      size={18}
-                      color={subjectColor("geografia")}
-                    />
-                    <Icon name={subjectIcon("artes")} size={18} color={subjectColor("artes")} />
-                  </View>
-                </View>
-                <View style={styles.legendRowText}>
-                  <Text style={[styles.legendRowTitle, { color: theme.colors.onSurface }]}>
-                    {t("knowledgeWeb.legendIconsTitle")}
-                  </Text>
-                  <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                    {t("knowledgeWeb.legendIconsHint")}
-                  </Text>
-                </View>
-              </View>
-            </View>
-            <View
-              style={[styles.legendDivider, { backgroundColor: theme.colors.outlineVariant }]}
-            />
-            <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-              {expandedSubjectId
-                ? t(
-                    "knowledgeWeb.partialCoverage",
-                    coverage.get(expandedSubjectId) ?? { covered: 0, total: 0 },
-                  )
-                : t("knowledgeWeb.coverageNote")}
-            </Text>
-          </>
-        </AccordionReveal>
-      </Card>
-
-      {recommendations.length ? (
-        <Card>
-          <SectionHeader title={t("knowledgeWeb.recommendations")} icon="star-outline" />
-          {(["pending_prerequisite", "complementary", "interdisciplinary"] as const).map(
-            (group) => {
-              const items = recommendations.filter((r) => r.group === group);
-              if (!items.length) return null;
-              return (
-                <View key={group} style={{ gap: 4, marginTop: 8 }}>
-                  <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
-                    {t(
-                      group === "pending_prerequisite"
-                        ? "knowledgeWeb.pendingPrerequisites"
-                        : group === "complementary"
-                          ? "knowledgeWeb.complementaryGroup"
-                          : "knowledgeWeb.interdisciplinaryGroup",
-                    )}
-                  </Text>
-                  {items.map((rec) => {
-                    const node = nodeById(rec.nodeId)!;
-                    return (
-                      <Pressable
-                        key={rec.group + DASH + rec.relation.id}
-                        accessibilityRole="button"
-                        onPress={() => selectNode(node)}
-                        style={[
-                          styles.recommendationRow,
-                          { backgroundColor: theme.colors.surfaceContainerLow },
-                        ]}
-                      >
-                        <View style={styles.iconRow}>
-                          <Icon
-                            name={nodeIcon(node)}
-                            size={18}
-                            color={subjectColor(node.subjectId ?? node.id)}
-                          />
-                          <Text style={{ flex: 1, color: theme.colors.onSurface }}>
-                            {STAR + SPACE + displayNodeName(node, locale)}
-                          </Text>
-                        </View>
-                        <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
-                          {displaySubjectName(node.subjectId ?? node.id, locale) +
-                            SEP +
-                            t(rec.reasonKey) +
-                            SPACE +
-                            rec.relation.justification[locale === "en-US" ? "en-US" : "pt-BR"]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              );
-            },
-          )}
-        </Card>
-      ) : null}
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: advancedOpen }}
-        onPress={() => setAdvancedOpen(!advancedOpen)}
-        style={[
-          styles.advancedHeader,
-          {
-            backgroundColor: theme.colors.surfaceContainerLow,
-            borderColor: theme.colors.outlineVariant,
-          },
-        ]}
-      >
-        <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
-          {t("knowledgeWeb.advanced")}
-        </Text>
-        <AccordionChevron expanded={advancedOpen} size={22} color={theme.colors.onSurfaceMuted} />
-      </Pressable>
-      <AccordionReveal expanded={advancedOpen} spacing={10} contentStyle={{ gap: 10 }}>
-        <>
+          <SectionHeader title={t("knowledgeWeb.advanced")} icon="history" />
           {personal.history.length ? (
-            <Card>
-              <SectionHeader title={t("knowledgeWeb.history")} icon="history" />
+            <>
+              <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                {t("knowledgeWeb.history")}
+              </Text>
               <View style={styles.chips}>
                 {[...personal.history].reverse().map((id) => {
                   const node = nodeById(id);
@@ -2346,14 +2443,16 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
                             SEP +
                             displaySubjectName(node.subjectId ?? node.id, locale)
                       }
-                      onPress={() => selectNode(node)}
+                      onPress={() => {
+                        selectNode(node);
+                        setSheet(null);
+                      }}
                     />
                   ) : null;
                 })}
               </View>
-            </Card>
+            </>
           ) : null}
-
           <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
             {packageLine}
           </Text>
@@ -2373,8 +2472,227 @@ export function KnowledgeWebSection({ subjects, onOpenSubject }: Props) {
               onPress={() => void rollbackKnowledgePackage().then(setPkg)}
             />
           </View>
-        </>
-      </AccordionReveal>
+        </ScrollView>
+      </GlassSheet>
+
+      {/* Peek expanded: node detail, or relation justification */}
+      <GlassSheet
+        visible={sheet === PEEK_SHEET}
+        onClose={() => {
+          setSheet(null);
+          setSelectedRelation(null);
+        }}
+        closeLabel={t("ui.close")}
+      >
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+          {selectedRelation ? (
+            <>
+              <SectionHeader title={t("knowledgeWeb.relationDetails")} icon="link-variant" />
+              <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
+                {t(`knowledgeWeb.${selectedRelation.type}`)}
+              </Text>
+              <Text style={{ color: theme.colors.onSurfaceMuted }}>{relationLine}</Text>
+              <Text style={{ color: theme.colors.onSurface }}>
+                {selectedRelation.justification[locale === "en-US" ? "en-US" : "pt-BR"]}
+              </Text>
+              <View style={styles.chips}>
+                <AppButton
+                  compact
+                  label={t("knowledgeWeb.goToOtherNode")}
+                  icon="arrow-right"
+                  variant="primary"
+                  onPress={() => {
+                    const otherId =
+                      peekNode && selectedRelation.fromId === peekNode.id
+                        ? selectedRelation.toId
+                        : peekNode && selectedRelation.toId === peekNode.id
+                          ? selectedRelation.fromId
+                          : selectedRelation.toId;
+                    setSelectedRelation(null);
+                    selectById(otherId);
+                  }}
+                />
+                <AppButton
+                  compact
+                  label={t("knowledgeWeb.backToNode")}
+                  variant="ghost"
+                  onPress={() => setSelectedRelation(null)}
+                />
+              </View>
+            </>
+          ) : peekNode ? (
+            <>
+              <View style={styles.iconRow}>
+                <View
+                  style={[
+                    styles.nodeIconBadge,
+                    { backgroundColor: subjectColor(peekNode.subjectId ?? peekNode.id) },
+                  ]}
+                >
+                  <Icon name={nodeIcon(peekNode)} size={20} color={ICON_ON_FILL} />
+                </View>
+                <Text
+                  accessibilityRole="header"
+                  style={{
+                    flex: 1,
+                    color: theme.colors.onSurface,
+                    fontSize: typography.title,
+                    fontWeight: "900",
+                  }}
+                >
+                  {displayNodeName(peekNode, locale)}
+                </Text>
+                <Text
+                  style={{
+                    color: STATE_COLORS[peekEvidence?.state ?? "no_evidence"],
+                    fontWeight: "800",
+                  }}
+                >
+                  {stateLabel(peekEvidence?.state ?? "no_evidence")}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.caption,
+                  { color: subjectColor(peekNode.subjectId ?? peekNode.id), fontWeight: "800" },
+                ]}
+              >
+                {displaySubjectName(peekNode.subjectId ?? peekNode.id, locale)}
+                {peekNode.moduleId && peekNode.kind === "submodule"
+                  ? SEP + displayNodeName(nodeById(peekNode.moduleId) ?? peekNode, locale)
+                  : ""}
+                {SEP +
+                  t("knowledgeWeb.evidenceScope", {
+                    scope: scopeLabel(peekEvidence?.scope ?? "none"),
+                  })}
+              </Text>
+              {(peekEvidence?.state ?? "no_evidence") === "no_evidence" ? (
+                <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                  {t("knowledgeWeb.noEvidenceNote")}
+                </Text>
+              ) : null}
+              {explanation ? (
+                <>
+                  <Text style={{ color: theme.colors.onSurface }}>
+                    {explanation.overview[locale === "en-US" ? "en-US" : "pt-BR"]}
+                  </Text>
+                  <Text style={{ color: theme.colors.onSurfaceMuted }}>
+                    {t("knowledgeWeb.whyItMatters") +
+                      COLON +
+                      explanation.whyItMatters[locale === "en-US" ? "en-US" : "pt-BR"]}
+                  </Text>
+                </>
+              ) : null}
+              {peekEvidence && peekEvidence.lessonsTotal > 0 ? (
+                <Text style={{ color: theme.colors.onSurfaceMuted }}>
+                  {t("knowledgeWeb.evidenceLessons", {
+                    done: peekEvidence.lessonsCompleted,
+                    total: peekEvidence.lessonsTotal,
+                  })}
+                </Text>
+              ) : null}
+              {peekEvidence && peekEvidence.attempts > 0 ? (
+                <Text style={{ color: theme.colors.onSurfaceMuted }}>
+                  {t("knowledgeWeb.attempts", { count: peekEvidence.attempts })}
+                </Text>
+              ) : null}
+              {peekEvidence?.lastEvidenceAt ? (
+                <Text style={{ color: theme.colors.onSurfaceMuted }}>
+                  {t("knowledgeWeb.lastEvidence", {
+                    date: peekEvidence.lastEvidenceAt.slice(0, 10),
+                  })}
+                </Text>
+              ) : null}
+              {peekEvidence && peekEvidence.flashcardsDue > 0 ? (
+                <View style={[styles.iconRow, { justifyContent: "space-between" }]}>
+                  <Text style={{ color: theme.colors.onSurface, fontWeight: "800" }}>
+                    {t("knowledgeWeb.flashcardsDue", { count: peekEvidence.flashcardsDue })}
+                  </Text>
+                  <AppButton
+                    compact
+                    label={t("knowledgeWeb.reviewNow")}
+                    icon="cards-outline"
+                    variant="primary"
+                    onPress={() => {
+                      setSheet(null);
+                      router.navigate({
+                        pathname: "/practice",
+                        params: { section: "flashcards", start: "1", nonce: String(Date.now()) },
+                      });
+                    }}
+                  />
+                </View>
+              ) : null}
+              {peekRelations.length === 0 ? (
+                <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                  {t("knowledgeWeb.noRelations")}
+                </Text>
+              ) : (
+                peekRelations.map((relation) => {
+                  const other = nodeById(
+                    relation.fromId === peekNode.id ? relation.toId : relation.fromId,
+                  )!;
+                  return (
+                    <Pressable
+                      key={relation.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        displayNodeName(other, locale) +
+                        SEP +
+                        t(`knowledgeWeb.${relation.type}`) +
+                        SEP +
+                        stateLabel(evidence.get(other.id)?.state ?? "no_evidence")
+                      }
+                      style={[
+                        styles.relationRow,
+                        {
+                          backgroundColor: theme.colors.surfaceContainerLow,
+                          borderLeftColor: EDGE_COLORS[relation.type],
+                        },
+                      ]}
+                      onPress={() => setSelectedRelation(relation)}
+                    >
+                      <View style={styles.iconRow}>
+                        <Icon
+                          name={nodeIcon(other)}
+                          size={18}
+                          color={subjectColor(other.subjectId ?? other.id)}
+                        />
+                        <Text style={{ flex: 1, color: theme.colors.onSurface, fontWeight: "700" }}>
+                          {displayNodeName(other, locale)}
+                        </Text>
+                        <Text style={[styles.caption, { color: theme.colors.onSurfaceMuted }]}>
+                          {t(`knowledgeWeb.${relation.type}`) +
+                            SEP +
+                            stateLabel(evidence.get(other.id)?.state ?? "no_evidence") +
+                            SPACE +
+                            CRUMB_SEP}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+              <View style={styles.chips}>
+                <AppButton
+                  compact
+                  label={t("knowledgeWeb.openLessons")}
+                  icon="play-circle-outline"
+                  variant="secondary"
+                  onPress={() => openLessons(peekNode)}
+                />
+                <AppButton
+                  compact
+                  label={t("knowledgeWeb.practice10")}
+                  icon="target"
+                  variant="primary"
+                  onPress={() => void openPractice(peekNode)}
+                />
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </GlassSheet>
     </Animated.View>
   );
 }
@@ -2502,6 +2820,9 @@ const GraphNode = memo(function GraphNode(props: {
   selected: boolean;
   expanded: boolean;
   recommended: boolean;
+  /** Teia B+ suggested focus: yellow ring, pulses unless reduced/low-end. */
+  suggested: boolean;
+  pulseSuggested: boolean;
   explored: boolean;
   hasRelations: boolean;
   /** Dim destination or focus-progress interpolation (C2). */
@@ -2516,6 +2837,18 @@ const GraphNode = memo(function GraphNode(props: {
   accessibilityLabel: string;
   onPress: (id: string) => void;
 }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!props.suggested || !props.pulseSuggested) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [props.suggested, props.pulseSuggested, pulse]);
   return (
     <Pressable
       onPress={() => props.onPress(props.id)}
@@ -2539,6 +2872,25 @@ const GraphNode = memo(function GraphNode(props: {
           justifyContent: "center",
         }}
       >
+        {props.suggested ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              width: (props.r + 13) * 2,
+              height: (props.r + 13) * 2,
+              borderRadius: props.r + 13,
+              borderWidth: 3,
+              borderColor: "#FFD54F",
+              opacity: props.pulseSuggested
+                ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] })
+                : 0.9,
+              transform: props.pulseSuggested
+                ? [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }]
+                : undefined,
+            }}
+          />
+        ) : null}
         {props.selected ? (
           <View
             pointerEvents="none"
@@ -2721,44 +3073,91 @@ const GraphEdge = memo(function GraphEdge(props: {
 });
 
 const styles = StyleSheet.create({
-  body: { fontSize: 15, lineHeight: 21 },
   caption: { fontSize: 12.5, lineHeight: 17 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   breadcrumb: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 4,
+    gap: 2,
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 8,
-  },
-  crumb: { minHeight: 48, justifyContent: "center", paddingHorizontal: 6 },
-  crumbRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  viewport: { height: 580, borderRadius: 28, borderWidth: 1, overflow: "hidden" },
-  canvasHint: {
-    position: "absolute",
-    left: 10,
-    bottom: 10,
-    maxWidth: "82%",
-    borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  collapseHeader: {
+    paddingHorizontal: 10,
     minHeight: 48,
+    overflow: "hidden",
+  },
+  crumb: { minHeight: 48, justifyContent: "center", paddingHorizontal: 4 },
+  crumbRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  viewport: { borderRadius: 28, borderWidth: 1, overflow: "hidden" },
+  controlsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
-  sheet: { borderRadius: 24, borderWidth: 1, borderTopWidth: 4, padding: 16, gap: 8 },
-  statePill: {
-    alignSelf: "flex-start",
-    borderWidth: 1.5,
+  controlsIcons: { flexDirection: "row", gap: 8, flexShrink: 0 },
+  glassIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  badgeText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  canvasTop: { position: "absolute", top: 10, left: 10, right: 10 },
+  canvasSuggestion: { position: "absolute", left: 10, right: 10, bottom: 66 },
+  canvasBottomLeft: { position: "absolute", left: 10, bottom: 10 },
+  canvasBottomRight: { position: "absolute", right: 10, bottom: 10 },
+  canvasEmpty: { position: "absolute", left: 16, right: 16, top: "38%" },
+  suggestionChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingLeft: 14,
+    paddingRight: 4,
+    backgroundColor: "rgba(24,20,4,0.88)",
+  },
+  dismissButton: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmented: {
+    flexDirection: "row",
+    borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    padding: 4,
+    gap: 4,
+  },
+  segment: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: 999,
+  },
+  skeletonNode: { position: "absolute", width: 52, height: 52, borderRadius: 26, opacity: 0.6 },
+  skeletonBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 16,
+    height: 52,
+    borderRadius: 18,
+    opacity: 0.6,
   },
   relationRow: {
     minHeight: 52,
@@ -2793,7 +3192,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   legendSampleSlot: { width: 52, alignItems: "center", justifyContent: "center" },
-  legendIconSamples: { flexDirection: "row", gap: 4, alignItems: "center" },
   iconRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   nodeIconBadge: {
     width: 36,
@@ -2815,16 +3213,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   legendCellLabel: { flex: 1, fontSize: 14, lineHeight: 18, fontWeight: "600" },
-  legendDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
   legendLineSample: { flexDirection: "row", alignItems: "center", height: 20 },
   legendNodeSample: { width: 40, height: 34, alignItems: "center", justifyContent: "center" },
-  advancedHeader: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 16,
-  },
 });
