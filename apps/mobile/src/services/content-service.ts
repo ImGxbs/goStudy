@@ -26,10 +26,12 @@ import {
 import {
   CategoryRepository,
   contentCounts,
+  FlashcardRepository,
   LessonRepository,
   NoteRepository,
   PlaylistItemRepository,
   PlaylistRepository,
+  QuestionRepository,
   searchContent,
   SubjectRepository,
   TagAssignmentRepository,
@@ -605,7 +607,7 @@ export async function removePlaylistItem(id: string): Promise<void> {
 
 /* Tags -------------------------------------------------------------- */
 
-export async function createTag(name: string): Promise<Tag> {
+export async function createTag(name: string, colorToken: string | null = null): Promise<Tag> {
   const { driver, profileId, base } = await context();
   const repo = new TagRepository(driver);
   const existing = await repo.findByName(profileId, name.trim());
@@ -614,16 +616,104 @@ export async function createTag(name: string): Promise<Tag> {
     id: newId(),
     profileId,
     name: name.trim(),
-    colorToken: null,
+    colorToken,
     ...base,
   };
   await repo.upsert(tag);
   return tag;
 }
 
-export async function deleteTag(id: string): Promise<void> {
+/** Etiquetas A+ (2026-12-29): rename/recolor in place, keeping
+ * every assignment (the old screen forced delete + recreate). */
+export async function renameTag(tag: Tag, name: string, colorToken: string | null): Promise<void> {
   const { driver, now } = await context();
+  await new TagRepository(driver).upsert({
+    ...tag,
+    name: name.trim(),
+    colorToken,
+    updatedAt: now,
+  });
+}
+
+export async function deleteTag(id: string): Promise<void> {
+  const { driver, profileId, now } = await context();
+  // Assignments go with the tag (tombstones export, so the removal
+  // merges); the old path left them orphaned in the database.
+  const assignments = await new TagAssignmentRepository(driver).list(profileId);
+  for (const assignment of assignments) {
+    if (assignment.tagId === id) {
+      await new TagAssignmentRepository(driver).softDelete(assignment.id, now);
+    }
+  }
   await new TagRepository(driver).softDelete(id, now);
+}
+
+/**
+ * Etiquetas A+: mark/unmark ONE item with an existing tag, from
+ * inside the tag screen (the old screen could only create-and-apply
+ * by typed name through Gerenciar, and never unmark).
+ */
+export async function setTagAssignment(
+  tagId: string,
+  entityType: TagAssignment["entityType"],
+  entityId: string,
+  present: boolean,
+): Promise<void> {
+  const { driver, profileId, base, now } = await context();
+  const repo = new TagAssignmentRepository(driver);
+  const existing = (await repo.listForEntity(entityType, entityId)).find(
+    (assignment) => assignment.tagId === tagId,
+  );
+  if (present && !existing) {
+    await repo.upsert({
+      id: newId(),
+      profileId,
+      tagId,
+      entityType,
+      entityId,
+      ...base,
+    });
+  } else if (!present && existing) {
+    await repo.softDelete(existing.id, now);
+  }
+}
+
+export interface TaggablePracticeItem {
+  id: string;
+  /** Question prompt / flashcard front — never answer or back. */
+  title: string;
+  subjectId: string;
+}
+
+export interface TaggablePracticeItems {
+  questions: TaggablePracticeItem[];
+  flashcards: TaggablePracticeItem[];
+}
+
+/**
+ * Etiquetas A+: local questions/flashcards the tag screen can show
+ * and mark. Seed-bank questions are virtual (not rows), so they
+ * only appear here once saved locally; their assignments still
+ * count and the bank tag filter still practices them.
+ */
+export async function loadTaggablePracticeItems(): Promise<TaggablePracticeItems> {
+  const { driver, profileId } = await context();
+  const [questions, flashcards] = await Promise.all([
+    new QuestionRepository(driver).listFiltered(profileId),
+    new FlashcardRepository(driver).listFiltered(profileId),
+  ]);
+  return {
+    questions: questions.map((question) => ({
+      id: question.id,
+      title: question.prompt,
+      subjectId: question.subjectId,
+    })),
+    flashcards: flashcards.map((card) => ({
+      id: card.id,
+      title: card.front,
+      subjectId: card.subjectId,
+    })),
+  };
 }
 
 /** Tag a lesson by name, creating the tag if needed. */

@@ -4,7 +4,7 @@ import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
-import type { Lesson, LessonKind } from "@study-platform/core";
+import type { Lesson } from "@study-platform/core";
 
 import { AppButton } from "../../src/components/app-button";
 import { Card } from "../../src/components/card";
@@ -25,7 +25,6 @@ import { Notice } from "../../src/components/learning/shared";
 import { ListRow, NavGroup } from "../../src/components/list-row";
 import { Screen } from "../../src/components/screen";
 import { SectionHeader } from "../../src/components/section-header";
-import { TextField } from "../../src/components/text-field";
 import {
   durationParts,
   orderedTrackSubjects,
@@ -81,6 +80,7 @@ import { NotesSection } from "../../src/components/notes/notes-section";
 import { MoreSection } from "../../src/components/study-more/more-section";
 import { ManageSection } from "../../src/components/manage-subjects/manage-section";
 import { PlaylistsSection } from "../../src/components/playlists/playlists-section";
+import { TagsSection } from "../../src/components/tags/tags-section";
 import { nextInQueue } from "../../src/components/playlists/playlists-logic";
 import {
   addLessonToPlaylist,
@@ -100,15 +100,17 @@ import {
   deleteSubject,
   deleteTag,
   deleteTopic,
+  loadTaggablePracticeItems,
   loadStudyData,
   openLesson,
   removePlaylistItem,
   renamePlaylist,
   reorderPlaylistItems,
   renameSubject,
+  renameTag,
   restoreSubject,
   setSubjectCategory,
-  tagLesson,
+  setTagAssignment,
   toggleLessonCompleted,
   toggleLessonFavorite,
   toggleNoteFavorite,
@@ -123,14 +125,6 @@ import { GlobalSearchSection } from "../../src/components/global-search/search-s
 import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
 import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/knowledge-icons";
-
-const KIND_ICONS: Record<LessonKind, IconName> = {
-  video: "video-outline",
-  article: "newspaper-variant-outline",
-  document: "file-document-outline",
-  link: "link-variant",
-  other: "dots-horizontal-circle-outline",
-};
 
 /**
  * Study tab (Stage 4): content organization scoped to the active
@@ -261,7 +255,7 @@ export default function StudyScreen() {
   const arrival = useContentArrivalSignal(!data && !loaded);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
-  const [tagName, setTagName] = useState("");
+  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   // Presentation-only state: async busy indicator.
   const [busy, setBusy] = useState(false);
   // Zero-marking auto-track + subject-tap hero flow state.
@@ -477,7 +471,7 @@ export default function StudyScreen() {
     () => {
       if (showGoalPicker) setShowGoalPicker(false);
       else if (section === "playlists" && selectedPlaylistId !== null) setSelectedPlaylistId(null);
-      else if (section === "tags" && selectedLessonId !== null) setSelectedLessonId(null);
+      else if (section === "tags" && selectedTagId !== null) setSelectedTagId(null);
       else return false;
       return true;
     },
@@ -486,7 +480,7 @@ export default function StudyScreen() {
         heroSubjectId === null &&
         (showGoalPicker ||
           (section === "playlists" && selectedPlaylistId !== null) ||
-          (section === "tags" && selectedLessonId !== null)),
+          (section === "tags" && selectedTagId !== null)),
     },
   );
 
@@ -515,24 +509,6 @@ export default function StudyScreen() {
       return;
     }
     void run(() => openLesson(lesson));
-  };
-
-  /** Confirmation gate for destructive actions (delete/archive). */
-  const confirm = (
-    title: string,
-    message: string,
-    actionLabel: string,
-    work: () => Promise<void>,
-    destructive = true,
-  ) => {
-    Alert.alert(title, message, [
-      { text: t("ui.cancel"), style: "cancel" },
-      {
-        text: actionLabel,
-        style: destructive ? "destructive" : "default",
-        onPress: () => void run(work),
-      },
-    ]);
   };
 
   const area = theme.areas.study;
@@ -675,9 +651,9 @@ export default function StudyScreen() {
     );
   }
 
-  const selectedLesson = data.lessons.find((l) => l.id === selectedLessonId) ?? null;
   const selectedPlaylist =
     data.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? null;
+  const selectedTag = data.tags.find((tag) => tag.id === selectedTagId) ?? null;
   const subjectsMeta = `${data.counts.subjects} ${t("study.subjects")}`;
 
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
@@ -937,9 +913,11 @@ export default function StudyScreen() {
           ? heroSubject.name
           : section === "playlists" && selectedPlaylist
             ? selectedPlaylist.name
-            : section
-              ? t(STUDY_SECTION_TITLES[section])
-              : t("study.title")
+            : section === "tags" && selectedTag
+              ? selectedTag.name
+              : section
+                ? t(STUDY_SECTION_TITLES[section])
+                : t("study.title")
       }
       subtitle={
         heroSubject
@@ -952,7 +930,9 @@ export default function StudyScreen() {
                 ? t("declutter.manageSubtitle", { count: data.counts.subjects })
                 : section === "search"
                   ? t("refinement2d.searchSubtitle")
-                  : undefined
+                  : section === "tags"
+                    ? t("tagsUi.subtitle", { count: data.tags.length })
+                    : undefined
       }
       backAction={
         heroSubject
@@ -962,9 +942,14 @@ export default function StudyScreen() {
                 label: t("playlists.backToPlaylists"),
                 onPress: () => setSelectedPlaylistId(null),
               }
-            : section
-              ? { label: t("hub.backToHub"), onPress: close }
-              : undefined
+            : section === "tags" && selectedTag
+              ? {
+                  label: t("tagsUi.backToTags"),
+                  onPress: () => setSelectedTagId(null),
+                }
+              : section
+                ? { label: t("hub.backToHub"), onPress: close }
+                : undefined
       }
     >
       <View style={[styles.sections, section === null && !heroSubject ? { gap: 13 } : null]}>
@@ -1447,74 +1432,58 @@ export default function StudyScreen() {
               />
             ) : null}
             {section === "tags" ? (
-              <>
-                <SectionHeader title={t("study.tags")} icon="tag-multiple-outline" />
-                <Card>
-                  {data.tags.map((tag) => (
-                    <ListRow
-                      key={tag.id}
-                      label={tag.name}
-                      value={t("study.delete")}
-                      icon="tag-outline"
-                      onPress={() =>
-                        confirm(t("ui.delete"), tag.name, t("ui.delete"), () => deleteTag(tag.id))
-                      }
-                    />
-                  ))}
-                  <View style={styles.form}>
-                    {selectedLesson ? (
-                      <View style={styles.rowActions}>
-                        <Chip
-                          label={selectedLesson.title}
-                          icon={KIND_ICONS[selectedLesson.kind]}
-                          tone="primary"
-                          selected
-                        />
-                      </View>
-                    ) : null}
-                    <TextField
-                      label={t("study.tagPlaceholder")}
-                      helper={t("ui.required")}
-                      icon="tag-plus-outline"
-                      value={tagName}
-                      onChangeText={setTagName}
-                      placeholder={t("study.tagPlaceholder")}
-                    />
-                    <View style={styles.rowActions}>
-                      <AppButton
-                        label={t("study.addTag")}
-                        variant="tonal"
-                        icon="plus"
-                        busy={busy}
-                        disabled={!tagName.trim()}
-                        onPress={() =>
-                          run(async () => {
-                            if (!tagName.trim()) return;
-                            await createTag(tagName);
-                            setTagName("");
-                          })
-                        }
-                      />
-                      {selectedLessonId ? (
-                        <AppButton
-                          label={t("study.tagLessonPlaceholder")}
-                          variant="tonal"
-                          icon="tag-plus-outline"
-                          busy={busy}
-                          disabled={!tagName.trim()}
-                          onPress={() =>
-                            run(async () => {
-                              if (!tagName.trim()) return;
-                              await tagLesson(selectedLessonId, tagName);
-                              setTagName("");
-                            })
-                          }
-                        />
-                      ) : null}
-                    </View>
-                  </View>
-                </Card>
-              </>
+              <TagsSection
+                tags={data.tags}
+                tagAssignments={data.tagAssignments}
+                subjects={data.subjects}
+                topics={data.topics}
+                lessons={data.lessons}
+                notes={data.notes}
+                playlists={data.playlists}
+                selectedLessonId={selectedLessonId}
+                onClearSelectedLesson={() => setSelectedLessonId(null)}
+                detailId={selectedTagId}
+                onDetailChange={setSelectedTagId}
+                busy={busy}
+                onCreate={async (name, colorToken) => {
+                  let id = "";
+                  await run(async () => {
+                    id = (await createTag(name, colorToken)).id;
+                  });
+                  return id;
+                }}
+                onRename={(tag, name, colorToken) => run(() => renameTag(tag, name, colorToken))}
+                onDelete={(tag) => run(() => deleteTag(tag.id))}
+                onToggleAssignment={(tagId, entityType, entityId, present) =>
+                  run(() => setTagAssignment(tagId, entityType, entityId, present))
+                }
+                onLoadTagItems={loadTaggablePracticeItems}
+                onOpenLesson={handleOpenLesson}
+                onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
+                onOpenNote={(noteId) => open("notes", { noteId })}
+                onOpenPlaylist={(playlistId) => {
+                  setSelectedPlaylistId(playlistId);
+                  open("playlists");
+                }}
+                onOpenQuestion={(questionId) =>
+                  router.navigate({
+                    pathname: "/practice",
+                    params: { section: "bank", questionId, nonce: String(Date.now()) },
+                  })
+                }
+                onOpenFlashcard={(cardId) =>
+                  router.navigate({
+                    pathname: "/practice",
+                    params: { section: "flashcards", cardId, nonce: String(Date.now()) },
+                  })
+                }
+                onPracticeTag={(tag) =>
+                  router.navigate({
+                    pathname: "/practice",
+                    params: { section: "bank", tagId: tag.id, nonce: String(Date.now()) },
+                  })
+                }
+              />
             ) : null}
           </ContentArrivalStack>
         )}

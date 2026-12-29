@@ -138,6 +138,8 @@ interface QuestionBankProps {
   initialTopicId?: string | null;
   /** R1.2 resume deep-link: open this exact question. */
   initialQuestionId?: string | null;
+  /** Etiquetas A+ deep-link: pre-filter to one tag. */
+  initialTagId?: string | null;
 }
 
 const ANY_STATE: BankFilters["state"] = "any";
@@ -174,6 +176,7 @@ export function QuestionBank({
   initialSubjectId = null,
   initialTopicId = null,
   initialQuestionId = null,
+  initialTagId = null,
 }: QuestionBankProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -304,6 +307,11 @@ export function QuestionBank({
   useEffect(() => {
     if (initialQuestionId) setSolvingId(initialQuestionId);
   }, [initialQuestionId]);
+
+  useEffect(() => {
+    if (initialTagId) patchFilters({ tagId: initialTagId });
+    // Deep-link prop only; preserved filters otherwise win.
+  }, [initialTagId]);
 
   // Resolver/editar opens the panel above the bank home; bring it
   // into view instead of leaving the student at the tapped row.

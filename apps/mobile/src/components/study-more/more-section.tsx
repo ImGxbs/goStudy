@@ -228,7 +228,10 @@ export function MoreSection({
       area: theme.areas.practice,
       icon: "tag-multiple-outline",
       title: t("study.tags"),
-      subtitle: counts.tags === 0 ? t("declutter.moreTagsEmpty") : t("study.addTag"),
+      subtitle:
+        counts.tags === 0
+          ? t("declutter.moreTagsEmpty")
+          : t("tagsUi.subtitle", { count: counts.tags }),
     },
   };
   const goalArea = theme.areas.study;

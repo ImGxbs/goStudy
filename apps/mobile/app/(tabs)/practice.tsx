@@ -151,6 +151,8 @@ export default function PracticeScreen() {
     moduleSubjectId?: string;
     moduleTopicId?: string;
     questionId?: string;
+    /** Etiquetas A+: bank pre-filtered to this tag. */
+    tagId?: string;
     /** Buscar C+: flashcard to open directly. */
     cardId?: string;
     keyword?: string;
@@ -170,6 +172,14 @@ export default function PracticeScreen() {
       router.setParams({ cardId: undefined });
     }
   }, [section, moduleParams.cardId, router]);
+  // Etiquetas A+: tagId is one-shot too — clear after the bank
+  // applies the filter, so returning to the bank keeps the
+  // preserved filters instead of re-forcing the tag.
+  useEffect(() => {
+    if (section === "bank" && moduleParams.tagId) {
+      router.setParams({ tagId: undefined });
+    }
+  }, [section, moduleParams.tagId, router]);
   // M8-lite: cached snapshot first (per profile), versioned loads —
   // only the latest refresh for the current profile may land.
   const [data, setData] = useState<PracticeData | null>(() =>
@@ -710,6 +720,7 @@ export default function PracticeScreen() {
                 initialSubjectId={moduleParams.moduleSubjectId ?? null}
                 initialTopicId={moduleParams.moduleTopicId ?? null}
                 initialQuestionId={moduleParams.questionId ?? null}
+                initialTagId={moduleParams.tagId ?? null}
               />
             ) : null}
             {section === "exams" ? (
