@@ -1,18 +1,17 @@
 /**
- * Flashcards section: review session over the due queue plus
- * creation redesigned like the question bank (Gabriel,
- * 2026-12-22: creation was "muito complexa"). Creation is centered
- * on what the student is studying: hero + one-tap presets (module
- * / errors / current lesson, keyless AI automatic), quick capture
- * (paste text / photo), and a minimal manual form (front, back,
- * save — subject/topic inferred, everything else behind "Mais
- * opções"). Card management (tags/edit/delete) lives behind a
- * per-card overflow. Scheduling logic unchanged; backs stay
- * hidden until reveal.
+ * Flashcards section, sketch A "Revisar primeiro" (Gabriel,
+ * 2026-12-28): one review hero (real due count split by subject,
+ * one tap into the same session), creation as a 2x2 one-tap grid
+ * (module / errors / current lesson presets, keyless AI
+ * automatic, plus "+ Outro jeito"), and wide rows for the match
+ * game and card management. Quick capture + manual form live in
+ * a GlassSheet (edit opens the same sheet prefilled); FSRS
+ * settings live behind "Ajustes da revisão". Scheduling/session
+ * logic unchanged; backs stay hidden until reveal.
  */
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
@@ -66,7 +65,9 @@ import {
 } from "../../practice/flashcard-creation-service";
 import { aiErrorMessageKey } from "../../services/ai-logic";
 import { FeatureCard } from "../feature-card";
+import { GlassSheet } from "../glass-sheet";
 import { HeroCard } from "../hero-card";
+import { cleanLessonTitle, dueSplitBySubject } from "./flashcards-home-logic";
 import { ExpandedFlashcard } from "./expanded-flashcard";
 import { EntranceCascadeProvider, FlipIn } from "../../motion";
 import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
@@ -77,7 +78,7 @@ import { AppButton, type ButtonVariant } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
-import type { IconName } from "../icon";
+import { Icon, type IconName } from "../icon";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { InlineLoading } from "../skeleton";
@@ -97,6 +98,9 @@ import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 const FLASHCARD_ENTITY = "flashcard" as const;
+const PLUS_ICON = "plus-circle-outline" as const;
+const PUZZLE_ICON = "puzzle-outline" as const;
+const OTHER_WAY_KEY = "other-way";
 const PHOTO_CREATION_ID = "photo";
 
 const GRADES: FlashcardGrade[] = ["again", "hard", "good", "easy"];
@@ -234,13 +238,6 @@ const FlashcardRow = memo(function FlashcardRow({
           {isDifficultCard(card) ? (
             <Chip label={t("practice.difficultCard")} icon="alert-circle" tone="error" />
           ) : null}
-          <Chip
-            label={t("practice.lapsesMeta", {
-              lapses: card.lapses,
-              ease: card.easeFactor.toFixed(2),
-            })}
-            icon="refresh"
-          />
         </View>
         <AppButton
           label={t("cardCreate.moreOptions")}
@@ -352,6 +349,11 @@ export function FlashcardsSection({
   const [overrideTouched, setOverrideTouched] = useState(false);
   const [overflowId, setOverflowId] = useState<string | null>(null);
   const [showTagFilter, setShowTagFilter] = useState(false);
+  // Sketch A shell: home (hero + grid + wide rows), manage list,
+  // or match game — one panel at a time, session above all.
+  const [panel, setPanel] = useState<"home" | "cards" | "game">("home");
+  const [createSheet, setCreateSheet] = useState(false);
+  const [settingsSheet, setSettingsSheet] = useState(false);
   const createAbort = useRef<AbortController | null>(null);
   useEffect(() => () => createAbort.current?.abort(), []);
 
@@ -452,6 +454,7 @@ export function FlashcardsSection({
         setBack("");
         setEditingId(null);
         setOverrideTouched(false);
+        setCreateSheet(false);
         setCreateMessage(t("cardCreate.created", { count: 1 }));
       }
     } finally {
@@ -460,6 +463,7 @@ export function FlashcardsSection({
   };
 
   const finishCreation = (savedCount: number) => {
+    setCreateSheet(false);
     setCreateMessage(
       savedCount > 0 ? t("cardCreate.created", { count: savedCount }) : t("cardCreate.createdNone"),
     );
@@ -540,6 +544,9 @@ export function FlashcardsSection({
       setOverflowId(null);
       setFront(card.front);
       setBack(card.back);
+      // Edit opens the creation sheet prefilled — no scrolling
+      // back up to a form (sketch A).
+      setCreateSheet(true);
     },
     [setBack, setEditingId, setFront, setSubjectId, setTopicId],
   );
@@ -772,9 +779,20 @@ export function FlashcardsSection({
       setEditingId(null);
       setFront("");
       setBack("");
+      setCreateSheet(false);
       return true;
     },
     { enabled: editingId !== null },
+  );
+  // Sketch A panels unwind one level: manage/game back to home
+  // before the section itself pops.
+  useBackHandler(
+    BACK_PRIORITY.view,
+    () => {
+      setPanel("home");
+      return true;
+    },
+    { enabled: panel !== "home" && session === null },
   );
 
   const currentCard = session && !session.done ? session.queue[session.index] : null;
@@ -842,365 +860,510 @@ export function FlashcardsSection({
   );
   const cardKeyExtractor = useCallback((card: Flashcard) => card.id, []);
   const listExtraData = useMemo(() => ({ revealedBacks, overflowId }), [overflowId, revealedBacks]);
-  // Footer memoized: MatchGame recomputed decks over every
-  // flashcard on each section render (each keystroke included).
-  const listFooter = useMemo(
-    () => (
-      <View style={styles.sections}>
-        {/* R2.15 match game + FSRS settings demoted below creation. */}
-        <MatchGame flashcards={data.flashcards} subjects={data.subjects} onChanged={onChanged} />
-        <FsrsSettingsCard />
-      </View>
-    ),
-    [data.flashcards, data.subjects, onChanged, styles.sections],
+  // Sketch A hero data: real due split by subject + cleaned
+  // lesson title for display (original still feeds generation).
+  const dueSplit = useMemo(
+    () => dueSplitBySubject(data.flashcards, new Date().toISOString()),
+    [data.flashcards],
+  );
+  const cleanedLessonTitle = studyContext?.lessonTitle
+    ? cleanLessonTitle(studyContext.lessonTitle)
+    : null;
+  const dueSplitLabel = [
+    ...dueSplit.top.map((entry) => `${subjectName(entry.subjectId)} ${entry.count}`),
+    ...(dueSplit.restCount > 0
+      ? [t("cardCreate.dueSplitRest", { count: dueSplit.restCount })]
+      : []),
+  ].join(" · ");
+  const backRow = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+      <Pressable
+        onPress={() => setPanel("home")}
+        accessibilityRole="button"
+        accessibilityLabel={t("cardCreate.backToFlashcards")}
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 999,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.surfaceContainerHighest,
+        }}
+      >
+        <Icon name="arrow-left" size={22} color={theme.colors.onSurface} />
+      </Pressable>
+      <Text style={styles.heading}>
+        {t(panel === "game" ? "cardCreate.matchGame" : "cardCreate.yourCards")}
+      </Text>
+    </View>
+  );
+  const createNotices = (
+    <NoticeSlot reserved={false}>
+      {createError ? <Notice tone="error" icon="alert-circle-outline" text={createError} /> : null}
+      {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
+    </NoticeSlot>
   );
   return (
-    <SectionFlashList
-      data={visibleCards}
-      keyExtractor={cardKeyExtractor}
-      renderItem={renderCardRow}
-      extraData={listExtraData}
-      header={
-        <View style={styles.sections}>
-          <SectionHeader
-            title={t("practice.flashcardsTitle")}
-            icon="cards"
-            subtitle={
-              data.stats.dueFlashcards > 0
-                ? t("practice.reviewStart", { count: data.stats.dueFlashcards })
-                : undefined
-            }
-          />
-
-          {session ? (
-            <View style={styles.sections}>
-              <SectionHeader title={t("practice.reviewTitle")} icon="cards-outline" />
-              {session.done || !currentCard ? (
-                /* Theory slice 8: peak-end closing on the real grades. */
-                <PeakEndClosingCard
-                  closing={peakEndClosing({
-                    correct: session.grades.good + session.grades.easy,
-                    total:
-                      session.grades.again +
-                      session.grades.hard +
-                      session.grades.good +
-                      session.grades.easy,
-                  })}
-                  headlineText={
-                    session.grades.good + session.grades.easy > 0
-                      ? t("honestMilestones.flashcardsHeadline", {
-                          remembered: session.grades.good + session.grades.easy,
-                        })
-                      : undefined
-                  }
-                  summaryText={t("honestMilestones.flashcardsSummary", {
-                    reviewed:
-                      session.grades.again +
-                      session.grades.hard +
-                      session.grades.good +
-                      session.grades.easy,
-                    remembered: session.grades.good + session.grades.easy,
-                    again: session.grades.again + session.grades.hard,
-                  })}
-                  nextText={t("practice.reviewDone")}
-                  nextLabel={t("practice.close")}
-                  onNext={() => setSession(null)}
-                />
-              ) : (
-                <>
-                  <View style={styles.rowActions}>
-                    <Chip
-                      label={t("practice.reviewProgress", {
+    <>
+      <SectionFlashList
+        data={panel === "cards" && !session ? visibleCards : []}
+        keyExtractor={cardKeyExtractor}
+        renderItem={renderCardRow}
+        extraData={listExtraData}
+        header={
+          <View style={styles.sections}>
+            {session ? (
+              <View style={styles.sections}>
+                <SectionHeader title={t("practice.reviewTitle")} icon="cards-outline" />
+                {session.done || !currentCard ? (
+                  /* Theory slice 8: peak-end closing on the real grades. */
+                  <PeakEndClosingCard
+                    closing={peakEndClosing({
+                      correct: session.grades.good + session.grades.easy,
+                      total:
+                        session.grades.again +
+                        session.grades.hard +
+                        session.grades.good +
+                        session.grades.easy,
+                    })}
+                    headlineText={
+                      session.grades.good + session.grades.easy > 0
+                        ? t("honestMilestones.flashcardsHeadline", {
+                            remembered: session.grades.good + session.grades.easy,
+                          })
+                        : undefined
+                    }
+                    summaryText={t("honestMilestones.flashcardsSummary", {
+                      reviewed:
+                        session.grades.again +
+                        session.grades.hard +
+                        session.grades.good +
+                        session.grades.easy,
+                      remembered: session.grades.good + session.grades.easy,
+                      again: session.grades.again + session.grades.hard,
+                    })}
+                    nextText={t("practice.reviewDone")}
+                    nextLabel={t("practice.close")}
+                    onNext={() => setSession(null)}
+                  />
+                ) : (
+                  <>
+                    <View style={styles.rowActions}>
+                      <Chip
+                        label={t("practice.reviewProgress", {
+                          current: session.index + 1,
+                          total: session.queue.length,
+                        })}
+                        icon="cards-outline"
+                        tone="primary"
+                      />
+                      <Chip
+                        label={subjectName(currentCard.subjectId)}
+                        icon={profileSubjectIcon({ name: subjectName(currentCard.subjectId) })}
+                      />
+                    </View>
+                    <ProgressBar
+                      value={session.index / session.queue.length}
+                      accessibilityLabel={t("practice.reviewProgress", {
                         current: session.index + 1,
                         total: session.queue.length,
                       })}
-                      icon="cards-outline"
-                      tone="primary"
+                      color={area.accent}
                     />
-                    <Chip
-                      label={subjectName(currentCard.subjectId)}
-                      icon={profileSubjectIcon({ name: subjectName(currentCard.subjectId) })}
-                    />
-                  </View>
-                  <ProgressBar
-                    value={session.index / session.queue.length}
-                    accessibilityLabel={t("practice.reviewProgress", {
-                      current: session.index + 1,
-                      total: session.queue.length,
-                    })}
-                    color={area.accent}
-                  />
-                  <FlipIn key={flipKey}>
-                    <Pressable
-                      testID="flashcard-preview"
-                      onPress={() => setExpanded(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("declutter.flashcardExpand")}
-                    >
-                      <Card>
-                        <RichText
-                          text={
-                            session.revealed
-                              ? clozeFilledText(currentCard.front)
-                              : (parseCloze(currentCard.front)?.blankedText ?? currentCard.front)
-                          }
-                          style={local.cardFront}
-                          accessibilityRole="header"
-                        />
-                        {session.revealed ? (
-                          <View accessibilityLiveRegion="polite">
-                            <View style={local.areaDivider} />
-                            <RichText text={currentCard.back} style={local.cardBack} />
-                          </View>
-                        ) : null}
-                      </Card>
-                    </Pressable>
-                  </FlipIn>
-                  <ExpandedFlashcard
-                    visible={expanded && Boolean(currentCard)}
-                    cards={session.queue}
-                    initialIndex={session.index}
-                    initialRevealed={session.revealed}
-                    subjectName={expandedSubjectName}
-                    onClose={closeExpanded}
-                    onPositionChange={expandedPositionChange}
-                    onGrade={expandedGrade}
-                    gradeLabel={gradeLabel}
-                    busy={busy}
-                  />
-                  {session.revealed ? (
-                    <View style={styles.actions}>
-                      <View style={styles.gridRow}>
-                        {GRADES.slice(0, 2).map((value) => (
-                          <View key={value} style={styles.gridItem}>
-                            <AppButton
-                              label={gradeLabel(currentCard, value)}
-                              icon={GRADE_ICONS[value]}
-                              variant={GRADE_VARIANTS[value]}
-                              compact
-                              busy={busy}
-                              onPress={() => void grade(value)}
-                            />
-                          </View>
-                        ))}
-                      </View>
-                      <View style={styles.gridRow}>
-                        {GRADES.slice(2).map((value) => (
-                          <View key={value} style={styles.gridItem}>
-                            <AppButton
-                              label={gradeLabel(currentCard, value)}
-                              icon={GRADE_ICONS[value]}
-                              variant={GRADE_VARIANTS[value]}
-                              compact
-                              busy={busy}
-                              onPress={() => void grade(value)}
-                            />
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.actions}>
-                      {typedAnswerExpected(currentCard) ? (
-                        <>
-                          <TextField
-                            value={typedAnswer}
-                            onChangeText={(value) => {
-                              setTypedAnswer(value);
-                              setTypedResult(null);
-                            }}
-                            label={t("slice7.typedLabel")}
-                            placeholder={t("slice7.typedLabel")}
-                            icon="form-textbox"
-                          />
-                          <AppButton
-                            label={t("slice7.typedCheck")}
-                            icon="check"
-                            variant="tonal"
-                            disabled={!typedAnswer.trim()}
-                            onPress={() => {
-                              const expected = typedAnswerExpected(currentCard);
-                              setTypedResult(
-                                expected && typedAnswerMatches(typedAnswer, expected)
-                                  ? "correct"
-                                  : "tryAgain",
-                              );
-                            }}
-                          />
-                          {typedResult ? (
-                            <Text
-                              style={typedResult === "correct" ? styles.success : styles.warning}
-                              accessibilityLiveRegion="polite"
-                            >
-                              {t(
-                                typedResult === "correct"
-                                  ? "slice7.typedCorrect"
-                                  : "slice7.typedTryAgain",
-                              )}
-                            </Text>
-                          ) : null}
-                        </>
-                      ) : null}
-                      <AppButton
-                        label={t("practice.revealBack")}
-                        icon="eye"
-                        variant="primary"
-                        onPress={() => setSession({ ...session, revealed: true })}
-                      />
-                    </View>
-                  )}
-                  <AppButton
-                    label={t("practice.endReview")}
-                    icon="close"
-                    variant="ghost"
-                    onPress={endReview}
-                  />
-                </>
-              )}
-            </View>
-          ) : data.stats.dueFlashcards > 0 ? (
-            <AppButton
-              label={t("practice.reviewStart", { count: data.stats.dueFlashcards })}
-              icon="play"
-              variant="primary"
-              busy={busy}
-              onPress={() => void startReview()}
-            />
-          ) : data.flashcards.length > 0 ? (
-            // Useful empty state (Piloto C B): cards exist, none
-            // due — invite to practice instead of a dead-end
-            // notice. First use (no cards) never shows this.
-            <EmptyState
-              illustration={EMPTY_STATE_ART.flashcards}
-              title={t("emptyStates.flashcardsTitle")}
-              body={t("emptyStates.flashcardsBody")}
-              actionLabel={t("emptyStates.practiceDailyAction")}
-              actionIcon="play"
-              onAction={() =>
-                router.navigate({
-                  pathname: "/practice",
-                  params: { section: "daily", nonce: String(Date.now()) },
-                })
-              }
-            />
-          ) : null}
-
-          {/* Creation redesign: hero + presets + quick capture +
-          minimal manual, centered on current study. */}
-          {data.subjects.length === 0 || !studyContext ? (
-            <Notice
-              tone="warning"
-              icon="book-open"
-              text={t("practice.needSubjectHint")}
-              origin="static"
-            />
-          ) : (
-            <>
-              <HeroCard
-                area={area}
-                icon={
-                  studyContext.topicName
-                    ? profileModuleIcon(studyContext.subjectName, studyContext.topicName)
-                    : profileSubjectIcon({ name: studyContext.subjectName })
-                }
-                eyebrow={t(
-                  studyContext.lessonTitle
-                    ? "cardCreate.studyingEyebrow"
-                    : "cardCreate.goalEyebrow",
-                )}
-                title={[studyContext.subjectName, studyContext.topicName]
-                  .filter(Boolean)
-                  .join(" · ")}
-                subtitle={
-                  studyContext.lessonTitle
-                    ? t("cardCreate.heroLesson", { lesson: studyContext.lessonTitle })
-                    : t("cardCreate.heroSubtitle")
-                }
-                badgeLabel={t("cardCreate.heroCards", {
-                  count: presets.find((preset) => preset.id === "module")?.count ?? 0,
-                })}
-                badgeIcon="cards-outline"
-                ctaLabel={t("cardCreate.create")}
-                onPress={() => {
-                  const modulePreset = presets.find((preset) => preset.id === "module");
-                  if (modulePreset) runPreset(modulePreset);
-                }}
-              />
-              {[presets.slice(0, 2), presets.slice(2)]
-                .filter((row) => row.length > 0)
-                .map((row) => (
-                  <View key={row.map((preset) => preset.id).join(":")} style={styles.gridRow}>
-                    {row.map((preset) => (
-                      <View
-                        key={preset.id}
-                        style={row.length === 1 ? { flex: 1, minWidth: 0 } : styles.gridItem}
+                    <FlipIn key={flipKey}>
+                      <Pressable
+                        testID="flashcard-preview"
+                        onPress={() => setExpanded(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("declutter.flashcardExpand")}
                       >
-                        <FeatureCard
-                          area={area}
-                          variant="compact"
-                          icon={
-                            preset.id === "errors"
-                              ? "alert-circle-outline"
-                              : preset.id === "lesson"
-                                ? "play-circle-outline"
-                                : studyContext.topicName
-                                  ? profileModuleIcon(
-                                      studyContext.subjectName,
-                                      studyContext.topicName,
-                                    )
-                                  : profileSubjectIcon({ name: studyContext.subjectName })
-                          }
-                          title={t(
-                            preset.id === "module"
-                              ? "cardCreate.presetModule"
-                              : preset.id === "errors"
-                                ? "cardCreate.presetErrors"
-                                : "cardCreate.presetLesson",
-                          )}
-                          subtitle={
-                            preset.id === "errors"
-                              ? preset.count > 0
-                                ? t("cardCreate.presetErrorsBody", { count: preset.count })
-                                : t("cardCreate.presetErrorsNone")
-                              : preset.id === "lesson"
-                                ? t("cardCreate.presetLessonBody", {
-                                    lesson: studyContext.lessonTitle ?? "",
-                                  })
-                                : t("cardCreate.presetModuleBody", {
-                                    subject: studyContext.subjectName,
-                                    topic: studyContext.topicName
-                                      ? ` · ${studyContext.topicName}`
-                                      : "",
-                                  })
-                          }
-                          onPress={
-                            preset.id === "errors" && preset.count === 0
-                              ? undefined
-                              : () => runPreset(preset)
-                          }
+                        <Card>
+                          <RichText
+                            text={
+                              session.revealed
+                                ? clozeFilledText(currentCard.front)
+                                : (parseCloze(currentCard.front)?.blankedText ?? currentCard.front)
+                            }
+                            style={local.cardFront}
+                            accessibilityRole="header"
+                          />
+                          {session.revealed ? (
+                            <View accessibilityLiveRegion="polite">
+                              <View style={local.areaDivider} />
+                              <RichText text={currentCard.back} style={local.cardBack} />
+                            </View>
+                          ) : null}
+                        </Card>
+                      </Pressable>
+                    </FlipIn>
+                    <ExpandedFlashcard
+                      visible={expanded && Boolean(currentCard)}
+                      cards={session.queue}
+                      initialIndex={session.index}
+                      initialRevealed={session.revealed}
+                      subjectName={expandedSubjectName}
+                      onClose={closeExpanded}
+                      onPositionChange={expandedPositionChange}
+                      onGrade={expandedGrade}
+                      gradeLabel={gradeLabel}
+                      busy={busy}
+                    />
+                    {session.revealed ? (
+                      <View style={styles.actions}>
+                        <View style={styles.gridRow}>
+                          {GRADES.slice(0, 2).map((value) => (
+                            <View key={value} style={styles.gridItem}>
+                              <AppButton
+                                label={gradeLabel(currentCard, value)}
+                                icon={GRADE_ICONS[value]}
+                                variant={GRADE_VARIANTS[value]}
+                                compact
+                                busy={busy}
+                                onPress={() => void grade(value)}
+                              />
+                            </View>
+                          ))}
+                        </View>
+                        <View style={styles.gridRow}>
+                          {GRADES.slice(2).map((value) => (
+                            <View key={value} style={styles.gridItem}>
+                              <AppButton
+                                label={gradeLabel(currentCard, value)}
+                                icon={GRADE_ICONS[value]}
+                                variant={GRADE_VARIANTS[value]}
+                                compact
+                                busy={busy}
+                                onPress={() => void grade(value)}
+                              />
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.actions}>
+                        {typedAnswerExpected(currentCard) ? (
+                          <>
+                            <TextField
+                              value={typedAnswer}
+                              onChangeText={(value) => {
+                                setTypedAnswer(value);
+                                setTypedResult(null);
+                              }}
+                              label={t("slice7.typedLabel")}
+                              placeholder={t("slice7.typedLabel")}
+                              icon="form-textbox"
+                            />
+                            <AppButton
+                              label={t("slice7.typedCheck")}
+                              icon="check"
+                              variant="tonal"
+                              disabled={!typedAnswer.trim()}
+                              onPress={() => {
+                                const expected = typedAnswerExpected(currentCard);
+                                setTypedResult(
+                                  expected && typedAnswerMatches(typedAnswer, expected)
+                                    ? "correct"
+                                    : "tryAgain",
+                                );
+                              }}
+                            />
+                            {typedResult ? (
+                              <Text
+                                style={typedResult === "correct" ? styles.success : styles.warning}
+                                accessibilityLiveRegion="polite"
+                              >
+                                {t(
+                                  typedResult === "correct"
+                                    ? "slice7.typedCorrect"
+                                    : "slice7.typedTryAgain",
+                                )}
+                              </Text>
+                            ) : null}
+                          </>
+                        ) : null}
+                        <AppButton
+                          label={t("practice.revealBack")}
+                          icon="eye"
+                          variant="primary"
+                          onPress={() => setSession({ ...session, revealed: true })}
                         />
                       </View>
-                    ))}
-                  </View>
-                ))}
-              {creatingId ? (
-                <Card>
-                  <InlineLoading label={t("cardCreate.preparing")} />
-                  <AppButton
-                    label={t("practice.cancel")}
-                    icon="close"
-                    variant="ghost"
-                    onPress={() => createAbort.current?.abort()}
-                  />
-                </Card>
-              ) : null}
-              <NoticeSlot reserved={false}>
-                {createError ? (
-                  <Notice tone="error" icon="alert-circle-outline" text={createError} />
+                    )}
+                    <AppButton
+                      label={t("practice.endReview")}
+                      icon="close"
+                      variant="ghost"
+                      onPress={endReview}
+                    />
+                  </>
+                )}
+              </View>
+            ) : panel === "cards" ? (
+              <View style={styles.sections}>
+                {backRow}
+                <SectionHeader title={t("cardCreate.yourCards")} icon="cards-outline" />
+                {data.tags.length > 0 ? (
+                  <>
+                    <AppButton
+                      label={t("cardCreate.filterByTag")}
+                      icon="tag-outline"
+                      variant="ghost"
+                      onPress={() => setShowTagFilter((value) => !value)}
+                    />
+                    {showTagFilter ? (
+                      <Card>
+                        <ChipRow
+                          label={t("refinement2.filterTag")}
+                          options={[
+                            { value: "", label: t("practice.filterAll") },
+                            ...data.tags.map((tag) => ({
+                              value: tag.id,
+                              label: tag.name,
+                              icon: "tag-outline" as const,
+                            })),
+                          ]}
+                          selected={tagFilter ?? ""}
+                          onSelect={(value) => {
+                            setTagFilter(value || null);
+                          }}
+                        />
+                      </Card>
+                    ) : null}
+                  </>
                 ) : null}
-                {createMessage ? <Notice tone="success" icon="check" text={createMessage} /> : null}
-              </NoticeSlot>
+                {data.flashcards.length === 0 ? (
+                  <EmptyState
+                    icon="cards-outline"
+                    title={t("practice.flashcardsTitle")}
+                    body={t("practice.noCards")}
+                  />
+                ) : visibleCards.length === 0 ? (
+                  <Notice
+                    tone="warning"
+                    icon="filter-off"
+                    text={t("refinement2.emptyFilter.tagId")}
+                    origin="static"
+                  />
+                ) : null}
+              </View>
+            ) : panel === "game" ? (
+              <View style={styles.sections}>
+                {backRow}
+                <MatchGame
+                  flashcards={data.flashcards}
+                  subjects={data.subjects}
+                  onChanged={onChanged}
+                />
+              </View>
+            ) : (
+              <View style={styles.sections}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: theme.spacing.sm,
+                  }}
+                >
+                  <Text style={styles.caption}>
+                    {data.flashcards.length > 0
+                      ? t("cardCreate.totalCards", { count: data.flashcards.length })
+                      : ""}
+                  </Text>
+                  <Pressable
+                    onPress={() => setSettingsSheet(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("cardCreate.reviewSettings")}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 999,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: theme.colors.surfaceContainerHighest,
+                    }}
+                  >
+                    <Icon name="tune" size={22} color={theme.colors.onSurface} />
+                  </Pressable>
+                </View>
 
+                {data.stats.dueFlashcards > 0 ? (
+                  <HeroCard
+                    area={area}
+                    icon="cards"
+                    eyebrow={t("cardCreate.reviewEyebrow")}
+                    title={
+                      data.stats.dueFlashcards === 1
+                        ? t("cardCreate.dueCardOne")
+                        : t("cardCreate.dueCards", { count: data.stats.dueFlashcards })
+                    }
+                    subtitle={dueSplitLabel || undefined}
+                    ctaLabel={t("cardCreate.reviewNow")}
+                    onPress={() => void startReview()}
+                  />
+                ) : data.flashcards.length > 0 ? (
+                  <EmptyState
+                    illustration={EMPTY_STATE_ART.flashcards}
+                    title={t("emptyStates.flashcardsTitle")}
+                    body={t("emptyStates.flashcardsBody")}
+                    actionLabel={t("emptyStates.practiceDailyAction")}
+                    actionIcon="play"
+                    onAction={() =>
+                      router.navigate({
+                        pathname: "/practice",
+                        params: { section: "daily", nonce: String(Date.now()) },
+                      })
+                    }
+                  />
+                ) : studyContext ? (
+                  <HeroCard
+                    area={area}
+                    icon="cards-outline"
+                    eyebrow={t(
+                      studyContext.lessonTitle
+                        ? "cardCreate.studyingEyebrow"
+                        : "cardCreate.goalEyebrow",
+                    )}
+                    title={t("cardCreate.firstCardsTitle")}
+                    subtitle={
+                      cleanedLessonTitle
+                        ? t("cardCreate.heroLesson", { lesson: cleanedLessonTitle })
+                        : t("cardCreate.firstCardsBody")
+                    }
+                    ctaLabel={t("cardCreate.create")}
+                    onPress={() => {
+                      const modulePreset = presets.find((preset) => preset.id === "module");
+                      if (modulePreset) runPreset(modulePreset);
+                    }}
+                  />
+                ) : null}
+
+                {data.subjects.length === 0 || !studyContext ? (
+                  <Notice
+                    tone="warning"
+                    icon="book-open"
+                    text={t("practice.needSubjectHint")}
+                    origin="static"
+                  />
+                ) : (
+                  <>
+                    <SectionHeader title={t("cardCreate.createGridTitle")} icon={PLUS_ICON} />
+                    {[presets.slice(0, 2), [...presets.slice(2), null]]
+                      .filter((row) => row.length > 0)
+                      .map((row, rowIndex) => (
+                        <View key={rowIndex} style={styles.gridRow}>
+                          {row.map((preset) =>
+                            preset ? (
+                              <View key={preset.id} style={styles.gridItem}>
+                                <FeatureCard
+                                  area={area}
+                                  variant="compact"
+                                  icon={
+                                    preset.id === "errors"
+                                      ? "alert-circle-outline"
+                                      : preset.id === "lesson"
+                                        ? "play-circle-outline"
+                                        : studyContext.topicName
+                                          ? profileModuleIcon(
+                                              studyContext.subjectName,
+                                              studyContext.topicName,
+                                            )
+                                          : profileSubjectIcon({ name: studyContext.subjectName })
+                                  }
+                                  title={t(
+                                    preset.id === "module"
+                                      ? "cardCreate.presetModule"
+                                      : preset.id === "errors"
+                                        ? "cardCreate.presetErrors"
+                                        : "cardCreate.presetLesson",
+                                  )}
+                                  subtitle={
+                                    preset.id === "errors"
+                                      ? preset.count > 0
+                                        ? t("cardCreate.presetErrorsBody", { count: preset.count })
+                                        : t("cardCreate.presetErrorsNone")
+                                      : preset.id === "lesson"
+                                        ? (cleanedLessonTitle ?? "")
+                                        : t("cardCreate.presetModuleBody", {
+                                            subject: studyContext.subjectName,
+                                            topic: studyContext.topicName
+                                              ? ` · ${studyContext.topicName}`
+                                              : "",
+                                          })
+                                  }
+                                  onPress={
+                                    preset.id === "errors" && preset.count === 0
+                                      ? undefined
+                                      : () => runPreset(preset)
+                                  }
+                                />
+                              </View>
+                            ) : (
+                              <View key={OTHER_WAY_KEY} style={styles.gridItem}>
+                                <FeatureCard
+                                  area={area}
+                                  variant="compact"
+                                  icon={PLUS_ICON}
+                                  title={t("cardCreate.otherWay")}
+                                  subtitle={t("cardCreate.otherWayBody")}
+                                  onPress={() => setCreateSheet(true)}
+                                />
+                              </View>
+                            ),
+                          )}
+                        </View>
+                      ))}
+                    {creatingId ? (
+                      <Card>
+                        <InlineLoading label={t("cardCreate.preparing")} />
+                        <AppButton
+                          label={t("practice.cancel")}
+                          icon="close"
+                          variant="ghost"
+                          onPress={() => createAbort.current?.abort()}
+                        />
+                      </Card>
+                    ) : null}
+                    {createSheet ? null : createNotices}
+                  </>
+                )}
+
+                {data.flashcards.length > 0 ? (
+                  <>
+                    <FeatureCard
+                      area={area}
+                      variant="row"
+                      icon={PUZZLE_ICON}
+                      title={t("cardCreate.matchGame")}
+                      subtitle={t("cardCreate.matchGameBody")}
+                      onPress={() => setPanel("game")}
+                    />
+                    <FeatureCard
+                      area={area}
+                      variant="row"
+                      icon="cards-outline"
+                      title={t("cardCreate.yourCards")}
+                      subtitle={t("cardCreate.yourCardsBody", {
+                        count: data.flashcards.length,
+                      })}
+                      onPress={() => setPanel("cards")}
+                    />
+                  </>
+                ) : null}
+              </View>
+            )}
+          </View>
+        }
+      />
+      <GlassSheet
+        visible={createSheet && studyContext !== null}
+        onClose={() => setCreateSheet(false)}
+        closeLabel={t("cardCreate.otherWay")}
+      >
+        <ScrollView nestedScrollEnabled>
+          {studyContext ? (
+            <View style={styles.sections}>
+              {createNotices}
               <Card>
                 <SectionHeader title={t("cardCreate.quickTitle")} icon="clipboard-text-outline" />
                 <Text style={styles.body}>{t("cardCreate.quickBody")}</Text>
@@ -1302,6 +1465,7 @@ export function FlashcardsSection({
                       setFront("");
                       setBack("");
                       setOverrideTouched(false);
+                      setCreateSheet(false);
                     }}
                   />
                 ) : null}
@@ -1355,56 +1519,19 @@ export function FlashcardsSection({
                   </View>
                 </AccordionReveal>
               </Card>
-            </>
-          )}
-
-          <SectionHeader title={t("cardCreate.yourCards")} icon="cards-outline" />
-          {data.tags.length > 0 ? (
-            <>
-              <AppButton
-                label={t("cardCreate.filterByTag")}
-                icon="tag-outline"
-                variant="ghost"
-                onPress={() => setShowTagFilter((value) => !value)}
-              />
-              {showTagFilter ? (
-                <Card>
-                  <ChipRow
-                    label={t("refinement2.filterTag")}
-                    options={[
-                      { value: "", label: t("practice.filterAll") },
-                      ...data.tags.map((tag) => ({
-                        value: tag.id,
-                        label: tag.name,
-                        icon: "tag-outline" as const,
-                      })),
-                    ]}
-                    selected={tagFilter ?? ""}
-                    onSelect={(value) => {
-                      setTagFilter(value || null);
-                    }}
-                  />
-                </Card>
-              ) : null}
-            </>
+            </View>
           ) : null}
-          {data.flashcards.length === 0 ? (
-            <EmptyState
-              icon="cards-outline"
-              title={t("practice.flashcardsTitle")}
-              body={t("practice.noCards")}
-            />
-          ) : visibleCards.length === 0 ? (
-            <Notice
-              tone="warning"
-              icon="filter-off"
-              text={t("refinement2.emptyFilter.tagId")}
-              origin="static"
-            />
-          ) : null}
-        </View>
-      }
-      footer={listFooter}
-    />
+        </ScrollView>
+      </GlassSheet>
+      <GlassSheet
+        visible={settingsSheet}
+        onClose={() => setSettingsSheet(false)}
+        closeLabel={t("cardCreate.reviewSettings")}
+      >
+        <ScrollView nestedScrollEnabled>
+          <FsrsSettingsCard />
+        </ScrollView>
+      </GlassSheet>
+    </>
   );
 }
