@@ -292,6 +292,9 @@ interface PracticeModesProps {
    * the weak module and draw 5 instead of the mode's 10. */
   autoStartFixationTopicId?: string | null | undefined;
   autoStartFixationCount?: number | undefined;
+  /** Foto de questão B: banked question opening the Fixação
+   * session ("Praticar agora" right after the photo save). */
+  autoStartPinnedQuestionId?: string | null | undefined;
   /** Teia: direct 10-question concept/module session, no hub. */
   autoStartKnowledge?:
     | {
@@ -313,6 +316,7 @@ export function PracticeModes({
   autoStartFixationSubjectId = null,
   autoStartFixationTopicId = null,
   autoStartFixationCount,
+  autoStartPinnedQuestionId = null,
   autoStartKnowledge = null,
 }: PracticeModesProps) {
   const { t } = useTranslation();
@@ -504,8 +508,15 @@ export function PracticeModes({
       subjectId: autoStartFixationSubjectId,
       ...(autoStartFixationTopicId ? { topicId: autoStartFixationTopicId } : {}),
       ...(autoStartFixationCount ? { count: autoStartFixationCount } : {}),
+      ...(autoStartPinnedQuestionId ? { pinnedQuestionId: autoStartPinnedQuestionId } : {}),
     });
-  }, [autoStartFixationSubjectId, autoStartFixationTopicId, autoStartFixationCount, start]);
+  }, [
+    autoStartFixationSubjectId,
+    autoStartFixationTopicId,
+    autoStartFixationCount,
+    autoStartPinnedQuestionId,
+    start,
+  ]);
 
   const knowledgeStarted = useRef(false);
   useEffect(() => {

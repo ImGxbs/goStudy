@@ -1656,3 +1656,21 @@ export function sessionSummary(results: readonly SessionAnswerResult[]): {
   const score = total === 0 ? 0 : gradeable.reduce((sum, r) => sum + (r.score ?? 0), 0) / total;
   return { total, correct, wrong: total - correct, score };
 }
+
+/**
+ * Foto de questão B: "Praticar agora" starts the Fixação session
+ * with the just-saved photo question. Pin it first without
+ * growing the session: already drawn → moved to the front;
+ * absent → inserted at the front and the tail drops so the
+ * target count stays exact. An empty draw becomes just the
+ * pinned question (partial, honest) instead of an empty state.
+ */
+export function pinQuestionFirst<T extends { id: string }>(
+  questions: readonly T[],
+  pinned: T,
+  target: number,
+): T[] {
+  const rest = questions.filter((question) => question.id !== pinned.id);
+  const cap = Math.max(1, target);
+  return [pinned, ...rest].slice(0, cap);
+}

@@ -196,6 +196,7 @@ import {
   mergeLastSeenAt,
   noveltyRepeats,
   parseQuestionExposureRegistry,
+  pinQuestionFirst,
   questionStemExposureHash,
   recordQuestionExposures,
   trimAiShare,
@@ -961,6 +962,10 @@ export interface ModeSelection {
   predictedCorrect?: number | null;
   /** 0.3.1 past exam identity, persisted in resume selection. */
   pastExam?: PreparedSession["pastExam"];
+  /** Foto de questão B: banked question that must open the
+   * Fixação session ("Praticar agora" right after saving).
+   * Multiple-choice only; anything else draws normally. */
+  pinnedQuestionId?: string;
 }
 
 export interface PreparedSession {
@@ -2419,6 +2424,19 @@ async function prepareSessionWithinBudget(
   // expansion/top-up added. Excess AI drops to a partial/honest
   // session instead of padding beyond Gabriel's 10% cap.
   drawn = trimAiShare(dedupPool(drawn).pool, effectiveTarget);
+
+  // Foto de questão B: the just-saved photo question opens the
+  // session (explicit user tap, so it stands even past the AI
+  // share cap; composition below recounts honestly). Pinned
+  // after every fill/dedup gate, before exposure recording, so
+  // the recorded session is the exact one handed to the UI.
+  if (mode === "fixation" && selection.pinnedQuestionId) {
+    const pinned = data.practice.questions.find(
+      (question) =>
+        question.id === selection.pinnedQuestionId && question.type === "multiple_choice",
+    );
+    if (pinned) drawn = pinQuestionFirst(drawn, pinned, effectiveTarget);
+  }
 
   onProgress?.({ phase: "ready", have: drawn.length, target });
 

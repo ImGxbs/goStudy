@@ -267,3 +267,11 @@ export function photoSaveKind(draft: {
 }): "multiple_choice" | "essay" {
   return draft.options.length >= 2 && draft.correctIndex !== null ? "multiple_choice" : "essay";
 }
+
+/**
+ * Foto de questão B: provenance marker (sourceName) stamped on
+ * every question the photo flow saves, so its history/hub count
+ * can tell photo questions apart from other AI questions.
+ * Questions saved before B carry no marker and stay uncounted.
+ */
+export const PHOTO_SOURCE_NAME = "Foto de questão";

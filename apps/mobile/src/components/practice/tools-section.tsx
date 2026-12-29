@@ -64,6 +64,10 @@ import {
 
 export interface ToolsSectionProps {
   stats: LearningStats;
+  /** Foto de questão B: real count of photo questions in the
+   * bank (marker-stamped only); undefined/0 keeps the function
+   * line, never a praised zero. */
+  photoCount?: number;
   /** Open a practice section; extra carries the direct-action payload. */
   onOpen: (section: string, extra?: Record<string, string | undefined>) => void;
   /** Reforço automático generator (/ai). */
@@ -300,7 +304,9 @@ export function ToolsSection(props: ToolsSectionProps) {
       case "discover":
         return t("discovery.questionsSubtitle");
       case "photo":
-        return t("aiTools.photoSubtitle");
+        return props.photoCount && props.photoCount > 0
+          ? t("photoUi.hubCount", { count: props.photoCount })
+          : t("aiTools.photoSubtitle");
       case "material":
         return t("slice9.toolsMaterialSub");
       case "mindmap":

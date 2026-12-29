@@ -19,6 +19,7 @@ import {
   mergeLastSeenAt,
   noveltyRepeats,
   parseQuestionExposureRegistry,
+  pinQuestionFirst,
   questionStemExposureHash,
   recordQuestionExposures,
   trimAiShare,
@@ -1262,5 +1263,33 @@ describe("unseen-first draws in every mode (repetition fix, part A)", () => {
       lastSeenAtById: new Map([["seen-official", 1000]]),
     });
     expect(drawn.map((item) => item.id)).toEqual(["seen-official"]);
+  });
+});
+
+describe("pinQuestionFirst (Foto B · Praticar agora)", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }];
+
+  it("moves an already-drawn question to the front, count exact", () => {
+    expect(pinQuestionFirst(items, { id: "c" }, 5).map((item) => item.id)).toEqual([
+      "c",
+      "a",
+      "b",
+      "d",
+      "e",
+    ]);
+  });
+
+  it("inserts an absent question first and drops the tail", () => {
+    expect(pinQuestionFirst(items, { id: "foto" }, 5).map((item) => item.id)).toEqual([
+      "foto",
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+  });
+
+  it("empty draw becomes just the pinned question", () => {
+    expect(pinQuestionFirst([], { id: "foto" }, 5).map((item) => item.id)).toEqual(["foto"]);
   });
 });

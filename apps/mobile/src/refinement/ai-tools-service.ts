@@ -50,7 +50,7 @@ import {
 } from "../services/ai-service";
 import { createNote, loadStudyData } from "../services/content-service";
 import { NETWORK_BUDGETS } from "../services/network-deadline";
-import { createQuestion, loadPracticeData } from "../services/learning-service";
+import { createQuestion, loadPracticeData, updateQuestion } from "../services/learning-service";
 import {
   assertProfileTokenCurrent,
   captureProfileToken,
@@ -63,6 +63,7 @@ import {
   hintContextFor,
   isHintSafe,
   parseAiCache,
+  PHOTO_SOURCE_NAME,
   photoSaveKind,
   summaryCacheKey,
   tutorCacheKey,
@@ -603,52 +604,108 @@ export async function solvePhotoWithAi(
   return { ...outcome, fromCache: false };
 }
 
+export interface PhotoSaveOptions {
+  /** "Ler de novo" (Foto B): replace this banked question in
+   * place — same id, attempts/bookmark/note preserved — instead
+   * of stacking a duplicate copy. */
+  replaceQuestionId?: string | null;
+  /** Ajustar correction: destination subject/topic names win
+   * over the AI guess when the student fixed them. */
+  subjectNameOverride?: string | null;
+  topicNameOverride?: string | null;
+}
+
 /**
- * Save a photo solution to the question bank (user tap). Multiple
- * choice only with trustworthy options+index; otherwise an
- * essay-type question whose gabarito is the step-by-step solution.
- * Solving it wrong later puts it in the error notebook naturally.
+ * Save a photo solution to the question bank (automatic on pick,
+ * Foto B: the destination is the protagonist). Multiple choice
+ * only with trustworthy options+index; otherwise an essay-type
+ * question whose gabarito is the step-by-step solution. Solving
+ * it wrong later puts it in the error notebook naturally. The
+ * PHOTO_SOURCE_NAME marker separates photo questions from other
+ * AI questions in history/counts; the image itself is never
+ * stored here.
  */
 export async function savePhotoSolutionToBank(
   draft: PhotoSolutionDraft,
   provenance: { providerId: string; model: string },
   fallbackSubjectName: string,
+  options: PhotoSaveOptions = {},
 ): Promise<Question> {
   const token = captureProfileToken();
-  const subjectName = draft.subjectGuess?.trim() || fallbackSubjectName;
+  const subjectName =
+    options.subjectNameOverride?.trim() || draft.subjectGuess?.trim() || fallbackSubjectName;
+  const topicName =
+    options.topicNameOverride !== undefined ? options.topicNameOverride : draft.topicGuess;
   const { subjectId, topicId } = await resolveSaveTarget({
     subjectId: null,
     subjectName,
     topicId: null,
-    topicName: draft.topicGuess,
+    topicName,
   });
   const explanation = [...draft.steps, draft.finalAnswer].join("\n");
   assertProfileTokenCurrent(token);
-  if (photoSaveKind(draft) === "multiple_choice") {
-    return createQuestion({
-      subjectId,
-      topicId,
-      type: "multiple_choice",
-      prompt: draft.extractedText,
-      explanation,
-      difficulty: "medium",
-      payload: { options: draft.options, correctIndex: draft.correctIndex ?? 0 },
-      source: "ai",
-      aiProvider: provenance.providerId,
-      aiModel: provenance.model,
-    });
+  const input =
+    photoSaveKind(draft) === "multiple_choice"
+      ? {
+          subjectId,
+          topicId,
+          type: "multiple_choice" as const,
+          prompt: draft.extractedText,
+          explanation,
+          difficulty: "medium" as const,
+          payload: { options: draft.options, correctIndex: draft.correctIndex ?? 0 },
+        }
+      : {
+          subjectId,
+          topicId,
+          type: "essay" as const,
+          prompt: draft.extractedText,
+          explanation,
+          difficulty: "medium" as const,
+          payload: { expectedAnswer: explanation, rubric: null },
+        };
+  if (options.replaceQuestionId) {
+    // In place: provenance (AI + photo marker) is carried over
+    // untouched by updateQuestion, so a re-read never duplicates
+    // and never loses the attempt history.
+    return updateQuestion(options.replaceQuestionId, input);
   }
   return createQuestion({
-    subjectId,
-    topicId,
-    type: "essay",
-    prompt: draft.extractedText,
-    explanation,
-    difficulty: "medium",
-    payload: { expectedAnswer: explanation, rubric: null },
+    ...input,
     source: "ai",
     aiProvider: provenance.providerId,
     aiModel: provenance.model,
+    provenanceTier: "ai",
+    sourceName: PHOTO_SOURCE_NAME,
+  });
+}
+
+/**
+ * Ajustar correction (Foto B): move a saved photo question to
+ * the subject/topic the student picked. Content, gabarito and
+ * provenance stay exactly as read; only the destination changes.
+ */
+export async function movePhotoQuestionToSubject(
+  question: Question,
+  subjectName: string,
+  topicName: string | null,
+): Promise<Question> {
+  const token = captureProfileToken();
+  const { subjectId, topicId } = await resolveSaveTarget({
+    subjectId: null,
+    subjectName,
+    topicId: null,
+    topicName,
+  });
+  assertProfileTokenCurrent(token);
+  return updateQuestion(question.id, {
+    subjectId,
+    topicId,
+    type: question.type,
+    prompt: question.prompt,
+    explanation: question.explanation ?? "",
+    difficulty: question.difficulty,
+    payload: question.payload,
   });
 }
 

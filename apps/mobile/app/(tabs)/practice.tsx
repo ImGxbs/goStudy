@@ -28,6 +28,7 @@ import { ErrorNotebookSection } from "../../src/components/refinement/error-note
 import { EnemMockSection } from "../../src/components/refinement/enem-mock";
 import { EssaySection } from "../../src/components/refinement/essay-section";
 import { PhotoSection } from "../../src/components/refinement/photo-section";
+import { photoBankHistory } from "../../src/components/refinement/photo-logic";
 import { RetentionSessionSection } from "../../src/components/retention/retention-cards";
 import { CalendarSection, LeiSecaSection } from "../../src/components/content/slice6-cards";
 import {
@@ -148,6 +149,8 @@ export default function PracticeScreen() {
     questionId?: string;
     /** Etiquetas A+: bank pre-filtered to this tag. */
     tagId?: string;
+    /** Foto de questão B: bank pre-filtered to this provenance tier. */
+    provenanceTier?: string;
     /** Buscar C+: flashcard to open directly. */
     cardId?: string;
     keyword?: string;
@@ -175,6 +178,12 @@ export default function PracticeScreen() {
       router.setParams({ tagId: undefined });
     }
   }, [section, moduleParams.tagId, router]);
+  // Foto B: provenanceTier is one-shot too, same reason as tagId.
+  useEffect(() => {
+    if (section === "bank" && moduleParams.provenanceTier) {
+      router.setParams({ provenanceTier: undefined });
+    }
+  }, [section, moduleParams.provenanceTier, router]);
   // M8-lite: cached snapshot first (per profile), versioned loads —
   // only the latest refresh for the current profile may land.
   const [data, setData] = useState<PracticeData | null>(() =>
@@ -358,6 +367,7 @@ export default function PracticeScreen() {
             {section === "tools" ? (
               <ToolsSection
                 stats={stats}
+                photoCount={photoBankHistory(data.questions).length}
                 onOpen={(next, extra) => open(next as (typeof PRACTICE_SECTIONS)[number], extra)}
                 onOpenReforco={() => router.push("/ai")}
               />
@@ -392,6 +402,7 @@ export default function PracticeScreen() {
                     ? Math.min(60, Math.max(1, Number(moduleParams.count)))
                     : undefined
                 }
+                autoStartPinnedQuestionId={moduleParams.questionId ?? null}
               />
             ) : null}
             {section === "knowledge" ? (
@@ -449,7 +460,14 @@ export default function PracticeScreen() {
                 autoResume={moduleParams.resume === RESUME_PARAM}
               />
             ) : null}
-            {section === "photo" ? <PhotoSection /> : null}
+            {section === "photo" ? (
+              <PhotoSection
+                subjects={data.subjects}
+                topics={data.topics}
+                questions={data.questions}
+                onChanged={onChanged}
+              />
+            ) : null}
             {section === "resume" ? (
               <PracticeModes
                 data={data}
@@ -483,6 +501,14 @@ export default function PracticeScreen() {
                 initialTopicId={moduleParams.moduleTopicId ?? null}
                 initialQuestionId={moduleParams.questionId ?? null}
                 initialTagId={moduleParams.tagId ?? null}
+                initialProvenanceTier={
+                  moduleParams.provenanceTier === "ai" ||
+                  moduleParams.provenanceTier === "official" ||
+                  moduleParams.provenanceTier === "unofficial" ||
+                  moduleParams.provenanceTier === "own"
+                    ? moduleParams.provenanceTier
+                    : null
+                }
               />
             ) : null}
             {section === "exams" ? (

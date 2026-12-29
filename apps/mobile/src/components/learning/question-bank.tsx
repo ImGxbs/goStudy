@@ -140,6 +140,9 @@ interface QuestionBankProps {
   initialQuestionId?: string | null;
   /** Etiquetas A+ deep-link: pre-filter to one tag. */
   initialTagId?: string | null;
+  /** Foto de questão B deep-link: pre-filter to one provenance
+   * tier ("Já no banco" lands on the AI questions). */
+  initialProvenanceTier?: BankFilters["provenanceTier"];
 }
 
 const ANY_STATE: BankFilters["state"] = "any";
@@ -177,6 +180,7 @@ export function QuestionBank({
   initialTopicId = null,
   initialQuestionId = null,
   initialTagId = null,
+  initialProvenanceTier = null,
 }: QuestionBankProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -312,6 +316,11 @@ export function QuestionBank({
     if (initialTagId) patchFilters({ tagId: initialTagId });
     // Deep-link prop only; preserved filters otherwise win.
   }, [initialTagId]);
+
+  useEffect(() => {
+    if (initialProvenanceTier) patchFilters({ provenanceTier: initialProvenanceTier });
+    // Deep-link prop only; preserved filters otherwise win.
+  }, [initialProvenanceTier]);
 
   // Resolver/editar opens the panel above the bank home; bring it
   // into view instead of leaving the student at the tapped row.
@@ -705,9 +714,12 @@ export function QuestionBank({
     return (
       <Card>
         {/* Keyed by id: a recycled cell must never carry another
-            question's image state (RichText) into this row. */}
+            question's image state (RichText) into this row. The
+            prefix matters: AccordionReveal below is a sibling and
+            keys must be unique among siblings (duplicate-key
+            warning, 2026-12-29). */}
         <RichText
-          key={question.id}
+          key={`prompt-${question.id}`}
           text={richTextPlain(question.prompt) || question.prompt}
           style={styles.alternative}
           numberOfLines={3}
@@ -759,14 +771,14 @@ export function QuestionBank({
         {/* Keyed by question: a recycled FlashList cell must
             never carry another row's reveal state. */}
         <AccordionReveal
-          key={question.id}
+          key={`reveal-${question.id}`}
           expanded={expanded}
           animate={animatedQuestionId === question.id}
           spacing={theme.spacing.sm}
         >
           <View style={styles.actions}>
             <QuestionAnnotationBar
-              key={question.id}
+              key={`annotations-${question.id}`}
               question={question}
               noteVisible={revealedNotes.has(question.id)}
               tags={data.tags}
