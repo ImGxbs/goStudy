@@ -20,7 +20,7 @@ import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
-import { phaseDurationMs, timerRemainingMs } from "@study-platform/core";
+import { phaseDurationMs, timerElapsedMs, timerRemainingMs } from "@study-platform/core";
 import { formatPercent } from "@study-platform/i18n";
 
 import {
@@ -40,7 +40,6 @@ import {
 } from "../../refinement/refinement2c-service";
 import { formatClock } from "../../services/planning-logic";
 import {
-  configureIdleTimer,
   finishCurrentTimer,
   loadTimerStateOnly,
   pauseCurrentTimer,
@@ -397,32 +396,6 @@ export function DailyGoalCard({
 /* R2.4 Total focus mode                                               */
 /* ------------------------------------------------------------------ */
 
-export function FocusEntryCard() {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const typography = useTypography();
-  const setFocusMode = useUiStore((state) => state.setFocusMode);
-  const styles = StyleSheet.create({
-    body: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-    },
-  });
-  return (
-    <Card>
-      <SectionHeader title={t("refinement2c.focusTitle")} icon="eye-off-outline" />
-      <Text style={styles.body}>{t("refinement2c.focusBody")}</Text>
-      <AppButton
-        label={t("refinement2c.focusStart")}
-        icon="eye-off-outline"
-        variant="cta"
-        onPress={() => setFocusMode(true)}
-      />
-    </Card>
-  );
-}
-
 /**
  * Distraction-free overlay: island/badges hidden by the tab layout,
  * Pomodoro-linked through the shared timer service (focus phases
@@ -470,7 +443,9 @@ export function FocusOverlay() {
   const [snapshot, setSnapshot] = useState<{
     phase: string;
     status: string;
+    mode: string;
     remainingMs: number | null;
+    elapsedMs: number;
     phaseMs: number;
   } | null>(null);
   const holdStartedRef = useRef<number | null>(null);
@@ -482,7 +457,9 @@ export function FocusOverlay() {
     setSnapshot({
       phase: timer.phase,
       status: timer.status,
+      mode: timer.mode,
       remainingMs: timerRemainingMs(timer, Date.now()),
+      elapsedMs: timerElapsedMs(timer, Date.now()),
       phaseMs: phaseDurationMs(timer),
     });
   };
@@ -490,10 +467,10 @@ export function FocusOverlay() {
   useEffect(() => {
     let alive = true;
     void (async () => {
-      // One tap in: configure Pomodoro (if idle) and start it.
-      await configureIdleTimer({ mode: "pomodoro", subjectId: null, topicId: null }).catch(
-        () => undefined,
-      );
+      // One tap in: start exactly what is prepared. Timer C+:
+      // never reconfigure the idle timer here — the old
+      // subjectId/topicId null wipe erased the subject/topic (and
+      // one-off duration) Metas/Agenda had just prepared.
       await startOrResumeTimer().catch(() => undefined);
       if (alive) await refresh();
     })();
@@ -612,13 +589,16 @@ export function FocusOverlay() {
         phaseDurationMs: snapshot.phaseMs,
       })
     : null;
-  const phaseLabel = t(
-    focus?.phase === "break"
-      ? "refinement2c.focusPhaseBreak"
-      : focus?.phase === "longBreak"
-        ? "refinement2c.focusPhaseLongBreak"
-        : "refinement2c.focusPhaseFocus",
-  );
+  const phaseLabel =
+    snapshot?.mode === "free"
+      ? t("planning.modeFree")
+      : t(
+          focus?.phase === "break"
+            ? "refinement2c.focusPhaseBreak"
+            : focus?.phase === "longBreak"
+              ? "refinement2c.focusPhaseLongBreak"
+              : "refinement2c.focusPhaseFocus",
+        );
   const styles = StyleSheet.create({
     root: {
       position: "absolute",
@@ -737,17 +717,19 @@ export function FocusOverlay() {
               adjustsFontSizeToFit
               minimumFontScale={0.6}
               maxFontSizeMultiplier={1.2}
-              accessibilityLabel={
-                focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
-                  ? t("refinement2c.focusRemaining", {
-                      time: formatClock(focus.remainingSeconds * 1000),
-                    })
-                  : phaseLabel
-              }
+              accessibilityLabel={t("refinement2c.focusRemaining", {
+                time: formatClock(
+                  focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
+                    ? focus.remainingSeconds * 1000
+                    : (snapshot?.elapsedMs ?? 0),
+                ),
+              })}
             >
-              {focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
-                ? formatClock(focus.remainingSeconds * 1000)
-                : "--:--"}
+              {formatClock(
+                focus?.remainingSeconds !== null && focus?.remainingSeconds !== undefined
+                  ? focus.remainingSeconds * 1000
+                  : (snapshot?.elapsedMs ?? 0),
+              )}
             </Text>
             {/* Sessão viva focus Now Bar: timer + phase progress +
                 pause below, same pill language as the island. E3:

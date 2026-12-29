@@ -28,7 +28,6 @@ import {
   pauseTimer,
   plannedVsStudied,
   PREFERENCE_KEYS,
-  resetTimer,
   sessionTotals,
   startTimer,
   TimerStateSchema,
@@ -509,13 +508,31 @@ export async function pauseCurrentTimer(): Promise<TimerState> {
 export async function resetCurrentTimer(): Promise<TimerState> {
   const ctx = await context();
   const current = await readTimerState(ctx);
-  return persistTimer(ctx, resetTimer(current));
+  // Timer C+: the next idle carries the saved config, so times
+  // adjusted while running really apply to the next focus (and a
+  // consumed one-off meta snapshot does not linger). Subject,
+  // topic and mode are preserved; the engine is untouched.
+  const idle = idleTimer(
+    current.mode,
+    await loadPomodoroConfig(ctx),
+    current.subjectId,
+    current.topicId,
+  );
+  return persistTimer(ctx, idle);
 }
 
 export async function finishCurrentTimer(): Promise<TimerActionResult> {
   const ctx = await context();
   const advanced = await advanceAndPersistTimer(ctx);
-  const { state, session } = finishTimer(advanced, Date.now());
+  const { state: finished, session } = finishTimer(advanced, Date.now());
+  // Same next-idle rule as reset: saved config, preserved
+  // mode/subject/topic (see resetCurrentTimer).
+  const state = idleTimer(
+    finished.mode,
+    await loadPomodoroConfig(ctx),
+    finished.subjectId,
+    finished.topicId,
+  );
   await ctx.driver.transaction(async (tx) => {
     if (session) {
       await new StudySessionRepository(tx).upsert({

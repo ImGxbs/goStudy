@@ -17,8 +17,11 @@
  * by-subject). Tarefas/Agenda C+ (2026-12-29): both entries open
  * the same day surface (TasksDay — timeline or numbered queue);
  * creating/editing lives in a quick GlassSheet drawer (title +
- * presets, rest in "Mais opções"). Timer/notification logic
- * unchanged.
+ * presets, rest in "Mais opções"). Timer C+ (2026-12-29): fused
+ * day+clock hero, "Seu dia" 3 lines, presets select / fixed bar
+ * starts, adjust-times drawer, total focus as an internal tile
+ * preserving the prepared subject/topic. Timer engine, session
+ * recording and notification semantics unchanged.
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -47,7 +50,6 @@ import {
   formatClock,
   isoToLocalInputs,
   localInputToIso,
-  parsePomodoroConfig,
   parsePositiveInt,
   reminderAtFor,
   reminderOffsetFor,
@@ -85,11 +87,9 @@ import {
   type PerformanceDestination,
 } from "../performance/performance-section";
 import { ProgressAcHub } from "../performance/progress-ac-hub";
-import { FocusEntryCard } from "../refinement/slice-c-cards";
 import { BackupReminderCard } from "../refinement/slice-d-cards";
 import { ExamGoalSection } from "../refinement/exam-goal";
 import { useUiStore } from "../../store/ui-store";
-import { GlassIconTile } from "../gradient-surface";
 import { useTheme, useTypography } from "../../theme-context";
 import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
@@ -101,16 +101,15 @@ import { NextModuleSuggestion } from "../catalog/suggestion-card";
 import { CardRow, useSectionParam } from "../hub";
 import { HubSkeleton } from "../skeleton";
 import { ContentArrival, ContentArrivalStack, useContentArrivalSignal } from "../content-arrival";
-import { TABULAR_NUMBERS } from "../ui-rhythm";
 import { Icon, type IconName } from "../icon";
 import { useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
-import { FeedbackPulse } from "../../motion";
 import { ProgressBar } from "../progress-bar";
 import { GlassSheet } from "../glass-sheet";
 import { Screen } from "../screen";
 import { TasksDay } from "./tasks-day";
 import { GoalsSection } from "./goals-section";
+import { TimerSection } from "./timer-section";
 import type { GoalInputLike } from "./goals-logic";
 import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
@@ -208,7 +207,6 @@ export function PlanningScreen() {
   const arrival = useContentArrivalSignal(!loaded);
   const [loadFailed, setLoadFailed] = useState(false);
   const runningRef = useRef(false);
-  const cfgSeededFor = useRef<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -250,10 +248,7 @@ export function PlanningScreen() {
   const [sessionStart, setSessionStart] = useState("");
   const [sessionMinutes, setSessionMinutes] = useState("");
   const [sessionNotes, setSessionNotes] = useState("");
-  const [cfgFocus, setCfgFocus] = useState("");
-  const [cfgBreak, setCfgBreak] = useState("");
-  const [cfgLongBreak, setCfgLongBreak] = useState("");
-  const [cfgCycles, setCfgCycles] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
     void loadPerformanceData()
@@ -274,17 +269,6 @@ export function PlanningScreen() {
     setLoaded(true);
     if (result) {
       setAnchorKey((current) => current ?? localDateKey(new Date(), result.timeZone));
-      // Seed the Pomodoro config form once per profile (and after a
-      // save resets the seed): the old `v || stored` seeding kept the
-      // previous profile's values after a profile switch and
-      // refilled fields the user had just cleared.
-      if (cfgSeededFor.current !== result.profileId) {
-        cfgSeededFor.current = result.profileId;
-        setCfgFocus(String(result.pomodoroConfig.focusMinutes));
-        setCfgBreak(String(result.pomodoroConfig.breakMinutes));
-        setCfgLongBreak(String(result.pomodoroConfig.longBreakMinutes));
-        setCfgCycles(String(result.pomodoroConfig.cyclesBeforeLongBreak));
-      }
     }
     return result;
   }, []);
@@ -356,6 +340,7 @@ export function PlanningScreen() {
   const run = async (action: () => Promise<string | null>) => {
     if (runningRef.current) return;
     runningRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       const resultMessage = await action();
@@ -365,6 +350,7 @@ export function PlanningScreen() {
       setError(t("planning.error"));
     } finally {
       runningRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -430,14 +416,6 @@ export function PlanningScreen() {
     timer.mode === "pomodoro"
       ? (timerRemainingMs(timer, nowMs) ?? 0)
       : timerElapsedMs(timer, nowMs);
-  const phaseLabel =
-    timer.mode === "free"
-      ? t("planning.modeFree")
-      : timer.phase === "focus"
-        ? t("planning.phaseFocus")
-        : timer.phase === "break"
-          ? t("planning.phaseBreak")
-          : t("planning.phaseLongBreak");
   const statusLabel =
     timer.status === "running"
       ? t("planning.timerRunning")
@@ -658,33 +636,6 @@ export function PlanningScreen() {
       fontSize: typography.heading,
       fontWeight: "700",
     },
-    heroBody: {
-      color: theme.areas.planning.onContainerMuted,
-      fontSize: typography.label,
-      lineHeight: typography.label * typography.lineHeightMultiplier,
-    },
-    // Clock is the one hero numeral, but display*1.5 at OS font
-    // scale 1.3 (multiplied on top of the in-app scale) wrapped
-    // "1:00:00" mid-string; cap growth and fit on one line below.
-    clock: {
-      color: theme.areas.planning.onContainer,
-      fontSize: typography.display * 1.25,
-      lineHeight: typography.display * 1.25 * 1.1,
-      fontWeight: "700",
-      textAlign: "center",
-      alignSelf: "stretch",
-      ...TABULAR_NUMBERS,
-    },
-    clockMeta: { alignItems: "center", gap: theme.spacing.sm },
-    dots: { flexDirection: "row", gap: theme.spacing.sm, alignItems: "center" },
-    dot: {
-      width: 14,
-      height: 14,
-      borderRadius: theme.shape.full,
-      borderWidth: 2,
-      borderColor: theme.areas.planning.accent,
-    },
-    dotDone: { backgroundColor: theme.areas.planning.accent },
     empty: { alignItems: "flex-start", gap: theme.spacing.sm, paddingVertical: theme.spacing.sm },
     emptyTitle: { color: theme.colors.onSurface, fontSize: typography.body, fontWeight: "700" },
     dayLabel: { color: theme.colors.primary, fontSize: typography.label, fontWeight: "700" },
@@ -881,22 +832,10 @@ export function PlanningScreen() {
     open("timer");
   };
 
-  const clockLabel = `${phaseLabel}: ${formatClock(clockMs)}`;
-  const phasePulseKey = [timer.phase, timer.cycle, timer.status].join("-");
   const pendingTasks = data.tasks.filter((task) => task.status !== "done").length;
   const timerMeta = `${statusLabel} · ${formatClock(clockMs)}`;
   const tasksMeta = t("planning.pendingCount", { count: pendingTasks });
   const goalsMeta = t("planning.goalsCount", { count: data.goals.length });
-  // From the timer's own config snapshot, so a Metas A+ one-off
-  // focus length ("Estudar 12 min") shows its real total.
-  const phaseTotalMinutes =
-    timer.phase === "focus"
-      ? timer.config.focusMinutes
-      : timer.phase === "break"
-        ? timer.config.breakMinutes
-        : timer.config.longBreakMinutes;
-  const cycleDots = Math.max(1, timer.config.cyclesBeforeLongBreak);
-
   // Quick drawer: title + presets first, every other field in
   // "Mais opções" (editing opens it expanded). Same fields and
   // submit path as the old always-open form.
@@ -1339,13 +1278,13 @@ export function PlanningScreen() {
       backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
     >
       <View style={section === null ? styles.sectionStack : styles.sections}>
-        {message ? (
+        {message && section !== "timer" ? (
           <View style={ui.notice}>
             <Icon name="check-circle-outline" size={22} color={theme.colors.success} />
             <Text style={[styles.success, ui.noticeText]}>{message}</Text>
           </View>
         ) : null}
-        {error ? (
+        {error && section !== "timer" ? (
           <View style={ui.notice}>
             <Icon name="alert-circle-outline" size={22} color={theme.colors.error} />
             <Text style={[styles.error, ui.noticeText]} accessibilityLiveRegion="polite">
@@ -1473,257 +1412,123 @@ export function PlanningScreen() {
         ) : (
           <ContentArrivalStack signal={arrival} gap={theme.spacing.md}>
             {section === "timer" ? (
-              <>
-                <FocusEntryCard />
-                <Card backgroundColor={theme.areas.planning.container}>
-                  <GlassIconTile area={theme.areas.planning} icon="timer-outline" />
-                  <Text style={ui.heroTitle} accessibilityRole="header">
-                    {t("planning.timerTitle")}
-                  </Text>
-                  <Text style={ui.heroBody}>{t("planning.timerBody")}</Text>
-                  <Segmented
-                    accessibilityLabel={t("planning.timerTitle")}
-                    options={[
-                      {
-                        value: "pomodoro",
-                        label: t("planning.modePomodoro"),
-                        icon: "timer-outline",
-                      },
-                      { value: "free", label: t("planning.modeFree"), icon: "play-circle-outline" },
-                    ]}
-                    value={timer.mode}
-                    onChange={(value) => {
-                      if (timer.status !== "idle") return;
-                      void run(async () => {
+              <TimerSection
+                timer={timer}
+                savedConfig={data.pomodoroConfig}
+                subjects={data.subjects}
+                topics={data.topics}
+                sessions={data.sessions}
+                goals={data.goals}
+                goalProgress={data.goalProgress}
+                todayMinutes={data.todayMinutes}
+                weekMinutes={data.weekMinutes}
+                timeZone={tz}
+                nowMs={nowMs}
+                permission={permission}
+                busy={busy}
+                feedback={{ message, error }}
+                onSelectPreset={(minutes) => {
+                  // Presets only select; the fixed bar starts.
+                  // A minute preset is the saved rhythm from now
+                  // on; Livre only switches the idle mode.
+                  void run(async () => {
+                    if (minutes === null) {
+                      await configureIdleTimer({
+                        mode: "free",
+                        subjectId: timer.subjectId,
+                        topicId: timer.topicId,
+                      });
+                    } else {
+                      await savePomodoroConfig({
+                        ...data.pomodoroConfig,
+                        focusMinutes: minutes,
+                      });
+                      if (timer.mode !== "pomodoro") {
                         await configureIdleTimer({
-                          mode: value as "free" | "pomodoro",
+                          mode: "pomodoro",
                           subjectId: timer.subjectId,
                           topicId: timer.topicId,
                         });
-                        return null;
+                      }
+                    }
+                    return null;
+                  });
+                }}
+                onConfigureSubject={(subjectId, topicId) => {
+                  void run(async () => {
+                    await configureIdleTimer({
+                      mode: timer.mode,
+                      subjectId,
+                      topicId,
+                      // Changing subject never wipes a focus
+                      // Metas/Agenda prepared (one-off snapshot).
+                      ...(timer.config.focusMinutes !== data.pomodoroConfig.focusMinutes
+                        ? { focusMinutes: timer.config.focusMinutes }
+                        : {}),
+                    });
+                    return null;
+                  });
+                }}
+                onStart={() =>
+                  void run(async () => {
+                    await startOrResumeTimer();
+                    setNowMs(Date.now());
+                    return null;
+                  })
+                }
+                onPause={() =>
+                  void run(async () => {
+                    await pauseCurrentTimer();
+                    return null;
+                  })
+                }
+                onResume={() =>
+                  void run(async () => {
+                    await startOrResumeTimer();
+                    setNowMs(Date.now());
+                    return null;
+                  })
+                }
+                onFinish={() =>
+                  void run(async () => {
+                    const result = await finishCurrentTimer();
+                    return result.recordedMinutes !== null
+                      ? t("planning.sessionRecorded", { minutes: result.recordedMinutes })
+                      : t("timerUi.nothingRecorded");
+                  })
+                }
+                onReset={() =>
+                  void run(async () => {
+                    await resetCurrentTimer();
+                    return t("timerUi.restarted");
+                  })
+                }
+                onSaveConfig={(config, mode) => {
+                  void run(async () => {
+                    await savePomodoroConfig(config);
+                    if (timer.status === "idle" && mode !== timer.mode) {
+                      await configureIdleTimer({
+                        mode,
+                        subjectId: timer.subjectId,
+                        topicId: timer.topicId,
                       });
-                    }}
-                  />
-                  <Picker
-                    label={t("planning.subject")}
-                    options={subjectOptions}
-                    selected={timer.subjectId ?? NONE}
-                    onSelect={(value) => {
-                      if (timer.status !== "idle") return;
-                      void run(async () => {
-                        await configureIdleTimer({
-                          mode: timer.mode,
-                          subjectId: value === NONE ? null : value,
-                          topicId: null,
-                        });
-                        return null;
-                      });
-                    }}
-                  />
-                  <FeedbackPulse signal="pop" signalKey={phasePulseKey} haptic={false}>
-                    <View style={ui.clockMeta}>
-                      <View style={ui.chips}>
-                        <Chip
-                          icon={timer.phase === "focus" ? "target" : "coffee-outline"}
-                          tone="primary"
-                          label={phaseLabel}
-                        />
-                        <Chip
-                          icon={
-                            timer.status === "running"
-                              ? "play"
-                              : timer.status === "paused"
-                                ? "pause"
-                                : "timer-sand-empty"
-                          }
-                          tone={timer.status === "running" ? "success" : "neutral"}
-                          label={statusLabel}
-                        />
-                      </View>
-                      <Text
-                        style={ui.clock}
-                        accessibilityLabel={clockLabel}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.6}
-                        maxFontSizeMultiplier={1.2}
-                      >
-                        {formatClock(clockMs)}
-                      </Text>
-                      {timer.mode === "pomodoro" ? (
-                        <>
-                          <ProgressBar
-                            value={
-                              phaseTotalMinutes > 0 ? clockMs / (phaseTotalMinutes * 60000) : 0
-                            }
-                            accessibilityLabel={clockLabel}
-                            color={theme.areas.planning.accent}
-                          />
-                          <View
-                            style={ui.dots}
-                            accessibilityLabel={t("planning.cycle", {
-                              cycle: timer.cycle,
-                              done: timer.completedFocusCycles,
-                            })}
-                          >
-                            {Array.from({ length: cycleDots }, (_, index) => (
-                              <View
-                                key={index}
-                                style={[
-                                  ui.dot,
-                                  index < Math.min(timer.completedFocusCycles, cycleDots)
-                                    ? ui.dotDone
-                                    : null,
-                                ]}
-                              />
-                            ))}
-                          </View>
-                          <Text style={ui.heroBody}>
-                            {t("planning.cycle", {
-                              cycle: timer.cycle,
-                              done: timer.completedFocusCycles,
-                            })}
-                          </Text>
-                        </>
-                      ) : null}
-                    </View>
-                  </FeedbackPulse>
-                  <View style={styles.rowActions}>
-                    {timer.status === "idle" ? (
-                      <AppButton
-                        label={t("planning.start")}
-                        icon="play"
-                        variant="primary"
-                        onPress={() =>
-                          void run(async () => {
-                            await startOrResumeTimer();
-                            setNowMs(Date.now());
-                            return null;
-                          })
-                        }
-                      />
-                    ) : null}
-                    {timer.status === "running" ? (
-                      <AppButton
-                        compact
-                        label={t("planning.pause")}
-                        icon="pause"
-                        variant="primary"
-                        onPress={() =>
-                          void run(async () => {
-                            await pauseCurrentTimer();
-                            return null;
-                          })
-                        }
-                      />
-                    ) : null}
-                    {timer.status === "paused" ? (
-                      <AppButton
-                        compact
-                        label={t("planning.resume")}
-                        icon="play"
-                        variant="primary"
-                        onPress={() =>
-                          void run(async () => {
-                            await startOrResumeTimer();
-                            setNowMs(Date.now());
-                            return null;
-                          })
-                        }
-                      />
-                    ) : null}
-                    {timer.status !== "idle" ? (
-                      <AppButton
-                        compact
-                        label={t("planning.finish")}
-                        icon="check"
-                        variant="tonal"
-                        onPress={() =>
-                          void run(async () => {
-                            const result = await finishCurrentTimer();
-                            return result.recordedMinutes !== null
-                              ? t("planning.sessionRecorded", { minutes: result.recordedMinutes })
-                              : null;
-                          })
-                        }
-                      />
-                    ) : null}
-                    {timer.status !== "idle" ? (
-                      <AppButton
-                        compact
-                        label={t("planning.reset")}
-                        icon="restart"
-                        variant="secondary"
-                        onPress={() =>
-                          void run(async () => {
-                            await resetCurrentTimer();
-                            return null;
-                          })
-                        }
-                      />
-                    ) : null}
-                  </View>
-                  {timer.mode === "pomodoro" ? (
-                    <View style={styles.actions}>
-                      <View style={ui.divider} />
-                      <TextField
-                        label={t("planning.focusMinutes")}
-                        icon="target"
-                        value={cfgFocus}
-                        onChangeText={setCfgFocus}
-                        placeholder={t("planning.focusMinutes")}
-                        keyboardType={NUMERIC}
-                      />
-                      <TextField
-                        label={t("planning.breakMinutes")}
-                        icon="coffee-outline"
-                        value={cfgBreak}
-                        onChangeText={setCfgBreak}
-                        placeholder={t("planning.breakMinutes")}
-                        keyboardType={NUMERIC}
-                      />
-                      <TextField
-                        label={t("planning.longBreakMinutes")}
-                        icon="sofa-outline"
-                        value={cfgLongBreak}
-                        onChangeText={setCfgLongBreak}
-                        placeholder={t("planning.longBreakMinutes")}
-                        keyboardType={NUMERIC}
-                      />
-                      <TextField
-                        label={t("planning.cycles")}
-                        icon="repeat"
-                        value={cfgCycles}
-                        onChangeText={setCfgCycles}
-                        placeholder={t("planning.cycles")}
-                        keyboardType={NUMERIC}
-                      />
-                      <AppButton
-                        label={t("planning.saveConfig")}
-                        icon="content-save-outline"
-                        variant="tonal"
-                        onPress={() =>
-                          void run(async () => {
-                            const config = parsePomodoroConfig({
-                              focus: cfgFocus,
-                              breakMinutes: cfgBreak,
-                              longBreak: cfgLongBreak,
-                              cycles: cfgCycles,
-                            });
-                            if (!config) {
-                              setError(t("planning.invalidConfig"));
-                              return null;
-                            }
-                            await savePomodoroConfig(config);
-                            cfgSeededFor.current = null;
-                            return t("planning.configSaved");
-                          })
-                        }
-                      />
-                    </View>
-                  ) : null}
-                </Card>
-              </>
+                    }
+                    return timer.status === "idle"
+                      ? t("planning.configSaved")
+                      : t("timerUi.configSavedNext");
+                  });
+                }}
+                onFocusTotal={() => useUiStore.getState().setFocusMode(true)}
+                onOpenSessions={() => open("sessions")}
+                onOpenGoals={() => open("goals")}
+                onRequestPermission={() =>
+                  void (async () => {
+                    const result = await requestReminderPermission(t("planning.remindersTitle"));
+                    setPermission(result);
+                    if (result === "granted") await syncAllReminders().catch(() => undefined);
+                  })()
+                }
+              />
             ) : null}
             {section === "agenda" || section === "tasks" ? (
               <>

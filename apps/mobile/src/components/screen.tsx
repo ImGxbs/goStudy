@@ -880,6 +880,26 @@ export function Screen({
           lineHeight: typography.body * typography.lineHeightMultiplier,
           fontWeight: "800",
         },
+        // Timer C+ secondary (Encerrar): tonal pill, same 52dp
+        // floor as the primary, never competing with it.
+        summarySecondary: {
+          minHeight: Math.max(52, theme.components.responderHeight),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: theme.spacing.xs,
+          paddingHorizontal: theme.spacing.md,
+          borderRadius: theme.shape.button,
+          backgroundColor: theme.colors.surfaceContainerHigh,
+          overflow: "hidden" as const,
+          flexShrink: 0,
+        },
+        summarySecondaryLabel: {
+          color: theme.colors.onSurface,
+          fontSize: typography.body,
+          lineHeight: typography.body * typography.lineHeightMultiplier,
+          fontWeight: "800",
+        },
         fabPosition: {
           position: "absolute",
           right: theme.components.screenMargin,
@@ -1309,6 +1329,33 @@ export function Screen({
                       </Text>
                     ) : null}
                   </View>
+                  {footer.secondary ? (
+                    <Pressable
+                      testID={footer.secondary.testID}
+                      onPress={footer.secondary.onPress}
+                      disabled={footer.secondary.disabled || footer.busy}
+                      accessibilityRole="button"
+                      accessibilityLabel={footer.secondary.label}
+                      accessibilityState={{
+                        disabled: footer.secondary.disabled || footer.busy,
+                        busy: footer.busy,
+                      }}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+                    >
+                      <View style={styles.summarySecondary}>
+                        {footer.secondary.actionIcon ? (
+                          <Icon
+                            name={footer.secondary.actionIcon as IconName}
+                            size={20}
+                            color={theme.colors.onSurface}
+                          />
+                        ) : null}
+                        <Text style={styles.summarySecondaryLabel} numberOfLines={1}>
+                          {footer.secondary.actionLabel ?? footer.secondary.label}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     {...fabPress.handlers}
                     testID={footer.testID}

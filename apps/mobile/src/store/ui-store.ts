@@ -22,6 +22,17 @@ export interface QuestionChrome {
     summaryTitle?: string;
     summarySubtitle?: string;
     testID?: string;
+    /** Timer C+: quiet second action left of the primary pill
+     * (Encerrar beside Pausar/Continuar). Absent everywhere else,
+     * so the Responder/setup bars render exactly as before. */
+    secondary?: {
+      label: string;
+      actionLabel?: string;
+      actionIcon?: string;
+      testID?: string;
+      disabled?: boolean;
+      onPress: () => void;
+    };
   } | null;
 }
 
