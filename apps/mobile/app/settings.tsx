@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { memo, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import Constants from "expo-constants";
-import { Pressable, Share, StyleSheet, useColorScheme, View } from "react-native";
+import { Share, StyleSheet, useColorScheme, View } from "react-native";
 import { Text } from "../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,6 @@ import { SUPPORTED_LOCALES, type Locale } from "@study-platform/i18n";
 
 import { AiSettingsSection } from "../src/components/ai/ai-settings-section";
 import { YouTubeSettingsSection } from "../src/components/discovery/youtube-settings-section";
-import { AppBrandIcon } from "../src/components/app-brand-icon";
 import { AppButton } from "../src/components/app-button";
 import { Card } from "../src/components/card";
 import { DataSaverSettingsCard } from "../src/components/data-saver-card";
@@ -22,6 +21,7 @@ import { Notice } from "../src/components/learning/shared";
 import { ElasticSlider } from "../src/components/quick-motion";
 import { ListRow } from "../src/components/list-row";
 import { Screen } from "../src/components/screen";
+import { SettingsHub } from "../src/components/settings-hub/settings-hub";
 import { ThemePicker } from "../src/components/theme-picker";
 import {
   BackupSettingsCard,
@@ -465,116 +465,35 @@ export default function SettingsScreen() {
   });
   const appVersion = Constants.expoConfig?.version ?? "1.1.0";
 
+  const hubSubtitle =
+    activeProfileName && goalLabel
+      ? `${activeProfileName} · ${goalLabel}`
+      : (activeProfileName ?? goalLabel ?? t("settings.subtitle"));
+
   return (
     <Screen
       transitionKey={section ?? "hub"}
       title={t("settings.heading")}
-      subtitle={t("settings.subtitle")}
+      subtitle={hubSubtitle}
       backAction={{ label: t("ui.back"), onPress: goBack }}
     >
-      <View style={hubStyles.wrap}>
+      <View style={styles.sections}>
         {inlineError ? (
           <Notice tone="error" icon="alert-circle-outline" text={inlineError} />
         ) : null}
-
-        {/* Print profile card: gS app icon + name + real goal. */}
-        <Pressable
-          onPress={() => open("profile")}
-          accessibilityRole="button"
-          accessibilityLabel={t("settings.profile")}
-        >
-          <View
-            style={[hubStyles.profileCard, { backgroundColor: theme.colors.surfaceContainerLow }]}
-          >
-            <AppBrandIcon size={47} />
-            <View style={hubStyles.profileTexts}>
-              <Text
-                style={[hubStyles.profileName, { color: theme.colors.onSurface }]}
-                numberOfLines={1}
-              >
-                {activeProfileName ?? t("settings.activeProfileNone")}
-              </Text>
-              <Text
-                style={[hubStyles.profileGoal, { color: theme.colors.onSurfaceMuted }]}
-                numberOfLines={1}
-              >
-                {goalLabel ?? t("settings.profile")}
-              </Text>
-            </View>
-          </View>
-        </Pressable>
-
-        {/* Print Tema: heading + 4 swatches, applied in place. */}
-        <View style={hubStyles.themeBlock}>
-          <Text
-            style={[hubStyles.themeTitle, { color: theme.colors.onSurface }]}
-            accessibilityRole="header"
-          >
-            {t("settings.theme")}
-          </Text>
-          <ThemePicker
-            selectedId={themeId}
-            systemDark={systemDark}
-            onSelect={(nextThemeId) => {
-              setThemeId(nextThemeId);
-              persist({ themeId: nextThemeId });
-            }}
-          />
-        </View>
-
-        {/* Print rows, exact titles/subtitles, real values. */}
-        <View style={hubStyles.rows}>
-          <SettingsRow
-            title={t("settings.fontScale")}
-            subtitle={fontSubtitle}
-            onPress={() => open("font")}
-          />
-          <SettingsRow
-            title={t("settings.motionVibration")}
-            subtitle={motionSubtitle}
-            onPress={() => open("accessibility")}
-          />
-          <SettingsRow
-            title={t("settings.language")}
-            subtitle={t(LOCALE_LABEL_KEYS[locale])}
-            onPress={() => open("language")}
-          />
-          <SettingsRow
-            title={t("settings.myData")}
-            subtitle={t("settings.myDataSubtitle")}
-            onPress={() => open("data")}
-          />
-          <SettingsRow
-            title={t("settings.about")}
-            subtitle={t("settings.aboutSubtitle", { version: appVersion })}
-            onPress={() => open("credits")}
-          />
-        </View>
-
-        {/* Real settings below the print rows, same row style. */}
-        <View style={hubStyles.rows}>
-          <SettingsRow
-            title={t("ai.settingsTitle")}
-            subtitle={t("ai.title")}
-            onPress={() => open("ai")}
-          />
-          <SettingsRow
-            title={t("discovery.settingsTitle")}
-            subtitle={t("discovery.lessonsTitle")}
-            onPress={() => open("discovery")}
-          />
-          <SettingsRow
-            title={t("retention.planSettingsTitle")}
-            subtitle={t("retention.planSettingsSubtitle")}
-            onPress={() => open("plan")}
-          />
-          <SettingsRow
-            title={t("firstWin.settingsTitle")}
-            subtitle={t("firstWin.settingsSubtitle")}
-            onPress={() => open("firstwin")}
-          />
-        </View>
-
+        <SettingsHub
+          themeId={themeId}
+          systemDark={systemDark}
+          onSelectTheme={(nextThemeId) => {
+            setThemeId(nextThemeId);
+            persist({ themeId: nextThemeId });
+          }}
+          fontValue={fontSubtitle}
+          languageValue={t(LOCALE_LABEL_KEYS[locale])}
+          motionSummary={motionSubtitle}
+          appVersion={appVersion}
+          onOpen={(next) => open(next)}
+        />
         <View style={styles.notice}>
           <Icon name="content-save-outline" size={22} color={theme.colors.primary} />
           <Text style={[styles.note, { color: theme.colors.onSurfaceMuted }]}>
@@ -585,71 +504,3 @@ export default function SettingsScreen() {
     </Screen>
   );
 }
-
-/**
- * Print settings row (generator screen_configuracoes, PW920 /
- * 2.23): surface card radius 20, min-height 65, padding 18,
- * 16sp bold title, 13sp muted subtitle, muted chevron.
- * Memoized; geometry in a module StyleSheet (no per-render
- * StyleSheet.create, no shadow/blur).
- */
-const SettingsRow = memo(function SettingsRow({
-  title,
-  subtitle,
-  onPress,
-}: {
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={[title, subtitle].join(". ")}
-    >
-      <View style={[hubStyles.row, { backgroundColor: theme.colors.surfaceContainerLow }]}>
-        <View style={hubStyles.rowTexts}>
-          <Text style={[hubStyles.rowTitle, { color: theme.colors.onSurface }]}>{title}</Text>
-          <Text style={[hubStyles.rowSubtitle, { color: theme.colors.onSurfaceMuted }]}>
-            {subtitle}
-          </Text>
-        </View>
-        <Icon name="chevron-right" size={20} color={theme.colors.onSurfaceMuted} />
-      </View>
-    </Pressable>
-  );
-});
-
-const hubStyles = StyleSheet.create({
-  wrap: { gap: 21 },
-  profileCard: {
-    minHeight: 79,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 20,
-  },
-  profileIcon: { width: 47, height: 47, borderRadius: 11 },
-  profileTexts: { flex: 1, minWidth: 0, gap: 3 },
-  profileName: { fontSize: 18, fontWeight: "700" },
-  profileGoal: { fontSize: 14 },
-  themeBlock: { gap: 13 },
-  themeTitle: { fontSize: 17, fontWeight: "700" },
-  rows: { gap: 12 },
-  row: {
-    minHeight: 65,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 20,
-  },
-  rowTexts: { flex: 1, minWidth: 0, gap: 3 },
-  rowTitle: { fontSize: 16, fontWeight: "700" },
-  rowSubtitle: { fontSize: 13 },
-});
