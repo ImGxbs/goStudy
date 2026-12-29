@@ -4,7 +4,7 @@ import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
-import type { Lesson, LessonKind, Subject, Topic } from "@study-platform/core";
+import type { Lesson, LessonKind } from "@study-platform/core";
 
 import { AppButton } from "../../src/components/app-button";
 import { Card } from "../../src/components/card";
@@ -23,10 +23,8 @@ import {
 import { Icon, type IconName } from "../../src/components/icon";
 import { Notice } from "../../src/components/learning/shared";
 import { ListRow, NavGroup } from "../../src/components/list-row";
-import { ProgressBar } from "../../src/components/progress-bar";
 import { Screen } from "../../src/components/screen";
 import { SectionHeader } from "../../src/components/section-header";
-import { Segmented } from "../../src/components/segmented";
 import { TextField } from "../../src/components/text-field";
 import {
   durationParts,
@@ -52,7 +50,6 @@ import {
 import { trackById } from "../../src/catalog/catalog-logic";
 import { addCatalogSelection } from "../../src/catalog/catalog-service";
 import { CATALOG_SUBJECTS } from "../../src/catalog/catalog-data";
-import { stripPathMeta } from "../../src/catalog/lesson-path-logic";
 import {
   loadModulePrepStatuses,
   type ModulePrepRecord,
@@ -82,6 +79,7 @@ import { ModuleHome } from "../../src/components/catalog/module-home";
 import { LessonDiscoverySection } from "../../src/components/discovery/discovery-sections";
 import { NotesSection } from "../../src/components/notes/notes-section";
 import { MoreSection } from "../../src/components/study-more/more-section";
+import { ManageSection } from "../../src/components/manage-subjects/manage-section";
 import {
   addLessonToPlaylist,
   archiveSubject,
@@ -103,6 +101,8 @@ import {
   openLesson,
   removePlaylistItem,
   renameSubject,
+  restoreSubject,
+  setSubjectCategory,
   tagLesson,
   toggleLessonCompleted,
   toggleLessonFavorite,
@@ -111,7 +111,6 @@ import {
   toggleSubjectFavorite,
   type StudyData,
 } from "../../src/services/content-service";
-import { SummaryPanel } from "../../src/components/refinement/ai-tools";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
 import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { GuidedSessionSection } from "../../src/components/refinement/guided-session";
@@ -119,9 +118,7 @@ import { GlobalSearchSection } from "../../src/components/refinement/slice-d-car
 import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
 import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/knowledge-icons";
-import { SubjectBadge } from "../../src/components/subject-badge";
 
-const KINDS: LessonKind[] = ["video", "article", "document", "link", "other"];
 const KIND_KEYS: Record<LessonKind, string> = {
   video: "study.kindVideo",
   article: "study.kindArticle",
@@ -129,9 +126,6 @@ const KIND_KEYS: Record<LessonKind, string> = {
   link: "study.kindLink",
   other: "study.kindOther",
 };
-/** Brand name, not translatable UI copy. */
-const YOUTUBE_LABEL = "YouTube";
-
 const KIND_ICONS: Record<LessonKind, IconName> = {
   video: "video-outline",
   article: "newspaper-variant-outline",
@@ -139,24 +133,6 @@ const KIND_ICONS: Record<LessonKind, IconName> = {
   link: "link-variant",
   other: "dots-horizontal-circle-outline",
 };
-
-/** Flatten a topic tree depth-first with indentation levels. */
-function flattenTopics(topics: Topic[], subjectId: string): { topic: Topic; depth: number }[] {
-  const children = new Map<string | null, Topic[]>();
-  for (const topic of topics.filter((t) => t.subjectId === subjectId)) {
-    const key = topic.parentTopicId;
-    children.set(key, [...(children.get(key) ?? []), topic]);
-  }
-  const out: { topic: Topic; depth: number }[] = [];
-  const walk = (parentId: string | null, depth: number) => {
-    for (const topic of children.get(parentId) ?? []) {
-      out.push({ topic, depth });
-      if (depth < 4) walk(topic.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  return out;
-}
 
 /**
  * Study tab (Stage 4): content organization scoped to the active
@@ -174,8 +150,9 @@ function flattenTopics(topics: Topic[], subjectId: string): { topic: Topic; dept
  * subjects section unchanged.
  * Sections render via the `section` route param (deep-linkable);
  * Matérias is the hero subject-card list (tap = lessons instantly),
- * while categories/subject CRUD/topics/lessons forms live unchanged
- * in the advanced manage section. Notes are the B+C notebook
+ * while Gerenciar matérias is the A+ grade (favorites vivid,
+ * adjust/create/archive drawers, manual topics/lessons quiet
+ * behind the adjust drawer). Notes are the B+C notebook
  * (subject grade + favorites + note drawer, 2026-12-28).
  * Cross-section selections (selected subject/playlist/lesson)
  * persist in state, so e.g. selecting a playlist then adding a
@@ -282,26 +259,12 @@ export default function StudyScreen() {
   // Pilot C4: fade only if the HubSkeleton was visible (a warm
   // loader snapshot paints content directly, no fade).
   const arrival = useContentArrivalSignal(!data && !loaded);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
-  const [subjectName, setSubjectName] = useState("");
-  const [categoryName, setCategoryName] = useState("");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [topicName, setTopicName] = useState("");
-  const [parentTopicId, setParentTopicId] = useState<string | null>(null);
-  const [lessonTitle, setLessonTitle] = useState("");
-  const [lessonUrl, setLessonUrl] = useState("");
-  const [lessonDescription, setLessonDescription] = useState("");
-  const [lessonKind, setLessonKind] = useState<LessonKind>("video");
   const [playlistName, setPlaylistName] = useState("");
   const [tagName, setTagName] = useState("");
-  // Presentation-only state: async busy indicator, collapsible
-  // new-subject form (FAB target), expanded secondary-action groups.
+  // Presentation-only state: async busy indicator.
   const [busy, setBusy] = useState(false);
-  const [showSubjectForm, setShowSubjectForm] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   // Zero-marking auto-track + subject-tap hero flow state.
   const locale = useUiStore((state) => state.locale);
   const deepLink = useLocalSearchParams<{ subjectId?: string; lessonId?: string }>();
@@ -491,9 +454,6 @@ export default function StudyScreen() {
     BACK_PRIORITY.view,
     () => {
       if (showGoalPicker) setShowGoalPicker(false);
-      else if (section === "manage" && selectedSubjectId !== null) setSelectedSubjectId(null);
-      else if (section === "manage" && showSubjectForm) setShowSubjectForm(false);
-      else if (section === "manage" && expandedId !== null) setExpandedId(null);
       else if (section === "playlists" && selectedPlaylistId !== null) setSelectedPlaylistId(null);
       else if (section === "tags" && selectedLessonId !== null) setSelectedLessonId(null);
       else return false;
@@ -503,8 +463,6 @@ export default function StudyScreen() {
       enabled:
         heroSubjectId === null &&
         (showGoalPicker ||
-          (section === "manage" &&
-            (selectedSubjectId !== null || showSubjectForm || expandedId !== null)) ||
           (section === "playlists" && selectedPlaylistId !== null) ||
           (section === "tags" && selectedLessonId !== null)),
     },
@@ -611,24 +569,6 @@ export default function StudyScreen() {
     loadingRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
   });
 
-  const selectedSubject = data?.subjects.find((s) => s.id === selectedSubjectId) ?? null;
-  const visibleLessons = useMemo(() => {
-    if (!data) return [];
-    return data.lessons.filter(
-      (lesson) =>
-        (!selectedSubjectId || lesson.subjectId === selectedSubjectId) &&
-        (!favoritesOnly || lesson.isFavorite),
-    );
-  }, [data, selectedSubjectId, favoritesOnly]);
-  const recentLessons = useMemo(
-    () =>
-      (data?.lessons ?? [])
-        .filter((l) => l.lastOpenedAt)
-        .sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""))
-        .slice(0, 5),
-    [data],
-  );
-
   // Hooks before the loading/no-profile early returns below:
   // rules-of-hooks (eslint-plugin-react-hooks) — these memos used
   // to sit after `if (!data) return`, so the first loaded render
@@ -711,271 +651,8 @@ export default function StudyScreen() {
     );
   }
 
-  const tagNamesFor = (entityType: string, entityId: string): string[] => [
-    // Chips key by tag name: duplicate assignments/names collided.
-    ...new Set(
-      data.tagAssignments
-        .filter((a) => a.entityType === entityType && a.entityId === entityId)
-        .map((a) => data.tags.find((tag) => tag.id === a.tagId)?.name)
-        .filter((name): name is string => Boolean(name)),
-    ),
-  ];
-
-  const visibleSubjects = data.subjects.filter((s) => !favoritesOnly || s.isFavorite);
-  const completedVisible = visibleLessons.filter((l) => l.completedAt).length;
-  const completedLabel = `${completedVisible}/${visibleLessons.length} ${t("study.completed")}`;
-  const selectedCategory = data.categories.find((c) => c.id === selectedCategoryId) ?? null;
-  const parentTopic = data.topics.find((topic) => topic.id === parentTopicId) ?? null;
   const selectedLesson = data.lessons.find((l) => l.id === selectedLessonId) ?? null;
-
-  const lessonRow = (lesson: Lesson) => {
-    const expanded = expandedId === `lesson:${lesson.id}`;
-    return (
-      <Card key={lesson.id}>
-        <View style={styles.headerRow}>
-          <View style={styles.badge}>
-            <Icon
-              name={KIND_ICONS[lesson.kind]}
-              size={24}
-              color={theme.colors.onPrimaryContainer}
-            />
-          </View>
-          <View style={styles.headerTexts}>
-            <Text style={styles.label}>{lesson.title}</Text>
-            <Text style={styles.body}>{t(KIND_KEYS[lesson.kind])}</Text>
-          </View>
-          {lesson.isFavorite ? <Icon name="star" size={22} color={theme.colors.warning} /> : null}
-        </View>
-        <View style={styles.rowActions}>
-          {lesson.provider === "youtube" ? <Chip label={YOUTUBE_LABEL} icon="youtube" /> : null}
-          {lesson.completedAt ? (
-            <Chip label={t("study.completed")} icon="check-circle-outline" tone="success" />
-          ) : null}
-          {lesson.isFavorite ? <Chip label={t("ui.favorite")} icon="star" tone="warning" /> : null}
-          {tagNamesFor("lesson", lesson.id).map((name) => (
-            <Chip key={name} label={name} icon="tag-outline" />
-          ))}
-        </View>
-        {stripPathMeta(lesson.description) ? (
-          <Text style={styles.body}>{stripPathMeta(lesson.description)}</Text>
-        ) : null}
-        <View style={styles.rowActions}>
-          {lesson.url ? (
-            <AppButton
-              label={t(youtubeVideoId(lesson) ? "declutter.watch" : "study.open")}
-              variant="primary"
-              icon={youtubeVideoId(lesson) ? "play" : "open-in-new"}
-              busy={busy}
-              onPress={() => handleOpenLesson(lesson)}
-            />
-          ) : null}
-          <AppButton
-            label={t(lesson.isFavorite ? "study.unfavorite" : "study.favorite")}
-            variant="tonal"
-            icon={lesson.isFavorite ? "star" : "star-outline"}
-            selected={lesson.isFavorite}
-            busy={busy}
-            onPress={() => run(() => toggleLessonFavorite(lesson))}
-          />
-          <AppButton
-            label={t("study.complete")}
-            variant="tonal"
-            icon="check-circle-outline"
-            selected={Boolean(lesson.completedAt)}
-            busy={busy}
-            onPress={() => run(() => toggleLessonCompleted(lesson))}
-          />
-          <AppButton
-            label={t(expanded ? "ui.showLess" : "ui.showMore")}
-            variant="ghost"
-            icon="dots-horizontal"
-            onPress={() => setExpandedId(expanded ? null : `lesson:${lesson.id}`)}
-          />
-        </View>
-        {expanded ? (
-          <View style={styles.secondaryGroup}>
-            <View style={styles.rowActions}>
-              <AppButton
-                label={t("study.selectSubject")}
-                variant="secondary"
-                icon="tag-plus-outline"
-                selected={selectedLessonId === lesson.id}
-                onPress={() => setSelectedLessonId(lesson.id)}
-              />
-              {selectedPlaylistId ? (
-                <AppButton
-                  label={t("study.addToPlaylist")}
-                  variant="secondary"
-                  icon="playlist-plus"
-                  busy={busy}
-                  onPress={() =>
-                    run(() =>
-                      addLessonToPlaylist(
-                        selectedPlaylistId,
-                        lesson.id,
-                        data.playlistItems.filter((i) => i.playlistId === selectedPlaylistId)
-                          .length,
-                      ),
-                    )
-                  }
-                />
-              ) : null}
-              <AppButton
-                label={t("study.delete")}
-                variant="danger"
-                icon="trash-can-outline"
-                busy={busy}
-                onPress={() =>
-                  confirm(t("ui.delete"), lesson.title, t("ui.delete"), () =>
-                    deleteLesson(lesson.id),
-                  )
-                }
-              />
-            </View>
-            <SummaryPanel
-              scope="lesson"
-              id={lesson.id}
-              subjectId={lesson.subjectId}
-              subjectName={
-                data.subjects.find((subject) => subject.id === lesson.subjectId)?.name ??
-                lesson.title
-              }
-              topicId={lesson.topicId}
-              topicName={data.topics.find((topic) => topic.id === lesson.topicId)?.name ?? null}
-              title={lesson.title}
-              description={lesson.description}
-              onSaved={() => void refresh()}
-            />
-          </View>
-        ) : null}
-      </Card>
-    );
-  };
-
-  const subjectRow = (subject: Subject, index: number) => {
-    const cardArea = subjectAreas[index % subjectAreas.length] ?? area;
-    const expanded = expandedId === `subject:${subject.id}`;
-    const topicCount = data.topics.filter((topic) => topic.subjectId === subject.id).length;
-    const lessonCount = data.lessons.filter((l) => l.subjectId === subject.id).length;
-    const topicCountLabel = `${topicCount} ${t("study.topics")}`;
-    const lessonCountLabel = `${lessonCount} ${t("study.lessons")}`;
-    return (
-      <Card key={subject.id} backgroundColor={cardArea.container}>
-        <View style={styles.headerRow}>
-          <SubjectBadge
-            subjectName={subject.name}
-            storedIcon={subject.icon}
-            track={chosenTrack}
-            size={44}
-          />
-          <View style={styles.headerTexts}>
-            <Text style={[styles.heroTitle, { color: cardArea.onContainer }]}>{subject.name}</Text>
-            <Text style={[styles.heroSubtitle, { color: cardArea.onContainerMuted }]}>
-              {data.categories.find((c) => c.id === subject.categoryId)?.name ??
-                t("study.noCategory")}
-            </Text>
-          </View>
-          {subject.isFavorite ? <Icon name="star" size={22} color={cardArea.accent} /> : null}
-        </View>
-        <View style={styles.rowActions}>
-          <Chip label={topicCountLabel} icon="file-tree" />
-          <Chip label={lessonCountLabel} icon="play-box-multiple" />
-          {selectedSubjectId === subject.id ? (
-            <Chip label={t("study.selectedSubject")} icon="check" tone="primary" selected />
-          ) : null}
-          {subject.isFavorite ? <Chip label={t("ui.favorite")} icon="star" tone="warning" /> : null}
-        </View>
-        <View style={styles.rowActions}>
-          <AppButton
-            label={t("study.selectSubject")}
-            variant="tonal"
-            icon="check"
-            selected={selectedSubjectId === subject.id}
-            onPress={() => setSelectedSubjectId(subject.id)}
-          />
-          <AppButton
-            label={t(subject.isFavorite ? "study.unfavorite" : "study.favorite")}
-            variant="secondary"
-            icon={subject.isFavorite ? "star" : "star-outline"}
-            selected={subject.isFavorite}
-            busy={busy}
-            onPress={() => run(() => toggleSubjectFavorite(subject))}
-          />
-          <AppButton
-            label={t(expanded ? "ui.showLess" : "ui.showMore")}
-            variant="ghost"
-            icon="dots-horizontal"
-            onPress={() => setExpandedId(expanded ? null : `subject:${subject.id}`)}
-          />
-        </View>
-        {expanded ? (
-          <View style={styles.secondaryGroup}>
-            <View style={styles.rowActions}>
-              <AppButton
-                label={t("study.rename")}
-                variant="secondary"
-                icon="pencil"
-                busy={busy}
-                onPress={() => {
-                  if (subjectName.trim()) {
-                    void run(async () => {
-                      await renameSubject(subject, subjectName);
-                      setSubjectName("");
-                    });
-                  } else {
-                    // Rename reuses the subject-name field: reveal it.
-                    setShowSubjectForm(true);
-                  }
-                }}
-              />
-              <AppButton
-                label={t("study.archive")}
-                variant="secondary"
-                icon="archive-outline"
-                busy={busy}
-                onPress={() =>
-                  confirm(
-                    t("study.archive"),
-                    subject.name,
-                    t("study.archive"),
-                    () => archiveSubject(subject),
-                    false,
-                  )
-                }
-              />
-              <AppButton
-                label={t("study.delete")}
-                variant="danger"
-                icon="trash-can-outline"
-                busy={busy}
-                onPress={() =>
-                  confirm(t("ui.delete"), subject.name, t("ui.delete"), () =>
-                    deleteSubject(subject.id),
-                  )
-                }
-              />
-            </View>
-          </View>
-        ) : null}
-      </Card>
-    );
-  };
-
   const subjectsMeta = `${data.counts.subjects} ${t("study.subjects")}`;
-
-  // Shared favorites filter (subjects/lessons); shown in the
-  // manage section. Notes have their own chips (B+C, 2026-12-28).
-  const favoritesFilter = (
-    <Segmented
-      accessibilityLabel={t("study.favoritesOnly")}
-      value={favoritesOnly ? "favorites" : "all"}
-      onChange={(value) => setFavoritesOnly(value === "favorites")}
-      options={[
-        { value: "all", label: t("study.all"), icon: "format-list-bulleted" },
-        { value: "favorites", label: t("study.favoritesOnly"), icon: "star" },
-      ]}
-    />
-  );
 
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
   // Gradient budget: only the first not-completed subject (the
@@ -1237,7 +914,9 @@ export default function StudyScreen() {
             ? t("declutter.studySubtitle")
             : section === "more"
               ? subjectsMeta
-              : undefined
+              : section === "manage"
+                ? t("declutter.manageSubtitle", { count: data.counts.subjects })
+                : undefined
       }
       backAction={
         heroSubject
@@ -1246,15 +925,6 @@ export default function StudyScreen() {
             ? { label: t("hub.backToHub"), onPress: close }
             : undefined
       }
-      {...(section === "manage" && !heroSubject
-        ? {
-            fab: {
-              label: t("study.addSubject"),
-              icon: "plus" as const,
-              onPress: () => setShowSubjectForm(true),
-            },
-          }
-        : {})}
     >
       <View style={[styles.sections, section === null && !heroSubject ? { gap: 13 } : null]}>
         {inlineError ? (
@@ -1579,387 +1249,73 @@ export default function StudyScreen() {
             ) : null}
             {section === "search" ? <GlobalSearchSection /> : null}
             {section === "manage" ? (
-              <>
-                {favoritesFilter}
-                <SectionHeader title={t("study.categories")} icon="folder-multiple-outline" />
-                <Card>
-                  {data.categories.length > 0 ? (
-                    <View style={styles.rowActions}>
-                      {data.categories.map((category) => (
-                        <Chip
-                          key={category.id}
-                          label={category.name}
-                          icon="folder-outline"
-                          selected={selectedCategoryId === category.id}
-                          onPress={() =>
-                            setSelectedCategoryId(
-                              selectedCategoryId === category.id ? null : category.id,
-                            )
-                          }
-                        />
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={styles.body}>{t("study.noCategories")}</Text>
-                  )}
-                  <View style={styles.form}>
-                    <TextField
-                      label={t("study.categoryPlaceholder")}
-                      helper={t("ui.required")}
-                      icon="folder-plus-outline"
-                      value={categoryName}
-                      onChangeText={setCategoryName}
-                      placeholder={t("study.categoryPlaceholder")}
-                    />
-                    <View style={styles.rowActions}>
-                      <AppButton
-                        label={t("study.addCategory")}
-                        variant="tonal"
-                        icon="plus"
-                        busy={busy}
-                        disabled={!categoryName.trim()}
-                        onPress={() =>
-                          run(async () => {
-                            if (!categoryName.trim()) return;
-                            await createCategory(categoryName);
-                            setCategoryName("");
-                          })
-                        }
-                      />
-                      {selectedCategoryId ? (
-                        <AppButton
-                          label={t("study.delete")}
-                          variant="danger"
-                          icon="trash-can-outline"
-                          busy={busy}
-                          onPress={() =>
-                            confirm(
-                              t("ui.delete"),
-                              selectedCategory?.name ?? t("study.categories"),
-                              t("ui.delete"),
-                              async () => {
-                                await deleteCategory(selectedCategoryId);
-                                setSelectedCategoryId(null);
-                              },
-                            )
-                          }
-                        />
-                      ) : null}
-                    </View>
-                  </View>
-                </Card>
-
-                <SectionHeader
-                  title={t("study.subjects")}
-                  icon="bookshelf"
-                  actionLabel={t(showSubjectForm ? "ui.showLess" : "ui.add")}
-                  onAction={() => setShowSubjectForm(!showSubjectForm)}
-                />
-                {showSubjectForm ? (
-                  <Card>
-                    <View style={styles.form}>
-                      <TextField
-                        label={t("study.subjectPlaceholder")}
-                        helper={t("ui.required")}
-                        icon="book-plus"
-                        value={subjectName}
-                        onChangeText={setSubjectName}
-                        placeholder={t("study.subjectPlaceholder")}
-                      />
-                      {selectedCategory ? (
-                        <View style={styles.rowActions}>
-                          <Chip
-                            label={selectedCategory.name}
-                            icon="folder-outline"
-                            tone="primary"
-                            selected
-                          />
-                        </View>
-                      ) : null}
-                      <AppButton
-                        label={t("study.addSubject")}
-                        variant="primary"
-                        icon="plus"
-                        busy={busy}
-                        disabled={!subjectName.trim()}
-                        onPress={() =>
-                          run(async () => {
-                            if (!subjectName.trim()) return;
-                            await createSubject(subjectName, selectedCategoryId);
-                            setSubjectName("");
-                          })
-                        }
-                      />
-                    </View>
-                  </Card>
-                ) : null}
-                {data.subjects.length === 0 ? (
-                  <EmptyState
-                    icon="bookshelf"
-                    title={t("catalog.emptySubjectsTitle")}
-                    body={t("catalog.emptySubjectsBody")}
-                    actionLabel={t("catalog.openCatalog")}
-                    onAction={() => open("catalog")}
-                  />
-                ) : visibleSubjects.length === 0 ? (
-                  <Card>
-                    <Text style={styles.body}>{t("study.favoritesOnly")}</Text>
-                  </Card>
-                ) : (
-                  visibleSubjects.map(subjectRow)
-                )}
-
-                {selectedSubject ? (
-                  <>
-                    <SectionHeader
-                      title={t("study.selectedSubjectName", { name: selectedSubject.name })}
-                      icon={profileSubjectIcon(selectedSubject, chosenTrack)}
-                    />
-                    <View style={styles.rowActions}>
-                      <AppButton
-                        label={t("study.backToSubjects")}
-                        variant="tonal"
-                        icon="arrow-left"
-                        onPress={() => setSelectedSubjectId(null)}
-                      />
-                    </View>
-                    <ModuleHome
-                      subject={selectedSubject}
-                      topics={data.topics}
-                      lessons={data.lessons}
-                      onChanged={() => void refresh()}
-                      onToggleLesson={(lesson) => void run(() => toggleLessonCompleted(lesson))}
-                      onOpenLesson={handleOpenLesson}
-                    />
-                    <Card>
-                      <SectionHeader title={t("study.topics")} icon="file-tree" />
-                      {flattenTopics(data.topics, selectedSubject.id).length === 0 ? (
-                        <Text style={styles.body}>{t("study.noTopics")}</Text>
-                      ) : (
-                        flattenTopics(data.topics, selectedSubject.id).map(({ topic, depth }) => (
-                          <View
-                            key={topic.id}
-                            style={{ marginLeft: Math.min(depth, 2) * theme.spacing.md }}
-                          >
-                            <ListRow
-                              label={topic.name}
-                              icon={
-                                depth > 0
-                                  ? "subdirectory-arrow-right"
-                                  : profileModuleIcon(selectedSubject.name, topic.name, chosenTrack)
-                              }
-                              selected={parentTopicId === topic.id}
-                            />
-                            <View style={styles.rowActions}>
-                              {depth === 0 ? (
-                                <AppButton
-                                  label={t("catalog.discoverLessons")}
-                                  variant="tonal"
-                                  icon="youtube"
-                                  onPress={() =>
-                                    open("discover", {
-                                      catalogQuery: `${selectedSubject.name} ${topic.name}`,
-                                      catalogSubject: selectedSubject.name,
-                                      catalogTopic: topic.name,
-                                    })
-                                  }
-                                />
-                              ) : null}
-                              <Chip
-                                label={t("study.addSubtopic")}
-                                icon="plus"
-                                selected={parentTopicId === topic.id}
-                                onPress={() => setParentTopicId(topic.id)}
-                              />
-                              <AppButton
-                                label={t("study.delete")}
-                                variant="ghost"
-                                icon="trash-can-outline"
-                                busy={busy}
-                                onPress={() =>
-                                  confirm(t("ui.delete"), topic.name, t("ui.delete"), () =>
-                                    deleteTopic(topic.id),
-                                  )
-                                }
-                              />
-                            </View>
-                          </View>
-                        ))
-                      )}
-                      <View style={styles.form}>
-                        {parentTopic ? (
-                          <View style={styles.rowActions}>
-                            <Chip
-                              label={parentTopic.name}
-                              icon={profileModuleIcon(
-                                selectedSubject.name,
-                                parentTopic.name,
-                                chosenTrack,
-                              )}
-                              tone="primary"
-                              selected
-                              onPress={() => setParentTopicId(null)}
-                            />
-                          </View>
-                        ) : null}
-                        <TextField
-                          label={t("study.topicPlaceholder")}
-                          helper={t("ui.required")}
-                          icon="file-tree"
-                          value={topicName}
-                          onChangeText={setTopicName}
-                          placeholder={t("study.topicPlaceholder")}
-                        />
-                        <AppButton
-                          label={t(parentTopicId ? "study.addSubtopic" : "study.addTopic")}
-                          variant="tonal"
-                          icon="plus"
-                          busy={busy}
-                          disabled={!topicName.trim()}
-                          onPress={() =>
-                            run(async () => {
-                              if (!topicName.trim()) return;
-                              await createTopic(selectedSubject.id, parentTopicId, topicName);
-                              setTopicName("");
-                              setParentTopicId(null);
-                            })
-                          }
-                        />
-                      </View>
-                    </Card>
-                  </>
-                ) : null}
-
-                <SectionHeader title={t("study.lessons")} icon="play-box-multiple" />
-                <Card>
-                  <View style={styles.form}>
-                    <TextField
-                      label={t("study.lessonTitlePlaceholder")}
-                      helper={t("ui.required")}
-                      icon="text"
-                      value={lessonTitle}
-                      onChangeText={setLessonTitle}
-                      placeholder={t("study.lessonTitlePlaceholder")}
-                    />
-                    <TextField
-                      label={t("study.lessonUrlPlaceholder")}
-                      helper={t("ui.optional")}
-                      icon="link-variant"
-                      value={lessonUrl}
-                      onChangeText={setLessonUrl}
-                      placeholder={t("study.lessonUrlPlaceholder")}
-                      keyboardType="url"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <TextField
-                      label={t("study.lessonDescriptionPlaceholder")}
-                      helper={t("ui.optional")}
-                      icon="text-box-outline"
-                      value={lessonDescription}
-                      onChangeText={setLessonDescription}
-                      placeholder={t("study.lessonDescriptionPlaceholder")}
-                      multiline
-                    />
-                    <Segmented
-                      accessibilityLabel={t("study.lessons")}
-                      value={lessonKind}
-                      onChange={(value) => setLessonKind(value as LessonKind)}
-                      options={KINDS.map((kind) => ({
-                        value: kind,
-                        label: t(KIND_KEYS[kind]),
-                        icon: KIND_ICONS[kind],
-                      }))}
-                    />
-                    {selectedSubject || parentTopic ? (
-                      <View style={styles.rowActions}>
-                        {selectedSubject ? (
-                          <Chip
-                            label={selectedSubject.name}
-                            icon={profileSubjectIcon(selectedSubject, chosenTrack)}
-                            tone="primary"
-                            selected
-                          />
-                        ) : null}
-                        {parentTopic ? (
-                          <Chip
-                            label={parentTopic.name}
-                            icon={
-                              selectedSubject
-                                ? profileModuleIcon(
-                                    selectedSubject.name,
-                                    parentTopic.name,
-                                    chosenTrack,
-                                  )
-                                : "file-tree"
-                            }
-                            tone="primary"
-                            selected
-                          />
-                        ) : null}
-                      </View>
-                    ) : null}
-                    <AppButton
-                      label={t("study.addLesson")}
-                      variant="primary"
-                      icon="plus"
-                      busy={busy}
-                      disabled={!lessonTitle.trim()}
-                      onPress={() =>
-                        run(async () => {
-                          if (!lessonTitle.trim()) return;
-                          await createLesson({
-                            title: lessonTitle,
-                            url: lessonUrl,
-                            kind: lessonKind,
-                            subjectId: selectedSubjectId,
-                            topicId: parentTopicId,
-                            description: lessonDescription,
-                          });
-                          setLessonTitle("");
-                          setLessonUrl("");
-                          setLessonDescription("");
-                        })
-                      }
-                    />
-                  </View>
-                </Card>
-                {recentLessons.length > 0 ? (
-                  <Card>
-                    <SectionHeader title={t("study.recentlyOpened")} icon="history" />
-                    {recentLessons.map((lesson) => (
-                      <ListRow
-                        key={lesson.id}
-                        label={lesson.title}
-                        subtitle={t(KIND_KEYS[lesson.kind])}
-                        value={lesson.completedAt ? t("study.completed") : undefined}
-                        icon={KIND_ICONS[lesson.kind]}
-                      />
-                    ))}
-                  </Card>
-                ) : null}
-                {visibleLessons.length > 0 ? (
-                  <Card>
-                    <View style={styles.rowActions}>
-                      <Chip label={completedLabel} icon="check-circle-outline" tone="success" />
-                    </View>
-                    <ProgressBar
-                      value={completedVisible / visibleLessons.length}
-                      accessibilityLabel={t("study.completed")}
-                      color={area.accent}
-                    />
-                  </Card>
-                ) : null}
-                {visibleLessons.length === 0 ? (
-                  <EmptyState
-                    icon="play-box-multiple"
-                    title={t("study.lessons")}
-                    body={t("study.noLessons")}
-                  />
-                ) : (
-                  visibleLessons.map(lessonRow)
-                )}
-              </>
+              <ManageSection
+                subjects={heroSubjects}
+                archivedSubjects={data.archivedSubjects ?? []}
+                categories={data.categories}
+                topics={data.topics}
+                lessons={data.lessons}
+                track={chosenTrack}
+                goalName={chosenTrack ? chosenTrack.name[locale] : null}
+                busy={busy}
+                onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
+                onViewSubjects={() => open("subjects")}
+                onToggleFavorite={(subject) => run(() => toggleSubjectFavorite(subject))}
+                onRename={(subject, name) => run(() => renameSubject(subject, name))}
+                onSetCategory={(subject, categoryId) =>
+                  run(() => setSubjectCategory(subject, categoryId))
+                }
+                onCreateCategory={async (name) => {
+                  let id = "";
+                  await run(async () => {
+                    id = await createCategory(name);
+                  });
+                  return id;
+                }}
+                onDeleteCategory={(category) => run(() => deleteCategory(category.id))}
+                onCreateSubject={(name, categoryId) => run(() => createSubject(name, categoryId))}
+                onArchive={(subject) => run(() => archiveSubject(subject))}
+                onRestore={(subject) => run(() => restoreSubject(subject))}
+                onDeleteSubject={(subject) => run(() => deleteSubject(subject.id))}
+                onCreateTopic={(subjectId, parentTopicId, name) =>
+                  run(() => createTopic(subjectId, parentTopicId, name))
+                }
+                onDeleteTopic={(topic) => run(() => deleteTopic(topic.id))}
+                onDiscoverTopic={(subject, topic) =>
+                  open("discover", {
+                    catalogQuery: `${subject.name} ${topic.name}`,
+                    catalogSubject: subject.name,
+                    catalogTopic: topic.name,
+                  })
+                }
+                onCreateLesson={(input) =>
+                  run(async () => {
+                    await createLesson(input);
+                  })
+                }
+                onOpenLesson={handleOpenLesson}
+                onToggleLessonFavorite={(lesson) => run(() => toggleLessonFavorite(lesson))}
+                onToggleLessonCompleted={(lesson) => run(() => toggleLessonCompleted(lesson))}
+                onDeleteLesson={(lesson) => run(() => deleteLesson(lesson.id))}
+                onTagLesson={(lesson) => {
+                  setSelectedLessonId(lesson.id);
+                  open("tags");
+                }}
+                onAddLessonToPlaylist={
+                  selectedPlaylistId
+                    ? (lesson) =>
+                        run(() =>
+                          addLessonToPlaylist(
+                            selectedPlaylistId,
+                            lesson.id,
+                            data.playlistItems.filter(
+                              (item) => item.playlistId === selectedPlaylistId,
+                            ).length,
+                          ),
+                        )
+                    : null
+                }
+              />
             ) : null}
             {section === "playlists" ? (
               <>
@@ -2070,7 +1426,7 @@ export default function StudyScreen() {
               <NotesSection
                 notes={data.notes}
                 subjects={data.subjects}
-                currentSubjectId={selectedSubjectId ?? continueEntry?.subject.id ?? heroSubjectId}
+                currentSubjectId={continueEntry?.subject.id ?? heroSubjectId}
                 track={chosenTrack}
                 busy={busy}
                 onCreate={(title, body, subjectId) => run(() => createNote(title, body, subjectId))}

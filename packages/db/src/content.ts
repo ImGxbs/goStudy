@@ -860,15 +860,16 @@ export interface ContentCounts {
 }
 
 export async function contentCounts(db: DatabaseDriver, profileId: string): Promise<ContentCounts> {
-  const count = async (table: string) => {
+  const count = async (table: string, extra = "") => {
     const rows = await db.query<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM ${table} WHERE profile_id = ? AND deleted_at IS NULL`,
+      `SELECT COUNT(*) AS n FROM ${table} WHERE profile_id = ? AND deleted_at IS NULL ${extra}`,
       [profileId],
     );
     return rows[0]?.n ?? 0;
   };
   const [subjects, lessons, notes, playlists] = await Promise.all([
-    count("subject"),
+    // Archived subjects are not "ready" disciplines (A+ restore).
+    count("subject", "AND archived_at IS NULL"),
     count("lesson"),
     count("note"),
     count("playlist"),

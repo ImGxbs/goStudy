@@ -76,6 +76,8 @@ export interface StudyData {
   profileId: string;
   categories: Category[];
   subjects: Subject[];
+  /** Archived subjects (Gerenciar matérias A+ restore drawer). */
+  archivedSubjects: Subject[];
   topics: Topic[];
   lessons: Lesson[];
   playlists: Playlist[];
@@ -98,6 +100,7 @@ async function loadStudyDataUncached(): Promise<StudyData | null> {
   const [
     categories,
     subjects,
+    archivedSubjects,
     topics,
     lessons,
     playlists,
@@ -109,6 +112,9 @@ async function loadStudyDataUncached(): Promise<StudyData | null> {
   ] = await Promise.all([
     new CategoryRepository(driver).list(profileId),
     new SubjectRepository(driver).listActive(profileId),
+    new SubjectRepository(driver)
+      .list(profileId)
+      .then((all) => all.filter((subject) => subject.archivedAt !== null)),
     new TopicRepository(driver).list(profileId),
     new LessonRepository(driver).listForProfile(profileId),
     new PlaylistRepository(driver).list(profileId),
@@ -122,6 +128,7 @@ async function loadStudyDataUncached(): Promise<StudyData | null> {
     profileId,
     categories,
     subjects,
+    archivedSubjects,
     topics,
     lessons,
     playlists,
@@ -162,16 +169,18 @@ export async function searchStudy(query: string): Promise<SearchResults> {
 
 /* Subjects / categories / topics ---------------------------------- */
 
-export async function createCategory(name: string): Promise<void> {
+export async function createCategory(name: string): Promise<string> {
   const { driver, profileId, base } = await context();
+  const id = newId();
   await new CategoryRepository(driver).upsert({
-    id: newId(),
+    id,
     profileId,
     name: name.trim(),
     colorToken: null,
     sortOrder: 0,
     ...base,
   });
+  return id;
 }
 
 export async function deleteCategory(id: string): Promise<void> {
@@ -218,6 +227,28 @@ export async function archiveSubject(subject: Subject): Promise<void> {
   await new SubjectRepository(driver).upsert({
     ...subject,
     archivedAt: now,
+    updatedAt: now,
+  });
+}
+
+/** Undo archiveSubject (Gerenciar matérias A+): nothing was deleted. */
+export async function restoreSubject(subject: Subject): Promise<void> {
+  const { driver, now } = await context();
+  await new SubjectRepository(driver).upsert({
+    ...subject,
+    archivedAt: null,
+    updatedAt: now,
+  });
+}
+
+export async function setSubjectCategory(
+  subject: Subject,
+  categoryId: string | null,
+): Promise<void> {
+  const { driver, now } = await context();
+  await new SubjectRepository(driver).upsert({
+    ...subject,
+    categoryId,
     updatedAt: now,
   });
 }
