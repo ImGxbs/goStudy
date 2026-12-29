@@ -106,7 +106,7 @@ const PRACTICE_SECTION_TITLES: Record<(typeof PRACTICE_SECTIONS)[number], string
   resume: "practice.title",
   essay: "aiTools.essayTitle",
   photo: "aiTools.photoTitle",
-  enem: "refinement2b.enemTitle",
+  enem: "enemSisuUi.title",
   micro: "practice.title",
   calendar: "content.calendarTitle",
   leiseca: "content.leiSecaTitle",

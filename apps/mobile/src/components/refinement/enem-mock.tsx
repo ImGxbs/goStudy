@@ -6,12 +6,16 @@
  * app restarts (exam slots + mock record + R1.2 resume pointer),
  * answers/commentary hidden until the whole mock finishes, TRI
  * result labeled as a rough estimate with its range. Quick mock:
- * 15 questions, ~30 min. SISU simulator below (user-entered
- * cutoffs only). Questions come from the local bank filled by the
+ * 15 questions, ~30 min. Home is ENEM/SISU A "Nota e próximo
+ * passo" (enem-sisu-home): hero estimate/leverage or contextual
+ * continue, tappable areas, grade and fixed bar; SISU form only
+ * in the Ajustar sheet (user-entered cutoffs only). Questions
+ * come from the local bank filled by the
  * expanded official bank / ENEM API — keyless, no AI, partial
  * coverage stated honestly.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
@@ -27,6 +31,7 @@ import {
   loadEnemMocks,
   prepareEnemMock,
   startEnemDay2,
+  subjectAreaMap,
   type EnemPrepareProgress,
 } from "../../refinement/refinement2b-service";
 import {
@@ -64,15 +69,13 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
-import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
 import { SectionBack } from "../hub";
 import { QuestionAnnotationBar } from "../learning/annotation";
 import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
-import { ChipRow, Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
-import { ListRow } from "../list-row";
+import { Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
@@ -91,12 +94,12 @@ import { MilestoneBanner } from "../../session/session-viva";
 import { isMilestoneSession } from "../../session/session-viva-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { QuestionReadAloud } from "./read-aloud";
-import { SisuSimulator } from "./sisu-simulator";
+import { EnemSisuHome } from "./enem-sisu-home";
+import { pickEnemTrainingSubject } from "../../refinement/enem-sisu-a-logic";
 import { enemAreaIcon } from "../../knowledge-web/knowledge-icons";
 
 type Part = "day1" | "day2" | "single";
 
-const QUICK_ICON = "lightning-bolt" as const;
 const FILTER_ICON = "filter-outline" as const;
 
 function sessionKey(session: SessionState): string {
@@ -163,6 +166,77 @@ export function EnemMockSection({
   );
   const [busy, setBusy] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
+  const router = useRouter();
+
+  // Area tap destination: Fixação of the area's weakest subject
+  // in the latest mock (deepest bank otherwise), computed once
+  // per data/mock change — never per render over the whole bank.
+  const trainingSubjectByArea = useMemo(() => {
+    const latestMock = latestFinishedEnemMock(mocks);
+    const areaBySubject = subjectAreaMap(data.subjects);
+    const questionCount = new Map<string, number>();
+    for (const question of data.questions) {
+      questionCount.set(question.subjectId, (questionCount.get(question.subjectId) ?? 0) + 1);
+    }
+    const mockOutcome = new Map<string, { correct: number; total: number }>();
+    if (latestMock) {
+      const examIds = new Set(
+        [latestMock.examIds.day1, latestMock.examIds.day2, latestMock.examIds.single].filter(
+          (id): id is string => Boolean(id),
+        ),
+      );
+      const subjectByQuestion = new Map(data.questions.map((q) => [q.id, q.subjectId]));
+      for (const attempt of data.attempts) {
+        if (!attempt.examId || !examIds.has(attempt.examId)) continue;
+        const subjectId = subjectByQuestion.get(attempt.questionId);
+        if (!subjectId) continue;
+        const entry = mockOutcome.get(subjectId) ?? { correct: 0, total: 0 };
+        entry.total += 1;
+        if (attempt.isCorrect) entry.correct += 1;
+        mockOutcome.set(subjectId, entry);
+      }
+    }
+    const byArea = new Map<EnemArea, string | null>();
+    for (const area of [
+      "linguagens",
+      "ciencias-humanas",
+      "ciencias-natureza",
+      "matematica",
+    ] as const) {
+      byArea.set(
+        area,
+        pickEnemTrainingSubject(
+          data.subjects
+            .filter((subject) => areaBySubject.get(subject.id) === area)
+            .map((subject) => ({
+              subjectId: subject.id,
+              questionCount: questionCount.get(subject.id) ?? 0,
+              mockCorrect: mockOutcome.get(subject.id)?.correct ?? 0,
+              mockTotal: mockOutcome.get(subject.id)?.total ?? 0,
+            })),
+        ),
+      );
+    }
+    return byArea;
+  }, [data, mocks]);
+
+  const trainArea = useCallback(
+    (area: EnemArea) => {
+      const subjectId = trainingSubjectByArea.get(area) ?? null;
+      router.navigate({
+        pathname: "/practice",
+        params: subjectId
+          ? {
+              section: "fixation",
+              moduleSubjectId: subjectId,
+              count: "5",
+              nonce: String(Date.now()),
+            }
+          : { section: "fixation", count: "5", nonce: String(Date.now()) },
+      });
+    },
+    [router, trainingSubjectByArea],
+  );
 
   const reload = useCallback(async () => {
     const [loadedMocks, loadedEssays] = await Promise.all([
@@ -506,157 +580,70 @@ export function EnemMockSection({
       break;
   }
 
+  const continueActive = () => {
+    if (!active) return;
+    if (active.status === "awaiting_day2") {
+      void (async () => {
+        setBusy(true);
+        try {
+          const record = await startEnemDay2(active, names.day2, data.questions);
+          onChanged();
+          await reload();
+          await openSession(record, "day2", Date.now());
+        } catch {
+          Alert.alert(t("practice.errorGeneric"));
+        } finally {
+          setBusy(false);
+        }
+      })();
+      return;
+    }
+    void openSession(active, currentPart(active)).catch(() =>
+      Alert.alert(t("practice.errorGeneric")),
+    );
+  };
+
+  const abandonActive = () => {
+    if (!active) return;
+    Alert.alert(t("refinement2b.enemAbandon"), t("refinement2b.enemAbandonConfirm"), [
+      { text: t("practice.modes.stay"), style: "cancel" },
+      {
+        text: t("refinement2b.enemAbandon"),
+        style: "destructive",
+        onPress: () =>
+          void abandonEnemMock(active)
+            .then(async () => {
+              saveResumeStateSoon(null);
+              onChanged();
+              await reload();
+            })
+            .catch(() => Alert.alert(t("practice.errorGeneric"))),
+      },
+    ]);
+  };
+
   return (
-    <View style={styles.sections}>
-      <Card>
-        <SectionHeader
-          title={t("refinement2b.enemTitle")}
-          icon="school-outline"
-          subtitle={t("refinement2b.enemSubtitle")}
-        />
-      </Card>
-      {expiredNotice ? (
-        <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
-      ) : null}
-
-      {active ? (
-        <View style={styles.sections}>
-          <Card>
-            <SectionHeader
-              title={t("refinement2b.enemActiveTitle")}
-              icon="timer-outline"
-              subtitle={
-                active.status === "awaiting_day2"
-                  ? t("refinement2b.enemAwaitingDay2")
-                  : active.kind === "quick"
-                    ? t("refinement2b.enemQuickTitle")
-                    : currentPart(active) === "day2"
-                      ? t("refinement2b.enemDay2")
-                      : t("refinement2b.enemDay1")
-              }
-            />
-            {active.status === "awaiting_day2" ? (
-              <AppButton
-                label={t("refinement2b.enemStartDay2")}
-                icon="play"
-                variant="primary"
-                busy={busy}
-                onPress={() =>
-                  void (async () => {
-                    setBusy(true);
-                    try {
-                      const record = await startEnemDay2(active, names.day2, data.questions);
-                      onChanged();
-                      await reload();
-                      await openSession(record, "day2", Date.now());
-                    } catch {
-                      Alert.alert(t("practice.errorGeneric"));
-                    } finally {
-                      setBusy(false);
-                    }
-                  })()
-                }
-              />
-            ) : (
-              <AppButton
-                label={t("refinement2b.enemContinue")}
-                icon="play"
-                variant="primary"
-                onPress={() =>
-                  void openSession(active, currentPart(active)).catch(() =>
-                    Alert.alert(t("practice.errorGeneric")),
-                  )
-                }
-              />
-            )}
-            <AppButton
-              label={t("refinement2b.enemAbandon")}
-              icon="close"
-              variant="ghost"
-              onPress={() =>
-                Alert.alert(t("refinement2b.enemAbandon"), t("refinement2b.enemAbandonConfirm"), [
-                  { text: t("practice.modes.stay"), style: "cancel" },
-                  {
-                    text: t("refinement2b.enemAbandon"),
-                    style: "destructive",
-                    onPress: () =>
-                      void abandonEnemMock(active)
-                        .then(async () => {
-                          saveResumeStateSoon(null);
-                          onChanged();
-                          await reload();
-                        })
-                        .catch(() => Alert.alert(t("practice.errorGeneric"))),
-                  },
-                ])
-              }
-            />
-          </Card>
-          {coverageView(active)}
-          {active.kind === "full" ? essaySlot(active) : null}
-        </View>
-      ) : (
-        <View style={styles.sections}>
-          <Card>
-            <SectionHeader
-              title={t("refinement2b.enemFullTitle")}
-              icon="school-outline"
-              subtitle={t("refinement2b.enemFullBody")}
-            />
-            <Text style={styles.body}>{t("refinement2b.enemDay1")}</Text>
-            <Text style={styles.body}>{t("refinement2b.enemDay2")}</Text>
-            <ChipRow
-              label={t("refinement2b.enemStructureTitle")}
-              options={[
-                { value: "two-day", label: t("refinement2b.enemStructureTwoDay") },
-                { value: "single", label: t("refinement2b.enemStructureSingle") },
-              ]}
-              selected={structure}
-              onSelect={(value) => setStructure(value as EnemMockStructure)}
-            />
-            <AppButton
-              label={t("refinement2b.enemStartFull")}
-              icon="play"
-              variant="primary"
-              onPress={() => void start("full")}
-            />
-          </Card>
-          <FeatureCard
-            area={theme.areas.study}
-            variant="compact"
-            icon={QUICK_ICON}
-            title={t("refinement2b.enemQuickTitle")}
-            subtitle={t("refinement2b.enemQuickBody")}
-            onPress={() => void start("quick")}
-          />
-        </View>
-      )}
-
-      {history.length > 0 ? (
-        <Card>
-          <SectionHeader title={t("refinement2b.enemHistoryTitle")} icon="history" />
-          {history.map((record) => (
-            <ListRow
-              key={record.id}
-              icon="school-outline"
-              label={
-                record.kind === "quick"
-                  ? t("refinement2b.enemQuickTitle")
-                  : t("refinement2b.enemFullTitle")
-              }
-              subtitle={
-                record.result?.overall != null
-                  ? t("refinement2b.enemResultOverall", { estimate: record.result.overall })
-                  : undefined
-              }
-              onPress={() => setView({ kind: "result", record })}
-            />
-          ))}
-        </Card>
-      ) : null}
-
-      <SisuSimulator latestMock={latest} />
-    </View>
+    <EnemSisuHome
+      active={active}
+      latest={latest}
+      history={history}
+      linkedEssayScore={active?.essayScore ?? latest?.essayScore ?? null}
+      structure={structure}
+      onStructureChange={setStructure}
+      busy={busy}
+      expiredNotice={expiredNotice}
+      onStartQuick={() => void start("quick")}
+      onStartFull={() => void start("full")}
+      onContinueActive={continueActive}
+      onAbandonActive={abandonActive}
+      onOpenEssay={onOpenEssay}
+      onOpenResult={(record) => setView({ kind: "result", record })}
+      onTrainArea={trainArea}
+      trainingSubjectName={(area) => {
+        const subjectId = trainingSubjectByArea.get(area);
+        return data.subjects.find((subject) => subject.id === subjectId)?.name ?? null;
+      }}
+    />
   );
 }
 

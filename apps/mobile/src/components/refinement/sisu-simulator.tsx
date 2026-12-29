@@ -1,12 +1,16 @@
 /**
- * R2.1 SISU simulator: the student enters the course, the cutoff
- * score and the component weights (approved Q6 — user-entered
- * only, no scraping, no embedded dated table). Scores prefill from
- * the latest ENEM mock TRI estimate when one exists and stay
- * editable. The result explains every input it used.
+ * SISU simulator (ENEM/SISU A): the student enters the course,
+ * the cutoff score and the component weights (approved Q6 —
+ * user-entered only, no scraping, no embedded dated table). The
+ * form no longer sits open on the home scroll: it lives in the
+ * GlassSheet "Ajustar", while the gap stays visible on the tile
+ * and the fixed bar without retyping (draft preserved in the
+ * session, latest saved simulation seeding a fresh draft).
+ * Scores prefill from the latest ENEM mock estimate when one
+ * exists, stay editable, and the sheet says so.
  */
-import { useCallback, useEffect, useState } from "react";
-import { Alert, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -16,18 +20,28 @@ import {
   saveSisuSimulation,
 } from "../../refinement/refinement2b-service";
 import {
-  sisuResult,
   ENEM_AREA_LABEL_KEYS,
   SISU_COMPONENTS,
+  sisuResult,
   type EnemMockRecord,
   type SisuComponent,
   type SisuSimulation,
 } from "../../refinement/refinement2b-logic";
+import {
+  DEFAULT_SISU_WEIGHTS,
+  EMPTY_SISU_SCORES,
+  prefillSisuScores,
+  seedSisuDraft,
+  sisuDisplay,
+  type SisuDisplay,
+  type SisuDraftSimulation,
+  type SisuScoreFields,
+} from "../../refinement/enem-sisu-a-logic";
 import { usePreservedState } from "../../store/use-preserved-state";
-import { useTheme } from "../../theme-context";
+import { useUiStore } from "../../store/ui-store";
+import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
-import { Card } from "../card";
-import { Chip } from "../chip";
+import { GlassSheet } from "../glass-sheet";
 import { ListRow } from "../list-row";
 import { Notice, useLearningStyles } from "../learning/shared";
 import { SectionHeader } from "../section-header";
@@ -36,36 +50,57 @@ import { TextField } from "../text-field";
 const CALC_ICON = "calculator-variant-outline" as const;
 const BANK_ICON = "bank-outline" as const;
 const DECIMAL_PAD = "decimal-pad" as const;
+const COURSE_FIELD_TEST_ID = "sisu-course-field";
+const CUTOFF_FIELD_TEST_ID = "sisu-cutoff-field";
 
 function parseNumber(raw: string): number | null {
   const value = Number(raw.replace(",", "."));
   return raw.trim() && Number.isFinite(value) ? value : null;
 }
 
-export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | null }) {
-  const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const theme = useTheme();
+/** Score/gap formatting: 651, 17, 651,5 — never 651.0. */
+export function formatSisuNumber(value: number, locale: string): string {
+  return value.toLocaleString(locale, { maximumFractionDigits: 1 });
+}
+
+export interface SisuDraftState {
+  course: string;
+  setCourse: (value: string) => void;
+  institution: string;
+  setInstitution: (value: string) => void;
+  cutoff: string;
+  setCutoff: (value: string) => void;
+  scores: SisuScoreFields;
+  setScore: (component: SisuComponent, value: string) => void;
+  weights: SisuScoreFields;
+  setWeight: (component: SisuComponent, value: string) => void;
+  saved: SisuSimulation[];
+  /** Gap state for tile/bar: draft > saved > incomplete > none. */
+  display: SisuDisplay;
+  /** Weights in force (entered/saved), for the leverage area. */
+  weightsInForce: Partial<Record<SisuComponent, number>> | null;
+  prefilled: boolean;
+  busy: boolean;
+  invalid: boolean;
+  save: () => Promise<boolean>;
+  remove: (id: string) => Promise<void>;
+}
+
+export function useSisuDraft(latestMock: EnemMockRecord | null): SisuDraftState {
   const [saved, setSaved] = useState<SisuSimulation[]>([]);
   const [course, setCourse] = usePreservedState("sisu:course", "");
   const [institution, setInstitution] = usePreservedState("sisu:institution", "");
   const [cutoff, setCutoff] = usePreservedState("sisu:cutoff", "");
-  const [scores, setScores] = usePreservedState<Record<SisuComponent, string>>("sisu:scores", {
-    linguagens: "",
-    "ciencias-humanas": "",
-    "ciencias-natureza": "",
-    matematica: "",
-    essay: "",
+  const [scores, setScores] = usePreservedState<SisuScoreFields>("sisu:scores", {
+    ...EMPTY_SISU_SCORES,
   });
-  const [weights, setWeights] = usePreservedState<Record<SisuComponent, string>>("sisu:weights", {
-    linguagens: "1",
-    "ciencias-humanas": "1",
-    "ciencias-natureza": "1",
-    matematica: "1",
-    essay: "1",
+  const [weights, setWeights] = usePreservedState<SisuScoreFields>("sisu:weights", {
+    ...DEFAULT_SISU_WEIGHTS,
   });
   const [prefilled, setPrefilled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const seededRef = useRef(false);
 
   const reload = useCallback(async () => {
     setSaved(await loadSisuSimulations().catch(() => []));
@@ -74,26 +109,53 @@ export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | nul
     reload().catch(() => undefined);
   }, [reload]);
 
-  // Prefill scores from the latest mock estimate (editable inputs).
+  // Prefill scores from the latest mock estimate (editable, and
+  // only into an empty set — typed values are never overwritten).
   useEffect(() => {
     if (prefilled || !latestMock?.result) return;
-    const result = latestMock.result;
-    setScores((current) => {
-      if (Object.values(current).some((value) => value.trim())) return current;
-      const next = { ...current };
-      for (const area of result.areas) {
-        if (area.estimate !== null) next[area.area] = String(area.estimate);
-      }
-      if (result.essayScore !== null) next.essay = String(result.essayScore);
-      return next;
-    });
-    setPrefilled(true);
-  }, [latestMock, prefilled, setScores]);
+    const next = prefillSisuScores(scores, latestMock);
+    if (next.prefilled) {
+      setScores(next.scores);
+      setPrefilled(true);
+    }
+  }, [latestMock, prefilled, scores, setScores]);
 
-  const componentLabel = (component: SisuComponent) =>
-    component === "essay" ? t("refinement2b.sisuEssay") : t(ENEM_AREA_LABEL_KEYS[component]);
+  // Seed an untouched draft from the latest saved simulation so
+  // the gap (and Ajustar) survive an app restart without
+  // retyping. Runs once, after saved simulations land.
+  useEffect(() => {
+    if (seededRef.current || saved.length === 0) return;
+    seededRef.current = true;
+    const seeded = seedSisuDraft(
+      { course, institution, cutoff, scores, weights },
+      saved,
+      prefilled,
+    );
+    if (!seeded) return;
+    setCourse(seeded.course);
+    setInstitution(seeded.institution);
+    setCutoff(seeded.cutoff);
+    setScores(seeded.scores);
+    setWeights(seeded.weights);
+    // Seeded values are the saved simulation, not the mock
+    // prefill — the sheet must not claim otherwise.
+    setPrefilled(false);
+  }, [
+    saved,
+    course,
+    institution,
+    cutoff,
+    scores,
+    weights,
+    prefilled,
+    setCourse,
+    setInstitution,
+    setCutoff,
+    setScores,
+    setWeights,
+  ]);
 
-  const draft = () => {
+  const draftSimulation = useMemo<SisuDraftSimulation | null>(() => {
     const cutoffValue = parseNumber(cutoff);
     const parsedScores = {} as Record<SisuComponent, number>;
     const parsedWeights = {} as Record<SisuComponent, number>;
@@ -112,80 +174,150 @@ export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | nul
       weights: parsedWeights,
       scores: parsedScores,
     };
-  };
+  }, [course, institution, cutoff, scores, weights]);
 
-  const currentDraft = draft();
-  const currentResult = currentDraft ? sisuResult(currentDraft) : null;
+  const display = useMemo(
+    () => sisuDisplay(draftSimulation, course, saved),
+    [draftSimulation, course, saved],
+  );
 
-  const simulate = async () => {
-    if (!currentDraft || !currentResult) {
-      Alert.alert(t("refinement2b.sisuInvalid"));
-      return;
+  const save = useCallback(async (): Promise<boolean> => {
+    if (!draftSimulation || display.kind !== "ready" || display.source !== "draft") {
+      // Inline Notice in the sheet, never a generic Alert.
+      setInvalid(true);
+      return false;
     }
     setBusy(true);
     try {
-      setSaved(await saveSisuSimulation(currentDraft));
+      setSaved(await saveSisuSimulation(draftSimulation));
+      setInvalid(false);
+      return true;
     } catch {
-      Alert.alert(t("practice.errorGeneric"));
+      setInvalid(true);
+      return false;
     } finally {
       setBusy(false);
     }
-  };
+  }, [draftSimulation, display]);
 
-  const resultView = (simulation: Omit<SisuSimulation, "id" | "createdAt">) => {
-    const result = sisuResult(simulation);
-    if (!result) return null;
-    const gapAbs = Math.abs(result.gap);
-    return (
-      <View style={styles.actions}>
-        <View style={styles.rowActions}>
-          <Chip
-            label={t("refinement2b.sisuAverage", { average: result.weightedAverage })}
-            icon={CALC_ICON}
-            tone="primary"
-          />
-          <Chip
-            label={
-              result.status === "above"
-                ? t("refinement2b.sisuAbove", { gap: gapAbs })
-                : result.status === "close"
-                  ? t("refinement2b.sisuClose", { gap: gapAbs })
-                  : t("refinement2b.sisuBelow", { gap: gapAbs })
-            }
-            icon={result.status === "above" ? "check-circle" : "alert-circle-outline"}
-            tone={
-              result.status === "above"
-                ? "success"
-                : result.status === "close"
-                  ? "warning"
-                  : "error"
-            }
-          />
-        </View>
-        {result.contributions.map((contribution) => (
-          <Text key={contribution.component} style={styles.caption}>
-            {t("refinement2b.sisuContribution", {
-              component: componentLabel(contribution.component),
-              score: contribution.score,
-              weight: contribution.weight,
-              points: contribution.points,
-            })}
-          </Text>
-        ))}
-        <Notice tone="primary" icon="information-outline" text={t("refinement2b.sisuExplain")} />
-      </View>
-    );
+  const remove = useCallback(
+    async (id: string) => {
+      setSaved(await deleteSisuSimulation(id).catch(() => saved));
+    },
+    [saved],
+  );
+
+  return {
+    course,
+    setCourse,
+    institution,
+    setInstitution,
+    cutoff,
+    setCutoff,
+    scores,
+    setScore: (component, value) => setScores({ ...scores, [component]: value }),
+    weights,
+    setWeight: (component, value) => setWeights({ ...weights, [component]: value }),
+    saved,
+    display,
+    weightsInForce: display.kind === "ready" ? display.simulation.weights : null,
+    prefilled,
+    busy,
+    invalid,
+    save,
+    remove,
   };
+}
+
+/**
+ * GlassSheet "Ajustar": the whole SISU form (course, institution,
+ * cutoff, 5 scores × 5 weights), the live gap with contributions
+ * and the saved simulations — off the home scroll, one tap from
+ * the SISU tile or the fixed bar.
+ */
+export function SisuAdjustSheet({
+  visible,
+  onClose,
+  state,
+  latestMock,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  state: SisuDraftState;
+  latestMock: EnemMockRecord | null;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const theme = useTheme();
+  const typography = useTypography();
+  const locale = useUiStore((entry) => entry.locale);
+  const scrollOffsetRef = useRef(0);
+  const { display } = state;
+
+  const componentLabel = (component: SisuComponent) =>
+    component === "essay" ? t("refinement2b.sisuEssay") : t(ENEM_AREA_LABEL_KEYS[component]);
+
+  const gapTitle =
+    display.kind === "ready"
+      ? display.result.gap >= 0
+        ? t("enemSisuUi.gapAboveTitle", {
+            gap: formatSisuNumber(Math.abs(display.result.gap), locale),
+          })
+        : t("enemSisuUi.gapBelowTitle", {
+            gap: formatSisuNumber(Math.abs(display.result.gap), locale),
+          })
+      : null;
 
   return (
-    <View style={styles.sections}>
-      <Card area={theme.areas.planning}>
-        <SectionHeader
-          title={t("refinement2b.sisuTitle")}
-          icon="school-outline"
-          subtitle={t("refinement2b.sisuSubtitle")}
-        />
-        {prefilled && latestMock?.result ? (
+    <GlassSheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel={t("ui.close")}
+      scrollOffsetRef={scrollOffsetRef}
+    >
+      <ScrollView
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ gap: theme.spacing.md, paddingBottom: theme.spacing.sm }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={{ gap: 2 }}>
+          <Text
+            accessibilityRole="header"
+            style={{
+              color: theme.colors.onSurface,
+              fontSize: typography.heading,
+              fontWeight: "800",
+            }}
+          >
+            {t("enemSisuUi.adjustTitle")}
+          </Text>
+          <Text style={styles.caption}>{t("enemSisuUi.adjustBody")}</Text>
+        </View>
+
+        {display.kind === "ready" && gapTitle ? (
+          <View style={{ gap: 2 }} accessibilityLiveRegion="polite">
+            <Text
+              style={{
+                color: theme.colors.onSurface,
+                fontSize: typography.heading,
+                fontWeight: "800",
+              }}
+            >
+              {gapTitle}
+            </Text>
+            <Text style={styles.caption}>
+              {t("enemSisuUi.averageCutoffLine", {
+                average: formatSisuNumber(display.result.weightedAverage, locale),
+                cutoff: formatSisuNumber(display.simulation.cutoffScore, locale),
+              })}
+            </Text>
+          </View>
+        ) : null}
+
+        {state.prefilled && latestMock?.result ? (
           <Notice
             tone="success"
             icon="check-circle"
@@ -193,64 +325,87 @@ export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | nul
             origin="static"
           />
         ) : null}
+
         <TextField
           label={t("refinement2b.sisuCourse")}
           placeholder={t("refinement2b.sisuCoursePlaceholder")}
-          value={course}
-          onChangeText={setCourse}
+          value={state.course}
+          onChangeText={state.setCourse}
           icon="school-outline"
+          testID={COURSE_FIELD_TEST_ID}
         />
         <TextField
           label={t("refinement2b.sisuInstitution")}
-          value={institution}
-          onChangeText={setInstitution}
+          value={state.institution}
+          onChangeText={state.setInstitution}
           icon={BANK_ICON}
         />
         <TextField
           label={t("refinement2b.sisuCutoff")}
           helper={t("refinement2b.sisuCutoffHint")}
-          value={cutoff}
-          onChangeText={setCutoff}
+          value={state.cutoff}
+          onChangeText={state.setCutoff}
           keyboardType={DECIMAL_PAD}
           icon="target"
+          testID={CUTOFF_FIELD_TEST_ID}
         />
         {SISU_COMPONENTS.map((component) => (
           <View key={component} style={styles.gridRow}>
             <View style={styles.gridItem}>
               <TextField
                 label={t("refinement2b.sisuScore", { component: componentLabel(component) })}
-                value={scores[component]}
-                onChangeText={(value) => setScores({ ...scores, [component]: value })}
+                value={state.scores[component]}
+                onChangeText={(value) => state.setScore(component, value)}
                 keyboardType={DECIMAL_PAD}
               />
             </View>
             <View style={styles.gridItem}>
               <TextField
                 label={t("refinement2b.sisuWeight", { component: componentLabel(component) })}
-                value={weights[component]}
-                onChangeText={(value) => setWeights({ ...weights, [component]: value })}
+                value={state.weights[component]}
+                onChangeText={(value) => state.setWeight(component, value)}
                 keyboardType={DECIMAL_PAD}
               />
             </View>
           </View>
         ))}
-        {currentDraft && currentResult ? resultView(currentDraft) : null}
+
+        {display.kind === "ready" ? (
+          <View style={styles.actions}>
+            {display.result.contributions.map((contribution) => (
+              <Text key={contribution.component} style={styles.caption}>
+                {t("refinement2b.sisuContribution", {
+                  component: componentLabel(contribution.component),
+                  score: formatSisuNumber(contribution.score, locale),
+                  weight: formatSisuNumber(contribution.weight, locale),
+                  points: formatSisuNumber(contribution.points, locale),
+                })}
+              </Text>
+            ))}
+            <Notice
+              tone="primary"
+              icon="information-outline"
+              text={t("refinement2b.sisuExplain")}
+            />
+          </View>
+        ) : null}
+
+        {state.invalid ? (
+          <Notice tone="error" icon="alert-circle" text={t("refinement2b.sisuInvalid")} />
+        ) : null}
+
         <AppButton
           label={t("refinement2b.sisuSimulate")}
           icon={CALC_ICON}
           variant="primary"
-          busy={busy}
-          disabled={!currentDraft || !currentResult}
-          onPress={() => void simulate()}
+          busy={state.busy}
+          onPress={() => void state.save()}
         />
-      </Card>
 
-      {saved.length > 0 ? (
-        <Card>
-          <SectionHeader title={t("refinement2b.sisuSavedTitle")} icon="history" />
-          {saved.map((simulation) => {
-            const result = sisuResult(simulation);
-            return (
+        {state.saved.length > 0 ? (
+          <View style={{ gap: theme.spacing.sm }}>
+            <SectionHeader title={t("refinement2b.sisuSavedTitle")} icon="history" />
+            {state.saved.map((simulation) => (
               <View key={simulation.id} style={styles.subCard}>
                 <ListRow
                   icon="school-outline"
@@ -260,27 +415,28 @@ export function SisuSimulator({ latestMock }: { latestMock: EnemMockRecord | nul
                       : simulation.courseName
                   }
                   subtitle={
-                    result
-                      ? t("refinement2b.sisuAverage", { average: result.weightedAverage })
+                    sisuResult(simulation)
+                      ? t("enemSisuUi.averageCutoffLine", {
+                          average: formatSisuNumber(
+                            sisuResult(simulation)!.weightedAverage,
+                            locale,
+                          ),
+                          cutoff: formatSisuNumber(simulation.cutoffScore, locale),
+                        })
                       : undefined
                   }
                 />
-                {resultView(simulation)}
                 <AppButton
                   label={t("refinement2b.sisuDelete")}
                   icon="trash-can-outline"
                   variant="ghost"
-                  onPress={() =>
-                    void deleteSisuSimulation(simulation.id)
-                      .then(setSaved)
-                      .catch(() => undefined)
-                  }
+                  onPress={() => void state.remove(simulation.id)}
                 />
               </View>
-            );
-          })}
-        </Card>
-      ) : null}
-    </View>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+    </GlassSheet>
   );
 }
