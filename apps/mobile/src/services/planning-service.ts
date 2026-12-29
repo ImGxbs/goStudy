@@ -345,6 +345,38 @@ export async function addManualSession(input: {
   return session;
 }
 
+/**
+ * Sessões C: correct a recorded session in place (subject,
+ * topic, start, duration, notes). Kind is preserved — a
+ * Pomodoro session stays Pomodoro; only the facts are fixed.
+ */
+export async function updateSession(
+  sessionId: string,
+  input: {
+    subjectId: string | null;
+    topicId: string | null;
+    startedAt: string;
+    durationMinutes: number;
+    notes: string | null;
+  },
+): Promise<void> {
+  const ctx = await context();
+  const repo = new StudySessionRepository(ctx.driver);
+  const existing = await repo.get(sessionId);
+  if (!existing) return;
+  const startedMs = Date.parse(input.startedAt);
+  await repo.upsert({
+    ...existing,
+    subjectId: input.subjectId,
+    topicId: input.topicId,
+    startedAt: input.startedAt,
+    endedAt: new Date(startedMs + input.durationMinutes * 60000).toISOString(),
+    durationSeconds: input.durationMinutes * 60,
+    notes: input.notes,
+    updatedAt: ctx.now,
+  });
+}
+
 export async function deleteSession(sessionId: string): Promise<void> {
   const ctx = await context();
   await new StudySessionRepository(ctx.driver).softDelete(sessionId, ctx.now);

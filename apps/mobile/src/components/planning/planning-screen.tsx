@@ -21,7 +21,10 @@
  * day+clock hero, "Seu dia" 3 lines, presets select / fixed bar
  * starts, adjust-times drawer, total focus as an internal tile
  * preserving the prepared subject/topic. Timer engine, session
- * recording and notification semantics unchanged.
+ * recording and notification semantics unchanged. Sessões C
+ * (2026-12-29): constancy calendar — 5-week intensity hero,
+ * selected day, Semana/Por matéria tiles, manual/detail in
+ * drawers, fixed bar above the island.
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,6 +40,7 @@ import {
   weekdayOfDateKey,
   type Goal,
   type RecurrenceRule,
+  type StudySession,
   type Task,
   type TaskPriority,
 } from "@study-platform/core";
@@ -71,6 +75,7 @@ import {
   setTaskDone,
   startOrResumeTimer,
   syncAllReminders,
+  updateSession,
   type PlanningData,
 } from "../../services/planning-service";
 import { loadPerformanceData, type PerformanceData } from "../../services/performance-service";
@@ -101,15 +106,15 @@ import { NextModuleSuggestion } from "../catalog/suggestion-card";
 import { CardRow, useSectionParam } from "../hub";
 import { HubSkeleton } from "../skeleton";
 import { ContentArrival, ContentArrivalStack, useContentArrivalSignal } from "../content-arrival";
-import { Icon, type IconName } from "../icon";
+import { Icon } from "../icon";
 import { useLearningStyles } from "../learning/shared";
-import { ListRow } from "../list-row";
-import { ProgressBar } from "../progress-bar";
 import { GlassSheet } from "../glass-sheet";
 import { Screen } from "../screen";
 import { TasksDay } from "./tasks-day";
 import { GoalsSection } from "./goals-section";
 import { TimerSection } from "./timer-section";
+import { SessionsSection, type SessionInputLike } from "./sessions-section";
+import { readableDuration, repeatFocusMinutes } from "./sessions-logic";
 import type { GoalInputLike } from "./goals-logic";
 import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
@@ -242,12 +247,6 @@ export function PlanningScreen() {
     masterId: string;
     occurrenceKey: string;
   } | null>(null);
-  const [sessionFormFirst, setSessionFormFirst] = useState(false);
-  const [sessionSubjectId, setSessionSubjectId] = useState<string | null>(null);
-  const [sessionDate, setSessionDate] = useState("");
-  const [sessionStart, setSessionStart] = useState("");
-  const [sessionMinutes, setSessionMinutes] = useState("");
-  const [sessionNotes, setSessionNotes] = useState("");
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
@@ -288,11 +287,9 @@ export function PlanningScreen() {
     lastProfileId.current = profileId;
     if (!switched) return;
     setEditingTaskId(null);
-    setSessionFormFirst(false);
     setEditingOccurrence(null);
     setTaskSubjectId(null);
     setTaskTopicId(null);
-    setSessionSubjectId(null);
     setAnchorKey(null);
     setMessage(null);
     setError(null);
@@ -608,26 +605,70 @@ export function PlanningScreen() {
     });
   };
 
-  const submitSession = () =>
-    run(async () => {
-      const startedAt = localInputToIso(sessionDate, sessionStart, tz);
-      const minutes = parsePositiveInt(sessionMinutes, 1440);
-      if (!startedAt || !minutes) {
-        setError(t("planning.invalidSession"));
-        return null;
-      }
-      await addManualSession({
-        subjectId: sessionSubjectId,
-        topicId: null,
-        startedAt,
-        durationMinutes: minutes,
-        notes: sessionNotes.trim() === "" ? null : sessionNotes.trim(),
+  // Sessões C: manual/correct/delete from the drawers; feedback
+  // renders inside the section, near the bar. Returning false
+  // keeps the drawer open with its own error line.
+  const saveManualSession = async (input: SessionInputLike): Promise<boolean> => {
+    let ok = false;
+    await run(async () => {
+      await addManualSession(input);
+      ok = true;
+      return t("sessionsUi.recorded", {
+        duration: readableDuration(input.durationMinutes * 60, t("planning.minutesUnit")),
       });
-      setSessionMinutes("");
-      setSessionNotes("");
-      setSessionFormFirst(false);
-      return t("planning.sessionRecorded", { minutes });
     });
+    return ok;
+  };
+  const correctSession = async (sessionId: string, input: SessionInputLike): Promise<boolean> => {
+    let ok = false;
+    await run(async () => {
+      await updateSession(sessionId, input);
+      ok = true;
+      return t("sessionsUi.corrected");
+    });
+    return ok;
+  };
+  const deleteSessionFromSection = async (session: StudySession) => {
+    await run(async () => {
+      await deleteSession(session.id);
+      return t("planning.deleted");
+    });
+  };
+  // Estudar de novo: Timer prepared with the session's subject,
+  // topic and duration (free repeats as free); a running/paused
+  // timer is never reconfigured — the section offers Voltar.
+  const studyAgain = (session: StudySession) => {
+    if (timer.status === "idle") {
+      void run(async () => {
+        await configureIdleTimer({
+          mode: session.kind === "free" ? "free" : "pomodoro",
+          subjectId: session.subjectId,
+          topicId: session.topicId,
+          ...(session.kind === "free" ? {} : { focusMinutes: repeatFocusMinutes(session) }),
+        });
+        return null;
+      });
+    }
+    open("timer");
+  };
+  // First focus from the empty state: configure + start in one
+  // tap, landing on the Timer already running.
+  const startFirstFocus = (subjectId: string | null, minutes: number | null) => {
+    if (timer.status === "idle") {
+      void run(async () => {
+        await configureIdleTimer({
+          mode: minutes === null ? "free" : "pomodoro",
+          subjectId,
+          topicId: null,
+          ...(minutes === null ? {} : { focusMinutes: minutes }),
+        });
+        await startOrResumeTimer();
+        setNowMs(Date.now());
+        return null;
+      });
+    }
+    open("timer");
+  };
 
   const ui = StyleSheet.create({
     chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
@@ -636,16 +677,6 @@ export function PlanningScreen() {
       fontSize: typography.heading,
       fontWeight: "700",
     },
-    empty: { alignItems: "flex-start", gap: theme.spacing.sm, paddingVertical: theme.spacing.sm },
-    emptyTitle: { color: theme.colors.onSurface, fontSize: typography.body, fontWeight: "700" },
-    dayLabel: { color: theme.colors.primary, fontSize: typography.label, fontWeight: "700" },
-    subCard: {
-      backgroundColor: theme.colors.surfaceElevated,
-      borderRadius: theme.shape.large,
-      padding: theme.spacing.md,
-      gap: theme.spacing.sm,
-    },
-    divider: { height: 1, backgroundColor: theme.colors.divider },
     notice: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
     // Row text must shrink/wrap beside the icon, never push past
     // the card edge at large font scales.
@@ -684,23 +715,6 @@ export function PlanningScreen() {
       { text: t("planning.delete"), onPress: () => void onConfirm() },
     ]);
   };
-
-  const emptyBlock = (
-    icon: IconName,
-    title: string,
-    body: string,
-    actionLabel?: string,
-    onAction?: () => void,
-  ) => (
-    <View style={ui.empty}>
-      <Icon name={icon} size={30} color={theme.colors.primary} />
-      <Text style={ui.emptyTitle}>{title}</Text>
-      <Text style={styles.body}>{body}</Text>
-      {actionLabel && onAction ? (
-        <AppButton label={actionLabel} icon="plus" variant="primary" onPress={onAction} />
-      ) : null}
-    </View>
-  );
 
   // C+ day surface callbacks: same occurrence/series semantics
   // the giant cards had, now behind compact rows + detail drawer.
@@ -1096,180 +1110,6 @@ export function PlanningScreen() {
     </GlassSheet>
   );
 
-  const bySubjectCard = (
-    <Card>
-      <SectionHeader
-        icon="chart-bar"
-        title={t("planning.bySubjectTitle")}
-        subtitle={t("planning.bySubjectBody")}
-      />
-      {data.weekPlan.length === 0
-        ? emptyBlock("chart-bar", t("planning.bySubjectEmpty"), t("planning.bySubjectBody"))
-        : data.weekPlan.map((row) => {
-            const planValue = `${t("planning.planned", { minutes: row.plannedMinutes })} · ${t("planning.studied", { minutes: row.studiedMinutes })}`;
-            const planLabel = `${subjectName(row.subjectId)}: ${planValue}`;
-            return (
-              <View key={row.subjectId ?? NONE} style={styles.actions}>
-                <ListRow
-                  icon={profileSubjectIcon({ name: subjectName(row.subjectId) })}
-                  label={subjectName(row.subjectId)}
-                  subtitle={planValue}
-                />
-                <ProgressBar
-                  value={row.plannedMinutes > 0 ? row.studiedMinutes / row.plannedMinutes : 0}
-                  accessibilityLabel={planLabel}
-                  color={theme.areas.planning.accent}
-                />
-              </View>
-            );
-          })}
-    </Card>
-  );
-  const sessionListCard = (
-    <Card>
-      <SectionHeader
-        icon="history"
-        title={t("planning.sessionsTitle")}
-        actionLabel={t("planning.manualTitle")}
-        onAction={() => setSessionFormFirst(true)}
-      />
-      <View style={ui.chips}>
-        <Chip
-          icon="calendar-today"
-          tone="primary"
-          label={t("planning.todayTotal", {
-            minutes: data.todayMinutes,
-            sessions: data.todaySessions,
-          })}
-        />
-        <Chip
-          icon="calendar-week-outline"
-          label={t("planning.weekTotal", {
-            minutes: data.weekMinutes,
-            sessions: data.weekSessions,
-          })}
-        />
-      </View>
-      {data.sessions.length === 0
-        ? emptyBlock(
-            "history",
-            t("planning.sessionsEmpty"),
-            t("planning.sessionsEmptyBody"),
-            timer.status === "idle" ? t("planning.start") : undefined,
-            timer.status === "idle"
-              ? () => {
-                  open("timer");
-                  void run(async () => {
-                    await startOrResumeTimer();
-                    setNowMs(Date.now());
-                    return null;
-                  });
-                }
-              : undefined,
-          )
-        : data.sessions.slice(0, 20).map((session) => {
-            const sessionWhen = `${formatDay(localDateKey(new Date(session.startedAt), tz))} ${isoToLocalInputs(session.startedAt, tz).time}`;
-            const kindLabel =
-              session.kind === "manual"
-                ? t("planning.kindManual")
-                : session.kind === "free"
-                  ? t("planning.kindFree")
-                  : t("planning.kindPomodoro");
-            const sessionValue = `${Math.round(session.durationSeconds / 60)} ${t("planning.minutesUnit")}`;
-            return (
-              <View key={session.id} style={ui.subCard}>
-                <ListRow
-                  icon={profileSubjectIcon({ name: subjectName(session.subjectId) })}
-                  label={subjectName(session.subjectId)}
-                  subtitle={sessionWhen}
-                  value={sessionValue}
-                />
-                <View style={ui.chips}>
-                  <Chip
-                    icon={
-                      session.kind === "manual"
-                        ? "pencil-outline"
-                        : session.kind === "free"
-                          ? "play-circle-outline"
-                          : "timer-outline"
-                    }
-                    label={kindLabel}
-                  />
-                </View>
-                <AppButton
-                  label={t("planning.delete")}
-                  icon="trash-can-outline"
-                  variant="danger"
-                  onPress={() =>
-                    confirmDelete(`${sessionWhen} · ${subjectName(session.subjectId)}`, () =>
-                      run(async () => {
-                        await deleteSession(session.id);
-                        return t("planning.deleted");
-                      }),
-                    )
-                  }
-                />
-              </View>
-            );
-          })}
-    </Card>
-  );
-  const sessionFormCard = (
-    <Card>
-      <SectionHeader icon="pencil-plus-outline" title={t("planning.manualTitle")} />
-      <Picker
-        label={t("planning.subject")}
-        options={subjectOptions}
-        selected={sessionSubjectId ?? NONE}
-        onSelect={pick(setSessionSubjectId)}
-      />
-      <TextField
-        label={t("planning.manualDate")}
-        icon="calendar-outline"
-        value={sessionDate}
-        onChangeText={setSessionDate}
-        placeholder={t("planning.manualDate")}
-      />
-      <TextField
-        label={t("planning.manualStart")}
-        icon="clock-start"
-        value={sessionStart}
-        onChangeText={setSessionStart}
-        placeholder={t("planning.manualStart")}
-      />
-      <TextField
-        label={t("planning.manualMinutes")}
-        icon="timer-outline"
-        value={sessionMinutes}
-        onChangeText={setSessionMinutes}
-        placeholder={t("planning.manualMinutes")}
-        keyboardType={NUMERIC}
-      />
-      <TextField
-        label={t("planning.manualNotes")}
-        icon="note-text-outline"
-        value={sessionNotes}
-        onChangeText={setSessionNotes}
-        placeholder={t("planning.manualNotes")}
-        multiline
-      />
-      <AppButton
-        label={t("planning.saveSession")}
-        icon="content-save-outline"
-        variant="primary"
-        onPress={() => void submitSession()}
-      />
-      {sessionFormFirst ? (
-        <AppButton
-          label={t("ui.cancel")}
-          icon="close"
-          variant="ghost"
-          onPress={() => setSessionFormFirst(false)}
-        />
-      ) : null}
-    </Card>
-  );
-
   return (
     <Screen
       transitionKey={section ?? "hub"}
@@ -1278,13 +1118,13 @@ export function PlanningScreen() {
       backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
     >
       <View style={section === null ? styles.sectionStack : styles.sections}>
-        {message && section !== "timer" ? (
+        {message && section !== "timer" && section !== "sessions" ? (
           <View style={ui.notice}>
             <Icon name="check-circle-outline" size={22} color={theme.colors.success} />
             <Text style={[styles.success, ui.noticeText]}>{message}</Text>
           </View>
         ) : null}
-        {error && section !== "timer" ? (
+        {error && section !== "timer" && section !== "sessions" ? (
           <View style={ui.notice}>
             <Icon name="alert-circle-outline" size={22} color={theme.colors.error} />
             <Text style={[styles.error, ui.noticeText]} accessibilityLiveRegion="polite">
@@ -1375,11 +1215,20 @@ export function PlanningScreen() {
                     area={theme.areas.practice}
                     icon="history"
                     title={t("planning.sessionsTitle")}
-                    subtitle={t("planning.bySubjectTitle")}
-                    meta={t("planning.todayTotal", {
-                      minutes: data.todayMinutes,
-                      sessions: data.todaySessions,
-                    })}
+                    subtitle={t("sessionsUi.subtitle")}
+                    meta={
+                      data.todaySessions === 0
+                        ? t("sessionsUi.hubMetaEmpty")
+                        : t("sessionsUi.hubMeta", {
+                            duration: readableDuration(
+                              data.todayMinutes * 60,
+                              t("planning.minutesUnit"),
+                            ),
+                            sessions: t("sessionsUi.sessionsCount", {
+                              count: data.todaySessions,
+                            }),
+                          })
+                    }
                     onPress={() => open("sessions")}
                   />
                   <FeatureCard
@@ -1571,23 +1420,23 @@ export function PlanningScreen() {
               />
             ) : null}
             {section === "sessions" ? (
-              <>
-                {/* Manual-entry form first when adding (header action),
-                    instead of below the by-subject card + session list. */}
-                {sessionFormFirst ? (
-                  <>
-                    {sessionFormCard}
-                    {bySubjectCard}
-                    {sessionListCard}
-                  </>
-                ) : (
-                  <>
-                    {bySubjectCard}
-                    {sessionListCard}
-                    {sessionFormCard}
-                  </>
-                )}
-              </>
+              <SessionsSection
+                sessions={data.sessions}
+                subjects={data.subjects}
+                topics={data.topics}
+                weekPlan={data.weekPlan}
+                timer={timer}
+                timeZone={tz}
+                nowMs={nowMs}
+                busy={busy}
+                feedback={{ message, error }}
+                onSaveManual={saveManualSession}
+                onCorrect={correctSession}
+                onDelete={deleteSessionFromSection}
+                onStudyAgain={studyAgain}
+                onOpenTimer={() => open("timer")}
+                onStartFirstFocus={startFirstFocus}
+              />
             ) : null}
             {section === "reminders" ? (
               <>
