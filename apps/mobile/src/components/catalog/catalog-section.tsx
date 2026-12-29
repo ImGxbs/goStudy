@@ -1,17 +1,25 @@
 /**
- * Catalog section (Estudar): exploration + the one goal question.
- * Zero-marking (Gabriel, 2026-12-22): nobody marks which subjects
- * to add — choosing a goal ("O que você quer conquistar?") or
- * "Completar minha trilha" auto-adds ALL subjects/modules of the
- * track and assembly proceeds progressively in the background.
- * Browsing tracks/subjects/modules here is read-only exploration
- * (declutter, 2026-12-22): no manual subject add in the catalog —
- * that lives only in Estudar's advanced manage section. There is
- * no module selection UI.
+ * Catálogo A "Pronto p/ seu objetivo" (Gabriel chose A, 2026-12-29,
+ * not a mixture): the goal is pre-selected in a gradient hero with
+ * a discreet Trocar inside it, compact search right below, the
+ * goal's subjects as a colorful 2xN grade ("Suas matérias · toque
+ * e assista" — tap opens the lessons directly via the study
+ * handoff, materializing when missing), a quiet "Explorar outras
+ * trilhas" section, and the fixed summary bar above the island.
+ * Tapping a track NEVER changes the goal: exploring opens the
+ * track detail, switching is Trocar (explicit choice list) or the
+ * "Usar como meu objetivo" button inside the track.
+ * "Completar minha trilha" only on the track that already is the
+ * goal. No goal: the hero becomes the question and the grade
+ * becomes the tracks — never empty. Zero marking, assembly honest
+ * (AssemblyStatus inside the hero while preparing), search,
+ * vestibulinhos grouped, VestibulinhoCard, back unwinds one level,
+ * assembly resumes on open. Island/Responder untouched; glass
+ * only on the floating bar (chrome footer).
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -27,48 +35,83 @@ import {
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { usePreservedState } from "../../store/use-preserved-state";
-import { CATALOG_TRACKS, type CatalogSubject } from "../../catalog/catalog-data";
+import { CATALOG_TRACKS, type CatalogSubject, type CatalogTrack } from "../../catalog/catalog-data";
 import {
   catalogName,
   moduleCount,
   searchCatalog,
   subjectAddedState,
-  subjectById,
   trackById,
   trackSubjects,
 } from "../../catalog/catalog-logic";
 import { loadModulePrepStatuses, type ModulePrepRecord } from "../../catalog/module-prep-service";
-import { useUiStore } from "../../store/ui-store";
+import { usePressMotion } from "../../motion";
+import { useUiStore, type QuestionChrome } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Notice, NoticeSlot } from "../learning/shared";
-import { MetaLine } from "../meta-line";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
+import { GradientSurface } from "../gradient-surface";
 import { CardRow, SectionBack } from "../hub";
+import { Icon } from "../icon";
 import { ListRow } from "../list-row";
 import { SectionHeader } from "../section-header";
 import { TextField } from "../text-field";
+import { useOwnedQuestionChrome } from "../use-owned-question-chrome";
 import { institutionForTrack } from "../../catalog/vestibulinho-logic";
-import { AssemblyStatus, GoalPicker } from "./auto-track";
+import { AssemblyStatus } from "./auto-track";
+import {
+  catalogBackView,
+  catalogBarKind,
+  exploreTracks,
+  gradeRows,
+  searchTracks,
+  subjectReadiness,
+  trackCtaKind,
+  type CatalogTrackReturn,
+  type CatalogView,
+} from "./catalog-home-logic";
 import { VestibulinhoCard } from "./vestibulinho-card";
 import { moduleIcon } from "../../knowledge-web/knowledge-icons";
+
+const CHANGE_GOAL_TEST_ID = "catalog-change-goal";
+const EXPLORE_TEST_ID = "catalog-explore-others";
+const HERO_VARIANT = "hero" as const;
+const subjectTestId = (id: string) => `catalog-subject-${id}`;
+const trackTestId = (mode: string, id: string) => `catalog-track-${mode}-${id}`;
+const trackHitKey = (id: string) => `track-${id}`;
 
 export interface CatalogSectionProps {
   subjects: Subject[];
   topics: Topic[];
   onChanged: () => void;
+  /** Subject tap = lessons directly (study handoff materializes). */
+  onOpenSubjectLessons: (catalogSubjectId: string, catalogModuleId: string | null) => void;
+  /** Fixed-bar "Ver matérias" lands on Estudar › Matérias. */
+  onViewSubjects: () => void;
 }
 
-export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionProps) {
+export function CatalogSection({
+  subjects,
+  topics,
+  onChanged,
+  onOpenSubjectLessons,
+  onViewSubjects,
+}: CatalogSectionProps) {
   const router = useRouter();
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
-  const locale = useUiStore((state) => state.locale);
+  const changePress = usePressMotion({ haptic: "light" });
+  const explorePress = usePressMotion({ haptic: "light" });
+  const [view, setView] = usePreservedState<CatalogView>("catalog:view", "home");
   const [trackId, setTrackId] = usePreservedState<string | null>("catalog:trackId", null);
-  const [subjectId, setSubjectId] = usePreservedState<string | null>("catalog:subjectId", null);
+  const [trackReturn, setTrackReturn] = usePreservedState<CatalogTrackReturn>(
+    "catalog:trackReturn",
+    "home",
+  );
   const [query, setQuery] = usePreservedState("catalog:query", "");
   const [busyTrackId, setBusyTrackId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -76,19 +119,20 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
   const [status, setStatus] = useState<AutoTrackStatus | null>(null);
   const [statuses, setStatuses] = useState<Record<string, ModulePrepRecord>>({});
   const [assembling, setAssembling] = useState(isAssembling());
+  const locale = useUiStore((state) => state.locale);
 
-  // Android back unwinds catalog exploration one level: subject
-  // -> its track (or track list), track -> track list, before the
+  // Android back unwinds one catalog level at a time before the
   // section itself pops. Same targets as the SectionBack bars.
   useBackHandler(
     BACK_PRIORITY.catalog,
     () => {
-      if (subjectId !== null) setSubjectId(null);
-      else if (trackId !== null) setTrackId(null);
-      else return false;
+      const back = catalogBackView(view, trackReturn);
+      if (!back) return false;
+      setView(back);
+      if (back !== "track") setTrackId(null);
       return true;
     },
-    { enabled: subjectId !== null || trackId !== null },
+    { enabled: view !== "home" },
   );
 
   const refreshStatus = async () => {
@@ -129,21 +173,12 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
     // for this fire-and-refresh pattern.
   }, [locale]);
 
-  const styles = StyleSheet.create({
-    sections: { gap: theme.spacing.xl },
-    body: {
-      color: theme.colors.onSurfaceMuted,
-      fontSize: typography.body,
-      lineHeight: typography.body * typography.lineHeightMultiplier,
-    },
-    rowActions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    moduleRow: { gap: theme.spacing.sm },
-    subtopics: { marginLeft: theme.spacing.lg, gap: 2 },
-  });
-
-  const track = trackId ? trackById(trackId) : null;
-  const subject = subjectId ? subjectById(subjectId) : null;
+  const chosenTrack = status ? trackById(status.state.trackId) : null;
+  const track = view === "track" && trackId ? trackById(trackId) : null;
+  // Stale preserved state (track gone) renders home, bar included.
+  const effectiveView: CatalogView = view === "track" && !track ? "home" : view;
   const hits = useMemo(() => searchCatalog(query), [query]);
+  const trackHits = useMemo(() => searchTracks(CATALOG_TRACKS, query, locale), [query, locale]);
   const subjectAreas = [
     theme.areas.study,
     theme.areas.home,
@@ -152,9 +187,52 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
     theme.areas.practice,
     theme.areas.settings,
   ];
-  const chosenTrack = status ? trackById(status.state.trackId) : null;
 
-  /** One tap on a goal: everything is added and prepared for you. */
+  // Fixed summary bar above the island (setup B / Mais B pattern),
+  // home only: focus-owned + pathname-scoped, null elsewhere so it
+  // never leaks onto sub-views or other tabs.
+  const viewSubjectsRef = useRef(onViewSubjects);
+  viewSubjectsRef.current = onViewSubjects;
+  const barKind = catalogBarKind(chosenTrack !== null);
+  const watchable = status?.progress.watchableModules ?? 0;
+  const chrome = useMemo<QuestionChrome | null>(() => {
+    if (effectiveView !== "home") return null;
+    return {
+      pathname: "/study",
+      hideHeader: false,
+      footer: {
+        label:
+          barKind === "modulesReady" ? t("declutter.moreViewSubjects") : t("catalog.viewTracks"),
+        actionLabel:
+          barKind === "modulesReady" ? t("declutter.moreViewSubjects") : t("catalog.viewTracks"),
+        actionIcon: "book-open",
+        summaryTitle:
+          barKind === "modulesReady"
+            ? t("catalog.modulesReadyBar", { count: watchable })
+            : t("catalog.noGoalBarTitle", { count: CATALOG_TRACKS.length }),
+        summarySubtitle: t("catalog.barSubtitle"),
+        busy: false,
+        disabled: false,
+        testID: "catalog-bar-action",
+        onPress: () => {
+          if (barKind === "modulesReady") viewSubjectsRef.current();
+          else setView("explore");
+        },
+      },
+    };
+  }, [effectiveView, barKind, watchable, t, setView]);
+  useOwnedQuestionChrome(chrome);
+
+  const styles = StyleSheet.create({
+    sections: { gap: theme.spacing.xl },
+    body: {
+      color: theme.colors.onSurfaceMuted,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+    },
+  });
+
+  /** Explicit goal choice (Trocar list / button inside a track). */
   const doChooseGoal = async (goalTrackId: string) => {
     setBusyTrackId(goalTrackId);
     setError(null);
@@ -179,6 +257,8 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
           track: goalTrack ? catalogName(goalTrack.name, locale) : goalTrackId,
         }),
       );
+      setView("home");
+      setTrackId(null);
       await refreshStatus();
       onChanged();
     } catch {
@@ -189,27 +269,56 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
     }
   };
 
+  const openTrack = (entry: CatalogTrack, from: CatalogTrackReturn) => {
+    setTrackId(entry.id);
+    setTrackReturn(from);
+    setView("track");
+  };
+
   const feedback = (
-    <>
-      {status ? <AssemblyStatus progress={status.progress} assembling={assembling} /> : null}
-      <NoticeSlot reserved={false}>
-        {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
-        {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
-      </NoticeSlot>
-    </>
+    <NoticeSlot reserved={false}>
+      {message ? <Notice tone="success" icon="check-circle-outline" text={message} /> : null}
+      {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+    </NoticeSlot>
   );
 
+  /** Subject card: tap opens lessons; meta is the real state. */
   const subjectCard = (entry: CatalogSubject, index: number) => {
     const state = subjectAddedState(entry, subjects, topics);
-    const complete = state.presentModuleIds.size === state.totalModules && state.existingSubjectId;
-    const meta = complete
-      ? t("catalog.added")
-      : state.existingSubjectId
-        ? t("catalog.partiallyAdded", {
-            present: state.presentModuleIds.size,
-            total: state.totalModules,
-          })
-        : t("catalog.modulesCount", { count: entry.modules.length });
+    let readyModules = 0;
+    let preparingModules = 0;
+    if (state.existingSubjectId) {
+      for (const catalogModule of entry.modules) {
+        if (!state.presentModuleIds.has(catalogModule.id)) continue;
+        const topic = topics.find(
+          (candidate) =>
+            candidate.subjectId === state.existingSubjectId &&
+            candidate.parentTopicId === null &&
+            (candidate.name === catalogModule.name["pt-BR"] ||
+              candidate.name === catalogModule.name["en-US"]),
+        );
+        const record = topic ? statuses[topic.id] : undefined;
+        if (record?.status === "ready") readyModules += 1;
+        else if (record) preparingModules += 1;
+      }
+    }
+    const readiness = subjectReadiness({
+      existing: state.existingSubjectId !== null,
+      presentModules: state.presentModuleIds.size,
+      totalModules: state.totalModules,
+      readyModules,
+      preparingModules,
+    });
+    const meta = t(
+      readiness === "ready"
+        ? "catalog.subjectMetaReady"
+        : readiness === "preparing"
+          ? "catalog.subjectMetaPreparing"
+          : readiness === "inProfile"
+            ? "catalog.subjectMetaInProfile"
+            : "catalog.subjectMetaNotAdded",
+      { count: entry.modules.length },
+    );
     return (
       <FeatureCard
         key={entry.id}
@@ -222,199 +331,267 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
           .map((catalogModule) => catalogName(catalogModule.name, locale))
           .join(" · ")}
         meta={meta}
-        onPress={() => setSubjectId(entry.id)}
+        testID={subjectTestId(entry.id)}
+        onPress={() => onOpenSubjectLessons(entry.id, null)}
       />
     );
   };
 
-  /* Subject exploration: modules inside, read-only ------------------- */
-  if (subject) {
-    const state = subjectAddedState(subject, subjects, topics);
-    const subjectName = catalogName(subject.name, locale);
-    return (
-      <View style={styles.sections}>
-        <SectionBack label={t("catalog.backToSubjects")} onBack={() => setSubjectId(null)} />
-        {feedback}
-        <SectionHeader title={subjectName} icon={subject.icon} area={theme.areas.study} />
-        <MetaLine
-          parts={[
-            state.existingSubjectId
-              ? t("catalog.partiallyAdded", {
-                  present: state.presentModuleIds.size,
-                  total: state.totalModules,
-                })
-              : t("catalog.notAdded"),
-          ]}
-        />
-        <Text style={styles.body}>{t("autoTrack.exploreBody")}</Text>
-        {track ? (
-          <AppButton
-            label={t(
-              chosenTrack?.id === track.id ? "autoTrack.completeMyTrack" : "autoTrack.useAsGoal",
-            )}
-            variant="cta"
-            icon="compass-outline"
-            busy={busyTrackId === track.id}
-            onPress={() => void doChooseGoal(track.id)}
-          />
-        ) : null}
-        <SectionHeader
-          title={t("catalog.learningPath")}
-          icon="file-tree"
-          area={theme.areas.study}
-        />
-        {subject.modules.map((catalogModule, index) => {
-          const moduleName = catalogName(catalogModule.name, locale);
-          const present = state.presentModuleIds.has(catalogModule.id);
-          const topic = present
-            ? topics.find(
-                (entry) =>
-                  entry.subjectId === state.existingSubjectId &&
-                  entry.parentTopicId === null &&
-                  (entry.name === catalogModule.name["pt-BR"] ||
-                    entry.name === catalogModule.name["en-US"]),
-              )
-            : undefined;
-          const record = topic ? statuses[topic.id] : undefined;
-          return (
-            <Card key={catalogModule.id}>
-              <View style={styles.moduleRow}>
-                <ListRow
-                  label={t("catalog.moduleOrder", { order: index + 1, name: moduleName })}
-                  icon={moduleIcon(catalogModule.id, subject.id)}
-                  value={present ? t("catalog.modulePresent") : undefined}
-                />
-                <View style={styles.subtopics}>
-                  {catalogModule.subtopics.map((sub) => (
-                    <Text key={sub.id} style={styles.body}>
-                      {catalogName(sub.name, locale)}
-                    </Text>
-                  ))}
-                </View>
-                {record ? (
-                  <MetaLine
-                    parts={[
-                      t(
-                        record.status === "ready"
-                          ? "catalog.statusReady"
-                          : record.status === "preparing"
-                            ? "catalog.statusPreparing"
-                            : "catalog.statusPartial",
-                      ),
-                      t("catalog.moduleCounts", {
-                        lessons: record.lessons,
-                        questions: record.questions,
-                        flashcards: record.flashcards,
-                      }),
-                    ]}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          );
-        })}
-      </View>
-    );
-  }
+  const subjectGrade = (entries: CatalogSubject[]) =>
+    gradeRows(entries).map((row, rowIndex) => (
+      <CardRow key={row.map((entry) => entry.id).join("-")}>
+        {row.map((entry, index) => subjectCard(entry, rowIndex * 2 + index))}
+      </CardRow>
+    ));
 
-  /* Track exploration: subjects inside ------------------------------- */
-  if (track) {
+  /** Track card: explore mode opens detail; choose mode switches. */
+  const trackCard = (entry: CatalogTrack, mode: "explore" | "choose") => {
+    const entries = trackSubjects(entry);
+    const isCurrent = chosenTrack?.id === entry.id;
+    const isBusy = busyTrackId === entry.id;
+    return (
+      <FeatureCard
+        key={entry.id}
+        variant={isCurrent || isBusy ? "vivid" : "compact"}
+        area={theme.areas[entry.area]}
+        icon={entry.icon}
+        title={catalogName(entry.name, locale)}
+        subtitle={catalogName(entry.description, locale)}
+        meta={
+          isBusy
+            ? t("catalog.statusPreparing")
+            : isCurrent
+              ? t("autoTrack.currentGoal", { track: catalogName(entry.name, locale) })
+              : t("catalog.trackMeta", {
+                  subjects: t("catalog.subjectsCount", { count: entries.length }),
+                  modules: t("catalog.modulesCount", { count: moduleCount(entries) }),
+                })
+        }
+        testID={trackTestId(mode, entry.id)}
+        onPress={
+          busyTrackId
+            ? undefined
+            : mode === "choose"
+              ? () => void doChooseGoal(entry.id)
+              : () => openTrack(entry, effectiveView === "home" ? "home" : "explore")
+        }
+      />
+    );
+  };
+
+  const trackGrade = (tracks: CatalogTrack[], mode: "explore" | "choose") => (
+    <>
+      {gradeRows(tracks.filter((entry) => entry.group !== "vestibulinhos")).map((row) => (
+        <CardRow key={row.map((entry) => entry.id).join("-")}>
+          {row.map((entry) => trackCard(entry, mode))}
+        </CardRow>
+      ))}
+      {tracks.some((entry) => entry.group === "vestibulinhos") ? (
+        <>
+          <SectionHeader
+            title={t("vestibulinho.sectionTitle")}
+            icon="school-outline"
+            subtitle={t("vestibulinho.sectionSubtitle")}
+          />
+          {gradeRows(tracks.filter((entry) => entry.group === "vestibulinhos")).map((row) => (
+            <CardRow key={row.map((entry) => entry.id).join("-")}>
+              {row.map((entry) => trackCard(entry, mode))}
+            </CardRow>
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+
+  /* Track detail: subjects open lessons, switching is explicit ---- */
+  if (effectiveView === "track" && track) {
     const entries = trackSubjects(track);
-    const rows: CatalogSubject[][] = [];
-    for (let index = 0; index < entries.length; index += 2) {
-      rows.push(entries.slice(index, index + 2));
-    }
+    const institution = institutionForTrack(track.id);
+    const ctaKind = trackCtaKind(chosenTrack?.id ?? null, track.id);
+    const trackMeta = [
+      t("catalog.subjectsCount", { count: entries.length }),
+      t("catalog.modulesCount", { count: moduleCount(entries) }),
+      ctaKind === "complete"
+        ? t("autoTrack.currentGoal", { track: catalogName(track.name, locale) })
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <View style={styles.sections}>
-        <SectionBack label={t("catalog.backToTracks")} onBack={() => setTrackId(null)} />
+        <SectionBack
+          label={t("catalog.backToTracks")}
+          onBack={() => {
+            setView(trackReturn);
+            setTrackId(null);
+          }}
+        />
         {feedback}
         <SectionHeader
           title={catalogName(track.name, locale)}
           icon={track.icon}
-          subtitle={catalogName(track.description, locale)}
+          subtitle={trackMeta}
         />
-        <MetaLine
-          parts={[
-            t("catalog.subjectsCount", { count: entries.length }),
-            t("catalog.modulesCount", { count: moduleCount(entries) }),
-            chosenTrack?.id === track.id
-              ? t("autoTrack.currentGoal", { track: catalogName(track.name, locale) })
-              : null,
-          ]}
-        />
-        <Text style={styles.body}>{t("autoTrack.goalSubtitle")}</Text>
         <AppButton
-          label={t(
-            chosenTrack?.id === track.id || subjects.length > 0
-              ? "autoTrack.completeMyTrack"
-              : "autoTrack.useAsGoal",
-          )}
+          label={t(ctaKind === "complete" ? "autoTrack.completeMyTrack" : "autoTrack.useAsGoal")}
           variant="cta"
           icon="compass-outline"
           busy={busyTrackId === track.id}
           onPress={() => void doChooseGoal(track.id)}
         />
-        {institutionForTrack(track.id) ? (
-          <VestibulinhoCard institution={institutionForTrack(track.id)!} />
-        ) : null}
-        {rows.map((row, rowIndex) => (
-          <CardRow key={row.map((entry) => entry.id).join("-")}>
-            {row.map((entry, index) => subjectCard(entry, rowIndex * 2 + index))}
-          </CardRow>
-        ))}
+        {institution ? <VestibulinhoCard institution={institution} /> : null}
+        <SectionHeader title={t("catalog.trackSubjectsTitle")} icon="book-open" />
+        {subjectGrade(entries)}
       </View>
     );
   }
 
-  /* Catalog home: goal question first, exploration below ------------- */
-  const rowsOfTracks = (tracks: typeof CATALOG_TRACKS) => {
-    const rows = [];
-    for (let index = 0; index < tracks.length; index += 2) {
-      rows.push(tracks.slice(index, index + 2));
-    }
-    return rows;
-  };
-  const trackRows = rowsOfTracks(CATALOG_TRACKS.filter((entry) => entry.group !== "vestibulinhos"));
-  const vestibulinhoRows = rowsOfTracks(
-    CATALOG_TRACKS.filter((entry) => entry.group === "vestibulinhos"),
+  /* Trocar: explicit choice list, no explore copy below ----------- */
+  if (effectiveView === "choose") {
+    return (
+      <View style={styles.sections}>
+        <SectionBack label={t("catalog.backToCatalog")} onBack={() => setView("home")} />
+        {feedback}
+        <SectionHeader
+          title={t("autoTrack.goalQuestion")}
+          icon="compass-outline"
+          subtitle={t("catalog.chooseSubtitle")}
+        />
+        {trackGrade([...CATALOG_TRACKS], "choose")}
+        <Text style={styles.body}>{t("catalog.privacyNote")}</Text>
+      </View>
+    );
+  }
+
+  /* Explorar outras trilhas: tapping never changes the goal ------- */
+  if (effectiveView === "explore") {
+    return (
+      <View style={styles.sections}>
+        <SectionBack label={t("catalog.backToCatalog")} onBack={() => setView("home")} />
+        {feedback}
+        <SectionHeader
+          title={t("catalog.exploreOtherTracks")}
+          icon="bookshelf"
+          subtitle={t("catalog.exploreOtherSubtitle")}
+        />
+        {trackGrade(exploreTracks(CATALOG_TRACKS, chosenTrack?.id ?? null), "explore")}
+      </View>
+    );
+  }
+
+  /* Home A: goal hero + search + subject grade + quiet explore ---- */
+  const goalEntries = chosenTrack ? trackSubjects(chosenTrack) : [];
+  const goalArea = chosenTrack ? theme.areas[chosenTrack.area] : theme.areas.study;
+  const preparing = status !== null && !status.progress.complete;
+  const searching = query.trim().length > 0;
+  const exploreLabel = [t("catalog.exploreOtherTracks"), t("catalog.exploreOtherSubtitle")].join(
+    ". ",
   );
-  const renderTrackRows = (rows: ReturnType<typeof rowsOfTracks>) =>
-    rows.map((row) => (
-      <CardRow key={row.map((entry) => entry.id).join("-")}>
-        {row.map((entry) => {
-          const entries = trackSubjects(entry);
-          return (
-            <FeatureCard
-              key={entry.id}
-              variant="compact"
-              area={theme.areas[entry.area]}
-              icon={entry.icon}
-              title={catalogName(entry.name, locale)}
-              subtitle={catalogName(entry.description, locale)}
-              meta={t("catalog.trackMeta", {
-                subjects: t("catalog.subjectsCount", { count: entries.length }),
-                modules: t("catalog.modulesCount", { count: moduleCount(entries) }),
-              })}
-              onPress={() => setTrackId(entry.id)}
-            />
-          );
-        })}
-      </CardRow>
-    ));
   return (
     <View style={styles.sections}>
       {feedback}
-      <GoalPicker
-        completing={!chosenTrack && subjects.length > 0}
-        busyTrackId={busyTrackId}
-        currentTrackId={chosenTrack?.id ?? null}
-        onChooseGoal={(goalTrackId) => void doChooseGoal(goalTrackId)}
-      />
-      <SectionHeader
-        title={t("autoTrack.exploreTitle")}
-        icon="bookshelf"
-        subtitle={t("autoTrack.exploreBody")}
-      />
+      <GradientSurface
+        area={goalArea}
+        decorativeIcon={chosenTrack?.icon ?? "compass-outline"}
+        radius={theme.shape.hero}
+      >
+        <View style={{ padding: 20, gap: theme.spacing.md }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              gap: theme.spacing.md,
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0, gap: theme.spacing.xs }}>
+              <Text
+                style={{
+                  color: goalArea.onContainerMuted,
+                  fontSize: typography.caption,
+                  fontWeight: "800",
+                  letterSpacing: 0.8,
+                }}
+              >
+                {chosenTrack
+                  ? t(preparing ? "catalog.heroEyebrowPreparing" : "catalog.heroEyebrowReady")
+                  : t("catalog.noGoalEyebrow")}
+              </Text>
+              <Text
+                style={{
+                  color: goalArea.onContainer,
+                  fontSize: typography.title,
+                  lineHeight: typography.title * 1.15,
+                  fontWeight: "800",
+                }}
+              >
+                {chosenTrack ? catalogName(chosenTrack.name, locale) : t("autoTrack.goalQuestion")}
+              </Text>
+              <Text
+                style={{
+                  color: goalArea.onContainerMuted,
+                  fontSize: typography.body,
+                  lineHeight: typography.body * typography.lineHeightMultiplier,
+                  fontWeight: "500",
+                }}
+              >
+                {chosenTrack
+                  ? t(preparing ? "catalog.heroMetaPreparing" : "catalog.heroMeta", {
+                      subjects: goalEntries.length,
+                      modules: moduleCount(goalEntries),
+                    })
+                  : t("autoTrack.goalSubtitle")}
+              </Text>
+            </View>
+            {chosenTrack ? (
+              <Pressable
+                {...changePress.handlers}
+                testID={CHANGE_GOAL_TEST_ID}
+                onPress={() => setView("choose")}
+                accessibilityRole="button"
+                accessibilityLabel={t("autoTrack.changeGoal")}
+                style={{ minHeight: 48, justifyContent: "center" }}
+              >
+                <Animated.View
+                  style={[
+                    changePress.style,
+                    {
+                      minHeight: 48,
+                      borderRadius: theme.shape.full,
+                      borderCurve: theme.effects.cornerCurve,
+                      borderWidth: theme.effects.glassBorderWidth,
+                      borderColor: goalArea.glassBorder,
+                      backgroundColor: goalArea.glassSurface,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingHorizontal: 18,
+                      paddingVertical: 10,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: goalArea.onContainer,
+                      fontSize: typography.label,
+                      fontWeight: "800",
+                    }}
+                  >
+                    {t("declutter.moreChangeGoal")}
+                  </Text>
+                </Animated.View>
+              </Pressable>
+            ) : null}
+          </View>
+          {chosenTrack && preparing && status ? (
+            <AssemblyStatus
+              progress={status.progress}
+              assembling={assembling}
+              variant={HERO_VARIANT}
+            />
+          ) : null}
+        </View>
+      </GradientSurface>
+
       <TextField
         label={t("catalog.searchPlaceholder")}
         icon="magnify"
@@ -424,8 +601,9 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
         returnKeyType="search"
         autoCorrect={false}
       />
-      {query.trim() ? (
-        hits.length === 0 ? (
+
+      {searching ? (
+        trackHits.length === 0 && hits.length === 0 ? (
           <EmptyState
             icon="magnify"
             title={t("catalog.searchResults")}
@@ -434,6 +612,19 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
         ) : (
           <>
             <SectionHeader title={t("catalog.searchResults")} icon="magnify" />
+            {trackHits.map((entry) => (
+              <Card key={trackHitKey(entry.id)}>
+                <ListRow
+                  label={catalogName(entry.name, locale)}
+                  subtitle={t("catalog.exploreOtherTracks")}
+                  icon={entry.icon}
+                  onPress={() => {
+                    setQuery("");
+                    openTrack(entry, "home");
+                  }}
+                />
+              </Card>
+            ))}
             {hits.map((hit) => (
               <Card key={[hit.track.id, hit.subject.id, hit.module?.id ?? "subject"].join("-")}>
                 <ListRow
@@ -445,24 +636,76 @@ export function CatalogSection({ subjects, topics, onChanged }: CatalogSectionPr
                   subtitle={catalogName(hit.track.name, locale)}
                   icon={hit.module ? moduleIcon(hit.module.id, hit.subject.id) : hit.subject.icon}
                   onPress={() => {
-                    setTrackId(hit.track.id);
-                    setSubjectId(hit.subject.id);
                     setQuery("");
+                    onOpenSubjectLessons(hit.subject.id, hit.module?.id ?? null);
                   }}
                 />
               </Card>
             ))}
           </>
         )
+      ) : chosenTrack ? (
+        <>
+          <SectionHeader title={t("catalog.yourSubjectsTitle")} icon="book-open" />
+          {subjectGrade(goalEntries)}
+          <Pressable
+            {...explorePress.handlers}
+            testID={EXPLORE_TEST_ID}
+            onPress={() => setView("explore")}
+            accessibilityRole="button"
+            accessibilityLabel={exploreLabel}
+            style={{ minHeight: 56 }}
+          >
+            <Animated.View
+              style={[
+                explorePress.style,
+                {
+                  minHeight: 56,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: theme.spacing.md,
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                  borderRadius: theme.shape.card,
+                  borderCurve: theme.effects.cornerCurve,
+                  borderWidth: theme.effects.cardBorderWidth,
+                  borderColor: theme.effects.translucent
+                    ? theme.colors.glassBorder
+                    : theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surfaceContainerLow,
+                },
+              ]}
+            >
+              <Icon name="bookshelf" size={24} color={theme.colors.onSurfaceMuted} />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text
+                  style={{
+                    color: theme.colors.onSurface,
+                    fontSize: typography.label + 2,
+                    fontWeight: "800",
+                  }}
+                >
+                  {t("catalog.exploreOtherTracks")}
+                </Text>
+                <Text
+                  style={{
+                    color: theme.colors.onSurfaceMuted,
+                    fontSize: typography.caption + 1,
+                    fontWeight: "500",
+                  }}
+                >
+                  {t("catalog.exploreOtherSubtitle")}
+                </Text>
+              </View>
+              <Icon name="chevron-right" size={24} color={theme.colors.onSurfaceMuted} />
+            </Animated.View>
+          </Pressable>
+        </>
       ) : (
         <>
-          {renderTrackRows(trackRows)}
-          <SectionHeader
-            title={t("vestibulinho.sectionTitle")}
-            icon="school-outline"
-            subtitle={t("vestibulinho.sectionSubtitle")}
-          />
-          {renderTrackRows(vestibulinhoRows)}
+          <SectionHeader title={t("catalog.tracksTitle")} icon="compass-outline" />
+          {trackGrade([...CATALOG_TRACKS], "explore")}
+          <Text style={styles.body}>{t("catalog.privacyNote")}</Text>
         </>
       )}
     </View>

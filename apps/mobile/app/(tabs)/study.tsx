@@ -1553,6 +1553,10 @@ export default function StudyScreen() {
                 subjects={data.subjects}
                 topics={data.topics}
                 onChanged={() => void refresh()}
+                onOpenSubjectLessons={(catalogSubjectId, catalogModuleId) =>
+                  void openCatalogSubjectLessons(catalogSubjectId, catalogModuleId)
+                }
+                onViewSubjects={() => open("subjects")}
               />
             ) : null}
             {section === "discover" ? (

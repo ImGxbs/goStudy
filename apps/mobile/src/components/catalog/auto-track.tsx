@@ -20,6 +20,7 @@ import { Chip } from "../chip";
 import { FeatureCard } from "../feature-card";
 import { CardRow } from "../hub";
 import { ProgressBar } from "../progress-bar";
+import { useAreaSurface } from "../gradient-surface";
 import { SectionHeader } from "../section-header";
 
 export interface GoalPickerProps {
@@ -122,17 +123,21 @@ export function GoalPicker({
 export interface AssemblyStatusProps {
   progress: AssemblyProgress;
   assembling: boolean;
+  /** "hero": no card shell, for inside the catalog goal hero
+   * (Catálogo A); body text follows the area surface tokens. */
+  variant?: "card" | "hero";
 }
 
 /** Honest "preparando X de Y" status; never blocks watching. */
-export function AssemblyStatus({ progress, assembling }: AssemblyStatusProps) {
+export function AssemblyStatus({ progress, assembling, variant = "card" }: AssemblyStatusProps) {
+  const surfaceArea = useAreaSurface();
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
   const styles = StyleSheet.create({
     card: { gap: theme.spacing.sm },
     body: {
-      color: theme.colors.onSurfaceMuted,
+      color: surfaceArea ? surfaceArea.onContainerMuted : theme.colors.onSurfaceMuted,
       fontSize: typography.body,
       lineHeight: typography.body * typography.lineHeightMultiplier,
     },
@@ -145,33 +150,30 @@ export function AssemblyStatus({ progress, assembling }: AssemblyStatusProps) {
         done: progress.watchableModules,
         total: progress.totalModules,
       });
-  return (
-    <Card>
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <FeedbackPulse signal="pop" signalKey={label} haptic={false}>
-            <Chip
-              label={label}
-              icon={progress.complete ? "check-circle-outline" : "progress-clock"}
-              tone={progress.complete ? "success" : "primary"}
-            />
-          </FeedbackPulse>
-          {assembling && !progress.complete ? (
-            <Chip label={t("catalog.statusPreparing")} icon="refresh" tone="warning" />
-          ) : null}
-        </View>
-        <ProgressBar
-          value={progress.watchableModules / progress.totalModules}
-          accessibilityLabel={t("autoTrack.preparingLabel", {
-            done: progress.watchableModules,
-            total: progress.totalModules,
-          })}
-          color={theme.colors.success}
-        />
-        {!progress.complete ? (
-          <Text style={styles.body}>{t("autoTrack.preparingBody")}</Text>
+  const content = (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <FeedbackPulse signal="pop" signalKey={label} haptic={false}>
+          <Chip
+            label={label}
+            icon={progress.complete ? "check-circle-outline" : "progress-clock"}
+            tone={progress.complete ? "success" : "primary"}
+          />
+        </FeedbackPulse>
+        {assembling && !progress.complete ? (
+          <Chip label={t("catalog.statusPreparing")} icon="refresh" tone="warning" />
         ) : null}
       </View>
-    </Card>
+      <ProgressBar
+        value={progress.watchableModules / progress.totalModules}
+        accessibilityLabel={t("autoTrack.preparingLabel", {
+          done: progress.watchableModules,
+          total: progress.totalModules,
+        })}
+        color={theme.colors.success}
+      />
+      {!progress.complete ? <Text style={styles.body}>{t("autoTrack.preparingBody")}</Text> : null}
+    </View>
   );
+  return variant === "hero" ? content : <Card>{content}</Card>;
 }

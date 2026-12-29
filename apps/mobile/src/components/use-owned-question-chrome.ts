@@ -15,7 +15,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { useUiStore, type QuestionChrome } from "../store/ui-store";
 
-export function useOwnedQuestionChrome(chrome: QuestionChrome) {
+/** Null chrome = this surface currently owns no bar (e.g. catalog
+ * sub-views); any bar it owned is cleared, never leaked. */
+export function useOwnedQuestionChrome(chrome: QuestionChrome | null) {
   const setQuestionChrome = useUiStore((state) => state.setQuestionChrome);
   const [focused, setFocused] = useState(false);
   const chromeRef = useRef(chrome);
@@ -25,14 +27,19 @@ export function useOwnedQuestionChrome(chrome: QuestionChrome) {
     useCallback(() => {
       setFocused(true);
       ownedRef.current = chromeRef.current;
-      setQuestionChrome(chromeRef.current);
+      if (chromeRef.current) setQuestionChrome(chromeRef.current);
       return () => setFocused(false);
     }, [setQuestionChrome]),
   );
   useEffect(() => {
     if (!focused) return;
-    ownedRef.current = chrome;
-    setQuestionChrome(chrome);
+    if (chrome) {
+      ownedRef.current = chrome;
+      setQuestionChrome(chrome);
+    } else if (ownedRef.current && useUiStore.getState().questionChrome === ownedRef.current) {
+      setQuestionChrome(null);
+      ownedRef.current = null;
+    }
   }, [chrome, focused, setQuestionChrome]);
   // Layout effect: blur/unmount cleanup must land synchronously,
   // before the next screen paints — a passive cleanup can trail
