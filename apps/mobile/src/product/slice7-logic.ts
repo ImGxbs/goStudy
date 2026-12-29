@@ -483,18 +483,27 @@ export function composeDayPack(input: {
     .filter((card) => !card.deletedAt && card.dueAt <= input.nowIso)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
     .slice(0, 30);
-  const wrongIds = new Set(
-    input.attempts
-      .filter((attempt) => !attempt.deletedAt && attempt.isCorrect === false)
-      .map((attempt) => attempt.questionId),
-  );
-  const laterCorrect = new Set(
-    input.attempts
-      .filter((attempt) => !attempt.deletedAt && attempt.isCorrect === true)
-      .map((attempt) => attempt.questionId),
-  );
-  const errors = input.questions
-    .filter((question) => wrongIds.has(question.id) && !laterCorrect.has(question.id))
+  // Error = the LATEST graded attempt was wrong (Modo escola A):
+  // answering right later removes it, and erring again after a
+  // right answer brings it back — "errou alguma vez" and "acertou
+  // alguma vez" both lie. Most recent error first.
+  const latestByQuestion = new Map<string, { isCorrect: boolean; answeredAt: string }>();
+  for (const attempt of input.attempts) {
+    if (attempt.deletedAt || attempt.isCorrect === null) continue;
+    const answeredAt = attempt.answeredAt;
+    const current = latestByQuestion.get(attempt.questionId);
+    if (!current || answeredAt >= current.answeredAt) {
+      latestByQuestion.set(attempt.questionId, { isCorrect: attempt.isCorrect, answeredAt });
+    }
+  }
+  const errorIds = [...latestByQuestion.entries()]
+    .filter(([, latest]) => !latest.isCorrect)
+    .sort((a, b) => b[1].answeredAt.localeCompare(a[1].answeredAt))
+    .map(([questionId]) => questionId);
+  const questionById = new Map(input.questions.map((question) => [question.id, question]));
+  const errors = errorIds
+    .map((questionId) => questionById.get(questionId))
+    .filter((question): question is Question => Boolean(question))
     .slice(0, 10);
   const nextLessons = input.lessons
     .filter((lesson) => !lesson.deletedAt && !lesson.completedAt)

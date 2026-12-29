@@ -33,6 +33,9 @@ import { formatPercent } from "@study-platform/i18n";
 import type { AreaTokens } from "@study-platform/theme";
 
 import { usePressMotion } from "../../motion";
+import type { SchoolHours } from "../../product/slice7-logic";
+import { loadSlice7Settings } from "../../product/slice7-service";
+import { daysPhrase, windowLabel } from "../school/school-logic";
 import {
   loadErrorNotebookSummary,
   type ErrorNotebookSummary,
@@ -67,6 +70,10 @@ export interface ToolsSectionProps {
   onOpenReforco: () => void;
   /** Injected in tests; undefined loads the light summary. */
   errorsSummary?: ErrorNotebookSummary | null;
+  /** Injected in tests; undefined loads the school-hours config
+   * (light settings read) so the Modo escola tile says the real
+   * silence state instead of a generic line. */
+  schoolHours?: SchoolHours | null;
 }
 
 const HERO_TEST_ID = "tools-hero";
@@ -154,6 +161,20 @@ export function ToolsSection(props: ToolsSectionProps) {
     };
   }, [props.errorsSummary]);
   const errors = props.errorsSummary !== undefined ? props.errorsSummary : loadedErrors;
+  const [loadedSchool, setLoadedSchool] = useState<SchoolHours | null>(null);
+  useEffect(() => {
+    if (props.schoolHours !== undefined) return;
+    let alive = true;
+    void loadSlice7Settings()
+      .then((settings) => {
+        if (alive) setLoadedSchool(settings.schoolHours);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [props.schoolHours]);
+  const school = props.schoolHours !== undefined ? props.schoolHours : loadedSchool;
 
   const { stats } = props;
   const moment: ToolsMoment = {
@@ -303,8 +324,22 @@ export function ToolsSection(props: ToolsSectionProps) {
         return t("slice9.toolsConcursosSub");
       case "examples":
         return t("slice9.toolsExamplesSub");
-      case "school":
-        return t("slice7.toolsSchoolSub");
+      case "school": {
+        if (!school) return t("slice7.toolsSchoolSub");
+        if (!school.enabled) return t("schoolUi.hubOff");
+        if (school.weekdays.length === 0) return t("schoolUi.hubNoDays");
+        const days = daysPhrase(school.weekdays, {
+          weekdays: t("schoolUi.daysWeekdays"),
+          everyDay: t("schoolUi.daysEveryDay"),
+          none: t("schoolUi.daysNone"),
+          shortName: (day) =>
+            new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
+              .format(new Date(Date.UTC(2026, 11, 20 + day)))
+              .replace(/\.$/, "")
+              .toLowerCase(),
+        });
+        return t("schoolUi.hubOn", { window: windowLabel(school), days });
+      }
       case "calendar":
         return t("content.calendarToolsSubtitle");
       case "manipulatives":
@@ -407,7 +442,7 @@ export function ToolsSection(props: ToolsSectionProps) {
     () => filterToolGroups(searching ? query : "", (id) => `${toolTitle(id)} ${toolBody(id)}`),
     // toolTitle/toolBody read t + stats + errors only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searching, query, t, stats, errors, locale],
+    [searching, query, t, stats, errors, school, locale],
   );
 
   const toggleSearch = () => {

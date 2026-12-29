@@ -103,6 +103,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt =>
     examId: null,
     answer: { type: "multiple_choice", selectedIndex: 0 },
     isCorrect: false,
+    answeredAt: "2026-12-22T12:00:00.000Z",
     score: 0,
     durationMs: 1000,
     confidence: null,
@@ -302,6 +303,50 @@ describe("school hours + day pack + printable", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("Paris");
     expect(html).toContain("@page");
+  });
+
+  it("day pack errors follow the LAST graded attempt (Modo escola A)", () => {
+    const labels = {
+      dueCards: (count: number) => `${count} flashcards`,
+      errors: (count: number) => `${count} erros`,
+      lesson: (title: string, subject: string) => `${subject}: ${title}`,
+      empty: "Dia leve",
+    };
+    const compose = (attempts: Attempt[]) =>
+      composeDayPack({
+        dateKey: "2026-12-29",
+        flashcards: [],
+        questions: [question(), question({ id: "q2" })],
+        attempts,
+        lessons: [],
+        subjects: [],
+        nowIso: "2026-12-29T00:00:00.000Z",
+        labels,
+      });
+    const wrongThenRight = compose([
+      attempt({ id: "a1", answeredAt: "2026-12-27T10:00:00.000Z", isCorrect: false }),
+      attempt({ id: "a2", answeredAt: "2026-12-28T10:00:00.000Z", isCorrect: true }),
+    ]);
+    expect(wrongThenRight.errorQuestionIds).toEqual([]);
+    // Erring again after a right answer brings it back (the old
+    // "acertou alguma vez" rule hid exactly this case).
+    const rightThenWrong = compose([
+      attempt({ id: "a1", answeredAt: "2026-12-27T10:00:00.000Z", isCorrect: true }),
+      attempt({ id: "a2", answeredAt: "2026-12-28T10:00:00.000Z", isCorrect: false }),
+      attempt({
+        id: "a3",
+        questionId: "q2",
+        answeredAt: "2026-12-29T09:00:00.000Z",
+        isCorrect: false,
+      }),
+    ]);
+    // Most recent error first.
+    expect(rightThenWrong.errorQuestionIds).toEqual(["q2", "q1"]);
+    // Ungraded attempts never create or clear an error.
+    const ungraded = compose([
+      attempt({ id: "a1", answeredAt: "2026-12-28T10:00:00.000Z", isCorrect: null }),
+    ]);
+    expect(ungraded.errorQuestionIds).toEqual([]);
   });
 });
 

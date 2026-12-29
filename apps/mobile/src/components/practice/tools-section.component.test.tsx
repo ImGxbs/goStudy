@@ -52,6 +52,7 @@ function props(patch: Partial<ToolsSectionProps> = {}): ToolsSectionProps {
     onOpen: jest.fn(),
     onOpenReforco: jest.fn(),
     errorsSummary: { total: 18, due: 18 },
+    schoolHours: null,
     ...patch,
   };
 }
@@ -163,5 +164,26 @@ describe("ToolsSection (A)", () => {
 
     const chrome = useUiStore.getState().questionChrome;
     expect(chrome?.footer?.summarySubtitle).toBe("nenhuma exige chave ou conta");
+  });
+
+  it("Modo escola tile says the real silence state (A · Pacote pronto)", async () => {
+    const on = props({
+      schoolHours: { enabled: true, startMinutes: 420, endMinutes: 750, weekdays: [1, 2, 3, 4, 6] },
+    });
+    await renderWithProviders(<ToolsSection {...on} />);
+    expect(screen.getByText("Silêncio 07:00–12:30 · seg · ter · qua · qui · sáb")).toBeTruthy();
+  });
+
+  it("Modo escola tile says desligado when the silence is off", async () => {
+    const off = props({
+      schoolHours: {
+        enabled: false,
+        startMinutes: 420,
+        endMinutes: 750,
+        weekdays: [1, 2, 3, 4, 5],
+      },
+    });
+    await renderWithProviders(<ToolsSection {...off} />);
+    expect(screen.getByText("Desligado · 1 toque liga")).toBeTruthy();
   });
 });

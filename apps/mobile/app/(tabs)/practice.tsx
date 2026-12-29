@@ -39,11 +39,8 @@ import {
   RegionSection,
 } from "../../src/components/bigbets/slice9-cards";
 import { ListenSection } from "../../src/components/listen/listen-section";
-import {
-  AnkiSection,
-  MindMapSection,
-  SchoolSection,
-} from "../../src/components/product/slice7-cards";
+import { AnkiSection, MindMapSection } from "../../src/components/product/slice7-cards";
+import { SchoolSection } from "../../src/components/school/school-section";
 import {
   RETENTION_SESSION_KINDS,
   type RetentionSessionKind,

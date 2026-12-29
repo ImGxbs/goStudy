@@ -38,9 +38,11 @@ import {
   PreferencesRepository,
   QuestionRepository,
   SubjectRepository,
+  TaskRepository,
   TopicRepository,
 } from "@study-platform/db";
 
+import { desiredOccurrenceNotifications } from "../refinement/refinement2d-logic";
 import { logBestEffortFailure } from "../services/diagnostics-service";
 import { deviceTimeZone } from "../services/planning-logic";
 import {
@@ -139,6 +141,22 @@ export async function loadSlice7Data(): Promise<Slice7Data | null> {
       loadSlice7Settings(),
     ]);
   return { profileId, subjects, topics, lessons, notes, questions, attempts, flashcards, settings };
+}
+
+/**
+ * Modo escola A: the desired (pre-silence) agenda reminder fire
+ * times, from the exact source syncTaskReminders filters with
+ * silenceDuringSchoolHours — so the screen can say how many of
+ * today's agenda reminders the window silences, from real data.
+ * Light: tasks only, no planning load, no timer side effects.
+ */
+export async function loadSchoolAgendaReminderTimes(): Promise<number[]> {
+  const ctx = await context();
+  if (!ctx) return [];
+  const tasks = await new TaskRepository(ctx.driver).listForProfile(ctx.profileId);
+  return desiredOccurrenceNotifications(tasks, Date.now(), deviceTimeZone(), { title: "" }).map(
+    (entry) => entry.fireAtMs,
+  );
 }
 
 /* Anki import (txt/csv here; .apkg in src/anki/anki-service) ------------- */

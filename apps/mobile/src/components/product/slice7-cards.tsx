@@ -1,8 +1,10 @@
 /**
- * Slice 7 product surfaces: school-hours
- * mode + day pack + printable sheet, Anki txt/csv + cloze creation,
- * mind maps from summaries, widget preparation card, accessibility
- * presets and the capacity-aware hours/day plan card.
+ * Slice 7 product surfaces: Anki txt/csv + cloze creation,
+ * mind maps from summaries, widget preparation card (Settings),
+ * accessibility presets and the capacity-aware hours/day plan
+ * card. Modo escola moved to components/school (A · Pacote
+ * pronto, 2026-12-29); the WidgetCard stays here and in
+ * Configurações, out of the school screen.
  *
  * All offline/keyless: device TTS over on-device text (never
  * YouTube audio), answers only post-attempt or behind an explicit
@@ -17,22 +19,14 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
-import { localDateKey, nowIso } from "@study-platform/core";
-
 import {
   capacityPlan,
-  composeDayPack,
   exportAnkiText,
   EXTRA_TIME_OPTIONS,
   HOURS_PER_DAY_OPTIONS,
-  isSchoolHoursAt,
   makeClozeFront,
   mindMapFromSummary,
   parseAnkiText,
-  printableOnePageHtml,
-  SCHOOL_WINDOWS,
-  schoolWindowKey,
-  type DayPack,
   type Slice7Settings,
   type WidgetSnapshot,
 } from "../../product/slice7-logic";
@@ -49,7 +43,6 @@ import { AnkiError } from "../../anki/anki-logic";
 import { importApkgFromUri, shareApkgExport } from "../../anki/anki-service";
 import { createFlashcard } from "../../services/learning-service";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
-import { deviceTimeZone } from "../../services/planning-logic";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
@@ -78,6 +71,10 @@ function useSlice7Data() {
   return { data, loaded, reload, setData };
 }
 
+const bulletLine = (text: string) => ["•", text].join(" ");
+
+const hoursOptionLabel = (option: number) => `${String(option).replace(".", ",")}h`;
+
 async function shareTextFile(name: string, content: string, mimeType: string): Promise<boolean> {
   const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
@@ -86,161 +83,6 @@ async function shareTextFile(name: string, content: string, mimeType: string): P
   if (!(await Sharing.isAvailableAsync())) return false;
   await Sharing.shareAsync(file.uri, { mimeType });
   return true;
-}
-
-/* ------------------------------------------------------------------ */
-/* School-hours mode + day pack + printable sheet                      */
-/* ------------------------------------------------------------------ */
-
-const bulletLine = (text: string) => ["•", text].join(" ");
-
-const hoursOptionLabel = (option: number) => `${String(option).replace(".", ",")}h`;
-
-const formatMinutes = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-
-export function SchoolSection() {
-  const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const { data, loaded, reload } = useSlice7Data();
-  const [pack, setPack] = useState<DayPack | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const settings = data?.settings ?? null;
-
-  const update = async (next: Slice7Settings) => {
-    await saveSlice7Settings(next).catch((error) =>
-      logBestEffortFailure("slice7_settings_save_failed", error),
-    );
-    await reload();
-  };
-
-  const preparePack = (): DayPack | null => {
-    if (!data) return null;
-    const next = composeDayPack({
-      dateKey: localDateKey(new Date(), deviceTimeZone()),
-      flashcards: data.flashcards,
-      questions: data.questions,
-      attempts: data.attempts,
-      lessons: data.lessons,
-      subjects: data.subjects,
-      nowIso: nowIso(),
-      labels: {
-        dueCards: (count) => t("slice7.dayPackDueCards", { count }),
-        errors: (count) => t("slice7.dayPackErrors", { count }),
-        lesson: (title, subject) => t("slice7.dayPackLesson", { title, subject }),
-        empty: t("slice7.dayPackEmpty"),
-      },
-    });
-    setPack(next);
-    return next;
-  };
-
-  const sharePrintable = async () => {
-    if (!data) return;
-    const dayPack = pack ?? preparePack();
-    if (!dayPack) return;
-    const html = printableOnePageHtml({
-      title: t("slice7.printableTitle"),
-      dateLabel: dayPack.dateKey,
-      packLines: dayPack.lines,
-      summaries: data.notes
-        .filter((note) => !note.deletedAt)
-        .slice(0, 3)
-        .map((note) => ({ title: note.title, body: note.body })),
-      footer: t("slice7.printableFooter"),
-    });
-    const shared = await shareTextFile("gostudy-folha-do-dia.html", html, "text/html").catch(
-      () => false,
-    );
-    if (!shared) setMessage(t("profiles.errorGeneric"));
-  };
-
-  if (!loaded || !settings) return null;
-  const school = settings.schoolHours;
-  const activeNow = isSchoolHoursAt(school, new Date(), deviceTimeZone());
-
-  return (
-    <View style={styles.sections}>
-      <SectionHeader
-        title={t("slice7.schoolTitle")}
-        icon="school-outline"
-        subtitle={t("slice7.schoolSubtitle")}
-      />
-      <Card>
-        <View style={styles.actions}>
-          <ListRow
-            icon="bell-off-outline"
-            label={t("slice7.schoolEnable")}
-            subtitle={t("slice7.schoolNote")}
-            value={t(school.enabled ? "slice7.on" : "slice7.off")}
-            selected={school.enabled}
-            toggle
-            onPress={() =>
-              void update({
-                ...settings,
-                schoolHours: { ...school, enabled: !school.enabled },
-              })
-            }
-          />
-          <View style={styles.rowActions}>
-            {SCHOOL_WINDOWS.map((window) => (
-              <Chip
-                key={schoolWindowKey(window)}
-                label={t("slice7.schoolWindow", {
-                  start: formatMinutes(window.start),
-                  end: formatMinutes(window.end),
-                })}
-                icon="clock-outline"
-                selected={school.startMinutes === window.start && school.endMinutes === window.end}
-                onPress={() =>
-                  void update({
-                    ...settings,
-                    schoolHours: {
-                      ...school,
-                      enabled: true,
-                      startMinutes: window.start,
-                      endMinutes: window.end,
-                    },
-                  })
-                }
-              />
-            ))}
-          </View>
-          <Text style={styles.body} accessibilityLiveRegion="polite">
-            {t(activeNow ? "slice7.schoolActiveNow" : "slice7.schoolInactive")}
-          </Text>
-        </View>
-      </Card>
-      <Card>
-        <SectionHeader title={t("slice7.dayPackTitle")} icon="bag-personal-outline" />
-        <View style={styles.actions}>
-          {pack ? (
-            pack.lines.map((line, lineIndex) => (
-              <Text key={[lineIndex, line].join(":")} style={styles.body}>
-                {bulletLine(line)}
-              </Text>
-            ))
-          ) : (
-            <Text style={styles.body}>{t("slice7.dayPackEmpty")}</Text>
-          )}
-          <AppButton
-            label={t("slice7.dayPackPrepare")}
-            icon="bag-personal-outline"
-            variant="primary"
-            onPress={() => void preparePack()}
-          />
-          <AppButton
-            label={t("slice7.printableShare")}
-            icon="printer-outline"
-            variant="tonal"
-            onPress={() => void sharePrintable()}
-          />
-          {message ? <Text style={styles.caption}>{message}</Text> : null}
-        </View>
-      </Card>
-      <WidgetCard />
-    </View>
-  );
 }
 
 /* ------------------------------------------------------------------ */
