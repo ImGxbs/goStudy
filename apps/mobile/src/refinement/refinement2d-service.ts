@@ -48,6 +48,7 @@ import {
   TaskRepository,
   TopicRepository,
   type GlobalSearchResults,
+  type GlobalSearchType,
 } from "@study-platform/db";
 import { fetchKeylessVideoMetadata, fetchOfficialVideoMetadata } from "@study-platform/discovery";
 import {
@@ -443,10 +444,22 @@ export async function globalSearch(
   query: string,
   limitPerType = 10,
   offset = 0,
+  onlyType?: GlobalSearchType,
 ): Promise<GlobalSearchResults | null> {
   const ctx = await context();
   if (!ctx) return null;
-  return searchGlobal(ctx.driver, ctx.profileId, query, limitPerType, offset);
+  return searchGlobal(ctx.driver, ctx.profileId, query, limitPerType, offset, onlyType);
+}
+
+/** Buscar C+ recents: per-profile preference, newest first. The
+ * shape/cap rules live in components/global-search/search-logic;
+ * the service only persists what the logic produced. */
+export async function loadSearchRecents(): Promise<unknown> {
+  return getPreference(PREFERENCE_KEYS.searchRecents);
+}
+
+export async function saveSearchRecents(recents: readonly string[]): Promise<void> {
+  await setPreference(PREFERENCE_KEYS.searchRecents, [...recents]);
 }
 
 /* ------------------------------------------------------------------ */

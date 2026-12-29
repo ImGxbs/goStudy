@@ -114,7 +114,7 @@ import {
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
 import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { GuidedSessionSection } from "../../src/components/refinement/guided-session";
-import { GlobalSearchSection } from "../../src/components/refinement/slice-d-cards";
+import { GlobalSearchSection } from "../../src/components/global-search/search-section";
 import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
 import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/knowledge-icons";
@@ -267,7 +267,14 @@ export default function StudyScreen() {
   const [busy, setBusy] = useState(false);
   // Zero-marking auto-track + subject-tap hero flow state.
   const locale = useUiStore((state) => state.locale);
-  const deepLink = useLocalSearchParams<{ subjectId?: string; lessonId?: string }>();
+  const deepLink = useLocalSearchParams<{
+    subjectId?: string;
+    lessonId?: string;
+    /** Buscar C+: module to focus inside the subject lessons. */
+    focusModule?: string;
+    /** Buscar C+: note to open directly in Anotações. */
+    noteId?: string;
+  }>();
   const [autoStatus, setAutoStatus] = useState<AutoTrackStatus | null>(null);
   const [prepStatuses, setPrepStatuses] = useState<Record<string, ModulePrepRecord>>({});
   const [assembling, setAssembling] = useState(isAssembling());
@@ -277,6 +284,7 @@ export default function StudyScreen() {
   const [showGoalPicker, setShowGoalPicker] = useState(false);
   const [continueEntry, setContinueEntry] = useState<ContinueWatching | null>(null);
   const [heroSubjectId, setHeroSubjectId] = useState<string | null>(null);
+  const [focusModuleName, setFocusModuleName] = useState<string | null>(null);
   const [highlightLessonId, setHighlightLessonId] = useState<string | null>(null);
   // R2.2: YouTube lessons play in-app (official embed); others and
   // owner-disabled embeds fall back to external open.
@@ -284,14 +292,27 @@ export default function StudyScreen() {
   const [subjectAnchor, setSubjectAnchor] = useState<SubjectAnchorInfo | null>(null);
 
   // Home continue-watching deep link: exact subject + next lesson.
+  // Buscar C+ module results ride the same path with focusModule.
   useEffect(() => {
     if (typeof deepLink.subjectId === "string" && deepLink.subjectId) {
       setHeroSubjectId(deepLink.subjectId);
       setHighlightLessonId(
         typeof deepLink.lessonId === "string" && deepLink.lessonId ? deepLink.lessonId : null,
       );
+      if (typeof deepLink.focusModule === "string" && deepLink.focusModule) {
+        setFocusModuleName(deepLink.focusModule);
+      }
     }
-  }, [deepLink.subjectId, deepLink.lessonId]);
+  }, [deepLink.subjectId, deepLink.lessonId, deepLink.focusModule]);
+
+  // Buscar C+: noteId is one-shot — clear it after Anotações
+  // opens the note (child effects run first), so returning to
+  // Anotações later does not reopen the same note.
+  useEffect(() => {
+    if (section === "notes" && deepLink.noteId) {
+      router.setParams({ noteId: undefined });
+    }
+  }, [section, deepLink.noteId, router]);
 
   const loaderGate = useRef(createLoaderGate()).current;
   const refresh = useCallback(async () => {
@@ -390,7 +411,6 @@ export default function StudyScreen() {
       .catch(() => setAssembling(isAssembling()));
   };
 
-  const [focusModuleName, setFocusModuleName] = useState<string | null>(null);
   /** Teia handoff: catalog subject/module -> materialize into the
    * profile when outside the chosen track (the old path silently
    * did nothing), refresh, then open that subject's lessons with
@@ -422,7 +442,7 @@ export default function StudyScreen() {
     setFocusModuleName(null);
     setHighlightLessonId(null);
     setSubjectAnchor(null);
-    router.setParams({ subjectId: undefined, lessonId: undefined });
+    router.setParams({ subjectId: undefined, lessonId: undefined, focusModule: undefined });
   };
 
   // Android back hierarchy in Estudar: lesson player (overlay) >
@@ -916,7 +936,9 @@ export default function StudyScreen() {
               ? subjectsMeta
               : section === "manage"
                 ? t("declutter.manageSubtitle", { count: data.counts.subjects })
-                : undefined
+                : section === "search"
+                  ? t("refinement2d.searchSubtitle")
+                  : undefined
       }
       backAction={
         heroSubject
@@ -1247,7 +1269,25 @@ export default function StudyScreen() {
                 }
               />
             ) : null}
-            {section === "search" ? <GlobalSearchSection /> : null}
+            {section === "search" ? (
+              <GlobalSearchSection
+                current={
+                  continueEntry
+                    ? {
+                        subjectId: continueEntry.subject.id,
+                        subjectName: continueEntry.subject.name,
+                        topicId: continueEntry.topic?.id ?? null,
+                        topicName: continueEntry.topic?.name ?? null,
+                      }
+                    : null
+                }
+                onOpenSubject={(subjectId, focusModule) => {
+                  setFocusModuleName(focusModule ?? null);
+                  openSubjectLessons(subjectId);
+                }}
+                onOpenLesson={handleOpenLesson}
+              />
+            ) : null}
             {section === "manage" ? (
               <ManageSection
                 subjects={heroSubjects}
@@ -1424,6 +1464,9 @@ export default function StudyScreen() {
             ) : null}
             {section === "notes" ? (
               <NotesSection
+                initialNoteId={
+                  typeof deepLink.noteId === "string" && deepLink.noteId ? deepLink.noteId : null
+                }
                 notes={data.notes}
                 subjects={data.subjects}
                 currentSubjectId={continueEntry?.subject.id ?? heroSubjectId}

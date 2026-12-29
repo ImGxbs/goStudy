@@ -304,3 +304,54 @@ export function buildTasksDayPlan(input: {
     overdueCount: overdueBefore.length + overdueTodayTimed,
   };
 }
+
+/**
+ * Buscar C+ deep link: the detail item for one task id, opened
+ * directly from search. A recurring master opens on its next
+ * pending occurrence (the same one the day surface would show);
+ * a plain/done task opens as itself. Null when the task is gone.
+ */
+export function dayTaskItemForTask(input: {
+  tasks: readonly Task[];
+  taskId: string;
+  timeZone: string;
+  nowMs: number;
+}): DayTaskItem | null {
+  const live = input.tasks.filter((task) => task.deletedAt === null);
+  const task = live.find((entry) => entry.id === input.taskId);
+  if (!task) return null;
+  const todayKey = localDateKey(new Date(input.nowMs), input.timeZone);
+  if (task.recurrence) {
+    const key = nextPendingOccurrenceKey(live, task, input.timeZone, todayKey);
+    if (key) {
+      const occurrence = expandTaskOccurrences(
+        live,
+        key,
+        addDaysToDateKey(key, 1),
+        input.timeZone,
+      ).find((entry) => entry.masterId === task.id && entry.occurrenceKey === key);
+      if (occurrence) {
+        const instant = instantOf(occurrence.task);
+        return {
+          occurrence,
+          overdue:
+            occurrence.task.status !== "done" &&
+            instant !== null &&
+            Date.parse(instant) < input.nowMs,
+        };
+      }
+    }
+  }
+  const instant = instantOf(task);
+  return {
+    occurrence: {
+      task,
+      masterId: task.seriesId ?? task.id,
+      occurrenceKey: task.occurrenceKey,
+      isOverride: task.seriesId !== null,
+      isRecurring: task.recurrence !== null,
+      displayId: task.id,
+    },
+    overdue: task.status !== "done" && instant !== null && Date.parse(instant) < input.nowMs,
+  };
+}

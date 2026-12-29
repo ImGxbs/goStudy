@@ -24,7 +24,7 @@
  *     quiet expandables, if–then plan as a quiet line.
  * Island/Responder untouched; glass only on bar/drawers.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -55,7 +55,7 @@ import { Icon } from "../icon";
 import { useLearningStyles } from "../learning/shared";
 import { SpringCheck } from "../quick-motion";
 import { useOwnedQuestionChrome } from "../use-owned-question-chrome";
-import { buildTasksDayPlan, type DayTaskItem } from "./tasks-day-logic";
+import { buildTasksDayPlan, dayTaskItemForTask, type DayTaskItem } from "./tasks-day-logic";
 
 const HERO_TEST_ID = "tasks-hero";
 const BANG = "!";
@@ -78,6 +78,8 @@ export interface TasksDayProps {
   onNew: () => void;
   /** Hero Começar: start focusing on this task (timer). */
   onStart: (task: Task) => void;
+  /** Buscar C+ deep link: open this task's detail directly. */
+  initialTaskId?: string | null;
 }
 
 export function TasksDay({
@@ -92,6 +94,7 @@ export function TasksDay({
   onDelete,
   onNew,
   onStart,
+  initialTaskId = null,
 }: TasksDayProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -103,6 +106,19 @@ export function TasksDay({
   const [doneOpen, setDoneOpen] = useState(false);
   const [noDateOpen, setNoDateOpen] = useState(false);
   const [afterWeekOpen, setAfterWeekOpen] = useState(false);
+
+  // Buscar C+: a search result lands on the task detail drawer,
+  // not the day list. Consumed once per id.
+  const openedInitialRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTaskId || openedInitialRef.current === initialTaskId) return;
+    const item = dayTaskItemForTask({ tasks, taskId: initialTaskId, timeZone: tz, nowMs });
+    if (!item) return;
+    openedInitialRef.current = initialTaskId;
+    const instant = item.occurrence.task.startsAt ?? item.occurrence.task.dueAt;
+    if (instant) setSelectedKey(localDateKey(new Date(instant), tz));
+    setDetail(item);
+  }, [initialTaskId, tasks, tz, nowMs]);
 
   const plan = useMemo(
     () =>

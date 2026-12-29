@@ -1,6 +1,5 @@
 /**
- * Refinement 2 Slice D surfaces: R2.6 global search (grouped,
- * deep-linked, answers never in snippets), R2.5 automatic backup
+ * Refinement 2 Slice D surfaces: R2.5 automatic backup
  * settings + gentle stale reminder, R2.7 share-module button,
  * R2.17 FSRS settings/migration, R2.19 YouTube metadata refresh
  * status. Base UI style, icon+text (never color alone), reduced
@@ -13,25 +12,17 @@ import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
-import {
-  FSRS_RETENTION_OPTIONS,
-  isUnofficialQuestion,
-  questionSourceName,
-  type ProvenanceTier,
-} from "@study-platform/core";
-import type { GlobalSearchResults } from "@study-platform/db";
+import { FSRS_RETENTION_OPTIONS } from "@study-platform/core";
 
 import {
   BACKUP_INTERVAL_OPTIONS,
   BACKUP_RETENTION_OPTIONS,
-  plainSnippet,
   type AutoBackupConfig,
   type SchedulingSettings,
 } from "../../refinement/refinement2d-logic";
 import {
   dismissBackupReminder,
   exportModuleShare,
-  globalSearch,
   loadAutoBackupConfig,
   loadBackupReminder,
   loadLastMetadataRefresh,
@@ -59,11 +50,9 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { ElasticSlider } from "../quick-motion";
-import { EmptyState } from "../empty-state";
 import { ListRow } from "../list-row";
 import { SectionHeader } from "../section-header";
 import { TextField } from "../text-field";
-import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 function useSliceDStyles() {
   const theme = useTheme();
@@ -87,286 +76,8 @@ const formatWhen = (iso: string | null, locale: string): string =>
       )
     : "—";
 
-/* ------------------------------------------------------------------ */
-/* R2.6 Global search                                                  */
-/* ------------------------------------------------------------------ */
-
-const PAGE_SIZE = 10;
-
-export function GlobalSearchSection() {
-  const { t } = useTranslation();
-  const router = useRouter();
-  const styles = useSliceDStyles();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GlobalSearchResults | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [searched, setSearched] = useState(false);
-
-  const runSearch = useCallback(
-    async (nextOffset: number, append: boolean) => {
-      if (!query.trim()) return;
-      setBusy(true);
-      try {
-        const page = await globalSearch(query, PAGE_SIZE, nextOffset);
-        setSearched(true);
-        setOffset(nextOffset);
-        setResults((previous) => {
-          if (!append || !previous || !page) return page;
-          return {
-            subjects: [...previous.subjects, ...page.subjects],
-            modules: [...previous.modules, ...page.modules],
-            lessons: [...previous.lessons, ...page.lessons],
-            notes: [...previous.notes, ...page.notes],
-            questions: [...previous.questions, ...page.questions],
-            flashcards: [...previous.flashcards, ...page.flashcards],
-            tasks: [...previous.tasks, ...page.tasks],
-            hasMore: page.hasMore,
-          };
-        });
-      } catch {
-        Alert.alert(t("refinement2d.searchFailed"));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [query, t],
-  );
-
-  const total = results
-    ? results.subjects.length +
-      results.modules.length +
-      results.lessons.length +
-      results.notes.length +
-      results.questions.length +
-      results.flashcards.length +
-      results.tasks.length
-    : 0;
-  const anyMore = results ? Object.values(results.hasMore).some(Boolean) : false;
-
-  return (
-    <View style={styles.group}>
-      <Card>
-        <SectionHeader
-          title={t("refinement2d.searchTitle")}
-          icon="magnify"
-          subtitle={t("refinement2d.searchSubtitle")}
-        />
-        <TextField
-          label={t("refinement2d.searchTitle")}
-          icon="magnify"
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("refinement2d.searchPlaceholder")}
-          returnKeyType="search"
-          autoCorrect={false}
-          onSubmitEditing={() => void runSearch(0, false)}
-        />
-        <View style={styles.rowActions}>
-          <AppButton
-            label={t("refinement2d.searchButton")}
-            variant="primary"
-            icon="magnify"
-            busy={busy}
-            disabled={!query.trim()}
-            onPress={() => void runSearch(0, false)}
-          />
-        </View>
-        <Text style={styles.body}>{t("refinement2d.searchAnswersHidden")}</Text>
-      </Card>
-
-      {searched && total === 0 ? (
-        <EmptyState
-          icon="magnify"
-          title={t("refinement2d.searchTitle")}
-          body={t("refinement2d.searchEmpty")}
-        />
-      ) : null}
-
-      {results && results.subjects.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupSubjects")} icon="book-open" />
-          <Card>
-            {results.subjects.map((subject) => (
-              <ListRow
-                key={subject.id}
-                label={subject.name}
-                icon={profileSubjectIcon(subject)}
-                onPress={() =>
-                  router.navigate({ pathname: "/study", params: { subjectId: subject.id } })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.modules.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupModules")} icon="file-tree" />
-          <Card>
-            {results.modules.map((topic) => (
-              <ListRow
-                key={topic.id}
-                label={topic.name}
-                subtitle={results.subjects.find((s) => s.id === topic.subjectId)?.name}
-                icon={profileModuleIcon(
-                  results.subjects.find((s) => s.id === topic.subjectId)?.name ?? "",
-                  topic.name,
-                )}
-                onPress={() =>
-                  router.navigate({ pathname: "/study", params: { subjectId: topic.subjectId } })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.lessons.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupLessons")} icon="play-box-multiple" />
-          <Card>
-            {results.lessons.map((lesson) => (
-              <ListRow
-                key={lesson.id}
-                label={lesson.title}
-                subtitle={lesson.description ? plainSnippet(lesson.description, 90) : undefined}
-                icon="play-box-multiple"
-                onPress={() =>
-                  router.navigate({
-                    pathname: "/study",
-                    params: {
-                      ...(lesson.subjectId ? { subjectId: lesson.subjectId } : {}),
-                      lessonId: lesson.id,
-                    },
-                  })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.notes.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupNotes")} icon="note-text-outline" />
-          <Card>
-            {results.notes.map((note) => (
-              <ListRow
-                key={note.id}
-                label={note.title}
-                subtitle={plainSnippet(note.body, 90)}
-                icon="note-text-outline"
-                onPress={() =>
-                  router.navigate({ pathname: "/study", params: { section: "notes" } })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.questions.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupQuestions")} icon="help-circle-outline" />
-          <Card>
-            {results.questions.map((question) => (
-              <ListRow
-                key={question.id}
-                // Statement only: the search query never selects the
-                // payload/answer, so nothing here can leak it.
-                label={plainSnippet(question.prompt)}
-                subtitle={
-                  // Unofficial marking everywhere (Gabriel
-                  // 2026-12-23): banca alone would imply official.
-                  isUnofficialQuestion({
-                    source: question.source,
-                    aiProvider: question.aiProvider,
-                    provenanceTier: question.provenanceTier as ProvenanceTier | null,
-                    sourceName: question.sourceName,
-                  })
-                    ? t("provenance.unofficialSource", {
-                        source:
-                          questionSourceName({
-                            aiProvider: question.aiProvider,
-                            sourceName: question.sourceName,
-                            banca: question.banca,
-                          }) ??
-                          question.banca ??
-                          "",
-                      })
-                    : question.banca
-                      ? t("refinement2d.questionMeta", {
-                          banca: question.banca,
-                          year: question.examYear ?? "",
-                        })
-                      : undefined
-                }
-                icon="help-circle-outline"
-                onPress={() =>
-                  router.navigate({
-                    pathname: "/practice",
-                    params: { section: "bank", questionId: question.id },
-                  })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.flashcards.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupFlashcards")} icon="cards-outline" />
-          <Card>
-            {results.flashcards.map((card) => (
-              <ListRow
-                key={card.id}
-                // Front only; the back stays hidden until review.
-                label={plainSnippet(card.front)}
-                icon="cards-outline"
-                onPress={() =>
-                  router.navigate({ pathname: "/practice", params: { section: "flashcards" } })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {results && results.tasks.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title={t("refinement2d.groupTasks")} icon="calendar-check-outline" />
-          <Card>
-            {results.tasks.map((task) => (
-              <ListRow
-                key={task.id}
-                label={task.title}
-                subtitle={task.description ? plainSnippet(task.description, 90) : undefined}
-                icon={task.recurrence ? "calendar-sync-outline" : "calendar-check-outline"}
-                onPress={() =>
-                  router.navigate({ pathname: "/progress", params: { section: "agenda" } })
-                }
-              />
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {anyMore ? (
-        <AppButton
-          label={t("refinement2d.searchMore")}
-          icon="chevron-down"
-          busy={busy}
-          onPress={() => void runSearch(offset + PAGE_SIZE, true)}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-/** Discreet search entry (Home/Estudar hub; no new tab). */
+/** Discreet search entry (Home/Estudar hub; no new tab). The
+ * Buscar C+ surface itself lives in components/global-search. */
 export function GlobalSearchEntryCard() {
   const { t } = useTranslation();
   const router = useRouter();

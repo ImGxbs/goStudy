@@ -17,7 +17,7 @@
  * only on the bar/sheets; cards stay content material per theme.
  * Island untouched; the bar is focus-owned so it never leaks.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -66,6 +66,7 @@ interface EditorState {
 }
 
 export function NotesSection({
+  initialNoteId = null,
   notes,
   subjects,
   currentSubjectId,
@@ -76,6 +77,8 @@ export function NotesSection({
   onToggleFavorite,
   onDelete,
 }: {
+  /** Buscar C+ deep link: open this note directly, once. */
+  initialNoteId?: string | null;
   notes: Note[];
   subjects: Subject[];
   currentSubjectId: string | null;
@@ -97,6 +100,17 @@ export function NotesSection({
   const [draftTitle, setDraftTitle] = useState("");
   const [draftBody, setDraftBody] = useState("");
   const [moveOpen, setMoveOpen] = useState(false);
+
+  // Buscar C+: a search result lands on the note itself, not the
+  // notebook list. Consumed once per id so closing the sheet (or
+  // re-renders with the same param) never reopens it.
+  const openedInitialRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialNoteId || openedInitialRef.current === initialNoteId) return;
+    if (!notes.some((note) => note.id === initialNoteId)) return;
+    openedInitialRef.current = initialNoteId;
+    setOpenNoteId(initialNoteId);
+  }, [initialNoteId, notes]);
 
   const groups = useMemo(
     () => groupNotesBySubject(notes, subjects, currentSubjectId),

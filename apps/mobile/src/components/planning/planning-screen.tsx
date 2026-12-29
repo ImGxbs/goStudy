@@ -20,7 +20,7 @@
  * presets, rest in "Mais opções"). Timer/notification logic
  * unchanged.
  */
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
 import { Text } from "../app-text";
@@ -188,7 +188,16 @@ export function PlanningScreen() {
   // opening the summary explicitly resets this to null.
   const [performanceDestination, setPerformanceDestination] =
     useState<PerformanceDestination | null>(null);
-  const routeParams = useLocalSearchParams<{ destination?: string }>();
+  const routeParams = useLocalSearchParams<{ destination?: string; taskId?: string }>();
+  const router = useRouter();
+  // Buscar C+: taskId is one-shot — clear it after the Agenda
+  // opens the task detail (child effects run first), so
+  // returning to the Agenda later does not reopen it.
+  useEffect(() => {
+    if ((section === "agenda" || section === "tasks") && routeParams.taskId) {
+      router.setParams({ taskId: undefined });
+    }
+  }, [section, routeParams.taskId, router]);
   useEffect(() => {
     if (section === "performance" && routeParams.destination === "achievements") {
       setPerformanceDestination("achievements");
@@ -1939,6 +1948,11 @@ export function PlanningScreen() {
                   onDelete={chooseDeleteTask}
                   onNew={openNewTask}
                   onStart={startTaskFocus}
+                  initialTaskId={
+                    typeof routeParams.taskId === "string" && routeParams.taskId
+                      ? routeParams.taskId
+                      : null
+                  }
                 />
                 {taskFormSheet}
               </>

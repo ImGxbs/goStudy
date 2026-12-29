@@ -524,6 +524,10 @@ export const PREFERENCE_KEYS = {
   // question-exposure-logic; additive key, older files lack it and
   // the registry simply starts empty. No schema migration.
   questionExposureState: "questionExposureState",
+  // Buscar C+ (Gabriel, 2026-12-29): recent global-search terms,
+  // per profile, capped by search-logic. Additive key; older
+  // files lack it and recents simply start empty.
+  searchRecents: "searchRecents",
 } as const;
 
 /* ------------------------------------------------------------------ */

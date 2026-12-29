@@ -307,6 +307,87 @@ describe("R2.6 global search", () => {
   });
 });
 
+describe("Buscar C+ counts, names and overview", () => {
+  it("counts reconcile with pages and names resolve outside the hits", async () => {
+    const { db, profile, subject, topic } = await seeded();
+    for (let i = 0; i < 12; i++) {
+      await new LessonRepository(db).upsert(
+        lesson(profile.id, subject.id, {
+          title: `Função parte ${i}`,
+          topicId: topic.id,
+          providerRef: `vid${i}0000000`,
+          updatedAt: `2026-12-${String(10 + i).padStart(2, "0")}T10:00:00.000Z`,
+        }),
+      );
+    }
+    const page1 = await searchGlobal(db, profile.id, "funcao", 10, 0);
+    expect(page1.counts.lessons).toBe(12);
+    expect(page1.lessons).toHaveLength(10);
+    expect(page1.hasMore.lessons).toBe(true);
+    // "Matemática" is not a hit for "funcao", yet rows name it.
+    expect(page1.subjects).toHaveLength(0);
+    expect(page1.subjectNames[subject.id]).toBe("Matemática");
+    expect(page1.topicNames[topic.id]).toBe("Função quadrática");
+    expect(page1.counts.modules).toBe(1);
+
+    // Filtered paging: only lessons scanned, page 2 completes 12.
+    const page2 = await searchGlobal(db, profile.id, "funcao", 10, 10, "lessons");
+    expect(page2.lessons).toHaveLength(2);
+    expect(page2.counts.lessons).toBe(12);
+    expect(page2.hasMore.lessons).toBe(false);
+    expect(page2.modules).toHaveLength(0);
+    const ids = new Set([...page1.lessons, ...page2.lessons].map((l) => l.id));
+    expect(ids.size).toBe(12);
+  });
+
+  it("empty query is the profile overview with whole-profile counts", async () => {
+    const { db, profile, subject, topic } = await seeded();
+    await new LessonRepository(db).upsert(lesson(profile.id, subject.id, { topicId: topic.id }));
+    const overview = await searchGlobal(db, profile.id, "  ");
+    expect(overview.counts.subjects).toBe(1);
+    expect(overview.counts.modules).toBe(1);
+    expect(overview.counts.lessons).toBe(1);
+    expect(overview.counts.questions).toBe(0);
+    expect(overview.lessons).toHaveLength(1);
+    expect(overview.subjectNames[subject.id]).toBe("Matemática");
+  });
+
+  it("flashcard count and paging are front-verified exactly", async () => {
+    const { db, profile, subject, topic } = await seeded();
+    const card = (front: string, back: string, day: number): Flashcard => ({
+      id: uuidv7(),
+      profileId: profile.id,
+      subjectId: subject.id,
+      topicId: topic.id,
+      front,
+      back,
+      source: "manual",
+      aiProvider: null,
+      aiModel: null,
+      ...initialScheduling(new Date(NOW)),
+      ...base,
+      updatedAt: `2026-12-${String(day).padStart(2, "0")}T10:00:00.000Z`,
+    });
+    // Back-only matches must not count nor fill pages.
+    for (let i = 0; i < 5; i++) {
+      await new FlashcardRepository(db).upsert(
+        card(`Pergunta ${i}?`, "funcao escondida no verso", 10 + i),
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      await new FlashcardRepository(db).upsert(card(`Função frente ${i}?`, "verso", 20 + i));
+    }
+    const page1 = await searchGlobal(db, profile.id, "funcao", 2, 0);
+    expect(page1.counts.flashcards).toBe(3);
+    expect(page1.flashcards).toHaveLength(2);
+    expect(page1.hasMore.flashcards).toBe(true);
+    const page2 = await searchGlobal(db, profile.id, "funcao", 2, 2, "flashcards");
+    expect(page2.flashcards).toHaveLength(1);
+    expect(page2.hasMore.flashcards).toBe(false);
+    expect(JSON.stringify(page1.flashcards)).not.toContain("escondida");
+  });
+});
+
 describe("R2.19 stale YouTube lessons", () => {
   it("selects only stale youtube lessons, oldest first, capped", async () => {
     const { db, profile, subject } = await seeded();

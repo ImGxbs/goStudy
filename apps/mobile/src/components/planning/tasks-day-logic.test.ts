@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { TASK_FIELD_DEFAULTS, type Task } from "@study-platform/core";
 
-import { buildTasksDayPlan } from "./tasks-day-logic";
+import { buildTasksDayPlan, dayTaskItemForTask } from "./tasks-day-logic";
 
 const TZ = "America/Sao_Paulo";
 // Tuesday 2026-12-29 11:06 local.
@@ -141,5 +141,42 @@ describe("buildTasksDayPlan", () => {
     expect(result.hero).toBeNull();
     expect(result.overdueBefore).toHaveLength(0);
     expect(result.queue.map((i) => i.occurrence.task.title)).toEqual(["Amanhã"]);
+  });
+});
+
+describe("dayTaskItemForTask (Buscar C+ deep link)", () => {
+  it("plain task opens as itself; missing task is null", () => {
+    const plain = task({ title: "Revisar função", dueAt: "2026-12-30T02:59:00.000Z" });
+    const item = dayTaskItemForTask({ tasks: [plain], taskId: plain.id, timeZone: TZ, nowMs: NOW });
+    expect(item?.occurrence.task.id).toBe(plain.id);
+    expect(item?.overdue).toBe(false);
+    expect(
+      dayTaskItemForTask({ tasks: [plain], taskId: "gone", timeZone: TZ, nowMs: NOW }),
+    ).toBeNull();
+  });
+
+  it("recurring master opens on its next pending occurrence", () => {
+    const master = task({
+      title: "Revisar toda semana",
+      startsAt: "2026-12-28T17:00:00.000Z", // Monday 14:00 local
+      endsAt: "2026-12-28T18:00:00.000Z",
+      recurrence: {
+        freq: "weekly",
+        interval: 1,
+        weekdays: [1],
+        untilKey: null,
+        count: null,
+        exceptions: [],
+      },
+    });
+    const item = dayTaskItemForTask({
+      tasks: [master],
+      taskId: master.id,
+      timeZone: TZ,
+      nowMs: NOW,
+    });
+    expect(item?.occurrence.isRecurring).toBe(true);
+    expect(item?.occurrence.occurrenceKey).toBe("2026-12-28");
+    expect(item?.overdue).toBe(true);
   });
 });

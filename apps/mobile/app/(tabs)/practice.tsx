@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
@@ -151,6 +151,8 @@ export default function PracticeScreen() {
     moduleSubjectId?: string;
     moduleTopicId?: string;
     questionId?: string;
+    /** Buscar C+: flashcard to open directly. */
+    cardId?: string;
     keyword?: string;
     resume?: string;
     start?: string;
@@ -160,6 +162,14 @@ export default function PracticeScreen() {
     count?: string;
     kind?: string;
   }>();
+  // Buscar C+: cardId is one-shot — clear it after Flashcards
+  // focuses the card (child effects run first), so returning to
+  // Flashcards later does not refocus the same card.
+  useEffect(() => {
+    if (section === "flashcards" && moduleParams.cardId) {
+      router.setParams({ cardId: undefined });
+    }
+  }, [section, moduleParams.cardId, router]);
   // M8-lite: cached snapshot first (per profile), versioned loads —
   // only the latest refresh for the current profile may land.
   const [data, setData] = useState<PracticeData | null>(() =>
@@ -642,6 +652,7 @@ export default function PracticeScreen() {
                 autoResume={moduleParams.resume === RESUME_PARAM}
                 autoStartReview={moduleParams.start === RESUME_PARAM}
                 initialSubjectId={moduleParams.moduleSubjectId ?? null}
+                initialCardId={moduleParams.cardId ?? null}
               />
             ) : null}
             {section === "errors" ? <ErrorNotebookSection /> : null}

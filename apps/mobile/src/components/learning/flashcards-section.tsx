@@ -287,6 +287,9 @@ interface FlashcardsSectionProps {
   autoStartReview?: boolean | undefined;
   /** UX refinement: subject-scoped entry (queue + filter scoped). */
   initialSubjectId?: string | null | undefined;
+  /** Buscar C+ deep link: open the deck focused on this card
+   * (front only; the back stays behind the spoiler tap). */
+  initialCardId?: string | null | undefined;
 }
 
 export function FlashcardsSection({
@@ -297,6 +300,7 @@ export function FlashcardsSection({
   autoResume = false,
   autoStartReview = false,
   initialSubjectId = null,
+  initialCardId = null,
 }: FlashcardsSectionProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -352,6 +356,17 @@ export function FlashcardsSection({
   // Sketch A shell: home (hero + grid + wide rows), manage list,
   // or match game — one panel at a time, session above all.
   const [panel, setPanel] = useState<"home" | "cards" | "game">("home");
+  // Buscar C+: card opened from search, shown alone in the deck
+  // until "Ver todos os cartões" clears the focus.
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
+  const focusedInitialRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialCardId || focusedInitialRef.current === initialCardId) return;
+    if (!data.flashcards.some((card) => card.id === initialCardId)) return;
+    focusedInitialRef.current = initialCardId;
+    setFocusedCardId(initialCardId);
+    setPanel("cards");
+  }, [initialCardId, data.flashcards]);
   const [createSheet, setCreateSheet] = useState(false);
   const [settingsSheet, setSettingsSheet] = useState(false);
   const createAbort = useRef<AbortController | null>(null);
@@ -575,15 +590,16 @@ export function FlashcardsSection({
     [run, t],
   );
 
-  const visibleCards = useMemo(
-    () =>
-      tagFilter
-        ? data.flashcards.filter((card) =>
-            taggedEntityIds(data.tagAssignments, "flashcard", tagFilter).has(card.id),
-          )
-        : data.flashcards,
-    [data.flashcards, data.tagAssignments, tagFilter],
-  );
+  const visibleCards = useMemo(() => {
+    if (focusedCardId) {
+      return data.flashcards.filter((card) => card.id === focusedCardId);
+    }
+    return tagFilter
+      ? data.flashcards.filter((card) =>
+          taggedEntityIds(data.tagAssignments, "flashcard", tagFilter).has(card.id),
+        )
+      : data.flashcards;
+  }, [data.flashcards, data.tagAssignments, tagFilter, focusedCardId]);
 
   const startReview = async () => {
     setBusy(true);
@@ -1102,6 +1118,18 @@ export function FlashcardsSection({
               <View style={styles.sections}>
                 {backRow}
                 <SectionHeader title={t("cardCreate.yourCards")} icon="cards-outline" />
+                {focusedCardId ? (
+                  <View style={styles.rowActions}>
+                    <Chip label={t("cardCreate.focusedFromSearch")} icon="magnify" tone="primary" />
+                    <AppButton
+                      label={t("cardCreate.showAllCards")}
+                      icon="cards-outline"
+                      variant="tonal"
+                      compact
+                      onPress={() => setFocusedCardId(null)}
+                    />
+                  </View>
+                ) : null}
                 {data.tags.length > 0 ? (
                   <>
                     <AppButton
