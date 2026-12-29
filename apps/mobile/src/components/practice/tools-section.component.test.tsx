@@ -1,0 +1,167 @@
+/** Ferramentas A: hero pelo momento + fila, grade 4/6/6/6 com
+ * dado real, busca filtrando as 22, primeira vez com começo
+ * pronto, barra fixa Buscar + Reforço. */
+import { act, screen, userEvent } from "@testing-library/react-native";
+
+import type { LearningStats } from "@study-platform/db";
+
+import { useUiStore } from "../../store/ui-store";
+import { renderWithProviders } from "../../test-utils/render";
+import { ToolsSection, type ToolsSectionProps } from "./tools-section";
+
+jest.mock("expo-router", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require("react");
+  return {
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
+    usePathname: () => "/practice",
+    useRouter: () => ({ navigate: jest.fn(), push: jest.fn(), back: jest.fn() }),
+  };
+});
+
+jest.useFakeTimers();
+
+function stats(patch: Partial<LearningStats> = {}): LearningStats {
+  return {
+    questions: 86,
+    questionLists: 0,
+    flashcards: 124,
+    newFlashcards: 9,
+    dueFlashcards: 12,
+    attempts: {
+      answered: 412,
+      graded: 412,
+      correct: 280,
+      incorrect: 132,
+      ungraded: 0,
+      accuracy: 0.68,
+      averageScore: null,
+    },
+    examsFinished: 3,
+    examsInProgress: 1,
+    averageExamScore: 0.72,
+    reviewsTotal: 200,
+    reviewsToday: 0,
+    ...patch,
+  } as LearningStats;
+}
+
+function props(patch: Partial<ToolsSectionProps> = {}): ToolsSectionProps {
+  return {
+    stats: stats(),
+    onOpen: jest.fn(),
+    onOpenReforco: jest.fn(),
+    errorsSummary: { total: 18, due: 18 },
+    ...patch,
+  };
+}
+
+describe("ToolsSection (A)", () => {
+  it("hero is the moment with queue behind; CTA goes straight to due review; grade honest", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const p = props();
+    await renderWithProviders(<ToolsSection {...p} />);
+
+    expect(screen.getByText("o app sugere, você só toca")).toBeTruthy();
+    expect(screen.getByText("12 flashcards vencidos")).toBeTruthy();
+    expect(screen.getByText("depois: 18 erros p/ refazer · 1 simulado aberto")).toBeTruthy();
+
+    // Corrected groups, counts in the label, nothing hidden.
+    expect(screen.getByText("Revisar · 4")).toBeTruthy();
+    expect(screen.getByText("Criar e trazer · 6")).toBeTruthy();
+    expect(screen.getByText("Simular e treinar · 6")).toBeTruthy();
+    expect(screen.getByText("Organizar e ver · 6")).toBeTruthy();
+    // Anti-collision names + real data lines.
+    expect(screen.getByText("Gráficos e frações")).toBeTruthy();
+    expect(screen.getByText("Calendário oficial")).toBeTruthy();
+    expect(screen.getByText("12 vencidos · 124 no total")).toBeTruthy();
+    expect(screen.getByText("18 p/ refazer hoje")).toBeTruthy();
+    expect(screen.getByText("86 suas · 412 respondidas")).toBeTruthy();
+    expect(screen.getByText("1 em andamento")).toBeTruthy();
+
+    await user.press(screen.getByTestId("tools-hero"));
+    expect(p.onOpen).toHaveBeenCalledWith("flashcards", { start: "1" });
+
+    // Tile opens its section (no payload).
+    await user.press(screen.getByTestId("tools-tile-errors"));
+    expect(p.onOpen).toHaveBeenCalledWith("errors");
+
+    // Fixed bar armed above the island.
+    const chrome = useUiStore.getState().questionChrome;
+    expect(chrome?.pathname).toBe("/practice");
+    expect(chrome?.footer?.summaryTitle).toBe("22 ferramentas");
+    expect(chrome?.footer?.summarySubtitle).toBe("4 grupos · nada escondido");
+    expect(chrome?.footer?.actionLabel).toBe("Reforço");
+    expect(chrome?.footer?.secondary?.actionLabel).toBe("Buscar");
+  });
+
+  it("search filters the 22 by name accent-free; empty result is honest", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const p = props();
+    await renderWithProviders(<ToolsSection {...p} />);
+
+    const chrome = useUiStore.getState().questionChrome;
+    await act(async () => chrome?.footer?.secondary?.onPress());
+    const field = await screen.findByTestId("tools-search-field");
+    await user.type(field, "graficos");
+    expect(await screen.findByText("1 ferramenta")).toBeTruthy();
+    expect(screen.getByText("Gráficos e frações")).toBeTruthy();
+    expect(screen.queryByText("Caderno de erros")).toBeNull();
+
+    await user.clear(field);
+    await user.type(field, "xyzzy");
+    expect(await screen.findByText("Nenhuma ferramenta com “xyzzy”")).toBeTruthy();
+  });
+
+  it("errors headline when flashcards are calm; exam queue behind", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const p = props({ stats: stats({ dueFlashcards: 0 }) });
+    await renderWithProviders(<ToolsSection {...p} />);
+
+    expect(screen.getByText("18 erros p/ refazer hoje")).toBeTruthy();
+    expect(screen.getByText("depois: 1 simulado aberto")).toBeTruthy();
+    await user.press(screen.getByTestId("tools-hero"));
+    expect(p.onOpen).toHaveBeenCalledWith("errors", { start: "1" });
+  });
+
+  it("first use: Reforço hero, starters, full 22 below, no praised zeros", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const p = props({
+      stats: stats({
+        questions: 0,
+        flashcards: 0,
+        newFlashcards: 0,
+        dueFlashcards: 0,
+        attempts: {
+          answered: 0,
+          graded: 0,
+          correct: 0,
+          incorrect: 0,
+          ungraded: 0,
+          accuracy: null,
+          averageScore: null,
+        },
+        examsFinished: 0,
+        examsInProgress: 0,
+        averageExamScore: null,
+        reviewsTotal: 0,
+      }),
+      errorsSummary: { total: 0, due: 0 },
+    });
+    await renderWithProviders(<ToolsSection {...p} />);
+
+    expect(screen.getByText("comece em um toque, sem montar nada")).toBeTruthy();
+    expect(screen.getByText("COMECE POR AQUI")).toBeTruthy();
+    expect(screen.getByText("o app escolhe matéria e nível · sem chave")).toBeTruthy();
+    expect(screen.getByText("Ou traga o seu")).toBeTruthy();
+    expect(screen.getByText("As 22 ferramentas ficam logo abaixo, agrupadas.")).toBeTruthy();
+    expect(screen.getByText("Revisar · 4")).toBeTruthy();
+    expect(screen.queryByText(/0 vencidos|0 questões/)).toBeNull();
+
+    await user.press(screen.getByTestId("tools-hero"));
+    expect(p.onOpenReforco).toHaveBeenCalledTimes(1);
+
+    const chrome = useUiStore.getState().questionChrome;
+    expect(chrome?.footer?.summarySubtitle).toBe("nenhuma exige chave ou conta");
+  });
+});

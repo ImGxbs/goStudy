@@ -1,17 +1,14 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Text } from "../../src/components/app-text";
 import { useTranslation } from "react-i18next";
 
 import { formatPercent } from "@study-platform/i18n";
 
 import { AppButton } from "../../src/components/app-button";
-import { NextModuleSuggestion } from "../../src/components/catalog/suggestion-card";
 import { Card } from "../../src/components/card";
 import { EmptyState } from "../../src/components/empty-state";
-import { FeatureCard } from "../../src/components/feature-card";
-import { CardRow, useSectionParam } from "../../src/components/hub";
+import { useSectionParam } from "../../src/components/hub";
 import { ExamsSection } from "../../src/components/learning/exams-section";
 import { FlashcardsSection } from "../../src/components/learning/flashcards-section";
 import { QuestionBank } from "../../src/components/learning/question-bank";
@@ -26,6 +23,7 @@ import { StatTile, StatTileGrid } from "../../src/components/stat-tile";
 import { ProgressBar } from "../../src/components/progress-bar";
 import { QuestionDiscoverySection } from "../../src/components/discovery/discovery-sections";
 import { PracticeModes } from "../../src/components/practice/practice-modes";
+import { ToolsSection } from "../../src/components/practice/tools-section";
 import { ErrorNotebookSection } from "../../src/components/refinement/error-notebook";
 import { EnemMockSection } from "../../src/components/refinement/enem-mock";
 import { EssaySection } from "../../src/components/refinement/essay-section";
@@ -51,7 +49,7 @@ import {
   type RetentionSessionKind,
 } from "../../src/retention/slice5-logic";
 import { Screen } from "../../src/components/screen";
-import { SectionGroup, SectionHeader } from "../../src/components/section-header";
+import { SectionHeader } from "../../src/components/section-header";
 import { loadPracticeData, type PracticeData } from "../../src/services/learning-service";
 import {
   createLoaderGate,
@@ -361,252 +359,11 @@ export default function PracticeScreen() {
             style={section === "bank" || section === "flashcards" ? { flex: 1 } : undefined}
           >
             {section === "tools" ? (
-              <View style={styles.sectionStack}>
-                <NextModuleSuggestion
-                  subjects={data.subjects}
-                  topics={data.topics}
-                  variant="practice"
-                  onOpenSection={(next, extra) => open(next, extra)}
-                />
-                {/* Ferramentas grouped (UX refinement): Revisar / Criar /
-                  Simular / Ver, compact neutral cards — the vivid
-                  gradient belongs to the 5 modes hub. */}
-                <SectionGroup
-                  title={t("ux.toolsReview")}
-                  icon="book-refresh-outline"
-                  area={theme.areas.practice}
-                >
-                  <View style={styles.sections}>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="cards"
-                        testID="tools-flashcards"
-                        title={t("practice.flashcardsTitle")}
-                        subtitle={
-                          stats.dueFlashcards > 0
-                            ? t("practice.reviewStart", { count: stats.dueFlashcards })
-                            : t("practice.reviewNoneDue")
-                        }
-                        meta={dueLabel}
-                        onPress={() => open("flashcards")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.planning}
-                        icon="book-refresh-outline"
-                        title={t("refinement.errorsTitle")}
-                        subtitle={t("refinement.toolsErrorsMeta")}
-                        onPress={() => open("errors")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="volume-high"
-                        title={t("slice7.toolsListen")}
-                        subtitle={t("slice7.toolsListenSub")}
-                        onPress={() => open("listen")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.planning}
-                        icon="school-outline"
-                        title={t("slice7.toolsSchool")}
-                        subtitle={t("slice7.toolsSchoolSub")}
-                        onPress={() => open("school")}
-                      />
-                    </CardRow>
-                  </View>
-                </SectionGroup>
-                <SectionGroup title={t("ux.toolsCreate")} icon="creation" area={theme.areas.ai}>
-                  <View style={styles.sections}>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.study}
-                        icon="help-circle-outline"
-                        testID="tools-question-bank"
-                        title={t("practice.bankTitle")}
-                        subtitle={t("practice.newQuestion")}
-                        meta={bankValueLabel}
-                        onPress={() => open("bank")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.ai}
-                        icon="creation"
-                        title={t("ai.entryTitle")}
-                        subtitle={t("ai.openGenerator")}
-                        onPress={() => router.push("/ai")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.study}
-                        icon="cloud-search-outline"
-                        title={t("discovery.questionsTitle")}
-                        subtitle={t("discovery.questionsSubtitle")}
-                        onPress={() => open("discover")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.ai}
-                        icon="camera-outline"
-                        title={t("aiTools.photoTitle")}
-                        subtitle={t("aiTools.photoSubtitle")}
-                        onPress={() => open("photo")}
-                      />
-                    </CardRow>
-                  </View>
-                </SectionGroup>
-                <SectionGroup
-                  title={t("ux.toolsSimulate")}
-                  icon="clipboard-text-outline"
-                  area={theme.areas.planning}
-                >
-                  <View style={styles.sections}>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.planning}
-                        icon="timer-outline"
-                        title={t("practice.examsTitle")}
-                        subtitle={t("practice.startExam")}
-                        meta={examsStatLabel}
-                        onPress={() => open("exams")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="school-outline"
-                        title={t("refinement2b.enemTitle")}
-                        subtitle={t("refinement2b.enemSubtitle")}
-                        onPress={() => open("enem")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.ai}
-                        icon="file-document-edit-outline"
-                        title={t("aiTools.essayTitle")}
-                        subtitle={t("aiTools.essaySubtitle")}
-                        onPress={() => open("essay")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.planning}
-                        icon="calendar-alert"
-                        title={t("content.calendarTitle")}
-                        subtitle={t("content.calendarToolsSubtitle")}
-                        onPress={() => open("calendar")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.study}
-                        icon="scale-balance"
-                        title={t("content.leiSecaTitle")}
-                        subtitle={t("content.leiSecaToolsSubtitle")}
-                        onPress={() => open("leiseca")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="cards-outline"
-                        title={t("slice7.toolsAnki")}
-                        subtitle={t("slice7.toolsAnkiSub")}
-                        onPress={() => open("anki")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.study}
-                        icon="sitemap-outline"
-                        title={t("slice7.toolsMindMap")}
-                        subtitle={t("slice7.toolsMindMapSub")}
-                        onPress={() => open("mindmap")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.ai}
-                        icon="file-upload-outline"
-                        title={t("slice9.toolsMaterial")}
-                        subtitle={t("slice9.toolsMaterialSub")}
-                        onPress={() => open("material")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.planning}
-                        icon="bank-outline"
-                        title={t("slice9.toolsConcursos")}
-                        subtitle={t("slice9.toolsConcursosSub")}
-                        onPress={() => open("concursos")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="stairs"
-                        title={t("slice9.toolsExamples")}
-                        subtitle={t("slice9.toolsExamplesSub")}
-                        onPress={() => open("examples")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.study}
-                        icon="package-variant-closed"
-                        title={t("slice9.toolsPacks")}
-                        subtitle={t("slice9.toolsPacksSub")}
-                        onPress={() => open("packs")}
-                      />
-                    </CardRow>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.practice}
-                        icon="chart-bell-curve-cumulative"
-                        title={t("slice9.toolsManipulatives")}
-                        subtitle={t("slice9.toolsManipulativesSub")}
-                        onPress={() => open("manipulatives")}
-                      />
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.home}
-                        icon="map-marker-outline"
-                        title={t("slice9.toolsRegion")}
-                        subtitle={t("slice9.toolsRegionSub")}
-                        onPress={() => open("region")}
-                      />
-                    </CardRow>
-                  </View>
-                </SectionGroup>
-                <SectionGroup title={t("ux.toolsSee")} icon="chart-line" area={theme.areas.home}>
-                  <View style={styles.sections}>
-                    <CardRow>
-                      <FeatureCard
-                        variant="compact"
-                        area={theme.areas.home}
-                        icon="chart-line"
-                        title={t("practice.statsTitle")}
-                        subtitle={answeredLabel}
-                        meta={accuracyStatLabel}
-                        onPress={() => open("stats")}
-                      />
-                    </CardRow>
-                  </View>
-                </SectionGroup>
-                <Text style={styles.caption}>{t("ai.entryBody")}</Text>
-              </View>
+              <ToolsSection
+                stats={stats}
+                onOpen={(next, extra) => open(next as (typeof PRACTICE_SECTIONS)[number], extra)}
+                onOpenReforco={() => router.push("/ai")}
+              />
             ) : null}
             {section === "daily" ? (
               <PracticeModes
@@ -671,7 +428,9 @@ export default function PracticeScreen() {
                 initialCardId={moduleParams.cardId ?? null}
               />
             ) : null}
-            {section === "errors" ? <ErrorNotebookSection /> : null}
+            {section === "errors" ? (
+              <ErrorNotebookSection autoStartDue={moduleParams.start === RESUME_PARAM} />
+            ) : null}
             {section === "essay" ? <EssaySection /> : null}
             {section === "calendar" ? <CalendarSection /> : null}
             {section === "listen" ? <ListenSection /> : null}
@@ -730,7 +489,12 @@ export default function PracticeScreen() {
               />
             ) : null}
             {section === "exams" ? (
-              <ExamsSection data={data} run={run} onChanged={onChanged} />
+              <ExamsSection
+                data={data}
+                run={run}
+                onChanged={onChanged}
+                autoResumeOpen={moduleParams.resume === RESUME_PARAM}
+              />
             ) : null}
             {section === "discover" ? (
               <QuestionDiscoverySection

@@ -101,9 +101,17 @@ interface ExamsSectionProps {
   onChanged: () => void;
   /** Hub quick action: increments to focus the new-exam name field. */
   focusSignal?: number;
+  /** Ferramentas A hero: resume the open mock exam directly. */
+  autoResumeOpen?: boolean;
 }
 
-export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSectionProps) {
+export function ExamsSection({
+  data,
+  run,
+  onChanged,
+  focusSignal = 0,
+  autoResumeOpen = false,
+}: ExamsSectionProps) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
@@ -151,6 +159,21 @@ export function ExamsSection({ data, run, onChanged, focusSignal = 0 }: ExamsSec
     setReview(null);
     setSession({ exam, entries, index: 0, drafts, answered, savedJson, essayRevealed });
   };
+
+  // Ferramentas A: hero "Continuar simulado" resumes the most
+  // recent open exam once, instead of landing on the history list.
+  const autoResumedRef = useRef(false);
+  useEffect(() => {
+    if (!autoResumeOpen || autoResumedRef.current || session || review) return;
+    const open = data.exams.find((exam) => exam.status === "in_progress");
+    if (!open) return;
+    autoResumedRef.current = true;
+    void examEntries(open.id)
+      .then((entries) => openSession(open, entries))
+      .catch(() => Alert.alert(t("practice.errorGeneric")));
+    // openSession/t read current render only; one-shot by ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoResumeOpen, data.exams, session, review]);
 
   const start = async () => {
     const parsedCount = parsePositiveInt(count, 500);

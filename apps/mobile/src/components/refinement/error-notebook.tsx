@@ -28,7 +28,7 @@
  * are unchanged. Glass only on the bar/drawers; island and
  * Responder untouched.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -83,7 +83,12 @@ const groupTestId = (key: string) => "errors-group-" + key;
 const groupPlayTestId = (key: string) => "errors-group-play-" + key;
 const showAnswerTestId = (id: string) => "errors-show-answer-" + id;
 
-export function ErrorNotebookSection() {
+export function ErrorNotebookSection({
+  autoStartDue = false,
+}: {
+  /** Ferramentas A hero: land straight in today's redo session. */
+  autoStartDue?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
   const theme = useTheme();
@@ -111,6 +116,7 @@ export function ErrorNotebookSection() {
   // an explicit tap (never shown before the student asks).
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [resumeChecked, setResumeChecked] = useState(false);
 
   const reload = useCallback(async () => {
     const loaded = await loadRefinementData();
@@ -127,14 +133,19 @@ export function ErrorNotebookSection() {
     let cancelled = false;
     void (async () => {
       const resume = await loadResumeStateRaw().catch(() => null);
-      if (cancelled || !resume || resume.kind !== "practice" || resume.mode !== "errors") {
+      if (cancelled) return;
+      if (!resume || resume.kind !== "practice" || resume.mode !== "errors") {
+        setResumeChecked(true);
         return;
       }
       const byId = new Map(data.questions.map((q) => [q.id, q]));
       const questions = resume.questionIds
         .map((id) => byId.get(id))
         .filter((q): q is Question => Boolean(q));
-      if (questions.length === 0) return;
+      if (questions.length === 0) {
+        setResumeChecked(true);
+        return;
+      }
       const attempts = await loadAttemptsByIds(Object.values(resume.attemptIds)).catch(() => ({}));
       if (cancelled) return;
       setResumeInitial({
@@ -143,6 +154,7 @@ export function ErrorNotebookSection() {
         attempts,
       });
       setRepractice(questions);
+      setResumeChecked(true);
     })();
     return () => {
       cancelled = true;
@@ -152,6 +164,28 @@ export function ErrorNotebookSection() {
 
   const groups = useMemo(() => (data ? sortNotebookGroups(data.notebookGroups) : []), [data]);
   const almost = useMemo(() => almostMasteringEntries(groups), [groups]);
+
+  // Ferramentas A: hero "Refazer agora" starts today's session
+  // once, as soon as the notebook loads (resume of an unfinished
+  // session above still wins — auto-start waits for its check).
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoStartDue || autoStartedRef.current || !data || repractice || !resumeChecked) return;
+    const due = groups.reduce((sum, group) => sum + group.dueCount, 0);
+    if (due === 0) return;
+    const byId = new Map(data.questions.map((q) => [q.id, q]));
+    const questions = todaySessionQuestionIds(
+      data.wrongStates,
+      new Set(byId.keys()),
+      new Date().toISOString(),
+    )
+      .map((id) => byId.get(id))
+      .filter((q): q is Question => Boolean(q));
+    if (questions.length === 0) return;
+    autoStartedRef.current = true;
+    setResumeInitial(null);
+    setRepractice(questions.slice(0, ERROR_SESSION_CAP));
+  }, [autoStartDue, data, groups, repractice, resumeChecked]);
 
   // Pinned almost-mastering bar above the island (setup B
   // pattern). Focus-owned + pathname-scoped: never leaks to other

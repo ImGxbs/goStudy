@@ -354,6 +354,60 @@ export async function loadExamGoalSummary(token?: ProfileToken): Promise<ExamGoa
   }
 }
 
+export interface ErrorNotebookSummary {
+  total: number;
+  due: number;
+}
+
+/**
+ * Light error-notebook summary for the Ferramentas A hero/tile:
+ * same wrong-return derivation as the full refinement load (same
+ * numbers as Caderno de erros), but reading only attempts,
+ * questions and topics. Null on any failure — the hub then shows
+ * the honest generic line, never an invented count.
+ */
+export async function loadErrorNotebookSummary(
+  token?: ProfileToken,
+): Promise<ErrorNotebookSummary | null> {
+  try {
+    const ctx = await context(token);
+    if (!ctx) return null;
+    const [attempts, questions, topics] = await Promise.all([
+      new AttemptRepository(ctx.driver).list(ctx.profileId),
+      new QuestionRepository(ctx.driver).listFiltered(ctx.profileId),
+      new TopicRepository(ctx.driver).list(ctx.profileId),
+    ]);
+    const facts = enrichAttempts(attempts, questions);
+    const calibrationAreas = areaCalibrations(facts);
+    const wrongStates = wrongReturnStates(facts, {
+      consolidatedQuestionIds: consolidatedQuestionIds(facts, questions),
+      returnIntervalMultiplierForAttempt: (attempt) =>
+        returnIntervalMultiplierForFact(
+          {
+            confidence: attempt.confidence ?? null,
+            isCorrect: attempt.isCorrect,
+            topicId: attempt.topicId ?? null,
+            subjectId: attempt.subjectId ?? null,
+          },
+          calibrationAreas,
+        ),
+    });
+    const groups = errorNotebookGroups({
+      questions,
+      topics,
+      states: wrongStates,
+      nowIso: nowIso(),
+    });
+    return {
+      total: groups.reduce((sum, group) => sum + group.entries.length, 0),
+      due: groups.reduce((sum, group) => sum + group.dueCount, 0),
+    };
+  } catch (error) {
+    logBestEffortFailure("error_notebook_summary_read_failed", error);
+    return null;
+  }
+}
+
 export async function loadRefinementData(token?: ProfileToken): Promise<RefinementData | null> {
   const ctx = await context(token);
   if (!ctx) return null;
