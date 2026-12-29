@@ -21,7 +21,7 @@ import {
 } from "../../src/components/content-arrival";
 import { StatTile, StatTileGrid } from "../../src/components/stat-tile";
 import { ProgressBar } from "../../src/components/progress-bar";
-import { QuestionDiscoverySection } from "../../src/components/discovery/discovery-sections";
+import { QuestionDiscoverySection } from "../../src/components/discovery/question-discovery-section";
 import { PracticeModes } from "../../src/components/practice/practice-modes";
 import { ToolsSection } from "../../src/components/practice/tools-section";
 import { ErrorNotebookSection } from "../../src/components/refinement/error-notebook";
