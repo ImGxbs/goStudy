@@ -24,11 +24,23 @@
  * recording and notification semantics unchanged. Sessões C
  * (2026-12-29): constancy calendar — 5-week intensity hero,
  * selected day, Semana/Por matéria tiles, manual/detail in
- * drawers, fixed bar above the island.
+ * drawers, fixed bar above the island. Lembretes C (2026-12-29):
+ * the protected day — day-line hero with school silence, real
+ * scheduled queue read back from the device, sources/settings in
+ * drawers, test ping + new task with reminder in the fixed bar.
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
+import {
+  Alert,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Vibration,
+  View,
+} from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -48,8 +60,27 @@ import {
 import {
   reminderPermission,
   requestReminderPermission,
+  scheduledReminders,
+  sendTestReminder,
   type ReminderPermission,
 } from "../../services/notifications-service";
+import {
+  loadTaskReminderDefault,
+  saveTaskReminderDefault,
+} from "../../services/reminders-prefs-service";
+import type { ScheduledReminder } from "../../services/planning-logic";
+import {
+  loadCalendarAlertPrefs,
+  saveCalendarAlertPrefs,
+} from "../../content/calendar-alert-prefs-service";
+import { DEFAULT_SLICE7_SETTINGS, type SchoolHours } from "../../product/slice7-logic";
+import { loadSlice7Settings, saveSlice7Settings } from "../../product/slice7-service";
+import type { IntentionId } from "../../retention/slice5-logic";
+import {
+  loadRetentionSettings,
+  saveRetentionSettings,
+  syncRetentionNotification,
+} from "../../retention/slice5-service";
 import {
   formatClock,
   isoToLocalInputs,
@@ -114,9 +145,10 @@ import { TasksDay } from "./tasks-day";
 import { GoalsSection } from "./goals-section";
 import { TimerSection } from "./timer-section";
 import { SessionsSection, type SessionInputLike } from "./sessions-section";
+import { RemindersSection, type RemindersSettingsState } from "./reminders-section";
+import { buildReminderEntries, dayOffsetOf } from "./reminders-logic";
 import { readableDuration, repeatFocusMinutes } from "./sessions-logic";
 import type { GoalInputLike } from "./goals-logic";
-import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
 import { TextField } from "../text-field";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
@@ -217,6 +249,18 @@ export function PlanningScreen() {
   const [nowMs, setNowMs] = useState(Date.now());
   const nowMsRef = useRef(nowMs);
   const [permission, setPermission] = useState<ReminderPermission>("undetermined");
+  // Lembretes C: the real scheduled queue + the four sources'
+  // settings, loaded on focus / section entry (never invented).
+  const [scheduled, setScheduled] = useState<ScheduledReminder[] | null>(null);
+  const [remindersLoading, setRemindersLoading] = useState(true);
+  const [remindersSettings, setRemindersSettings] = useState<RemindersSettingsState>({
+    intentionId: null,
+    calendarAlertsOn: true,
+    schoolHours: DEFAULT_SLICE7_SETTINGS.schoolHours,
+    defaultOffset: "none",
+  });
+  const permissionRef = useRef(permission);
+  permissionRef.current = permission;
   const advancingRef = useRef(false);
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -272,12 +316,62 @@ export function PlanningScreen() {
     return result;
   }, []);
 
+  const loadScheduled = useCallback(async () => {
+    const list = await scheduledReminders().catch(() => null);
+    setScheduled(list);
+    setRemindersLoading(false);
+    return list;
+  }, []);
+  const loadRemindersSettings = useCallback(async () => {
+    const [retention, calendarPrefs, slice7, defaultOffset] = await Promise.all([
+      loadRetentionSettings().catch(() => null),
+      loadCalendarAlertPrefs().catch(() => null),
+      loadSlice7Settings().catch(() => null),
+      loadTaskReminderDefault().catch(() => "none" as const),
+    ]);
+    setRemindersSettings((current) => ({
+      intentionId: retention?.intentionId ?? current.intentionId,
+      calendarAlertsOn: calendarPrefs?.enabled ?? current.calendarAlertsOn,
+      schoolHours: slice7?.schoolHours ?? current.schoolHours,
+      defaultOffset,
+    }));
+  }, []);
+  // Reconcile every source with reality, then read the queue back.
+  // Fresh performance first: the convite planner reads its settings
+  // from there, so a just-changed moment must not sync stale.
+  const refreshReminders = useCallback(async () => {
+    await syncAllReminders().catch(() => undefined);
+    const fresh = await loadPerformanceData().catch(() => null);
+    if (fresh) {
+      setPerformance(fresh);
+      await syncRetentionNotification(fresh).catch(() => undefined);
+    }
+    return loadScheduled();
+  }, [loadScheduled]);
+
   useFocusEffect(
     useCallback(() => {
       void reload();
       void reminderPermission(t("planning.remindersTitle")).then(setPermission);
-    }, [reload, t]),
+      void loadScheduled();
+      // Also feeds the Agenda new-task default lead time.
+      void loadRemindersSettings();
+    }, [reload, t, loadScheduled, loadRemindersSettings]),
   );
+  // Entering Lembretes: settings + a reconcile (permission may
+  // have been granted in Android settings since the last visit),
+  // then the queue as the device really holds it.
+  useEffect(() => {
+    if (section !== "reminders") return;
+    void loadRemindersSettings();
+    if (permissionRef.current === "granted") {
+      void refreshReminders();
+    } else {
+      void loadScheduled();
+    }
+    // Entry only; permission changes re-enter through AppState.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
 
   const profileId = data?.profileId ?? null;
   const lastProfileId = useRef<string | null>(null);
@@ -295,12 +389,25 @@ export function PlanningScreen() {
     setError(null);
   }, [profileId]);
 
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void reload();
+      if (state !== "active") return;
+      void reload();
+      // Returning from Android settings must update Lembretes
+      // without leaving and re-entering the section.
+      void reminderPermission(t("planning.remindersTitle")).then((next) => {
+        setPermission(next);
+        if (sectionRef.current === "reminders") {
+          void loadRemindersSettings();
+          if (next === "granted") void refreshReminders();
+          else void loadScheduled();
+        }
+      });
     });
     return () => subscription.remove();
-  }, [reload]);
+  }, [reload, t, loadRemindersSettings, loadScheduled, refreshReminders]);
 
   const timerState = data?.timer ?? null;
   const timerRunning = timerState?.status === "running";
@@ -561,6 +668,7 @@ export function PlanningScreen() {
       }
       resetTaskForm();
       setTaskSheetOpen(false);
+      void loadScheduled();
       return t("planning.saved");
     });
 
@@ -669,6 +777,72 @@ export function PlanningScreen() {
     }
     open("timer");
   };
+
+  // Lembretes C handlers: every adjustment saves through the same
+  // service its home screen uses (single source of truth), then
+  // reconciles and reads the queue back. Feedback stays in-section.
+  const remindersAction = async (action: () => Promise<string | null>) => {
+    setError(null);
+    try {
+      const feedback = await action();
+      if (feedback) setMessage(feedback);
+    } catch {
+      setError(t("planning.error"));
+    }
+  };
+  const enableReminders = (moment: IntentionId) =>
+    void remindersAction(async () => {
+      const current = await loadRetentionSettings();
+      await saveRetentionSettings({ ...current, intentionId: moment });
+      setRemindersSettings((state) => ({ ...state, intentionId: moment }));
+      await requestReminderPermission(t("planning.remindersTitle"));
+      const next = await reminderPermission(t("planning.remindersTitle"));
+      setPermission(next);
+      if (next !== "granted") return t("remindersUi.deniedFeedback");
+      const list = await refreshReminders();
+      return list?.some((entry) => entry.identifier.startsWith("retention-"))
+        ? t("remindersUi.enabledFeedback")
+        : t("remindersUi.enabledNoConviteFeedback");
+    });
+  const testReminder = () =>
+    void remindersAction(async () => {
+      const sent = await sendTestReminder(
+        t("planning.remindersTitle"),
+        t("remindersUi.testNotifTitle"),
+        t("remindersUi.testNotifBody"),
+      );
+      return sent ? t("remindersUi.testSent") : t("remindersUi.testFailed");
+    });
+  const changeIntention = (id: IntentionId) =>
+    void remindersAction(async () => {
+      const current = await loadRetentionSettings();
+      await saveRetentionSettings({ ...current, intentionId: id });
+      setRemindersSettings((state) => ({ ...state, intentionId: id }));
+      await refreshReminders();
+      return t("remindersUi.savedFeedback");
+    });
+  const changeDefaultOffset = (offset: ReminderOffset) =>
+    void remindersAction(async () => {
+      await saveTaskReminderDefault(offset);
+      setRemindersSettings((state) => ({ ...state, defaultOffset: offset }));
+      return t("remindersUi.savedFeedback");
+    });
+  const toggleCalendarAlerts = (on: boolean) =>
+    void remindersAction(async () => {
+      const prefs = await loadCalendarAlertPrefs();
+      saveCalendarAlertPrefs({ ...prefs, enabled: on });
+      setRemindersSettings((state) => ({ ...state, calendarAlertsOn: on }));
+      await refreshReminders();
+      return t("remindersUi.savedFeedback");
+    });
+  const changeSchoolHours = (schoolHours: SchoolHours) =>
+    void remindersAction(async () => {
+      const current = await loadSlice7Settings();
+      await saveSlice7Settings({ ...current, schoolHours });
+      setRemindersSettings((state) => ({ ...state, schoolHours }));
+      await refreshReminders();
+      return t("remindersUi.savedFeedback");
+    });
 
   const ui = StyleSheet.create({
     chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
@@ -828,6 +1002,20 @@ export function PlanningScreen() {
     resetTaskForm();
     setTaskMoreOpen(false);
     applyTaskPreset("todayAnytime");
+    // Lembretes C: the chosen default lead time pre-marks new
+    // tasks (existing tasks keep theirs).
+    setTaskReminder(remindersSettings.defaultOffset);
+    setTaskSheetOpen(true);
+  };
+  // Lembretes C "+ Tarefa": same Agenda drawer, timed preset and
+  // the reminder already marked (15 min unless a default is set),
+  // so a reminder is born from a task — no parallel model.
+  const openNewTaskWithReminder = () => {
+    resetTaskForm();
+    applyTaskPreset("todayTimed");
+    setTaskReminder(
+      remindersSettings.defaultOffset !== "none" ? remindersSettings.defaultOffset : "15m",
+    );
     setTaskSheetOpen(true);
   };
   // Hero Começar: focus on the task — configure the idle timer
@@ -847,6 +1035,23 @@ export function PlanningScreen() {
   };
 
   const pendingTasks = data.tasks.filter((task) => task.status !== "done").length;
+  // Lembretes C hub meta: the next real alert, not just "ativados".
+  const nextReminder = buildReminderEntries(scheduled ?? [], data.tasks, Date.now(), tz)[0];
+  const remindersHubMeta =
+    permission === "denied"
+      ? t("remindersUi.hubDenied")
+      : permission === "undetermined"
+        ? t("remindersUi.hubOff")
+        : nextReminder
+          ? dayOffsetOf(nextReminder.dateKey, localDateKey(new Date(), tz)) === 0
+            ? t("remindersUi.hubNextToday", { time: nextReminder.time })
+            : dayOffsetOf(nextReminder.dateKey, localDateKey(new Date(), tz)) === 1
+              ? t("remindersUi.hubNextTomorrow", { time: nextReminder.time })
+              : t("remindersUi.hubNextDay", {
+                  day: formatDay(nextReminder.dateKey),
+                  time: nextReminder.time,
+                })
+          : t("remindersUi.hubNone");
   const timerMeta = `${statusLabel} · ${formatClock(clockMs)}`;
   const tasksMeta = t("planning.pendingCount", { count: pendingTasks });
   const goalsMeta = t("planning.goalsCount", { count: data.goals.length });
@@ -1118,13 +1323,13 @@ export function PlanningScreen() {
       backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
     >
       <View style={section === null ? styles.sectionStack : styles.sections}>
-        {message && section !== "timer" && section !== "sessions" ? (
+        {message && section !== "timer" && section !== "sessions" && section !== "reminders" ? (
           <View style={ui.notice}>
             <Icon name="check-circle-outline" size={22} color={theme.colors.success} />
             <Text style={[styles.success, ui.noticeText]}>{message}</Text>
           </View>
         ) : null}
-        {error && section !== "timer" && section !== "sessions" ? (
+        {error && section !== "timer" && section !== "sessions" && section !== "reminders" ? (
           <View style={ui.notice}>
             <Icon name="alert-circle-outline" size={22} color={theme.colors.error} />
             <Text style={[styles.error, ui.noticeText]} accessibilityLiveRegion="polite">
@@ -1236,12 +1441,8 @@ export function PlanningScreen() {
                     area={theme.areas.settings}
                     icon="bell-outline"
                     title={t("planning.remindersTitle")}
-                    subtitle={t("planning.notifTaskTitle")}
-                    meta={
-                      permission === "granted"
-                        ? t("planning.remindersGranted")
-                        : t("planning.reminder")
-                    }
+                    subtitle={t("remindersUi.subtitle")}
+                    meta={remindersHubMeta}
                     onPress={() => open("reminders")}
                   />
                 </CardRow>
@@ -1440,66 +1641,31 @@ export function PlanningScreen() {
             ) : null}
             {section === "reminders" ? (
               <>
-                <Card>
-                  <SectionHeader
-                    icon="bell-outline"
-                    title={t("planning.remindersTitle")}
-                    subtitle={t("planning.remindersBody")}
-                  />
-                  <View style={ui.chips}>
-                    <Chip
-                      icon={
-                        permission === "granted"
-                          ? "bell-check-outline"
-                          : permission === "denied"
-                            ? "bell-off-outline"
-                            : "bell-outline"
-                      }
-                      tone={
-                        permission === "granted"
-                          ? "success"
-                          : permission === "denied"
-                            ? "error"
-                            : "warning"
-                      }
-                      label={
-                        permission === "granted"
-                          ? t("planning.remindersGranted")
-                          : permission === "denied"
-                            ? t("planning.remindersDenied")
-                            : t("planning.remindersTitle")
-                      }
-                    />
-                  </View>
-                  <Text style={styles.body}>
-                    {permission === "granted"
-                      ? t("planning.remindersGranted")
-                      : permission === "denied"
-                        ? t("planning.remindersDenied")
-                        : permission === "unavailable"
-                          ? t("planning.remindersUnavailable")
-                          : t("planning.remindersBestEffort")}
-                  </Text>
-                  {permission === "granted" ? (
-                    <Text style={styles.body}>{t("planning.remindersBestEffort")}</Text>
-                  ) : null}
-                  {permission === "undetermined" || permission === "denied" ? (
-                    <AppButton
-                      label={t("planning.remindersEnable")}
-                      icon="bell-outline"
-                      variant="primary"
-                      onPress={() =>
-                        void (async () => {
-                          const result = await requestReminderPermission(
-                            t("planning.remindersTitle"),
-                          );
-                          setPermission(result);
-                          if (result === "granted") await syncAllReminders().catch(() => undefined);
-                        })()
-                      }
-                    />
-                  ) : null}
-                </Card>
+                <RemindersSection
+                  permission={permission}
+                  scheduled={scheduled}
+                  loading={remindersLoading}
+                  tasks={data.tasks}
+                  timeZone={tz}
+                  nowMs={Date.now()}
+                  settings={remindersSettings}
+                  busy={busy}
+                  feedback={{ message, error }}
+                  onEnable={enableReminders}
+                  onTest={testReminder}
+                  onNewTask={openNewTaskWithReminder}
+                  onOpenTask={(taskId) => open("agenda", { taskId })}
+                  onOpenCalendar={() =>
+                    router.navigate({ pathname: "/practice", params: { section: "calendar" } })
+                  }
+                  onOpenTimer={() => open("timer")}
+                  onOpenAndroidSettings={() => void Linking.openSettings()}
+                  onChangeIntention={changeIntention}
+                  onChangeDefaultOffset={changeDefaultOffset}
+                  onToggleCalendarAlerts={toggleCalendarAlerts}
+                  onChangeSchoolHours={changeSchoolHours}
+                />
+                {taskFormSheet}
               </>
             ) : null}
             {section === "exam-goal" ? <ExamGoalSection /> : null}

@@ -150,6 +150,39 @@ export interface NotificationPort {
   scheduledIdentifiers(): Promise<string[]>;
 }
 
+/** One alert as read back from the device scheduler (Lembretes C). */
+export interface ScheduledReminder {
+  identifier: string;
+  title: string;
+  body: string;
+  fireAtMs: number;
+}
+
+/**
+ * Fire instant from an expo-notifications trigger as serialized
+ * back to JS. Android date triggers round-trip as
+ * `{ type: "date", value: <epoch ms> }` (verified in the installed
+ * expo-notifications native source); other shapes are accepted
+ * defensively and anything unrecognized yields null instead of a
+ * guessed time.
+ */
+export function parseScheduledTriggerMs(trigger: unknown): number | null {
+  if (typeof trigger === "number" && Number.isFinite(trigger)) return trigger;
+  if (!trigger || typeof trigger !== "object") return null;
+  const record = trigger as Record<string, unknown>;
+  for (const key of ["value", "date", "timestamp"] as const) {
+    const candidate = record[key];
+    if (typeof candidate === "number" && Number.isFinite(candidate) && candidate > 0) {
+      return candidate;
+    }
+    if (typeof candidate === "string") {
+      const parsed = Date.parse(candidate);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+
 export const taskNotificationId = (taskId: string): string => `task-${taskId}`;
 export const timerNotificationId = (index: number): string => `timer-phase-${index}`;
 

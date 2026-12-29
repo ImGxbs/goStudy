@@ -18,7 +18,12 @@
 import { logBestEffortFailure } from "./diagnostics-service";
 import { Platform } from "react-native";
 
-import type { DesiredNotification, NotificationPort } from "./planning-logic";
+import {
+  parseScheduledTriggerMs,
+  type DesiredNotification,
+  type NotificationPort,
+  type ScheduledReminder,
+} from "./planning-logic";
 
 interface NotificationsModule {
   setNotificationHandler(handler: {
@@ -41,7 +46,13 @@ interface NotificationsModule {
     trigger: { type: string; date: Date; channelId?: string };
   }): Promise<string>;
   cancelScheduledNotificationAsync(identifier: string): Promise<void>;
-  getAllScheduledNotificationsAsync(): Promise<{ identifier: string }[]>;
+  getAllScheduledNotificationsAsync(): Promise<
+    {
+      identifier: string;
+      content?: { title?: string | null; body?: string | null } | null;
+      trigger?: unknown;
+    }[]
+  >;
   AndroidImportance: { HIGH: number };
   SchedulableTriggerInputTypes: { DATE: string };
 }
@@ -164,5 +175,67 @@ export async function cancelRetentionNotifications(): Promise<void> {
     }
   } catch (error) {
     logBestEffortFailure("retention_notification_cancel_failed", error);
+  }
+}
+
+/**
+ * Lembretes C: what is actually scheduled on this device, read
+ * back from the OS scheduler — the screen's queue is this list,
+ * never a re-derived promise. Null when the module is unavailable
+ * (distinct from an empty queue). Entries whose trigger carries
+ * no readable instant are dropped rather than guessed.
+ */
+export async function scheduledReminders(): Promise<ScheduledReminder[] | null> {
+  const mod = loadModule();
+  if (!mod) return null;
+  try {
+    const scheduled = await mod.getAllScheduledNotificationsAsync();
+    const entries: ScheduledReminder[] = [];
+    for (const entry of scheduled) {
+      const fireAtMs = parseScheduledTriggerMs(entry.trigger);
+      if (fireAtMs === null) continue;
+      entries.push({
+        identifier: entry.identifier,
+        title: entry.content?.title ?? "",
+        body: entry.content?.body ?? "",
+        fireAtMs,
+      });
+    }
+    return entries.sort((a, b) => a.fireAtMs - b.fireAtMs);
+  } catch (error) {
+    logBestEffortFailure("notifications_scheduled_read_failed", error);
+    return null;
+  }
+}
+
+/**
+ * Lembretes C "Testar aviso": one immediate conference ping so
+ * "ativados" is verifiable (sound, channel, battery) instead of
+ * faith. Outside every managed prefix, so sync never cancels it
+ * and it never joins the queue; fires ~2s out so the student can
+ * lower the app / lock the screen and still catch it.
+ */
+export async function sendTestReminder(
+  channelName: string,
+  title: string,
+  body: string,
+): Promise<boolean> {
+  const mod = loadModule();
+  if (!mod) return false;
+  try {
+    await ensureChannel(mod, channelName);
+    await mod.scheduleNotificationAsync({
+      identifier: `test-${Date.now()}`,
+      content: { title, body, sound: true },
+      trigger: {
+        type: mod.SchedulableTriggerInputTypes.DATE,
+        date: new Date(Date.now() + 2000),
+        channelId: CHANNEL_ID,
+      },
+    });
+    return true;
+  } catch (error) {
+    logBestEffortFailure("notifications_test_send_failed", error);
+    return false;
   }
 }
