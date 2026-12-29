@@ -610,6 +610,26 @@ export async function createNote(
   });
 }
 
+/**
+ * Edit a note (Anotações B+C, Gabriel 2026-12-28): title, body and
+ * subject ("Mover de matéria") change in place; favorite, topic and
+ * lesson links are preserved. Title is required by the schema —
+ * callers derive it from the first body line when left blank.
+ */
+export async function updateNote(
+  note: Note,
+  changes: { title: string; body: string; subjectId: string | null },
+): Promise<void> {
+  const { driver, now } = await context();
+  await new NoteRepository(driver).upsert({
+    ...note,
+    title: changes.title.trim(),
+    body: changes.body,
+    subjectId: changes.subjectId,
+    updatedAt: now,
+  });
+}
+
 export async function toggleNoteFavorite(note: Note): Promise<void> {
   const { driver, now } = await context();
   await new NoteRepository(driver).upsert({

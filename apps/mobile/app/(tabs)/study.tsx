@@ -80,6 +80,7 @@ import {
 import { useUiStore } from "../../src/store/ui-store";
 import { ModuleHome } from "../../src/components/catalog/module-home";
 import { LessonDiscoverySection } from "../../src/components/discovery/discovery-sections";
+import { NotesSection } from "../../src/components/notes/notes-section";
 import {
   addLessonToPlaylist,
   archiveSubject,
@@ -105,12 +106,12 @@ import {
   toggleLessonCompleted,
   toggleLessonFavorite,
   toggleNoteFavorite,
+  updateNote,
   toggleSubjectFavorite,
   type StudyData,
 } from "../../src/services/content-service";
 import { SummaryPanel } from "../../src/components/refinement/ai-tools";
 import { LessonPlayer } from "../../src/components/refinement/lesson-player";
-import { ReadAloudButton } from "../../src/components/refinement/read-aloud";
 import { youtubeVideoId } from "../../src/refinement/refinement2c-logic";
 import { GuidedSessionSection } from "../../src/components/refinement/guided-session";
 import { GlobalSearchSection } from "../../src/components/refinement/slice-d-cards";
@@ -173,8 +174,8 @@ function flattenTopics(topics: Topic[], subjectId: string): { topic: Topic; dept
  * Sections render via the `section` route param (deep-linkable);
  * Matérias is the hero subject-card list (tap = lessons instantly),
  * while categories/subject CRUD/topics/lessons forms live unchanged
- * in the advanced manage section. The favorites filter is shared
- * state shown in manage and notes.
+ * in the advanced manage section. Notes are the B+C notebook
+ * (subject grade + favorites + note drawer, 2026-12-28).
  * Cross-section selections (selected subject/playlist/lesson)
  * persist in state, so e.g. selecting a playlist then adding a
  * lesson from subjects still works. Logic/handlers unchanged.
@@ -294,8 +295,6 @@ export default function StudyScreen() {
   const [lessonDescription, setLessonDescription] = useState("");
   const [lessonKind, setLessonKind] = useState<LessonKind>("video");
   const [playlistName, setPlaylistName] = useState("");
-  const [noteTitle, setNoteTitle] = useState("");
-  const [noteBody, setNoteBody] = useState("");
   const [tagName, setTagName] = useState("");
   // Presentation-only state: async busy indicator, collapsible
   // new-subject form (FAB target), expanded secondary-action groups.
@@ -722,7 +721,6 @@ export default function StudyScreen() {
   ];
 
   const visibleSubjects = data.subjects.filter((s) => !favoritesOnly || s.isFavorite);
-  const visibleNotes = data.notes.filter((n) => !favoritesOnly || n.isFavorite);
   const completedVisible = visibleLessons.filter((l) => l.completedAt).length;
   const completedLabel = `${completedVisible}/${visibleLessons.length} ${t("study.completed")}`;
   const selectedCategory = data.categories.find((c) => c.id === selectedCategoryId) ?? null;
@@ -966,8 +964,8 @@ export default function StudyScreen() {
   const playlistsMeta = `${data.counts.playlists} ${t("study.playlists")}`;
   const tagsMeta = `${data.tags.length} ${t("study.tags")}`;
 
-  // Shared favorites filter (subjects/lessons/notes); shown in the
-  // manage and notes sections, same state as before.
+  // Shared favorites filter (subjects/lessons); shown in the
+  // manage section. Notes have their own chips (B+C, 2026-12-28).
   const favoritesFilter = (
     <Segmented
       accessibilityLabel={t("study.favoritesOnly")}
@@ -2099,129 +2097,19 @@ export default function StudyScreen() {
               </>
             ) : null}
             {section === "notes" ? (
-              <>
-                {favoritesFilter}
-                <SectionHeader title={t("study.notes")} icon="note-text-outline" />
-                <Card>
-                  <View style={styles.form}>
-                    <TextField
-                      label={t("study.noteTitlePlaceholder")}
-                      helper={t("ui.required")}
-                      icon="text"
-                      value={noteTitle}
-                      onChangeText={setNoteTitle}
-                      placeholder={t("study.noteTitlePlaceholder")}
-                    />
-                    <TextField
-                      label={t("study.noteBodyPlaceholder")}
-                      helper={t("ui.optional")}
-                      icon="note-text-outline"
-                      value={noteBody}
-                      onChangeText={setNoteBody}
-                      placeholder={t("study.noteBodyPlaceholder")}
-                      multiline
-                      textAlignVertical="top"
-                    />
-                    {selectedSubject ? (
-                      <View style={styles.rowActions}>
-                        <Chip
-                          label={selectedSubject.name}
-                          icon={profileSubjectIcon(selectedSubject, chosenTrack)}
-                          tone="primary"
-                          selected
-                        />
-                      </View>
-                    ) : null}
-                    <AppButton
-                      label={t("study.addNote")}
-                      variant="tonal"
-                      icon="note-plus-outline"
-                      busy={busy}
-                      disabled={!noteTitle.trim()}
-                      onPress={() =>
-                        run(async () => {
-                          if (!noteTitle.trim()) return;
-                          await createNote(noteTitle, noteBody, selectedSubjectId);
-                          setNoteTitle("");
-                          setNoteBody("");
-                        })
-                      }
-                    />
-                  </View>
-                </Card>
-                {data.notes.length === 0 ? (
-                  <EmptyState
-                    icon="note-text-outline"
-                    title={t("study.notes")}
-                    body={t("study.noNotes")}
-                  />
-                ) : visibleNotes.length === 0 ? (
-                  <Card>
-                    <Text style={styles.body}>{t("study.favoritesOnly")}</Text>
-                  </Card>
-                ) : (
-                  visibleNotes.map((note) => {
-                    const noteSubject = data.subjects.find((s) => s.id === note.subjectId);
-                    return (
-                      <Card key={note.id}>
-                        <View style={styles.headerRow}>
-                          {noteSubject ? (
-                            <SubjectBadge
-                              subjectName={noteSubject.name}
-                              storedIcon={noteSubject.icon}
-                              track={chosenTrack}
-                              size={40}
-                            />
-                          ) : (
-                            <View style={styles.badge}>
-                              <Icon
-                                name="note-text-outline"
-                                size={24}
-                                color={theme.colors.onPrimaryContainer}
-                              />
-                            </View>
-                          )}
-                          <View style={styles.headerTexts}>
-                            <Text style={styles.label}>{note.title}</Text>
-                            {noteSubject ? (
-                              <Text style={styles.body}>{noteSubject.name}</Text>
-                            ) : null}
-                          </View>
-                          {note.isFavorite ? (
-                            <Icon name="star" size={22} color={theme.colors.warning} />
-                          ) : null}
-                        </View>
-                        {note.body ? <Text style={styles.body}>{note.body}</Text> : null}
-                        <ReadAloudButton
-                          text={[note.title, note.body].filter(Boolean).join(". ")}
-                          title={note.title}
-                        />
-                        <View style={styles.rowActions}>
-                          <AppButton
-                            label={t(note.isFavorite ? "study.unfavorite" : "study.favorite")}
-                            variant="tonal"
-                            icon={note.isFavorite ? "star" : "star-outline"}
-                            selected={note.isFavorite}
-                            busy={busy}
-                            onPress={() => run(() => toggleNoteFavorite(note))}
-                          />
-                          <AppButton
-                            label={t("study.delete")}
-                            variant="danger"
-                            icon="trash-can-outline"
-                            busy={busy}
-                            onPress={() =>
-                              confirm(t("ui.delete"), note.title, t("ui.delete"), () =>
-                                deleteNote(note.id),
-                              )
-                            }
-                          />
-                        </View>
-                      </Card>
-                    );
-                  })
-                )}
-              </>
+              <NotesSection
+                notes={data.notes}
+                subjects={data.subjects}
+                currentSubjectId={selectedSubjectId ?? continueEntry?.subject.id ?? heroSubjectId}
+                track={chosenTrack}
+                busy={busy}
+                onCreate={(title, body, subjectId) => run(() => createNote(title, body, subjectId))}
+                onUpdate={(note, title, body, subjectId) =>
+                  run(() => updateNote(note, { title, body, subjectId }))
+                }
+                onToggleFavorite={(note) => run(() => toggleNoteFavorite(note))}
+                onDelete={(note) => run(() => deleteNote(note.id))}
+              />
             ) : null}
             {section === "tags" ? (
               <>
