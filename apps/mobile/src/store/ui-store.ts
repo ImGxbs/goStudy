@@ -28,7 +28,9 @@ export interface QuestionChrome {
     summaryAccessibilityLabel?: string;
     summaryTestID?: string;
     /** Timer C+: quiet second action left of the primary pill
-     * (Encerrar beside Pausar/Continuar). Absent everywhere else,
+     * (Encerrar beside Pausar/Continuar). Primeira vitória B
+     * reuses it without summary texts as the two-pill bar
+     * (Explorar beside Ativar lembrete). Absent everywhere else,
      * so the Responder/setup bars render exactly as before. */
     secondary?: {
       label: string;

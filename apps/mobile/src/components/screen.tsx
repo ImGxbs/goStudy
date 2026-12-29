@@ -900,6 +900,28 @@ export function Screen({
           lineHeight: typography.body * typography.lineHeightMultiplier,
           fontWeight: "800",
         },
+        // Primeira vitória B: two-pill fixed bar (Explorar quiet
+        // tonal + primary pill) when a footer carries a secondary
+        // without summary texts. Absent everywhere else, so the
+        // Responder/setup bars render exactly as before.
+        footerPillRow: {
+          flexDirection: "row",
+          alignItems: "stretch",
+          gap: theme.spacing.sm,
+        },
+        footerPillPrimary: { flex: 1, minWidth: 0 },
+        footerPillSecondary: {
+          minHeight: Math.max(52, theme.components.responderHeight),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: theme.spacing.xs,
+          paddingHorizontal: theme.spacing.lg,
+          borderRadius: theme.shape.button,
+          backgroundColor: theme.colors.surfaceContainerHigh,
+          overflow: "hidden" as const,
+          flexShrink: 0,
+        },
         fabPosition: {
           position: "absolute",
           right: theme.components.screenMargin,
@@ -1451,12 +1473,57 @@ export function Screen({
                 { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
               ]}
             >
-              <AnswerPill
-                label={footer.label}
-                busy={footer.busy}
-                disabled={footer.disabled}
-                onPress={footer.onPress}
-              />
+              {footer.secondary ? (
+                // Primeira vitória B two-pill bar: quiet tonal
+                // secondary (Explorar) beside the primary pill,
+                // same fixed slot above the island.
+                <View style={styles.footerPillRow}>
+                  <Pressable
+                    testID={footer.secondary.testID}
+                    onPress={footer.secondary.onPress}
+                    disabled={footer.secondary.disabled || footer.busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={footer.secondary.label}
+                    accessibilityState={{
+                      disabled: footer.secondary.disabled || footer.busy,
+                      busy: footer.busy,
+                    }}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+                  >
+                    <GlassSurface
+                      material={FUNCTIONAL_GLASS}
+                      nativeLiquidGlass
+                      style={styles.footerPillSecondary}
+                    >
+                      {footer.secondary.actionIcon ? (
+                        <Icon
+                          name={footer.secondary.actionIcon as IconName}
+                          size={20}
+                          color={theme.colors.onSurface}
+                        />
+                      ) : null}
+                      <Text style={styles.summarySecondaryLabel} numberOfLines={1}>
+                        {footer.secondary.actionLabel ?? footer.secondary.label}
+                      </Text>
+                    </GlassSurface>
+                  </Pressable>
+                  <View style={styles.footerPillPrimary}>
+                    <AnswerPill
+                      label={footer.label}
+                      busy={footer.busy}
+                      disabled={footer.disabled}
+                      onPress={footer.onPress}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <AnswerPill
+                  label={footer.label}
+                  busy={footer.busy}
+                  disabled={footer.disabled}
+                  onPress={footer.onPress}
+                />
+              )}
             </Animated.View>
           )
         ) : null}

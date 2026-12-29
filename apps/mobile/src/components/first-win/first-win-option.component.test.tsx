@@ -17,6 +17,26 @@ import { FirstWinSession } from "./first-win-session";
 
 jest.useFakeTimers();
 
+// Primeira vitória B: the CTA/Responder live in the fixed bar
+// (focus-owned chrome, pathname-scoped), so the session must
+// render under its real pathname for the bar to appear.
+jest.mock("expo-router", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require("react");
+  return {
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
+    usePathname: () => "/first-win",
+    useRouter: () => ({
+      push: jest.fn(),
+      replace: jest.fn(),
+      back: jest.fn(),
+      canGoBack: jest.fn(() => false),
+    }),
+    useLocalSearchParams: () => ({}),
+    Link: () => null,
+  };
+});
+
 // Session preview loads onboarding + starter pack only; the
 // service layer (DB/notifications) is out of scope here.
 jest.mock("../../first-win/first-win-service", () => ({
@@ -46,6 +66,7 @@ const selectionHaptic = Haptics.selectionAsync as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  useUiStore.setState({ questionChrome: null });
   const store = useUiStore.getState();
   store.setReduceMotion(false);
   store.setLowEndMode("auto");
@@ -251,7 +272,7 @@ describe("FirstWinSession answer hidden before attempt (E4)", () => {
 
     const user = userEvent.setup();
     await renderWithProviders(<FirstWinSession preview />);
-    await user.press(await screen.findByText("Entendi — vamos às questões"));
+    await user.press(await screen.findByText("Aquecer com 3 questões"));
 
     const correct = await screen.findByTestId(`first-win-option-${question.correctIndex}`);
     expect(screen.queryByText(explanationProbe)).not.toBeOnTheScreen();
