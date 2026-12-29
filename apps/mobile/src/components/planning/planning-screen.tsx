@@ -14,23 +14,23 @@
  * Home as /progress?section=...); each section renders only that
  * functionality with a back-to-hub action. Planned-vs-studied
  * by subject lives in the sessions section (history + manual +
- * by-subject). Editing a task from the agenda opens the tasks
- * section where the form lives. Timer/notification logic unchanged.
+ * by-subject). Tarefas/Agenda C+ (2026-12-29): both entries open
+ * the same day surface (TasksDay — timeline or numbered queue);
+ * creating/editing lives in a quick GlassSheet drawer (title +
+ * presets, rest in "Mais opções"). Timer/notification logic
+ * unchanged.
  */
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Pressable, StyleSheet, Vibration, View } from "react-native";
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
 import {
   addDaysToDateKey,
-  dayWindow,
-  dueClass,
   localDateKey,
   timerElapsedMs,
   timerRemainingMs,
-  weekWindow,
   weekdayOfDateKey,
   type Goal,
   type GoalKind,
@@ -75,11 +75,7 @@ import {
 } from "../../services/planning-service";
 import { loadPerformanceData, type PerformanceData } from "../../services/performance-service";
 import { AgendaPlanLine } from "../retention/retention-cards";
-import {
-  expandTaskOccurrences,
-  nextPendingOccurrenceKey,
-  type TaskOccurrence,
-} from "../../refinement/refinement2d-logic";
+import { nextPendingOccurrenceKey, type TaskOccurrence } from "../../refinement/refinement2d-logic";
 import {
   deleteOccurrence,
   deleteSeries,
@@ -97,7 +93,7 @@ import { ExamGoalSection } from "../refinement/exam-goal";
 import { useUiStore } from "../../store/ui-store";
 import { GlassIconTile } from "../gradient-surface";
 import { useTheme, useTypography } from "../../theme-context";
-import { AccordionReveal } from "../accordion";
+import { AccordionChevron, AccordionReveal } from "../accordion";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
@@ -111,10 +107,11 @@ import { TABULAR_NUMBERS } from "../ui-rhythm";
 import { Icon, type IconName } from "../icon";
 import { useLearningStyles } from "../learning/shared";
 import { ListRow } from "../list-row";
-import { SpringCheck } from "../quick-motion";
-import { FadeThrough, FeedbackPulse } from "../../motion";
+import { FeedbackPulse } from "../../motion";
 import { ProgressBar } from "../progress-bar";
+import { GlassSheet } from "../glass-sheet";
 import { Screen } from "../screen";
+import { TasksDay } from "./tasks-day";
 import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
 import { TextField } from "../text-field";
@@ -127,7 +124,10 @@ const PLANNING_SECTION_TITLES = {
   "exam-goal": "refinement.goalTitle",
   timer: "planning.timerTitle",
   agenda: "planning.agendaTitle",
-  tasks: "planning.tasksTitle",
+  // Alias of agenda (same day surface); kept only so old
+  // ?section=tasks deep links still land on it — there is no
+  // separate Tarefas shortcut anymore (Gabriel, 2026-12-29).
+  tasks: "planning.agendaTitle",
   goals: "planning.goalsTitle",
   sessions: "planning.sessionsTitle",
   reminders: "planning.remindersTitle",
@@ -206,10 +206,13 @@ export function PlanningScreen() {
   const nowMsRef = useRef(nowMs);
   const [permission, setPermission] = useState<ReminderPermission>("undetermined");
   const advancingRef = useRef(false);
-  const [agendaView, setAgendaView] = useState<"day" | "week">("day");
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [taskFormFirst, setTaskFormFirst] = useState(false);
+  const [taskSheetOpen, setTaskSheetOpen] = useState(false);
+  const [taskMoreOpen, setTaskMoreOpen] = useState(false);
+  const [taskPreset, setTaskPreset] = useState<
+    "todayAnytime" | "todayTimed" | "tomorrow" | "noDate"
+  >("todayAnytime");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskNotes, setTaskNotes] = useState("");
   const [taskSubjectId, setTaskSubjectId] = useState<string | null>(null);
@@ -423,40 +426,7 @@ export function PlanningScreen() {
     new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit" }).format(
       new Date(`${key}T12:00:00`),
     );
-  const taskTimeLabel = (task: Task) =>
-    task.startsAt && task.endsAt
-      ? `${isoToLocalInputs(task.startsAt, tz).time}–${isoToLocalInputs(task.endsAt, tz).time}`
-      : "";
   const anchor = anchorKey ?? localDateKey(new Date(), tz);
-  const agendaWindow = agendaView === "day" ? dayWindow(anchor, tz) : weekWindow(anchor, tz);
-  // R2.16: series expand into occurrences for this window (same
-  // wall-clock time each day, DST-safe); overrides replace theirs.
-  const agendaOccurrences = expandTaskOccurrences(
-    data.tasks,
-    agendaWindow.startKey,
-    agendaWindow.endKeyExclusive,
-    tz,
-  ).filter(
-    (occurrence) =>
-      occurrence.task.startsAt !== null &&
-      Date.parse(occurrence.task.startsAt) >= agendaWindow.start.getTime() &&
-      Date.parse(occurrence.task.startsAt) < agendaWindow.end.getTime(),
-  );
-  const agendaSwapKey = agendaView + anchor;
-  const agendaGroups: [string, TaskOccurrence[]][] = (() => {
-    const groups = new Map<string, TaskOccurrence[]>();
-    for (const occurrence of agendaOccurrences) {
-      const key =
-        occurrence.occurrenceKey ?? localDateKey(new Date(occurrence.task.startsAt as string), tz);
-      const list = groups.get(key) ?? [];
-      list.push(occurrence);
-      groups.set(key, list);
-    }
-    return agendaView === "week"
-      ? [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
-      : [[anchor, agendaOccurrences]];
-  })();
-
   const clockMs =
     timer.mode === "pomodoro"
       ? (timerRemainingMs(timer, nowMs) ?? 0)
@@ -537,8 +507,9 @@ export function PlanningScreen() {
       setRecurrenceCount("");
       setRecurrenceInterval("1");
     }
-    // The task form lives in the tasks section (e.g. editing from agenda).
-    open("tasks");
+    // Editing opens the quick drawer with every field visible.
+    setTaskMoreOpen(true);
+    setTaskSheetOpen(true);
   };
 
   const buildRecurrenceRule = (anchorIso: string | null): RecurrenceRule | null => {
@@ -615,7 +586,7 @@ export function PlanningScreen() {
         );
       }
       resetTaskForm();
-      setTaskFormFirst(false);
+      setTaskSheetOpen(false);
       return t("planning.saved");
     });
 
@@ -789,189 +760,134 @@ export function PlanningScreen() {
     </View>
   );
 
-  const recurrenceLabel = (task: Task): string | null => {
-    if (!task.recurrence) return null;
-    const rule = task.recurrence;
-    if (rule.freq === "daily") {
-      return rule.interval === 1
-        ? t("refinement2d.recurrenceEveryDay")
-        : t("refinement2d.recurrenceEveryDays", { count: rule.interval });
-    }
-    const names = rule.weekdays.map((day) =>
-      new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
-        new Date(Date.UTC(2026, 11, 20 + day)),
-      ),
-    );
-    return t(
-      rule.freq === "weekly"
-        ? "refinement2d.recurrenceWeeklyOn"
-        : "refinement2d.recurrenceCustomOn",
-      { days: names.join(", ") },
-    );
-  };
-
-  const renderTaskRow = (task: Task, occurrence?: TaskOccurrence) => {
-    const timeLabel = taskTimeLabel(task);
-    const cls = dueClass(task, new Date(), tz);
+  // C+ day surface callbacks: same occurrence/series semantics
+  // the giant cards had, now behind compact rows + detail drawer.
+  const toggleTaskDone = (task: Task, occurrence?: TaskOccurrence) => {
     const done = task.status === "done";
-    const recurring = occurrence?.isRecurring ?? task.recurrence !== null;
-    const master = occurrence ? data.tasks.find((entry) => entry.id === occurrence.masterId) : task;
-    const chooseEdit = () => {
-      if (occurrence?.isRecurring && master) {
-        Alert.alert(t("refinement2d.recurrenceEditTitle"), task.title, [
-          { text: t("ui.cancel") },
-          {
-            text: t("refinement2d.recurrenceEditOccurrence"),
-            onPress: () => editTask(task, occurrence),
-          },
-          {
-            text: t("refinement2d.recurrenceEditSeries"),
-            onPress: () => editTask(master),
-          },
-        ]);
-      } else {
-        editTask(task);
-      }
-    };
-    const chooseDelete = () => {
+    void run(async () => {
       if (occurrence?.isRecurring && occurrence.occurrenceKey) {
-        Alert.alert(t("planning.delete"), task.title, [
-          { text: t("ui.cancel") },
-          {
-            text: t("refinement2d.recurrenceDeleteOccurrence"),
-            onPress: () =>
-              void run(async () => {
-                await deleteOccurrence(occurrence.masterId, occurrence.occurrenceKey as string);
-                await syncAllReminders().catch(() => undefined);
-                return t("planning.deleted");
-              }),
-          },
-          {
-            text: t("refinement2d.recurrenceDeleteSeries"),
-            onPress: () =>
-              void run(async () => {
-                await deleteSeries(occurrence.masterId);
-                await syncAllReminders().catch(() => undefined);
-                return t("planning.deleted");
-              }),
-          },
-        ]);
-      } else if (task.recurrence) {
-        confirmDelete(task.title, () =>
-          run(async () => {
-            await deleteSeries(task.id);
-            await syncAllReminders().catch(() => undefined);
-            return t("planning.deleted");
-          }),
-        );
-      } else {
-        confirmDelete(task.title, () =>
-          run(async () => {
-            await deleteTask(task.id);
-            return t("planning.deleted");
-          }),
-        );
-      }
-    };
-    const toggleDone = () =>
-      void run(async () => {
-        if (occurrence?.isRecurring && occurrence.occurrenceKey) {
-          await setOccurrenceDone(occurrence.masterId, occurrence.occurrenceKey, !done, tz);
+        await setOccurrenceDone(occurrence.masterId, occurrence.occurrenceKey, !done, tz);
+        await syncAllReminders().catch(() => undefined);
+      } else if (task.recurrence && !done) {
+        const key = nextPendingOccurrenceKey(data.tasks, task, tz, localDateKey(new Date(), tz));
+        if (key) {
+          await setOccurrenceDone(task.id, key, true, tz);
           await syncAllReminders().catch(() => undefined);
-        } else if (task.recurrence && !done) {
-          const key = nextPendingOccurrenceKey(data.tasks, task, tz, localDateKey(new Date(), tz));
-          if (key) {
-            await setOccurrenceDone(task.id, key, true, tz);
-            await syncAllReminders().catch(() => undefined);
-          }
-        } else {
-          await setTaskDone(task.id, !done);
         }
+      } else {
+        await setTaskDone(task.id, !done);
+      }
+      return null;
+    });
+  };
+  const chooseEditTask = (task: Task, occurrence?: TaskOccurrence) => {
+    const master = occurrence ? data.tasks.find((entry) => entry.id === occurrence.masterId) : task;
+    if (occurrence?.isRecurring && master) {
+      Alert.alert(t("refinement2d.recurrenceEditTitle"), task.title, [
+        { text: t("ui.cancel") },
+        {
+          text: t("refinement2d.recurrenceEditOccurrence"),
+          onPress: () => editTask(task, occurrence),
+        },
+        {
+          text: t("refinement2d.recurrenceEditSeries"),
+          onPress: () => editTask(master),
+        },
+      ]);
+    } else {
+      editTask(task);
+    }
+  };
+  const chooseDeleteTask = (task: Task, occurrence?: TaskOccurrence) => {
+    if (occurrence?.isRecurring && occurrence.occurrenceKey) {
+      Alert.alert(t("planning.delete"), task.title, [
+        { text: t("ui.cancel") },
+        {
+          text: t("refinement2d.recurrenceDeleteOccurrence"),
+          onPress: () =>
+            void run(async () => {
+              await deleteOccurrence(occurrence.masterId, occurrence.occurrenceKey as string);
+              await syncAllReminders().catch(() => undefined);
+              return t("planning.deleted");
+            }),
+        },
+        {
+          text: t("refinement2d.recurrenceDeleteSeries"),
+          onPress: () =>
+            void run(async () => {
+              await deleteSeries(occurrence.masterId);
+              await syncAllReminders().catch(() => undefined);
+              return t("planning.deleted");
+            }),
+        },
+      ]);
+    } else if (task.recurrence) {
+      confirmDelete(task.title, () =>
+        run(async () => {
+          await deleteSeries(task.id);
+          await syncAllReminders().catch(() => undefined);
+          return t("planning.deleted");
+        }),
+      );
+    } else {
+      confirmDelete(task.title, () =>
+        run(async () => {
+          await deleteTask(task.id);
+          return t("planning.deleted");
+        }),
+      );
+    }
+  };
+  // Quick create: title + preset only; the preset writes the same
+  // date/time fields the full form edits in "Mais opções".
+  const applyTaskPreset = (preset: "todayAnytime" | "todayTimed" | "tomorrow" | "noDate") => {
+    setTaskPreset(preset);
+    const todayKey = localDateKey(new Date(), tz);
+    if (preset === "todayAnytime") {
+      setTaskDate("");
+      setTaskStart("");
+      setTaskEnd("");
+      setTaskDueDate(todayKey);
+    } else if (preset === "todayTimed") {
+      const now = new Date();
+      const startHour = Math.min(22, now.getHours() + 1);
+      setTaskDate(todayKey);
+      setTaskStart(`${String(startHour).padStart(2, "0")}:00`);
+      setTaskEnd(`${String(startHour + 1).padStart(2, "0")}:00`);
+      setTaskDueDate("");
+      setTaskMoreOpen(true);
+    } else if (preset === "tomorrow") {
+      setTaskDate("");
+      setTaskStart("");
+      setTaskEnd("");
+      setTaskDueDate(addDaysToDateKey(todayKey, 1));
+    } else {
+      setTaskDate("");
+      setTaskStart("");
+      setTaskEnd("");
+      setTaskDueDate("");
+    }
+  };
+  const openNewTask = () => {
+    resetTaskForm();
+    setTaskMoreOpen(false);
+    applyTaskPreset("todayAnytime");
+    setTaskSheetOpen(true);
+  };
+  // Hero Começar: focus on the task — configure the idle timer
+  // with its subject/topic and land on the timer section.
+  const startTaskFocus = (task: Task) => {
+    if (timer.status === "idle") {
+      void run(async () => {
+        await configureIdleTimer({
+          mode: timer.mode,
+          subjectId: task.subjectId,
+          topicId: task.topicId,
+        });
         return null;
       });
-    return (
-      <View key={occurrence?.displayId ?? task.id} style={ui.subCard}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <SpringCheck checked={done} label={task.title} onPress={toggleDone} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <ListRow
-              selected={done}
-              label={task.title}
-              subtitle={task.subjectId ? subjectName(task.subjectId) : undefined}
-            />
-          </View>
-        </View>
-        <View style={ui.chips}>
-          {task.subjectId ? (
-            <Chip
-              icon={profileSubjectIcon({ name: subjectName(task.subjectId) })}
-              label={subjectName(task.subjectId)}
-            />
-          ) : null}
-          {timeLabel ? <Chip icon="clock-outline" label={timeLabel} /> : null}
-          <Chip
-            icon="flag-outline"
-            tone={
-              task.priority === "high"
-                ? "warning"
-                : task.priority === "normal"
-                  ? "primary"
-                  : "neutral"
-            }
-            label={t(
-              task.priority === "high"
-                ? "planning.priorityHigh"
-                : task.priority === "low"
-                  ? "planning.priorityLow"
-                  : "planning.priorityNormal",
-            )}
-          />
-          {task.dueAt ? (
-            <Chip
-              icon="calendar-alert-outline"
-              label={formatDay(isoToLocalInputs(task.dueAt, tz).dateKey)}
-            />
-          ) : null}
-          {recurring && master && recurrenceLabel(master) ? (
-            <Chip
-              icon="calendar-sync-outline"
-              tone="primary"
-              label={recurrenceLabel(master) as string}
-            />
-          ) : null}
-          {done ? <Chip icon="check" tone="success" label={t("planning.done")} /> : null}
-          {!done && cls === "overdue" ? (
-            <Chip icon="alert-circle-outline" tone="error" label={t("planning.overdue")} />
-          ) : null}
-          {!done && cls === "today" ? (
-            <Chip icon="calendar-today" tone="warning" label={t("planning.dueToday")} />
-          ) : null}
-        </View>
-        <View style={styles.rowActions}>
-          <AppButton
-            compact
-            label={done ? t("planning.reopen") : t("planning.complete")}
-            icon={done ? "undo-variant" : "check"}
-            variant={done ? "secondary" : "tonal"}
-            onPress={toggleDone}
-          />
-          <AppButton
-            compact
-            label={t("planning.edit")}
-            icon="pencil-outline"
-            variant="ghost"
-            onPress={chooseEdit}
-          />
-          <AppButton
-            compact
-            label={t("planning.delete")}
-            icon="trash-can-outline"
-            variant="danger"
-            onPress={chooseDelete}
-          />
-        </View>
-      </View>
-    );
+    }
+    open("timer");
   };
 
   const clockLabel = `${phaseLabel}: ${formatClock(clockMs)}`;
@@ -988,240 +904,264 @@ export function PlanningScreen() {
         : data.pomodoroConfig.longBreakMinutes;
   const cycleDots = Math.max(1, data.pomodoroConfig.cyclesBeforeLongBreak);
 
-  const taskListCard = (
-    <Card>
-      <SectionHeader
-        icon="format-list-checks"
-        title={t("planning.tasksTitle")}
-        actionLabel={t("planning.newTask")}
-        onAction={() => {
-          resetTaskForm();
-          setTaskFormFirst(true);
-        }}
-      />
-      {data.tasks.length === 0
-        ? emptyBlock(
-            "clipboard-text-outline",
-            t("planning.tasksEmpty"),
-            t("planning.tasksEmptyBody"),
-            t("planning.newTask"),
-            () => {
-              resetTaskForm();
-              setTaskFormFirst(true);
-            },
-          )
-        : data.tasks.filter((task) => task.seriesId === null).map((task) => renderTaskRow(task))}
-    </Card>
-  );
-  const taskFormCard = (
-    <Card>
-      <SectionHeader
-        icon={editingTaskId ? "pencil-outline" : "plus-circle-outline"}
-        title={editingTaskId || editingOccurrence ? t("planning.editTask") : t("planning.newTask")}
-        subtitle={t("planning.scheduleHint")}
-      />
-      <TextField
-        label={t("planning.taskTitle")}
-        icon="format-title"
-        value={taskTitle}
-        onChangeText={setTaskTitle}
-        placeholder={t("planning.taskTitle")}
-      />
-      <TextField
-        label={t("planning.taskNotes")}
-        icon="note-text-outline"
-        value={taskNotes}
-        onChangeText={setTaskNotes}
-        placeholder={t("planning.taskNotes")}
-        multiline
-      />
-      <Picker
-        label={t("planning.subject")}
-        options={subjectOptions}
-        selected={taskSubjectId ?? NONE}
-        onSelect={(v) => {
-          pick(setTaskSubjectId)(v);
-          setTaskTopicId(null);
-        }}
-      />
-      {taskSubjectId ? (
-        <Picker
-          label={t("planning.topic")}
-          options={topicOptionsFor(taskSubjectId)}
-          selected={taskTopicId ?? NONE}
-          onSelect={pick(setTaskTopicId)}
+  // Quick drawer: title + presets first, every other field in
+  // "Mais opções" (editing opens it expanded). Same fields and
+  // submit path as the old always-open form.
+  const taskFormSheet = (
+    <GlassSheet
+      visible={taskSheetOpen}
+      onClose={() => setTaskSheetOpen(false)}
+      closeLabel={t("ui.close")}
+    >
+      <ScrollView contentContainerStyle={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
+        <Text style={ui.heroTitle}>
+          {editingTaskId || editingOccurrence ? t("planning.editTask") : t("planning.newTask")}
+        </Text>
+        <TextField
+          label={t("planning.taskTitle")}
+          icon="format-title"
+          value={taskTitle}
+          onChangeText={setTaskTitle}
+          placeholder={t("planning.taskTitle")}
         />
-      ) : null}
-      <TextField
-        label={t("planning.date")}
-        helper={t("planning.scheduleHint")}
-        icon="calendar-outline"
-        value={taskDate}
-        onChangeText={setTaskDate}
-        placeholder={t("planning.date")}
-      />
-      <TextField
-        label={t("planning.startTime")}
-        icon="clock-start"
-        value={taskStart}
-        onChangeText={setTaskStart}
-        placeholder={t("planning.startTime")}
-      />
-      <TextField
-        label={t("planning.endTime")}
-        icon="clock-end"
-        value={taskEnd}
-        onChangeText={setTaskEnd}
-        placeholder={t("planning.endTime")}
-      />
-      <TextField
-        label={t("planning.dueDate")}
-        icon="calendar-alert-outline"
-        value={taskDueDate}
-        onChangeText={setTaskDueDate}
-        placeholder={t("planning.dueDate")}
-      />
-      <Picker
-        label={t("planning.priority")}
-        options={[
-          { value: "low", label: t("planning.priorityLow"), icon: "flag-outline" },
-          {
-            value: "normal",
-            label: t("planning.priorityNormal"),
-            icon: "flag-outline",
-          },
-          { value: "high", label: t("planning.priorityHigh"), icon: "flag" },
-        ]}
-        selected={taskPriority}
-        onSelect={(v) => setTaskPriority(v as TaskPriority)}
-      />
-      <Picker
-        label={t("planning.reminder")}
-        options={[
-          {
-            value: "none",
-            label: t("planning.reminderNone"),
-            icon: "bell-off-outline",
-          },
-          {
-            value: "atStart",
-            label: t("planning.reminderAtStart"),
-            icon: "bell-outline",
-          },
-          { value: "15m", label: t("planning.reminder15"), icon: "bell-outline" },
-          { value: "1h", label: t("planning.reminder60"), icon: "bell-outline" },
-          { value: "1d", label: t("planning.reminderDay"), icon: "bell-outline" },
-        ]}
-        selected={taskReminder}
-        onSelect={(v) => setTaskReminder(v as ReminderOffset)}
-      />
-      {editingOccurrence ? (
-        <View style={ui.chips}>
-          <Chip
-            icon="calendar-sync-outline"
-            tone="primary"
-            label={t("refinement2d.recurrenceEditingOccurrence")}
-          />
-        </View>
-      ) : (
-        <>
-          <Picker
-            label={t("refinement2d.recurrenceTitle")}
-            options={[
-              {
-                value: "none",
-                label: t("refinement2d.recurrenceNone"),
-                icon: "calendar-blank-outline",
-              },
-              {
-                value: "daily",
-                label: t("refinement2d.recurrenceDaily"),
-                icon: "calendar-sync-outline",
-              },
-              {
-                value: "weekly",
-                label: t("refinement2d.recurrenceWeekly"),
-                icon: "calendar-week-outline",
-              },
-              {
-                value: "custom",
-                label: t("refinement2d.recurrenceCustom"),
-                icon: "calendar-multiselect-outline",
-              },
-            ]}
-            selected={recurrenceFreq}
-            onSelect={(v) => setRecurrenceFreq(v as "none" | "daily" | "weekly" | "custom")}
-          />
-          {recurrenceFreq !== "none" ? (
-            <>
-              <Text style={styles.body}>{t("refinement2d.recurrenceHint")}</Text>
-              {recurrenceFreq !== "daily" ? (
-                <View style={ui.chips}>
-                  {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                    <Chip
-                      key={day}
-                      label={new Intl.DateTimeFormat(locale, {
-                        weekday: "short",
-                        timeZone: "UTC",
-                      }).format(new Date(Date.UTC(2026, 11, 20 + day)))}
-                      selected={recurrenceWeekdays.includes(day)}
-                      onPress={() =>
-                        setRecurrenceWeekdays((current) =>
-                          current.includes(day)
-                            ? current.filter((entry) => entry !== day)
-                            : [...current, day],
-                        )
-                      }
-                    />
-                  ))}
-                </View>
-              ) : null}
-              <TextField
-                label={t("refinement2d.recurrenceInterval")}
-                icon="repeat"
-                value={recurrenceInterval}
-                onChangeText={setRecurrenceInterval}
-                placeholder="1"
-                keyboardType={NUMERIC}
+        {!editingTaskId && !editingOccurrence ? (
+          <View style={ui.chips}>
+            {(
+              [
+                { value: "todayAnytime", label: t("declutter.tasksPresetTodayAnytime") },
+                { value: "todayTimed", label: t("declutter.tasksPresetTodayTimed") },
+                { value: "tomorrow", label: t("declutter.tasksPresetTomorrow") },
+                { value: "noDate", label: t("declutter.tasksPresetNoDate") },
+              ] as const
+            ).map((preset) => (
+              <Chip
+                key={preset.value}
+                label={preset.label}
+                selected={taskPreset === preset.value}
+                onPress={() => applyTaskPreset(preset.value)}
               />
-              <TextField
-                label={t("refinement2d.recurrenceUntil")}
-                helper={t("planning.scheduleHint")}
-                icon="calendar-end-outline"
-                value={recurrenceUntil}
-                onChangeText={setRecurrenceUntil}
-                placeholder={t("refinement2d.recurrenceUntil")}
-              />
-              <TextField
-                label={t("refinement2d.recurrenceCount")}
-                icon="counter"
-                value={recurrenceCount}
-                onChangeText={setRecurrenceCount}
-                placeholder={t("refinement2d.recurrenceCount")}
-                keyboardType={NUMERIC}
-              />
-            </>
-          ) : null}
-        </>
-      )}
-      <AppButton
-        label={t("planning.saveTask")}
-        icon="content-save-outline"
-        variant="primary"
-        onPress={() => void submitTask()}
-      />
-      {editingTaskId || editingOccurrence ? (
-        <AppButton
-          label={t("planning.cancelEdit")}
-          icon="close"
-          variant="ghost"
-          onPress={() => {
-            resetTaskForm();
-            setTaskFormFirst(false);
+            ))}
+          </View>
+        ) : null}
+        <Pressable
+          onPress={() => setTaskMoreOpen((open) => !open)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: taskMoreOpen }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.xs,
+            minHeight: 48,
           }}
+        >
+          <Text style={styles.label}>{t("declutter.tasksMoreOptions")}</Text>
+          <AccordionChevron expanded={taskMoreOpen} />
+        </Pressable>
+        <AccordionReveal
+          expanded={taskMoreOpen}
+          keepMounted
+          spacing={theme.spacing.md}
+          contentStyle={{ gap: theme.spacing.md }}
+        >
+          <>
+            <TextField
+              label={t("planning.taskNotes")}
+              icon="note-text-outline"
+              value={taskNotes}
+              onChangeText={setTaskNotes}
+              placeholder={t("planning.taskNotes")}
+              multiline
+            />
+            <Picker
+              label={t("planning.subject")}
+              options={subjectOptions}
+              selected={taskSubjectId ?? NONE}
+              onSelect={(v) => {
+                pick(setTaskSubjectId)(v);
+                setTaskTopicId(null);
+              }}
+            />
+            {taskSubjectId ? (
+              <Picker
+                label={t("planning.topic")}
+                options={topicOptionsFor(taskSubjectId)}
+                selected={taskTopicId ?? NONE}
+                onSelect={pick(setTaskTopicId)}
+              />
+            ) : null}
+            <TextField
+              label={t("planning.date")}
+              helper={t("planning.scheduleHint")}
+              icon="calendar-outline"
+              value={taskDate}
+              onChangeText={setTaskDate}
+              placeholder={t("planning.date")}
+            />
+            <TextField
+              label={t("planning.startTime")}
+              icon="clock-start"
+              value={taskStart}
+              onChangeText={setTaskStart}
+              placeholder={t("planning.startTime")}
+            />
+            <TextField
+              label={t("planning.endTime")}
+              icon="clock-end"
+              value={taskEnd}
+              onChangeText={setTaskEnd}
+              placeholder={t("planning.endTime")}
+            />
+            <TextField
+              label={t("planning.dueDate")}
+              icon="calendar-alert-outline"
+              value={taskDueDate}
+              onChangeText={setTaskDueDate}
+              placeholder={t("planning.dueDate")}
+            />
+            <Picker
+              label={t("planning.priority")}
+              options={[
+                { value: "low", label: t("planning.priorityLow"), icon: "flag-outline" },
+                {
+                  value: "normal",
+                  label: t("planning.priorityNormal"),
+                  icon: "flag-outline",
+                },
+                { value: "high", label: t("planning.priorityHigh"), icon: "flag" },
+              ]}
+              selected={taskPriority}
+              onSelect={(v) => setTaskPriority(v as TaskPriority)}
+            />
+            <Picker
+              label={t("planning.reminder")}
+              options={[
+                {
+                  value: "none",
+                  label: t("planning.reminderNone"),
+                  icon: "bell-off-outline",
+                },
+                {
+                  value: "atStart",
+                  label: t("planning.reminderAtStart"),
+                  icon: "bell-outline",
+                },
+                { value: "15m", label: t("planning.reminder15"), icon: "bell-outline" },
+                { value: "1h", label: t("planning.reminder60"), icon: "bell-outline" },
+                { value: "1d", label: t("planning.reminderDay"), icon: "bell-outline" },
+              ]}
+              selected={taskReminder}
+              onSelect={(v) => setTaskReminder(v as ReminderOffset)}
+            />
+            {editingOccurrence ? (
+              <View style={ui.chips}>
+                <Chip
+                  icon="calendar-sync-outline"
+                  tone="primary"
+                  label={t("refinement2d.recurrenceEditingOccurrence")}
+                />
+              </View>
+            ) : (
+              <>
+                <Picker
+                  label={t("refinement2d.recurrenceTitle")}
+                  options={[
+                    {
+                      value: "none",
+                      label: t("refinement2d.recurrenceNone"),
+                      icon: "calendar-blank-outline",
+                    },
+                    {
+                      value: "daily",
+                      label: t("refinement2d.recurrenceDaily"),
+                      icon: "calendar-sync-outline",
+                    },
+                    {
+                      value: "weekly",
+                      label: t("refinement2d.recurrenceWeekly"),
+                      icon: "calendar-week-outline",
+                    },
+                    {
+                      value: "custom",
+                      label: t("refinement2d.recurrenceCustom"),
+                      icon: "calendar-multiselect-outline",
+                    },
+                  ]}
+                  selected={recurrenceFreq}
+                  onSelect={(v) => setRecurrenceFreq(v as "none" | "daily" | "weekly" | "custom")}
+                />
+                {recurrenceFreq !== "none" ? (
+                  <>
+                    <Text style={styles.body}>{t("refinement2d.recurrenceHint")}</Text>
+                    {recurrenceFreq !== "daily" ? (
+                      <View style={ui.chips}>
+                        {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                          <Chip
+                            key={day}
+                            label={new Intl.DateTimeFormat(locale, {
+                              weekday: "short",
+                              timeZone: "UTC",
+                            }).format(new Date(Date.UTC(2026, 11, 20 + day)))}
+                            selected={recurrenceWeekdays.includes(day)}
+                            onPress={() =>
+                              setRecurrenceWeekdays((current) =>
+                                current.includes(day)
+                                  ? current.filter((entry) => entry !== day)
+                                  : [...current, day],
+                              )
+                            }
+                          />
+                        ))}
+                      </View>
+                    ) : null}
+                    <TextField
+                      label={t("refinement2d.recurrenceInterval")}
+                      icon="repeat"
+                      value={recurrenceInterval}
+                      onChangeText={setRecurrenceInterval}
+                      placeholder="1"
+                      keyboardType={NUMERIC}
+                    />
+                    <TextField
+                      label={t("refinement2d.recurrenceUntil")}
+                      helper={t("planning.scheduleHint")}
+                      icon="calendar-end-outline"
+                      value={recurrenceUntil}
+                      onChangeText={setRecurrenceUntil}
+                      placeholder={t("refinement2d.recurrenceUntil")}
+                    />
+                    <TextField
+                      label={t("refinement2d.recurrenceCount")}
+                      icon="counter"
+                      value={recurrenceCount}
+                      onChangeText={setRecurrenceCount}
+                      placeholder={t("refinement2d.recurrenceCount")}
+                      keyboardType={NUMERIC}
+                    />
+                  </>
+                ) : null}
+              </>
+            )}
+          </>
+        </AccordionReveal>
+        <AppButton
+          label={t("planning.saveTask")}
+          icon="content-save-outline"
+          variant="primary"
+          onPress={() => void submitTask()}
         />
-      ) : null}
-    </Card>
+        {editingTaskId || editingOccurrence ? (
+          <AppButton
+            label={t("planning.cancelEdit")}
+            icon="close"
+            variant="ghost"
+            onPress={() => {
+              resetTaskForm();
+              setTaskSheetOpen(false);
+            }}
+          />
+        ) : null}
+      </ScrollView>
+    </GlassSheet>
   );
 
   // Goals/sessions list+form cards (form-first reorder, like tasks).
@@ -1593,19 +1533,6 @@ export function PlanningScreen() {
       title={section ? t(PLANNING_SECTION_TITLES[section]) : t("declutter.progressTitle")}
       subtitle={section ? undefined : t("declutter.progressSubtitle")}
       backAction={section ? { label: t("hub.backToHub"), onPress: close } : undefined}
-      {...(section === "tasks" || section === "agenda"
-        ? {
-            fab: {
-              label: t("planning.newTask"),
-              icon: "plus" as const,
-              onPress: () => {
-                resetTaskForm();
-                setTaskFormFirst(true);
-                open("tasks");
-              },
-            },
-          }
-        : {})}
     >
       <View style={section === null ? styles.sectionStack : styles.sections}>
         {message ? (
@@ -1643,10 +1570,13 @@ export function PlanningScreen() {
               {(
                 [
                   {
+                    // Agenda and Tarefas are the same day surface
+                    // (C+), so they share one shortcut carrying
+                    // both metas (Gabriel, 2026-12-29).
                     section: "agenda",
                     icon: "calendar-month-outline",
                     title: t("planning.agendaTitle"),
-                    meta: formatDay(anchor),
+                    meta: `${formatDay(anchor)} · ${tasksMeta}`,
                   },
                   {
                     section: "timer",
@@ -1659,12 +1589,6 @@ export function PlanningScreen() {
                     icon: "target",
                     title: t("planning.goalsTitle"),
                     meta: goalsMeta,
-                  },
-                  {
-                    section: "tasks",
-                    icon: "format-list-checks",
-                    title: t("planning.tasksTitle"),
-                    meta: tasksMeta,
                   },
                 ] as const
               ).map((tool) => (
@@ -1997,104 +1921,26 @@ export function PlanningScreen() {
                 </Card>
               </>
             ) : null}
-            {section === "agenda" ? (
+            {section === "agenda" || section === "tasks" ? (
               <>
-                <Card>
-                  <SectionHeader
-                    icon="calendar-month-outline"
-                    title={t("planning.agendaTitle")}
-                    subtitle={t("planning.agendaBody")}
-                  />
-                  {/* Theory item 2: chosen if–then plan + contingency
-                      and today's planned rest ride the agenda. */}
-                  <AgendaPlanLine />
-                  <Segmented
-                    accessibilityLabel={t("planning.agendaTitle")}
-                    options={[
-                      { value: "day", label: t("planning.viewDay"), icon: "calendar-today" },
-                      {
-                        value: "week",
-                        label: t("planning.viewWeek"),
-                        icon: "calendar-week-outline",
-                      },
-                    ]}
-                    value={agendaView}
-                    onChange={(value) => setAgendaView(value as "day" | "week")}
-                  />
-                  <View style={styles.rowActions}>
-                    <AppButton
-                      compact
-                      label={t("planning.previous")}
-                      icon="chevron-left"
-                      variant="ghost"
-                      onPress={() =>
-                        setAnchorKey(addDaysToDateKey(anchor, agendaView === "day" ? -1 : -7))
-                      }
-                    />
-                    <AppButton
-                      compact
-                      label={t("planning.today")}
-                      icon="calendar-today"
-                      variant="tonal"
-                      onPress={() => setAnchorKey(localDateKey(new Date(), tz))}
-                    />
-                    <AppButton
-                      compact
-                      label={t("planning.next")}
-                      icon="chevron-right"
-                      variant="ghost"
-                      onPress={() =>
-                        setAnchorKey(addDaysToDateKey(anchor, agendaView === "day" ? 1 : 7))
-                      }
-                    />
-                  </View>
-                  <FadeThrough swapKey={agendaSwapKey} style={{ gap: theme.spacing.sm }}>
-                    <Text style={ui.dayLabel}>
-                      {agendaView === "day"
-                        ? formatDay(anchor)
-                        : `${formatDay(agendaWindow.startKey)} – ${formatDay(addDaysToDateKey(agendaWindow.endKeyExclusive, -1))}`}
-                    </Text>
-                    {agendaOccurrences.length === 0
-                      ? emptyBlock(
-                          "calendar-blank-outline",
-                          t("planning.agendaEmpty"),
-                          t("planning.agendaEmptyBody"),
-                          t("planning.newTask"),
-                          () => {
-                            resetTaskForm();
-                            setTaskFormFirst(true);
-                            open("tasks");
-                          },
-                        )
-                      : agendaGroups.map(([key, tasks]) => (
-                          <View key={key} style={styles.actions}>
-                            {agendaView === "week" ? (
-                              <Chip icon="calendar-outline" label={formatDay(key)} />
-                            ) : null}
-                            {tasks.map((occurrence) => renderTaskRow(occurrence.task, occurrence))}
-                          </View>
-                        ))}
-                  </FadeThrough>
-                </Card>
-              </>
-            ) : null}
-            {section === "tasks" ? (
-              <>
-                {/* Editing (incl. from Agenda) or a fresh FAB tap puts
-                    the form first; browsing puts the list first. The
-                    form used to always sit below the full task list,
-                    so "Editar" looked like nothing happened. */}
-                {editingTaskId || editingOccurrence || taskFormFirst ? (
-                  <>
-                    {taskFormCard}
-                    {taskListCard}
-                  </>
-                ) : (
-                  <>
-                    {taskListCard}
-                    {taskFormCard}
-                  </>
-                )}
+                {/* C+: one Agenda shortcut opens this day surface
+                    (tasks included, same data); "tasks" survives
+                    only as a deep-link alias. The if–then plan
+                    rides as a quiet line inside the day. */}
+                <TasksDay
+                  tasks={data.tasks}
+                  subjects={data.subjects}
+                  topics={data.topics}
+                  timeZone={tz}
+                  nowMs={Date.now()}
+                  planLine={<AgendaPlanLine />}
+                  onToggle={toggleTaskDone}
+                  onEdit={chooseEditTask}
+                  onDelete={chooseDeleteTask}
+                  onNew={openNewTask}
+                  onStart={startTaskFocus}
+                />
+                {taskFormSheet}
               </>
             ) : null}
             {section === "goals" ? (
