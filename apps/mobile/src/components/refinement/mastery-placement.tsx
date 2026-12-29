@@ -1,9 +1,12 @@
 /**
- * R1.5 Module mastery + placement test, shown inside a subject:
- * mastery chips per module (suggestion only, never a lock — every
- * module stays openable), manual override per module, and the
- * optional 10-15 question bank-only placement test that suggests a
- * starting module and marks the proven prefix as mastered.
+ * R1.5 Module mastery + placement test, as a hook + pieces for
+ * Matéria B+ (2026-12-29): mastery is fused into each module card
+ * on the subject grade (no second "Domínio dos módulos" list),
+ * the placement test is a quiet row below the grade, and manual
+ * override lives in the module drawer. Mastery stays a
+ * suggestion only, never a lock — every module stays openable.
+ * The optional 10-15 question bank-only placement test suggests
+ * a starting module and marks the proven prefix as mastered.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Alert, View } from "react-native";
@@ -16,7 +19,7 @@ import {
   placementResult,
   rootTopicId,
   suggestedModuleIndex,
-  type MasteryState,
+  type MasteryOverride,
   type PlacementResult,
 } from "../../refinement/refinement-logic";
 import type { AnswerDraft } from "../../services/learning-logic";
@@ -33,42 +36,49 @@ import {
   type PreparedPlacement,
   type RefinementData,
 } from "../../refinement/refinement-service";
-import { useTheme } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
-import { EmptyState } from "../empty-state";
 import { Chip } from "../chip";
-import type { IconName } from "../icon";
 import { Notice, useLearningStyles } from "../learning/shared";
-import { ProgressBar } from "../progress-bar";
-import { InlineLoading } from "../skeleton";
 import { SectionHeader } from "../section-header";
 import { QuestionRunner } from "./runners";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
-import { NearMilestoneLine, PeakEndClosingCard } from "../retention/honest-milestones";
+import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { profileModuleIcon } from "../../knowledge-web/knowledge-icons";
-import { SubjectBadge } from "../subject-badge";
 
-const STATE_KEYS: Record<MasteryState, string> = {
-  not_started: "refinement.masteryNotStarted",
-  learning: "refinement.masteryLearning",
-  mastered: "refinement.masteryMastered",
-};
-const STATE_ICONS: Record<MasteryState, IconName> = {
-  not_started: "circle-outline",
-  learning: "progress-clock",
-  mastered: "check-circle",
-};
-const STATE_TONES: Record<MasteryState, "neutral" | "warning" | "success"> = {
-  not_started: "neutral",
-  learning: "warning",
-  mastered: "success",
-};
+export interface MasteryPlacement {
+  data: RefinementData | null;
+  loadFailed: boolean;
+  reload: () => Promise<void>;
+  modules: ModuleInfo[];
+  /** Mastery by topic id, fused into the module grade cards. */
+  masteryByTopic: ReadonlyMap<string, ModuleInfo>;
+  suggestedIndex: number;
+  /** Saved placement for this subject, if any. */
+  placement: PlacementResult | null;
+  /** Just-finished result, before it settles into `placement`. */
+  result: PlacementResult | null;
+  shownResult: PlacementResult | null;
+  prepared: PreparedPlacement | null;
+  preparing: boolean;
+  busy: boolean;
+  resumeInitial: {
+    index: number;
+    drafts: Record<string, AnswerDraft>;
+    attempts: Record<string, Attempt>;
+  } | null;
+  subjectName: (id: string) => string;
+  topicName: (id: string | null) => string | null;
+  startPlacement: () => Promise<void>;
+  finishPlacement: (attempts: Record<string, Attempt>) => Promise<void>;
+  adjustStart: (startIndex: number) => Promise<void>;
+  undoPlacement: () => void;
+  quitPlacement: () => void;
+  setOverride: (topicId: string, state: MasteryOverride | null) => void;
+}
 
-export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
+export function useMasteryPlacement(subjectId: string): MasteryPlacement {
   const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const theme = useTheme();
   const [data, setData] = useState<RefinementData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [prepared, setPrepared] = useState<PreparedPlacement | null>(null);
@@ -125,31 +135,11 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.profileId, subjectId]);
 
-  if (!data) {
-    return loadFailed ? (
-      <EmptyState
-        icon="alert-circle-outline"
-        title={t("refinement.errorGeneric")}
-        body={t("practice.noProfileBody")}
-        actionLabel={t("practice.modes.retry")}
-        onAction={() => void reload().catch(() => setLoadFailed(true))}
-      />
-    ) : (
-      <Card>
-        <InlineLoading label={t("ui.loading")} />
-      </Card>
-    );
-  }
-  const modules: ModuleInfo[] = data.modulesBySubject[subjectId] ?? [];
-  if (modules.length === 0) return null;
-  const suggested = suggestedModuleIndex(modules.map((module) => module.mastery));
-  const placement = data.placements[subjectId] ?? null;
-  const subjectName = (id: string) =>
-    data.subjects.find((subject) => subject.id === id)?.name ?? id;
-  const topicName = (id: string | null) =>
-    id ? (data.topics.find((topic) => topic.id === id)?.name ?? null) : null;
+  const modules: ModuleInfo[] = data?.modulesBySubject[subjectId] ?? [];
+  const placement = data?.placements[subjectId] ?? null;
 
   const startPlacement = async () => {
     setPreparing(true);
@@ -166,7 +156,7 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
   };
 
   const finishPlacement = async (attempts: Record<string, Attempt>) => {
-    if (!prepared) return;
+    if (!prepared || !data) return;
     const topicsById = new Map(data.topics.map((topic) => [topic.id, topic]));
     const computed = placementResult({
       subjectId,
@@ -206,57 +196,116 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
     }
   };
 
-  if (prepared && !prepared.partial) {
-    return (
-      <View style={styles.sections}>
-        <SectionHeader
-          title={t("refinement.placementTitle")}
-          icon="clipboard-text-outline"
-          subtitle={t("refinement.placementNoFeedback")}
-        />
-        <QuestionRunner
-          questions={prepared.questions}
-          subjectName={subjectName}
-          topicName={topicName}
-          feedback="atEnd"
-          attemptContext="placement"
-          initial={resumeInitial ?? undefined}
-          onProgress={(progress) =>
-            saveResumeStateSoon({
-              kind: "practice",
-              mode: "placement",
-              selection: { subjectId },
-              questionIds: prepared.questions.map((q) => q.id),
-              index: progress.index,
-              drafts: progress.drafts as Record<string, unknown>,
-              attemptIds: progress.attemptIds,
-              examId: null,
-              startedAt: new Date().toISOString(),
-              timeLimitSeconds: null,
-              partial: false,
-              targetCount: prepared.questions.length,
-              dateKey: null,
-              updatedAt: new Date().toISOString(),
-            })
-          }
-          finishLabel={t("refinement.placementFinish")}
-          onFinish={(attempts) => void finishPlacement(attempts)}
-          onQuit={() => setPrepared(null)}
-        />
-      </View>
-    );
-  }
+  return {
+    data,
+    loadFailed,
+    reload,
+    modules,
+    masteryByTopic: new Map(modules.map((module) => [module.topic.id, module])),
+    suggestedIndex: suggestedModuleIndex(modules.map((module) => module.mastery)),
+    placement,
+    result,
+    shownResult: result ?? placement,
+    prepared,
+    preparing,
+    busy,
+    resumeInitial,
+    subjectName: (id) => data?.subjects.find((subject) => subject.id === id)?.name ?? id,
+    topicName: (id) => (id ? (data?.topics.find((topic) => topic.id === id)?.name ?? null) : null),
+    startPlacement,
+    finishPlacement,
+    adjustStart,
+    undoPlacement: () => {
+      setBusy(true);
+      void clearPlacement(subjectId)
+        .then(async () => {
+          setResult(null);
+          await reload();
+        })
+        .catch(() => Alert.alert(t("refinement.errorGeneric")))
+        .finally(() => setBusy(false));
+    },
+    quitPlacement: () => setPrepared(null),
+    setOverride: (topicId, state) => {
+      void setMasteryOverride(topicId, state)
+        .then(reload)
+        .catch(() => Alert.alert(t("refinement.errorGeneric")));
+    },
+  };
+}
 
-  const shownResult = result ?? placement;
+/** The placement test itself, replacing the grade while it runs. */
+export function PlacementRunnerView({
+  placement,
+  subjectId,
+}: {
+  placement: MasteryPlacement;
+  subjectId: string;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const { prepared } = placement;
+  if (!prepared || prepared.partial) return null;
   return (
     <View style={styles.sections}>
       <SectionHeader
-        title={t("refinement.masteryTitle")}
-        icon="chart-line"
-        subtitle={t("refinement.masterySubtitle")}
+        title={t("refinement.placementTitle")}
+        icon="clipboard-text-outline"
+        subtitle={t("refinement.placementNoFeedback")}
       />
-      <Text style={styles.caption}>{t("refinement.masteryHow")}</Text>
+      <QuestionRunner
+        questions={prepared.questions}
+        subjectName={placement.subjectName}
+        topicName={placement.topicName}
+        feedback="atEnd"
+        attemptContext="placement"
+        initial={placement.resumeInitial ?? undefined}
+        onProgress={(progress) =>
+          saveResumeStateSoon({
+            kind: "practice",
+            mode: "placement",
+            selection: { subjectId },
+            questionIds: prepared.questions.map((q) => q.id),
+            index: progress.index,
+            drafts: progress.drafts as Record<string, unknown>,
+            attemptIds: progress.attemptIds,
+            examId: null,
+            startedAt: new Date().toISOString(),
+            timeLimitSeconds: null,
+            partial: false,
+            targetCount: prepared.questions.length,
+            dateKey: null,
+            updatedAt: new Date().toISOString(),
+          })
+        }
+        finishLabel={t("refinement.placementFinish")}
+        onFinish={(attempts) => void placement.finishPlacement(attempts)}
+        onQuit={placement.quitPlacement}
+      />
+    </View>
+  );
+}
 
+/**
+ * Placement drawer content: partial-bank notice, saved result
+ * with adjust/undo, and (re)start. Opened from the quiet
+ * row; starting with no saved result goes straight to the test.
+ */
+export function PlacementPanel({
+  placement,
+  subjectId,
+}: {
+  placement: MasteryPlacement;
+  subjectId: string;
+}) {
+  const { t } = useTranslation();
+  const styles = useLearningStyles();
+  const { modules, shownResult, result, prepared, preparing, busy } = placement;
+  return (
+    <View style={{ gap: 12 }}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {t("refinement.placementTitle")}
+      </Text>
       {prepared?.partial ? (
         <Notice
           origin="static"
@@ -265,7 +314,6 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
           text={t("refinement.placementPartial", { count: prepared.questions.length })}
         />
       ) : null}
-
       {shownResult ? (
         <Card>
           <SectionHeader title={t("refinement.placementResultTitle")} icon="compass-outline" />
@@ -301,9 +349,9 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
               <Chip
                 key={module.topic.id}
                 label={module.topic.name}
-                icon={profileModuleIcon(subjectName(subjectId), module.topic.name)}
+                icon={profileModuleIcon(placement.subjectName(subjectId), module.topic.name)}
                 selected={index === shownResult.suggestedStartIndex}
-                onPress={() => void adjustStart(index)}
+                onPress={() => void placement.adjustStart(index)}
               />
             ))}
           </View>
@@ -312,133 +360,18 @@ export function MasteryPlacementSection({ subjectId }: { subjectId: string }) {
             icon="undo"
             variant="ghost"
             busy={busy}
-            onPress={() => {
-              setBusy(true);
-              void clearPlacement(subjectId)
-                .then(async () => {
-                  setResult(null);
-                  await reload();
-                })
-                .catch(() => Alert.alert(t("refinement.errorGeneric")))
-                .finally(() => setBusy(false));
-            }}
+            onPress={placement.undoPlacement}
           />
         </Card>
       ) : null}
-
       <AppButton
         label={preparing ? t("refinement.placementPreparing") : t("refinement.placementStart")}
         icon="clipboard-text-outline"
         variant="tonal"
         busy={preparing}
-        onPress={() => void startPlacement()}
+        onPress={() => void placement.startPlacement()}
       />
       <Text style={styles.caption}>{t("refinement.placementSubtitle")}</Text>
-
-      {modules.map((module, index) => {
-        const isMastered = module.mastery.state === "mastered";
-        const isLearning = module.mastery.state === "learning";
-        const masteryLabel = [
-          module.topic.name,
-          t(STATE_KEYS[module.mastery.state]),
-          t("refinement.masteryScore", { score: module.mastery.score }),
-        ].join(". ");
-        return (
-          <Card key={module.topic.id}>
-            <View style={styles.rowActions}>
-              <SubjectBadge
-                subjectName={subjectName(subjectId)}
-                moduleName={module.topic.name}
-                size={32}
-              />
-              <Text style={styles.heading}>{module.topic.name}</Text>
-            </View>
-            {(() => {
-              const incidence = data.incidenceByTopic.get(module.topic.id);
-              return incidence && incidence.bankTotal >= 20 && incidence.share >= 0.15 ? (
-                <Text style={styles.caption}>
-                  {t("learningScience.incidenceChip", {
-                    percent: Math.round(incidence.share * 100),
-                  })}
-                </Text>
-              ) : null;
-            })()}
-            <View style={styles.rowActions}>
-              <Chip
-                label={t(STATE_KEYS[module.mastery.state])}
-                icon={STATE_ICONS[module.mastery.state]}
-                tone={STATE_TONES[module.mastery.state]}
-                selected={isMastered}
-                size="small"
-              />
-              {index === suggested && !isMastered ? (
-                <Chip
-                  label={t("refinement.masterySuggested")}
-                  icon="compass-outline"
-                  tone="primary"
-                  size="small"
-                />
-              ) : null}
-              <Chip
-                label={t("refinement.masteryScore", { score: module.mastery.score })}
-                icon="target"
-                size="small"
-              />
-              {data.consolidations.get(module.topic.id)?.consolidated ? (
-                <Chip
-                  label={t("learningScience.consolidatedChip")}
-                  icon="calendar-check"
-                  tone="success"
-                  size="small"
-                />
-              ) : null}
-            </View>
-            <ProgressBar
-              value={module.mastery.score / 100}
-              accessibilityLabel={masteryLabel}
-              color={theme.colors.success}
-            />
-            {data.nearMilestoneByTopic.get(module.topic.id) ? (
-              <NearMilestoneLine milestone={data.nearMilestoneByTopic.get(module.topic.id)!} />
-            ) : null}
-            <View style={styles.rowActions}>
-              {!isMastered ? (
-                <Chip
-                  label={t("refinement.masteryMarkMastered")}
-                  icon="check-circle-outline"
-                  onPress={() => {
-                    void setMasteryOverride(module.topic.id, "mastered")
-                      .then(reload)
-                      .catch(() => Alert.alert(t("refinement.errorGeneric")));
-                  }}
-                />
-              ) : null}
-              {!isLearning ? (
-                <Chip
-                  label={t("refinement.masteryMarkLearning")}
-                  icon="progress-clock"
-                  onPress={() => {
-                    void setMasteryOverride(module.topic.id, "learning")
-                      .then(reload)
-                      .catch(() => Alert.alert(t("refinement.errorGeneric")));
-                  }}
-                />
-              ) : null}
-              {module.mastery.overridden ? (
-                <Chip
-                  label={t("refinement.masteryClear")}
-                  icon="refresh"
-                  onPress={() => {
-                    void setMasteryOverride(module.topic.id, null)
-                      .then(reload)
-                      .catch(() => Alert.alert(t("refinement.errorGeneric")));
-                  }}
-                />
-              ) : null}
-            </View>
-          </Card>
-        );
-      })}
     </View>
   );
 }
