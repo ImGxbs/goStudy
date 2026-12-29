@@ -478,11 +478,19 @@ export async function configureIdleTimer(input: {
   mode: "free" | "pomodoro";
   subjectId: string | null;
   topicId: string | null;
+  /** Metas A+: one-off focus length (what is left of the goal).
+   * Only this idle timer's snapshot changes — the saved Pomodoro
+   * config is untouched. */
+  focusMinutes?: number;
 }): Promise<TimerState> {
   const ctx = await context();
   const current = await readTimerState(ctx);
   if (current.status !== "idle") return current;
-  const config = await loadPomodoroConfig(ctx);
+  const saved = await loadPomodoroConfig(ctx);
+  const config =
+    input.focusMinutes !== undefined
+      ? { ...saved, focusMinutes: Math.min(180, Math.max(1, Math.round(input.focusMinutes))) }
+      : saved;
   return persistTimer(ctx, idleTimer(input.mode, config, input.subjectId, input.topicId));
 }
 

@@ -285,6 +285,75 @@ export async function loadMasteryOverrides(
   }
 }
 
+export interface ExamGoalSummary {
+  examName: string;
+  targetName: string;
+  cutoffScore: number;
+  estimate: number | null;
+  gap: number | null;
+  daysRemaining: number;
+}
+
+/**
+ * Light exam-goal summary for the Metas A+ strip: same estimate
+ * computation as the full refinement load (difficulty-adjusted,
+ * same numbers as "Meta e nota de corte"), but reading only
+ * preferences, exams, attempts and questions. Null when no exam
+ * goal is defined or anything fails — the strip then stays a
+ * quiet optional line, never a broken hero.
+ */
+export async function loadExamGoalSummary(token?: ProfileToken): Promise<ExamGoalSummary | null> {
+  try {
+    const ctx = await context(token);
+    if (!ctx) return null;
+    const preferences = await new PreferencesRepository(ctx.driver).listForProfile(ctx.profileId);
+    const goal = parseStudyGoal(
+      preferences.find((entry) => entry.key === PREFERENCE_KEYS.studyGoal)?.value,
+    );
+    if (!goal) return null;
+    const [exams, attempts, questions] = await Promise.all([
+      new ExamRepository(ctx.driver).history(ctx.profileId, 50),
+      new AttemptRepository(ctx.driver).list(ctx.profileId),
+      new QuestionRepository(ctx.driver).listFiltered(ctx.profileId),
+    ]);
+    const questionById = new Map(questions.map((question) => [question.id, question]));
+    const examRatings = new Map<string, { sum: number; count: number }>();
+    for (const attempt of attempts) {
+      if (!attempt.examId || attempt.deletedAt) continue;
+      const question = questionById.get(attempt.questionId);
+      if (!question) continue;
+      const entry = examRatings.get(attempt.examId) ?? { sum: 0, count: 0 };
+      entry.sum += questionPriorRating(question);
+      entry.count += 1;
+      examRatings.set(attempt.examId, entry);
+    }
+    const estimate = estimateScore({
+      goal,
+      exams: exams.map((exam) => {
+        const rating = examRatings.get(exam.id);
+        return {
+          ...exam,
+          meanQuestionRating: rating && rating.count > 0 ? rating.sum / rating.count : null,
+        };
+      }),
+      attempts: enrichAttempts(attempts, questions),
+      nowIso: nowIso(),
+      todayKey: localDateKey(new Date(), deviceTimeZone()),
+    });
+    return {
+      examName: goal.examName || goal.targetName,
+      targetName: goal.targetName,
+      cutoffScore: goal.cutoffScore,
+      estimate: estimate.estimate,
+      gap: estimate.gap,
+      daysRemaining: estimate.daysRemaining,
+    };
+  } catch (error) {
+    logBestEffortFailure("exam_goal_summary_read_failed", error);
+    return null;
+  }
+}
+
 export async function loadRefinementData(token?: ProfileToken): Promise<RefinementData | null> {
   const ctx = await context(token);
   if (!ctx) return null;

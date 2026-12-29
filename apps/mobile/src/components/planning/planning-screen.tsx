@@ -33,7 +33,6 @@ import {
   timerRemainingMs,
   weekdayOfDateKey,
   type Goal,
-  type GoalKind,
   type RecurrenceRule,
   type Task,
   type TaskPriority,
@@ -48,7 +47,6 @@ import {
   formatClock,
   isoToLocalInputs,
   localInputToIso,
-  parseOptionalTarget,
   parsePomodoroConfig,
   parsePositiveInt,
   reminderAtFor,
@@ -112,6 +110,8 @@ import { ProgressBar } from "../progress-bar";
 import { GlassSheet } from "../glass-sheet";
 import { Screen } from "../screen";
 import { TasksDay } from "./tasks-day";
+import { GoalsSection } from "./goals-section";
+import type { GoalInputLike } from "./goals-logic";
 import { SectionHeader } from "../section-header";
 import { Segmented, type SegmentOption } from "../segmented";
 import { TextField } from "../text-field";
@@ -244,14 +244,7 @@ export function PlanningScreen() {
     masterId: string;
     occurrenceKey: string;
   } | null>(null);
-  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
-  const [goalFormFirst, setGoalFormFirst] = useState(false);
   const [sessionFormFirst, setSessionFormFirst] = useState(false);
-  const [goalKind, setGoalKind] = useState<GoalKind>("daily");
-  const [goalMinutes, setGoalMinutes] = useState("");
-  const [goalSessions, setGoalSessions] = useState("");
-  const [goalQuestions, setGoalQuestions] = useState("");
-  const [goalSubjectId, setGoalSubjectId] = useState<string | null>(null);
   const [sessionSubjectId, setSessionSubjectId] = useState<string | null>(null);
   const [sessionDate, setSessionDate] = useState("");
   const [sessionStart, setSessionStart] = useState("");
@@ -311,13 +304,10 @@ export function PlanningScreen() {
     lastProfileId.current = profileId;
     if (!switched) return;
     setEditingTaskId(null);
-    setEditingGoalId(null);
-    setGoalFormFirst(false);
     setSessionFormFirst(false);
     setEditingOccurrence(null);
     setTaskSubjectId(null);
     setTaskTopicId(null);
-    setGoalSubjectId(null);
     setSessionSubjectId(null);
     setAnchorKey(null);
     setMessage(null);
@@ -599,47 +589,46 @@ export function PlanningScreen() {
       return t("planning.saved");
     });
 
-  const editGoal = (goal: Goal) => {
-    setEditingGoalId(goal.id);
-    setGoalFormFirst(true);
-    setGoalKind(goal.kind);
-    setGoalMinutes(goal.targetMinutes?.toString() ?? "");
-    setGoalSessions(goal.targetSessions?.toString() ?? "");
-    setGoalQuestions(goal.targetQuestions?.toString() ?? "");
-    setGoalSubjectId(goal.subjectId);
-  };
-  const submitGoal = () =>
-    run(async () => {
-      const targetMinutes = parseOptionalTarget(goalMinutes, 100000);
-      const targetSessions = parseOptionalTarget(goalSessions, 100000);
-      const targetQuestions = parseOptionalTarget(goalQuestions, 100000);
-      if (
-        targetMinutes === undefined ||
-        targetSessions === undefined ||
-        targetQuestions === undefined ||
-        (targetMinutes === null && targetSessions === null && targetQuestions === null)
-      ) {
-        setError(t("planning.invalidGoal"));
+  // Metas A+: hero/tile action opens Focus with what is left of
+  // the goal (one-off duration snapshot; saved Pomodoro config
+  // untouched) or Fixação with the remaining count filtered.
+  const startGoalFocus = (goal: Goal, minutes: number | null) => {
+    if (timer.status === "idle") {
+      void run(async () => {
+        await configureIdleTimer({
+          mode: "pomodoro",
+          subjectId: goal.subjectId,
+          topicId: null,
+          ...(minutes !== null ? { focusMinutes: minutes } : {}),
+        });
         return null;
-      }
-      await saveGoal(
-        {
-          kind: goalKind,
-          targetMinutes,
-          targetSessions,
-          targetQuestions,
-          subjectId: goalSubjectId,
-        },
-        editingGoalId ?? undefined,
-      );
-      setEditingGoalId(null);
-      setGoalFormFirst(false);
-      setGoalMinutes("");
-      setGoalSessions("");
-      setGoalQuestions("");
-      setGoalSubjectId(null);
+      });
+    }
+    open("timer");
+  };
+  const startGoalPractice = (goal: Goal, count: number) => {
+    router.navigate({
+      pathname: "/practice",
+      params: {
+        section: "fixation",
+        count: String(Math.min(60, Math.max(1, count))),
+        nonce: String(Date.now()),
+        ...(goal.subjectId ? { moduleSubjectId: goal.subjectId } : {}),
+      },
+    });
+  };
+  const saveGoalFromSection = async (input: GoalInputLike, existingId?: string) => {
+    await run(async () => {
+      await saveGoal(input, existingId);
       return t("planning.saved");
     });
+  };
+  const deleteGoalFromSection = async (goal: Goal) => {
+    await run(async () => {
+      await deleteGoal(goal.id);
+      return t("planning.deleted");
+    });
+  };
 
   const submitSession = () =>
     run(async () => {
@@ -661,13 +650,6 @@ export function PlanningScreen() {
       setSessionFormFirst(false);
       return t("planning.sessionRecorded", { minutes });
     });
-
-  const goalKindLabel = (kind: GoalKind) =>
-    kind === "daily"
-      ? t("planning.kindDaily")
-      : kind === "weekly"
-        ? t("planning.kindWeekly")
-        : t("planning.kindMonthly");
 
   const ui = StyleSheet.create({
     chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
@@ -905,13 +887,15 @@ export function PlanningScreen() {
   const timerMeta = `${statusLabel} · ${formatClock(clockMs)}`;
   const tasksMeta = t("planning.pendingCount", { count: pendingTasks });
   const goalsMeta = t("planning.goalsCount", { count: data.goals.length });
+  // From the timer's own config snapshot, so a Metas A+ one-off
+  // focus length ("Estudar 12 min") shows its real total.
   const phaseTotalMinutes =
     timer.phase === "focus"
-      ? data.pomodoroConfig.focusMinutes
+      ? timer.config.focusMinutes
       : timer.phase === "break"
-        ? data.pomodoroConfig.breakMinutes
-        : data.pomodoroConfig.longBreakMinutes;
-  const cycleDots = Math.max(1, data.pomodoroConfig.cyclesBeforeLongBreak);
+        ? timer.config.breakMinutes
+        : timer.config.longBreakMinutes;
+  const cycleDots = Math.max(1, timer.config.cyclesBeforeLongBreak);
 
   // Quick drawer: title + presets first, every other field in
   // "Mais opções" (editing opens it expanded). Same fields and
@@ -1173,195 +1157,6 @@ export function PlanningScreen() {
     </GlassSheet>
   );
 
-  // Goals/sessions list+form cards (form-first reorder, like tasks).
-  const goalListCard = (
-    <Card>
-      <SectionHeader
-        icon="target"
-        title={t("planning.goalsTitle")}
-        subtitle={t("planning.goalsBody")}
-        actionLabel={t("planning.newGoal")}
-        onAction={() => {
-          setEditingGoalId(null);
-          setGoalFormFirst(true);
-        }}
-      />
-      {data.goals.length === 0
-        ? emptyBlock(
-            "target",
-            t("planning.goalsEmpty"),
-            t("planning.goalsEmptyBody"),
-            t("planning.newGoal"),
-            () => {
-              setEditingGoalId(null);
-              setGoalFormFirst(true);
-            },
-          )
-        : data.goals.map((goal) => {
-            const progress = data.goalProgress[goal.id];
-            const targets: { value: number; target: number; unit: string }[] = [];
-            if (progress) {
-              if (goal.targetMinutes !== null)
-                targets.push({
-                  value: progress.minutes,
-                  target: goal.targetMinutes,
-                  unit: t("planning.minutesUnit"),
-                });
-              if (goal.targetSessions !== null)
-                targets.push({
-                  value: progress.sessions,
-                  target: goal.targetSessions,
-                  unit: t("planning.sessionsUnit"),
-                });
-              if (goal.targetQuestions !== null)
-                targets.push({
-                  value: progress.questions,
-                  target: goal.targetQuestions,
-                  unit: t("planning.questionsUnit"),
-                });
-            }
-            const state = progress?.ended
-              ? t("planning.goalEnded")
-              : progress?.notStarted
-                ? t("planning.goalNotStarted", { date: goal.startsOn })
-                : progress?.met
-                  ? t("planning.goalMet")
-                  : t("planning.goalNotMet");
-            const goalLabel = goal.subjectId
-              ? `${goalKindLabel(goal.kind)} · ${subjectName(goal.subjectId)}`
-              : goalKindLabel(goal.kind);
-            return (
-              <View key={goal.id} style={ui.subCard}>
-                <ListRow
-                  icon={
-                    goal.subjectId
-                      ? profileSubjectIcon({ name: subjectName(goal.subjectId) })
-                      : "target"
-                  }
-                  label={goalLabel}
-                />
-                <View style={ui.chips}>
-                  <Chip
-                    icon={progress?.met ? "check" : "timer-sand"}
-                    tone={progress?.met ? "success" : progress?.ended ? "neutral" : "warning"}
-                    label={state}
-                  />
-                </View>
-                {targets.map((target) => {
-                  const line = `${t("planning.goalProgress", { value: target.value, target: target.target })} ${target.unit}`;
-                  const progressLabel = `${goalLabel}: ${line}`;
-                  return (
-                    <View key={target.unit} style={styles.actions}>
-                      <Text style={styles.body}>{line}</Text>
-                      <ProgressBar
-                        value={target.target > 0 ? target.value / target.target : 0}
-                        accessibilityLabel={progressLabel}
-                        color={theme.areas.planning.accent}
-                      />
-                    </View>
-                  );
-                })}
-                <View style={styles.rowActions}>
-                  <AppButton
-                    compact
-                    label={t("planning.edit")}
-                    icon="pencil-outline"
-                    variant="ghost"
-                    onPress={() => editGoal(goal)}
-                  />
-                  <AppButton
-                    compact
-                    label={t("planning.delete")}
-                    icon="trash-can-outline"
-                    variant="danger"
-                    onPress={() =>
-                      confirmDelete(goalLabel, () =>
-                        run(async () => {
-                          await deleteGoal(goal.id);
-                          return t("planning.deleted");
-                        }),
-                      )
-                    }
-                  />
-                </View>
-              </View>
-            );
-          })}
-    </Card>
-  );
-  const goalFormCard = (
-    <Card>
-      <SectionHeader
-        icon={editingGoalId ? "pencil-outline" : "plus-circle-outline"}
-        title={editingGoalId ? t("planning.editGoal") : t("planning.newGoal")}
-      />
-      <Picker
-        label={t("planning.goalKind")}
-        options={[
-          { value: "daily", label: t("planning.kindDaily"), icon: "calendar-today" },
-          {
-            value: "weekly",
-            label: t("planning.kindWeekly"),
-            icon: "calendar-week-outline",
-          },
-          {
-            value: "monthly",
-            label: t("planning.kindMonthly"),
-            icon: "calendar-month-outline",
-          },
-        ]}
-        selected={goalKind}
-        onSelect={(v) => setGoalKind(v as GoalKind)}
-      />
-      <Picker
-        label={t("planning.subject")}
-        options={subjectOptions}
-        selected={goalSubjectId ?? NONE}
-        onSelect={pick(setGoalSubjectId)}
-      />
-      <TextField
-        label={t("planning.targetMinutes")}
-        icon="timer-outline"
-        value={goalMinutes}
-        onChangeText={setGoalMinutes}
-        placeholder={t("planning.targetMinutes")}
-        keyboardType={NUMERIC}
-      />
-      <TextField
-        label={t("planning.targetSessions")}
-        icon="repeat"
-        value={goalSessions}
-        onChangeText={setGoalSessions}
-        placeholder={t("planning.targetSessions")}
-        keyboardType={NUMERIC}
-      />
-      <TextField
-        label={t("planning.targetQuestions")}
-        icon="help-circle-outline"
-        value={goalQuestions}
-        onChangeText={setGoalQuestions}
-        placeholder={t("planning.targetQuestions")}
-        keyboardType={NUMERIC}
-      />
-      <AppButton
-        label={t("planning.saveGoal")}
-        icon="content-save-outline"
-        variant="primary"
-        onPress={() => void submitGoal()}
-      />
-      {editingGoalId || goalFormFirst ? (
-        <AppButton
-          label={t(editingGoalId ? "planning.cancelEdit" : "ui.cancel")}
-          icon="close"
-          variant="ghost"
-          onPress={() => {
-            setEditingGoalId(null);
-            setGoalFormFirst(false);
-          }}
-        />
-      ) : null}
-    </Card>
-  );
   const bySubjectCard = (
     <Card>
       <SectionHeader
@@ -1958,22 +1753,17 @@ export function PlanningScreen() {
               </>
             ) : null}
             {section === "goals" ? (
-              <>
-                {/* Form first when adding/editing (like tasks): the
-                    form used to sit below the full goal list, so
-                    "Editar" looked like nothing happened. */}
-                {editingGoalId || goalFormFirst ? (
-                  <>
-                    {goalFormCard}
-                    {goalListCard}
-                  </>
-                ) : (
-                  <>
-                    {goalListCard}
-                    {goalFormCard}
-                  </>
-                )}
-              </>
+              <GoalsSection
+                goals={data.goals}
+                goalProgress={data.goalProgress}
+                subjects={data.subjects}
+                busy={false}
+                onSave={saveGoalFromSection}
+                onDelete={deleteGoalFromSection}
+                onStudy={startGoalFocus}
+                onPractice={startGoalPractice}
+                onOpenExamGoal={() => open("exam-goal")}
+              />
             ) : null}
             {section === "sessions" ? (
               <>

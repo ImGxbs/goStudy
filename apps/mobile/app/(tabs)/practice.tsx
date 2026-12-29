@@ -631,7 +631,13 @@ export default function PracticeScreen() {
                 }
                 autoStartFixationSubjectId={moduleParams.moduleSubjectId ?? null}
                 autoStartFixationTopicId={moduleParams.moduleTopicId ?? null}
-                autoStartFixationCount={moduleParams.count === "5" ? 5 : undefined}
+                autoStartFixationCount={
+                  // Metas A+: remaining-questions count (1–60);
+                  // older callers pass "5".
+                  moduleParams.count && /^\d+$/.test(moduleParams.count)
+                    ? Math.min(60, Math.max(1, Number(moduleParams.count)))
+                    : undefined
+                }
               />
             ) : null}
             {section === "knowledge" ? (
