@@ -80,6 +80,8 @@ import { LessonDiscoverySection } from "../../src/components/discovery/discovery
 import { NotesSection } from "../../src/components/notes/notes-section";
 import { MoreSection } from "../../src/components/study-more/more-section";
 import { ManageSection } from "../../src/components/manage-subjects/manage-section";
+import { PlaylistsSection } from "../../src/components/playlists/playlists-section";
+import { nextInQueue } from "../../src/components/playlists/playlists-logic";
 import {
   addLessonToPlaylist,
   archiveSubject,
@@ -87,6 +89,7 @@ import {
   createLesson,
   createNote,
   createPlaylist,
+  createPlaylistWithLessons,
   createSubject,
   createTag,
   createTopic,
@@ -100,6 +103,8 @@ import {
   loadStudyData,
   openLesson,
   removePlaylistItem,
+  renamePlaylist,
+  reorderPlaylistItems,
   renameSubject,
   restoreSubject,
   setSubjectCategory,
@@ -119,13 +124,6 @@ import { usePressMotion } from "../../src/motion";
 import { useTheme, useTypography } from "../../src/theme-context";
 import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/knowledge-icons";
 
-const KIND_KEYS: Record<LessonKind, string> = {
-  video: "study.kindVideo",
-  article: "study.kindArticle",
-  document: "study.kindDocument",
-  link: "study.kindLink",
-  other: "study.kindOther",
-};
 const KIND_ICONS: Record<LessonKind, IconName> = {
   video: "video-outline",
   article: "newspaper-variant-outline",
@@ -155,8 +153,10 @@ const KIND_ICONS: Record<LessonKind, IconName> = {
  * behind the adjust drawer). Notes are the B+C notebook
  * (subject grade + favorites + note drawer, 2026-12-28).
  * Cross-section selections (selected subject/playlist/lesson)
- * persist in state, so e.g. selecting a playlist then adding a
- * lesson from subjects still works. Logic/handlers unchanged.
+ * persist in state. Playlists A (2026-12-29): grade de capas +
+ * Continuar hero + fila detail + ready-made empty suggestions
+ * (components/playlists/); the open fila is selectedPlaylistId,
+ * so Gerenciar's add-to-playlist icon keeps working for it.
  */
 /** Deep-section header titles (Direction A): title = section. */
 const STUDY_SECTION_TITLES = {
@@ -261,7 +261,6 @@ export default function StudyScreen() {
   const arrival = useContentArrivalSignal(!data && !loaded);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
-  const [playlistName, setPlaylistName] = useState("");
   const [tagName, setTagName] = useState("");
   // Presentation-only state: async busy indicator.
   const [busy, setBusy] = useState(false);
@@ -289,6 +288,9 @@ export default function StudyScreen() {
   // R2.2: YouTube lessons play in-app (official embed); others and
   // owner-disabled embeds fall back to external open.
   const [playerLesson, setPlayerLesson] = useState<Lesson | null>(null);
+  // Playlists A: fila queue while playing from a playlist, so the
+  // player's next lesson follows the fila, not the subject line.
+  const [playerQueue, setPlayerQueue] = useState<string[] | null>(null);
   const [subjectAnchor, setSubjectAnchor] = useState<SubjectAnchorInfo | null>(null);
 
   // Home continue-watching deep link: exact subject + next lesson.
@@ -504,8 +506,10 @@ export default function StudyScreen() {
     }
   };
 
-  /** Tap lesson -> watch in-app when embeddable, else external. */
-  const handleOpenLesson = (lesson: Lesson) => {
+  /** Tap lesson -> watch in-app when embeddable, else external.
+   * Playlists A passes its fila so next follows the queue. */
+  const handleOpenLesson = (lesson: Lesson, queueLessonIds?: string[]) => {
+    setPlayerQueue(queueLessonIds && queueLessonIds.length > 0 ? queueLessonIds : null);
     if (youtubeVideoId(lesson)) {
       setPlayerLesson(lesson);
       return;
@@ -672,6 +676,8 @@ export default function StudyScreen() {
   }
 
   const selectedLesson = data.lessons.find((l) => l.id === selectedLessonId) ?? null;
+  const selectedPlaylist =
+    data.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? null;
   const subjectsMeta = `${data.counts.subjects} ${t("study.subjects")}`;
 
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
@@ -896,7 +902,13 @@ export default function StudyScreen() {
 
   return (
     <Screen
-      transitionKey={heroSubject ? `subject-lessons:${heroSubject.id}` : (section ?? "hub")}
+      transitionKey={
+        heroSubject
+          ? `subject-lessons:${heroSubject.id}`
+          : section === "playlists" && selectedPlaylist
+            ? `playlist:${selectedPlaylist.id}`
+            : (section ?? "hub")
+      }
       anchored={heroSubject !== null}
       anchor={heroSubject ? (subjectAnchor?.anchor ?? null) : null}
       returnPill={
@@ -923,9 +935,11 @@ export default function StudyScreen() {
       title={
         heroSubject
           ? heroSubject.name
-          : section
-            ? t(STUDY_SECTION_TITLES[section])
-            : t("study.title")
+          : section === "playlists" && selectedPlaylist
+            ? selectedPlaylist.name
+            : section
+              ? t(STUDY_SECTION_TITLES[section])
+              : t("study.title")
       }
       subtitle={
         heroSubject
@@ -943,9 +957,14 @@ export default function StudyScreen() {
       backAction={
         heroSubject
           ? { label: t("catalog.backToSubjects"), onPress: closeSubjectLessons }
-          : section
-            ? { label: t("hub.backToHub"), onPress: close }
-            : undefined
+          : section === "playlists" && selectedPlaylist
+            ? {
+                label: t("playlists.backToPlaylists"),
+                onPress: () => setSelectedPlaylistId(null),
+              }
+            : section
+              ? { label: t("hub.backToHub"), onPress: close }
+              : undefined
       }
     >
       <View style={[styles.sections, section === null && !heroSubject ? { gap: 13 } : null]}>
@@ -1358,109 +1377,56 @@ export default function StudyScreen() {
               />
             ) : null}
             {section === "playlists" ? (
-              <>
-                <SectionHeader title={t("study.playlists")} icon="playlist-play" />
-                <Card>
-                  <View style={styles.form}>
-                    <TextField
-                      label={t("study.playlistPlaceholder")}
-                      helper={t("ui.required")}
-                      icon="playlist-plus"
-                      value={playlistName}
-                      onChangeText={setPlaylistName}
-                      placeholder={t("study.playlistPlaceholder")}
-                    />
-                    <AppButton
-                      label={t("study.addPlaylist")}
-                      variant="tonal"
-                      icon="plus"
-                      busy={busy}
-                      disabled={!playlistName.trim()}
-                      onPress={() =>
-                        run(async () => {
-                          if (!playlistName.trim()) return;
-                          await createPlaylist(playlistName);
-                          setPlaylistName("");
-                        })
-                      }
-                    />
-                  </View>
-                </Card>
-                {data.playlists.length === 0 ? (
-                  <EmptyState
-                    icon="playlist-play"
-                    title={t("study.playlists")}
-                    body={t("study.noPlaylists")}
-                  />
-                ) : (
-                  data.playlists.map((playlist) => {
-                    const items = data.playlistItems.filter(
-                      (item) => item.playlistId === playlist.id,
-                    );
-                    const itemsLabel = `${items.length} ${t("study.lessons")}`;
-                    return (
-                      <Card key={playlist.id}>
-                        <View style={styles.headerRow}>
-                          <View style={styles.badge}>
-                            <Icon
-                              name="playlist-play"
-                              size={24}
-                              color={theme.colors.onPrimaryContainer}
-                            />
-                          </View>
-                          <View style={styles.headerTexts}>
-                            <Text style={styles.label}>{playlist.name}</Text>
-                          </View>
-                          <Chip label={itemsLabel} icon="play-box-multiple" />
-                        </View>
-                        {items.map((item) => {
-                          const itemLesson = data.lessons.find((l) => l.id === item.lessonId);
-                          return (
-                            <View key={item.id}>
-                              <ListRow
-                                label={itemLesson?.title ?? item.lessonId}
-                                subtitle={itemLesson ? t(KIND_KEYS[itemLesson.kind]) : undefined}
-                                icon={
-                                  itemLesson ? KIND_ICONS[itemLesson.kind] : "play-box-multiple"
-                                }
-                              />
-                              <View style={styles.rowActions}>
-                                <AppButton
-                                  label={t("study.removeFromPlaylist")}
-                                  variant="ghost"
-                                  icon="playlist-remove"
-                                  busy={busy}
-                                  onPress={() => run(() => removePlaylistItem(item.id))}
-                                />
-                              </View>
-                            </View>
-                          );
-                        })}
-                        <View style={styles.rowActions}>
-                          <AppButton
-                            label={t("study.selectPlaylist")}
-                            variant="tonal"
-                            icon="check"
-                            selected={selectedPlaylistId === playlist.id}
-                            onPress={() => setSelectedPlaylistId(playlist.id)}
-                          />
-                          <AppButton
-                            label={t("study.delete")}
-                            variant="danger"
-                            icon="trash-can-outline"
-                            busy={busy}
-                            onPress={() =>
-                              confirm(t("ui.delete"), playlist.name, t("ui.delete"), () =>
-                                deletePlaylist(playlist.id),
-                              )
-                            }
-                          />
-                        </View>
-                      </Card>
-                    );
-                  })
-                )}
-              </>
+              <PlaylistsSection
+                playlists={data.playlists}
+                playlistItems={data.playlistItems}
+                lessons={data.lessons}
+                subjects={data.subjects}
+                topics={data.topics}
+                currentSubject={
+                  continueEntry
+                    ? { id: continueEntry.subject.id, name: continueEntry.subject.name }
+                    : null
+                }
+                detailId={selectedPlaylistId}
+                onDetailChange={setSelectedPlaylistId}
+                busy={busy}
+                onCreate={async (name) => {
+                  let id = "";
+                  await run(async () => {
+                    id = await createPlaylist(name);
+                  });
+                  return id;
+                }}
+                onCreateFromSuggestion={async (name, lessonIds) => {
+                  let id = "";
+                  await run(async () => {
+                    id = await createPlaylistWithLessons(name, lessonIds);
+                  });
+                  return id;
+                }}
+                onRename={(playlist, name) => run(() => renamePlaylist(playlist, name))}
+                onDelete={(playlist) => run(() => deletePlaylist(playlist.id))}
+                onAddLesson={(playlistId, lesson) =>
+                  run(() =>
+                    addLessonToPlaylist(
+                      playlistId,
+                      lesson.id,
+                      Math.max(
+                        -1,
+                        ...data.playlistItems
+                          .filter((item) => item.playlistId === playlistId)
+                          .map((item) => item.sortOrder),
+                      ) + 1,
+                    ),
+                  )
+                }
+                onRemoveItem={(item) => run(() => removePlaylistItem(item.id))}
+                onReorder={(items) => run(() => reorderPlaylistItems(items))}
+                onOpenLesson={(lesson, queueLessonIds) => handleOpenLesson(lesson, queueLessonIds)}
+                onDiscover={() => open("discover")}
+                onViewSubjects={() => open("subjects")}
+              />
             ) : null}
             {section === "notes" ? (
               <NotesSection
@@ -1565,6 +1531,10 @@ export default function StudyScreen() {
           }}
           onChanged={() => void refresh().catch(() => undefined)}
           nextLesson={(() => {
+            if (playerQueue) {
+              const nextId = nextInQueue(playerQueue, playerLesson.id);
+              return data.lessons.find((entry) => entry.id === nextId) ?? null;
+            }
             const subject = data.subjects.find((entry) => entry.id === playerLesson.subjectId);
             if (!subject) return null;
             const line = subjectProgress(
@@ -1575,7 +1545,7 @@ export default function StudyScreen() {
             ).modules.flatMap((entry) => entry.lessons);
             return nextLessonAfter(line, playerLesson.id);
           })()}
-          onNextLesson={(next) => handleOpenLesson(next)}
+          onNextLesson={(next) => handleOpenLesson(next, playerQueue ?? undefined)}
           onPractice={() => {
             setPlayerLesson(null);
             router.navigate({

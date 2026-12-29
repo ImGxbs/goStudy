@@ -500,21 +500,84 @@ export async function openLesson(lesson: Lesson): Promise<void> {
 
 /* Playlists --------------------------------------------------------- */
 
-export async function createPlaylist(name: string): Promise<void> {
+/** Create a playlist; returns its id (Playlists A opens its fila). */
+export async function createPlaylist(name: string): Promise<string> {
   const { driver, profileId, base } = await context();
+  const id = newId();
   await new PlaylistRepository(driver).upsert({
-    id: newId(),
+    id,
     profileId,
     name: name.trim(),
     description: null,
     isFavorite: false,
     ...base,
   });
+  return id;
+}
+
+/**
+ * Create a playlist already filled (Playlists A empty suggestions:
+ * 1 tap, fila nasce cheia) in ONE transaction, items in the given
+ * order. Duplicate lesson ids collapse to their first position.
+ */
+export async function createPlaylistWithLessons(
+  name: string,
+  lessonIds: readonly string[],
+): Promise<string> {
+  const { driver, profileId, base } = await context();
+  const id = newId();
+  const uniqueLessonIds = [...new Set(lessonIds)];
+  await driver.transaction(async (tx) => {
+    await new PlaylistRepository(tx).upsert({
+      id,
+      profileId,
+      name: name.trim(),
+      description: null,
+      isFavorite: false,
+      ...base,
+    });
+    const itemRepository = new PlaylistItemRepository(tx);
+    for (const [sortOrder, lessonId] of uniqueLessonIds.entries()) {
+      await itemRepository.upsert({
+        id: newId(),
+        profileId,
+        playlistId: id,
+        lessonId,
+        sortOrder,
+        ...base,
+      });
+    }
+  });
+  return id;
+}
+
+export async function renamePlaylist(playlist: Playlist, name: string): Promise<void> {
+  const { driver, now } = await context();
+  await new PlaylistRepository(driver).upsert({
+    ...playlist,
+    name: name.trim(),
+    updatedAt: now,
+  });
 }
 
 export async function deletePlaylist(id: string): Promise<void> {
   const { driver, now } = await context();
   await new PlaylistRepository(driver).softDelete(id, now);
+}
+
+/**
+ * Persist a fila reorder (Playlists A subir/descer): sort_order
+ * becomes the array position for every item, in one transaction.
+ */
+export async function reorderPlaylistItems(items: readonly PlaylistItem[]): Promise<void> {
+  const { driver, now } = await context();
+  await driver.transaction(async (tx) => {
+    const repository = new PlaylistItemRepository(tx);
+    for (const [sortOrder, item] of items.entries()) {
+      if (item.sortOrder === sortOrder) continue;
+      await repository.upsert({ ...item, sortOrder, updatedAt: now });
+    }
+  });
 }
 
 export async function addLessonToPlaylist(
