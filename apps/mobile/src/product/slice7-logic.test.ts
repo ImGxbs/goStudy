@@ -328,8 +328,10 @@ describe("Ouvir revisão queue", () => {
     const flashcard = queue[2];
     expect(flashcard?.promptText).not.toContain("Paris");
     expect(flashcard?.revealText).toBe("Paris");
-    // Error correction is post-attempt by construction.
-    expect(queue[1]?.promptText).toContain("B) 4");
+    // Ouvir A: error speaks the question first; the correction
+    // waits behind the explicit reveal (recall before answer).
+    expect(queue[1]?.promptText).not.toContain("B) 4");
+    expect(queue[1]?.revealText).toContain("B) 4");
   });
 
   it("never queues unattempted questions as errors", () => {
@@ -351,6 +353,47 @@ describe("Ouvir revisão queue", () => {
       },
     });
     expect(queue).toEqual([]);
+  });
+
+  it("drops an error answered right later and orders by recency (Ouvir A)", () => {
+    const labels = {
+      trueLabel: "Verdadeiro",
+      falseLabel: "Falso",
+      summaryTitle: (title: string) => title,
+      errorTitle: () => "Erro",
+      errorIntro: "",
+      correctAnswerIntro: "Resposta certa:",
+      cardTitle: () => "Card",
+    };
+    const queue = composeListenQueue({
+      notes: [],
+      questions: [question(), question({ id: "q2" }), question({ id: "q3" })],
+      attempts: [
+        // q1: wrong, then right later — leaves the queue.
+        attempt({ id: "a1", answeredAt: "2026-12-20T12:00:00.000Z" }),
+        attempt({
+          id: "a2",
+          isCorrect: true,
+          answeredAt: "2026-12-21T12:00:00.000Z",
+        }),
+        // q2 older error, q3 newer error — q3 first.
+        attempt({
+          id: "a3",
+          questionId: "q2",
+          answeredAt: "2026-12-19T12:00:00.000Z",
+        }),
+        attempt({
+          id: "a4",
+          questionId: "q3",
+          answeredAt: "2026-12-22T12:00:00.000Z",
+        }),
+      ],
+      flashcards: [],
+      subjects: [],
+      nowIso: "2026-12-22T12:00:00.000Z",
+      labels,
+    });
+    expect(queue.map((entry) => entry.id)).toEqual(["error:q3", "error:q2"]);
   });
 });
 

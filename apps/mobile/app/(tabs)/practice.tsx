@@ -38,9 +38,9 @@ import {
   PacksSection,
   RegionSection,
 } from "../../src/components/bigbets/slice9-cards";
+import { ListenSection } from "../../src/components/listen/listen-section";
 import {
   AnkiSection,
-  ListenSection,
   MindMapSection,
   SchoolSection,
 } from "../../src/components/product/slice7-cards";

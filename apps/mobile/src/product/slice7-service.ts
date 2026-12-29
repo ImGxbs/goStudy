@@ -221,3 +221,25 @@ export async function loadWidgetSnapshot(): Promise<WidgetSnapshot | null> {
     return null;
   }
 }
+
+/* Ouvir revisão A: continue-where-you-left-off pointer ------------------- */
+// Device-local schema_meta per profile (never exported). The
+// pointer JSON shape lives in components/listen/listen-logic;
+// this service only moves the raw string through the profile
+// guard, like the widget snapshot above.
+
+export async function loadListenProgressRaw(): Promise<string | null> {
+  const ctx = await context();
+  if (!ctx) return null;
+  return new MetaRepository(ctx.driver).get(`${META_KEYS.listenProgressPrefix}${ctx.profileId}`);
+}
+
+export async function saveListenProgressRaw(raw: string): Promise<void> {
+  const token = captureProfileToken();
+  const ctx = await context(token);
+  if (!ctx) return;
+  await new MetaRepository(ctx.driver).set(
+    `${META_KEYS.listenProgressPrefix}${ctx.profileId}`,
+    raw,
+  );
+}

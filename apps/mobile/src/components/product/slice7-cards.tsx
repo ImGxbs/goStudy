@@ -1,5 +1,5 @@
 /**
- * Slice 7 product surfaces: "Ouvir revisão" TTS queue, school-hours
+ * Slice 7 product surfaces: school-hours
  * mode + day pack + printable sheet, Anki txt/csv + cloze creation,
  * mind maps from summaries, widget preparation card, accessibility
  * presets and the capacity-aware hours/day plan card.
@@ -12,9 +12,8 @@
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import * as Speech from "expo-speech";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -23,7 +22,6 @@ import { localDateKey, nowIso } from "@study-platform/core";
 import {
   capacityPlan,
   composeDayPack,
-  composeListenQueue,
   exportAnkiText,
   EXTRA_TIME_OPTIONS,
   HOURS_PER_DAY_OPTIONS,
@@ -35,7 +33,6 @@ import {
   SCHOOL_WINDOWS,
   schoolWindowKey,
   type DayPack,
-  type ListenItem,
   type Slice7Settings,
   type WidgetSnapshot,
 } from "../../product/slice7-logic";
@@ -50,12 +47,9 @@ import {
 } from "../../product/slice7-service";
 import { AnkiError } from "../../anki/anki-logic";
 import { importApkgFromUri, shareApkgExport } from "../../anki/anki-service";
-import { chunkSpokenText, spokenText } from "../../refinement/refinement2c-logic";
-import { loadReadAloudRate } from "../../refinement/refinement2c-service";
 import { createFlashcard } from "../../services/learning-service";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
 import { deviceTimeZone } from "../../services/planning-logic";
-import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
@@ -92,271 +86,6 @@ async function shareTextFile(name: string, content: string, mimeType: string): P
   if (!(await Sharing.isAvailableAsync())) return false;
   await Sharing.shareAsync(file.uri, { mimeType });
   return true;
-}
-
-/* ------------------------------------------------------------------ */
-/* Ouvir revisão — offline TTS queue                                   */
-/* ------------------------------------------------------------------ */
-
-type ListenPhase = "idle" | "playing" | "paused" | "waitingReveal" | "done" | "unavailable";
-
-export function ListenSection() {
-  const { t } = useTranslation();
-  const styles = useLearningStyles();
-  const locale = useUiStore((state) => state.locale);
-  const { data, loaded } = useSlice7Data();
-  const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<ListenPhase>("idle");
-  const [revealed, setRevealed] = useState(false);
-  const chunksRef = useRef<string[]>([]);
-  const chunkIndexRef = useRef(0);
-  const generationRef = useRef(0);
-  const rateRef = useRef(1);
-
-  const queue = useMemo<ListenItem[]>(
-    () =>
-      data
-        ? composeListenQueue({
-            notes: data.notes,
-            questions: data.questions,
-            attempts: data.attempts,
-            flashcards: data.flashcards,
-            subjects: data.subjects,
-            nowIso: nowIso(),
-            labels: {
-              trueLabel: t("practice.trueLabel"),
-              falseLabel: t("practice.falseLabel"),
-              summaryTitle: (title) => t("slice7.listenSummaryTitle", { title }),
-              errorTitle: (subject) => t("slice7.listenErrorTitle", { subject }),
-              errorIntro: t("slice7.listenErrorIntro"),
-              correctAnswerIntro: t("slice7.listenCorrect"),
-              cardTitle: (subject) => t("slice7.listenCardTitle", { subject }),
-            },
-          })
-        : [],
-    [data, t],
-  );
-  const item = queue[index] ?? null;
-
-  useEffect(() => {
-    loadReadAloudRate()
-      .then((rate) => {
-        rateRef.current = rate;
-      })
-      .catch(() => undefined);
-    return () => {
-      generationRef.current += 1;
-      void Speech.stop().catch(() => undefined);
-    };
-  }, []);
-
-  const speakChunks = useCallback(
-    (chunks: string[], fromChunk: number, generation: number, onFinished: () => void) => {
-      const chunk = chunks[fromChunk];
-      if (chunk === undefined) {
-        if (generationRef.current === generation) onFinished();
-        return;
-      }
-      chunkIndexRef.current = fromChunk;
-      Speech.speak(chunk, {
-        language: locale,
-        rate: rateRef.current,
-        onDone: () => {
-          if (generationRef.current === generation) {
-            speakChunks(chunks, fromChunk + 1, generation, onFinished);
-          }
-        },
-        onStopped: () => undefined,
-        onError: () => {
-          if (generationRef.current === generation) setPhase("unavailable");
-        },
-      });
-    },
-    [locale],
-  );
-
-  const playItem = useCallback(
-    (at: number, reveal: boolean) => {
-      const next = queue[at];
-      if (!next) {
-        setPhase("done");
-        return;
-      }
-      setIndex(at);
-      setRevealed(reveal);
-      const text = reveal && next.revealText ? next.revealText : next.promptText;
-      const chunks = chunkSpokenText(spokenText(text, locale));
-      if (chunks.length === 0) {
-        setPhase("unavailable");
-        return;
-      }
-      generationRef.current += 1;
-      const generation = generationRef.current;
-      void Speech.stop().catch(() => undefined);
-      chunksRef.current = chunks;
-      setPhase("playing");
-      speakChunks(chunks, 0, generation, () => {
-        if (next.revealText && !reveal) {
-          // Flashcard back stays hidden until the explicit reveal.
-          setPhase("waitingReveal");
-        } else if (at + 1 < queue.length) {
-          playItem(at + 1, false);
-        } else {
-          setPhase("done");
-        }
-      });
-    },
-    [locale, queue, speakChunks],
-  );
-
-  const pause = () => {
-    if (Platform.OS === "android") {
-      generationRef.current += 1;
-      void Speech.stop().catch(() => undefined);
-    } else {
-      void Speech.pause().catch(() => undefined);
-    }
-    setPhase("paused");
-  };
-
-  const resume = () => {
-    if (!item) return;
-    setPhase("playing");
-    if (Platform.OS === "android") {
-      generationRef.current += 1;
-      const generation = generationRef.current;
-      const at = index;
-      const wasReveal = revealed;
-      speakChunks(chunksRef.current, chunkIndexRef.current, generation, () => {
-        if (item.revealText && !wasReveal) setPhase("waitingReveal");
-        else if (at + 1 < queue.length) playItem(at + 1, false);
-        else setPhase("done");
-      });
-    } else {
-      void Speech.resume().catch(() => undefined);
-    }
-  };
-
-  const stop = () => {
-    generationRef.current += 1;
-    void Speech.stop().catch(() => undefined);
-    setPhase("idle");
-    setIndex(0);
-    setRevealed(false);
-  };
-
-  if (!loaded) return null;
-  if (!data || queue.length === 0) {
-    return (
-      <View style={styles.sections}>
-        <SectionHeader
-          title={t("slice7.listenTitle")}
-          icon="volume-high"
-          subtitle={t("slice7.listenSubtitle")}
-        />
-        <EmptyState
-          icon="volume-off"
-          title={t("slice7.listenTitle")}
-          body={t("slice7.listenEmpty")}
-        />
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.sections}>
-      <SectionHeader
-        title={t("slice7.listenTitle")}
-        icon="volume-high"
-        subtitle={t("slice7.listenSubtitle")}
-      />
-      <Notice tone="primary" icon="wifi-off" text={t("slice7.listenOffline")} />
-      <Card>
-        <View style={styles.actions}>
-          <Text style={styles.caption} accessibilityLiveRegion="polite">
-            {t("slice7.listenProgress", {
-              current: Math.min(index + 1, queue.length),
-              total: queue.length,
-            })}
-          </Text>
-          {item ? (
-            <>
-              <Text style={styles.heading} accessibilityRole="header">
-                {item.title}
-              </Text>
-              <Text style={styles.body}>{item.promptText}</Text>
-              {revealed && item.revealText ? (
-                <Text style={styles.label} accessibilityLiveRegion="polite">
-                  {item.revealText}
-                </Text>
-              ) : null}
-            </>
-          ) : null}
-          <View style={styles.rowActions}>
-            {phase === "idle" || phase === "done" || phase === "unavailable" ? (
-              <AppButton
-                label={t("slice7.listenPlay")}
-                icon="play"
-                variant="primary"
-                onPress={() => playItem(0, false)}
-              />
-            ) : null}
-            {phase === "playing" ? (
-              <AppButton
-                label={t("slice7.listenPause")}
-                icon="pause"
-                variant="primary"
-                onPress={pause}
-              />
-            ) : null}
-            {phase === "paused" ? (
-              <AppButton
-                label={t("slice7.listenResume")}
-                icon="play"
-                variant="primary"
-                onPress={resume}
-              />
-            ) : null}
-            {phase === "waitingReveal" ? (
-              <AppButton
-                label={t("slice7.listenReveal")}
-                icon="eye-outline"
-                variant="primary"
-                onPress={() => playItem(index, true)}
-              />
-            ) : null}
-            <AppButton
-              label={t("slice7.listenPrevious")}
-              icon="skip-previous"
-              variant="tonal"
-              disabled={index === 0}
-              onPress={() => playItem(Math.max(0, index - 1), false)}
-            />
-            <AppButton
-              label={t("slice7.listenNext")}
-              icon="skip-next"
-              variant="tonal"
-              disabled={index >= queue.length - 1}
-              onPress={() => playItem(Math.min(queue.length - 1, index + 1), false)}
-            />
-            {phase !== "idle" ? (
-              <AppButton
-                label={t("slice7.listenStop")}
-                icon="stop"
-                variant="ghost"
-                onPress={stop}
-              />
-            ) : null}
-          </View>
-          {phase === "unavailable" ? (
-            <Text style={styles.caption} accessibilityLiveRegion="polite">
-              {t("slice7.listenUnavailable")}
-            </Text>
-          ) : null}
-        </View>
-      </Card>
-    </View>
-  );
 }
 
 /* ------------------------------------------------------------------ */

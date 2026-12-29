@@ -591,18 +591,21 @@ export interface ListenItem {
   promptText: string;
   /**
    * Spoken only after the student's explicit reveal tap (flashcard
-   * back / cloze answer). Null when the item is fully speakable
-   * (summary, or an error the student already attempted).
+   * back / cloze answer, or an error's correction — Ouvir A
+   * 2026-12-29: the error speaks the question first, pauses for
+   * recall, and the correction waits for the reveal). Null only
+   * when the item is fully speakable (summary).
    */
   revealText: string | null;
 }
 
 /**
  * Compose the offline listening queue from on-device content only:
- * saved summaries (notes), already-attempted errors (explanation /
- * correct answer is post-attempt by construction) and due
- * flashcards (front spoken, back behind reveal). Interleaved so a
- * walk/commute mixes kinds instead of 30 cards in a row.
+ * saved summaries (notes), errors whose LATEST graded attempt was
+ * wrong (answering right later removes the question from the
+ * queue; most recent error first), and due flashcards (front
+ * spoken, back behind reveal). Interleaved so a walk/commute
+ * mixes kinds instead of 30 cards in a row.
  */
 export function composeListenQueue(input: {
   notes: readonly Note[];
@@ -633,13 +636,30 @@ export function composeListenQueue(input: {
       promptText: `${input.labels.summaryTitle(richTextPlain(note.title) || note.title)}. ${richTextPlain(note.body)}`,
       revealText: null,
     }));
-  const wrongIds = new Set(
-    input.attempts
-      .filter((attempt) => !attempt.deletedAt && attempt.isCorrect === false)
-      .map((attempt) => attempt.questionId),
-  );
+  // Latest graded attempt per question decides (Ouvir A): a
+  // question answered right after the error leaves the queue, and
+  // errors order by recency of that last wrong attempt.
+  const latestByQuestion = new Map<string, Attempt>();
+  for (const attempt of input.attempts) {
+    if (attempt.deletedAt || attempt.isCorrect === null) continue;
+    const current = latestByQuestion.get(attempt.questionId);
+    const at = attempt.answeredAt ?? attempt.createdAt;
+    if (!current || at >= (current.answeredAt ?? current.createdAt)) {
+      latestByQuestion.set(attempt.questionId, attempt);
+    }
+  }
   const errors: ListenItem[] = input.questions
-    .filter((question) => wrongIds.has(question.id) && !question.qualityFlaggedAt)
+    .filter((question) => {
+      const latest = latestByQuestion.get(question.id);
+      return latest?.isCorrect === false && !question.qualityFlaggedAt;
+    })
+    .sort((a, b) => {
+      const atA = latestByQuestion.get(a.id);
+      const atB = latestByQuestion.get(b.id);
+      return (atB?.answeredAt ?? atB?.createdAt ?? "").localeCompare(
+        atA?.answeredAt ?? atA?.createdAt ?? "",
+      );
+    })
     .slice(0, 12)
     .map((question) => {
       const commentary = commentaryText(question);
@@ -648,17 +668,18 @@ export function composeListenQueue(input: {
         id: `error:${question.id}`,
         kind: "error" as const,
         title: input.labels.errorTitle(subjectName.get(question.subjectId) ?? ""),
-        // Post-attempt only: this question was already answered
-        // wrong, so speaking the correction is the review itself.
-        promptText: [
-          input.labels.errorIntro,
-          richTextPlain(question.prompt),
+        // Two parts (Ouvir A): question first, pause to think,
+        // correction only on the explicit reveal — post-attempt by
+        // construction, but recall comes before the answer.
+        promptText: [input.labels.errorIntro, richTextPlain(question.prompt)]
+          .filter(Boolean)
+          .join(" "),
+        revealText: [
           `${input.labels.correctAnswerIntro} ${answer}.`,
           commentary ? richTextPlain(commentary) : "",
         ]
           .filter(Boolean)
           .join(" "),
-        revealText: null,
       };
     });
   const cards: ListenItem[] = input.flashcards

@@ -617,6 +617,12 @@ export const META_KEYS = {
   // exported. Key suffixed per profile:
   // `${META_KEYS.calendarAlertPrefsPrefix}${profileId}`.
   calendarAlertPrefsPrefix: "calendar_alert_prefs_",
+  // Ouvir revisão A (2026-12-29): continue-where-you-left-off
+  // pointer + heard ids for the listening queue, per profile.
+  // Device-local presentation state; schema_meta is never
+  // exported. Key suffixed per profile:
+  // `${META_KEYS.listenProgressPrefix}${profileId}`.
+  listenProgressPrefix: "listen_progress_",
 } as const;
 
 /**
