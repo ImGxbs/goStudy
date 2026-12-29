@@ -7,13 +7,10 @@ import { useTranslation } from "react-i18next";
 import type { Lesson } from "@study-platform/core";
 
 import { AppButton } from "../../src/components/app-button";
-import { Card } from "../../src/components/card";
-import { Chip } from "../../src/components/chip";
 import { EmptyState } from "../../src/components/empty-state";
-import { FeatureCard } from "../../src/components/feature-card";
 import { HeroCard } from "../../src/components/hero-card";
 import { SubjectTilesSection } from "../../src/components/home-layout-sections";
-import { CardRow, useSectionParam } from "../../src/components/hub";
+import { useSectionParam } from "../../src/components/hub";
 import { HubSkeleton } from "../../src/components/skeleton";
 import {
   ContentArrival,
@@ -22,7 +19,6 @@ import {
 } from "../../src/components/content-arrival";
 import { Icon, type IconName } from "../../src/components/icon";
 import { Notice } from "../../src/components/learning/shared";
-import { ListRow, NavGroup } from "../../src/components/list-row";
 import { Screen } from "../../src/components/screen";
 import { SectionHeader } from "../../src/components/section-header";
 import {
@@ -60,12 +56,7 @@ import {
   SubjectLessons,
   type SubjectAnchorInfo,
 } from "../../src/components/catalog/subject-lessons";
-import {
-  nextLessonAfter,
-  sortSubjectsForStudy,
-  subjectBucket,
-  type SubjectBucket,
-} from "../../src/ux/ux-logic";
+import { nextLessonAfter, sortSubjectsForStudy } from "../../src/ux/ux-logic";
 import { BACK_PRIORITY } from "../../src/navigation/back-registry";
 import { useBackHandler } from "../../src/navigation/use-back-handler";
 import {
@@ -79,6 +70,7 @@ import { LessonDiscoverySection } from "../../src/components/discovery/discovery
 import { NotesSection } from "../../src/components/notes/notes-section";
 import { MoreSection } from "../../src/components/study-more/more-section";
 import { ManageSection } from "../../src/components/manage-subjects/manage-section";
+import { SubjectsAllSection } from "../../src/components/subjects-all/subjects-all-section";
 import { PlaylistsSection } from "../../src/components/playlists/playlists-section";
 import { TagsSection } from "../../src/components/tags/tags-section";
 import { nextInQueue } from "../../src/components/playlists/playlists-logic";
@@ -138,8 +130,11 @@ import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/k
  * duration, progress, Assistir agora + Ver módulo), Outras matérias
  * 2x2 without repeating the hero subject, contextual review only
  * with a real flashcard count, and large Anotações / Descobrir /
- * Teia / Mais shortcuts. "Ver todas" still opens the existing
- * subjects section unchanged.
+ * Teia / Mais shortcuts. "Ver todas" opens Ver todas A
+ * "Continuar + grade" (Gabriel chose A, 2026-12-29;
+ * components/subjects-all/): continue hero, tonal grade with ★
+ * favorite markers, outside-goal group, collapsed completed and
+ * the fixed Catálogo/Gerenciar bar — no goal chips here.
  * Sections render via the `section` route param (deep-linkable);
  * Matérias is the hero subject-card list (tap = lessons instantly),
  * while Gerenciar matérias is the A+ grade (favorites vivid,
@@ -512,16 +507,6 @@ export default function StudyScreen() {
   };
 
   const area = theme.areas.study;
-  // Home Up palette rotation for subject cards (icon + text carry the
-  // meaning; color is never the only signal).
-  const subjectAreas = [
-    theme.areas.study,
-    theme.areas.home,
-    theme.areas.ai,
-    theme.areas.planning,
-    theme.areas.practice,
-    theme.areas.settings,
-  ];
 
   const styles = StyleSheet.create({
     sections: { gap: 22 },
@@ -608,16 +593,6 @@ export default function StudyScreen() {
     () => sortSubjectsForStudy(subjectEntries),
     [subjectEntries],
   );
-  const subjectGroups: { bucket: SubjectBucket; entries: typeof subjectEntries }[] = useMemo(
-    () =>
-      (["inProgress", "notStarted", "completed"] as SubjectBucket[])
-        .map((bucket) => ({
-          bucket,
-          entries: sortedSubjectEntries.filter((entry) => subjectBucket(entry) === bucket),
-        }))
-        .filter((group) => group.entries.length > 0),
-    [sortedSubjectEntries],
-  );
 
   if (loaded && !data) {
     return (
@@ -657,52 +632,6 @@ export default function StudyScreen() {
   const subjectsMeta = `${data.counts.subjects} ${t("study.subjects")}`;
 
   const heroSubject = heroSubjects.find((entry) => entry.id === heroSubjectId) ?? null;
-  // Gradient budget: only the first not-completed subject (the
-  // "do now" one, in-progress first) is vivid; the rest are compact
-  // neutral cards, or Matérias is a wall of ~10 gradients/176dp.
-  const vividSubjectId =
-    sortedSubjectEntries.find((entry) => subjectBucket(entry) !== "completed")?.id ?? null;
-  const heroSubjectCard = (entry: (typeof subjectEntries)[number]) => {
-    const { subject, progress } = entry;
-    const subtitle = progress.nextLesson
-      ? [
-          progress.currentModule
-            ? t("autoTrack.currentModule", { module: progress.currentModule.name })
-            : null,
-          t("autoTrack.nextLesson", { title: progress.nextLesson.title }),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : progress.allWatched
-        ? t("autoTrack.allWatched")
-        : t("autoTrack.noLessonsYet");
-    return (
-      <FeatureCard
-        key={subject.id}
-        variant={entry.id === vividSubjectId ? "vivid" : "compact"}
-        area={subjectAreas[entry.order % subjectAreas.length] ?? area}
-        icon={
-          progress.currentModule
-            ? profileModuleIcon(subject.name, progress.currentModule.name, chosenTrack)
-            : profileSubjectIcon(subject, chosenTrack)
-        }
-        title={subject.name}
-        subtitle={subtitle}
-        meta={t("ux.lessonsProgress", {
-          watched: progress.lessonsWatched,
-          total: progress.lessonsTotal,
-        })}
-        progress={{
-          value: progress.fraction,
-          label: t("ux.lessonsProgress", {
-            watched: progress.lessonsWatched,
-            total: progress.lessonsTotal,
-          }),
-        }}
-        onPress={() => openSubjectLessons(subject.id)}
-      />
-    );
-  };
 
   // Declutter hub: featured hero state (pure selection, tested in
   // study-hub-logic) + goal picker/change affordances shared by the
@@ -749,25 +678,6 @@ export default function StudyScreen() {
       onChooseGoal={(trackId) => void doChooseGoal(trackId)}
     />
   );
-  // Discreet goal change (Matérias / Mais), never on the hub itself.
-  const goalChangeBlock = chosenTrack ? (
-    <>
-      <View style={styles.rowActions}>
-        <Chip
-          label={t("autoTrack.currentGoal", { track: chosenTrack.name[locale] })}
-          icon="compass-outline"
-          tone="primary"
-          selected
-        />
-        <Chip
-          label={t("autoTrack.changeGoal")}
-          icon="refresh"
-          onPress={() => setShowGoalPicker(!showGoalPicker)}
-        />
-      </View>
-      {showGoalPicker ? goalPicker : null}
-    </>
-  ) : null;
   const heroDuration = (lesson: Lesson): string | null => {
     const parts = durationParts(lesson.durationSeconds);
     if (!parts) return null;
@@ -924,17 +834,24 @@ export default function StudyScreen() {
           ? undefined
           : section === null
             ? t("declutter.studySubtitle")
-            : section === "more"
-              ? subjectsMeta
-              : section === "manage"
-                ? t("declutter.manageSubtitle", { count: data.counts.subjects })
-                : section === "search"
-                  ? t("refinement2d.searchSubtitle")
-                  : section === "tags"
-                    ? t("tagsUi.subtitle", { count: data.tags.length })
-                    : section === "knowledge"
-                      ? t("knowledgeWeb.subtitle")
-                      : undefined
+            : section === "subjects"
+              ? chosenTrack
+                ? t("subjectsAllUi.subtitleGoal", {
+                    count: heroSubjects.length,
+                    track: chosenTrack.name[locale],
+                  })
+                : t("subjectsAllUi.subtitle", { count: heroSubjects.length })
+              : section === "more"
+                ? subjectsMeta
+                : section === "manage"
+                  ? t("declutter.manageSubtitle", { count: data.counts.subjects })
+                  : section === "search"
+                    ? t("refinement2d.searchSubtitle")
+                    : section === "tags"
+                      ? t("tagsUi.subtitle", { count: data.tags.length })
+                      : section === "knowledge"
+                        ? t("knowledgeWeb.subtitle")
+                        : undefined
       }
       backAction={
         heroSubject
@@ -1125,65 +1042,20 @@ export default function StudyScreen() {
               />
             ) : null}
             {section === "subjects" ? (
-              <>
-                {!chosenTrack ? goalPicker : null}
-                {goalChangeBlock}
-                {autoStatus && !autoStatus.progress.complete ? (
-                  <AssemblyStatus progress={autoStatus.progress} assembling={assembling} />
-                ) : null}
-                <Text style={styles.body}>{t("autoTrack.tapSubjectHint")}</Text>
-                {heroSubjects.length === 0 ? (
-                  <Card>
-                    <Text style={styles.body}>{t("autoTrack.noLessonsYet")}</Text>
-                  </Card>
-                ) : (
-                  subjectGroups.map((group) => (
-                    <View key={group.bucket} style={styles.sections}>
-                      {subjectGroups.length > 1 ? (
-                        <SectionHeader
-                          title={t(
-                            group.bucket === "inProgress"
-                              ? "ux.subjectsContinuing"
-                              : group.bucket === "completed"
-                                ? "ux.subjectsCompleted"
-                                : "ux.subjectsNext",
-                          )}
-                          icon={
-                            group.bucket === "inProgress"
-                              ? "play-circle-outline"
-                              : group.bucket === "completed"
-                                ? "check-circle-outline"
-                                : "book-open"
-                          }
-                        />
-                      ) : null}
-                      {Array.from({ length: Math.ceil(group.entries.length / 2) }, (_, rowIndex) =>
-                        group.entries.slice(rowIndex * 2, rowIndex * 2 + 2),
-                      ).map((row) => (
-                        <CardRow key={row.map((entry) => entry.id).join("-")}>
-                          {row.map((entry) => heroSubjectCard(entry))}
-                        </CardRow>
-                      ))}
-                    </View>
-                  ))
-                )}
-                <NavGroup>
-                  <ListRow
-                    area={theme.areas.ai}
-                    label={t("declutter.catalogExplore")}
-                    subtitle={t("catalog.subtitle")}
-                    icon="compass-outline"
-                    onPress={() => open("catalog")}
-                  />
-                  <ListRow
-                    area={theme.areas.settings}
-                    label={t("declutter.manageSubjects")}
-                    subtitle={subjectsMeta}
-                    icon="tune"
-                    onPress={() => open("manage")}
-                  />
-                </NavGroup>
-              </>
+              <SubjectsAllSection
+                subjects={heroSubjects}
+                topics={data.topics}
+                lessons={data.lessons}
+                track={chosenTrack}
+                continueEntry={continueEntry}
+                assembling={assembling}
+                assemblyProgress={autoStatus?.progress ?? null}
+                onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
+                onWatchLesson={handleOpenLesson}
+                onOpenCatalog={() => open("catalog")}
+                onManage={() => open("manage")}
+                onGoPractice={() => router.navigate("/practice")}
+              />
             ) : null}
             {section === "review" ? (
               !reviewTarget ? (
