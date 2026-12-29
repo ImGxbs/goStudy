@@ -647,6 +647,47 @@ export async function abandonExamById(examId: string): Promise<Exam> {
   return abandonExam(driver, examId);
 }
 
+/**
+ * Simulados B: start from an exact caller-drawn set (unseen-first
+ * draw + honest pool count happen in the section, which already
+ * holds the bank/attempts) while keeping the full format in the
+ * saved config, so history/repeat-format stay truthful. The
+ * requested count is preserved even when the pool was smaller —
+ * the section confirms that smaller count before calling.
+ */
+export async function startExamWithQuestions(input: {
+  name: string;
+  subjectId: string | null;
+  difficulty: Difficulty | null;
+  questionListId: string | null;
+  requestedCount: number;
+  timeLimitMinutes: number | null;
+  questionIds: string[];
+}): Promise<CreatedExam> {
+  const { driver, profileId, deviceId } = await context();
+  return createExamFromQuestions(driver, {
+    profileId,
+    name: input.name.trim(),
+    config: {
+      subjectIds: input.subjectId ? [input.subjectId] : [],
+      difficulties: input.difficulty ? [input.difficulty] : [],
+      questionListId: input.questionListId,
+      count: input.requestedCount,
+      timeLimitSeconds: input.timeLimitMinutes === null ? null : input.timeLimitMinutes * 60,
+      shuffle: true,
+    },
+    questionIds: input.questionIds,
+    originDeviceId: deviceId,
+  });
+}
+
+/** Delete an abandoned exam from history (soft delete; slots and
+ * attempts stay in the DB, the exam leaves every list). */
+export async function deleteExamById(examId: string): Promise<void> {
+  const { driver, now } = await context();
+  await new ExamRepository(driver).softDelete(examId, now);
+}
+
 /* Flashcards ------------------------------------------------------------ */
 
 export interface FlashcardInput {
