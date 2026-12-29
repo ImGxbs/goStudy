@@ -81,6 +81,7 @@ import { useUiStore } from "../../src/store/ui-store";
 import { ModuleHome } from "../../src/components/catalog/module-home";
 import { LessonDiscoverySection } from "../../src/components/discovery/discovery-sections";
 import { NotesSection } from "../../src/components/notes/notes-section";
+import { MoreSection } from "../../src/components/study-more/more-section";
 import {
   addLessonToPlaylist,
   archiveSubject,
@@ -961,8 +962,6 @@ export default function StudyScreen() {
   };
 
   const subjectsMeta = `${data.counts.subjects} ${t("study.subjects")}`;
-  const playlistsMeta = `${data.counts.playlists} ${t("study.playlists")}`;
-  const tagsMeta = `${data.tags.length} ${t("study.tags")}`;
 
   // Shared favorites filter (subjects/lessons); shown in the
   // manage section. Notes have their own chips (B+C, 2026-12-28).
@@ -1231,7 +1230,15 @@ export default function StudyScreen() {
             ? t(STUDY_SECTION_TITLES[section])
             : t("study.title")
       }
-      subtitle={section === null && !heroSubject ? t("declutter.studySubtitle") : undefined}
+      subtitle={
+        heroSubject
+          ? undefined
+          : section === null
+            ? t("declutter.studySubtitle")
+            : section === "more"
+              ? subjectsMeta
+              : undefined
+      }
       backAction={
         heroSubject
           ? { label: t("catalog.backToSubjects"), onPress: closeSubjectLessons }
@@ -1404,61 +1411,20 @@ export default function StudyScreen() {
               <GuidedSessionSection onGoCatalog={() => open("subjects")} />
             ) : null}
             {section === "more" ? (
-              <>
-                {goalChangeBlock}
-                <CardRow>
-                  <FeatureCard
-                    variant="compact"
-                    area={theme.areas.ai}
-                    icon="bookshelf"
-                    title={t("catalog.title")}
-                    subtitle={t("catalog.subtitle")}
-                    onPress={() => open("catalog")}
-                  />
-                  <FeatureCard
-                    variant="compact"
-                    area={theme.areas.home}
-                    icon="magnify"
-                    title={t("study.search")}
-                    subtitle={t("study.searchPlaceholder")}
-                    meta={t("study.counts", {
-                      subjects: data.counts.subjects,
-                      lessons: data.counts.lessons,
-                      notes: data.counts.notes,
-                    })}
-                    onPress={() => open("search")}
-                  />
-                </CardRow>
-                <CardRow>
-                  <FeatureCard
-                    variant="compact"
-                    area={theme.areas.ai}
-                    icon="playlist-play"
-                    title={t("study.playlists")}
-                    subtitle={t("study.addPlaylist")}
-                    meta={playlistsMeta}
-                    onPress={() => open("playlists")}
-                  />
-                  <FeatureCard
-                    variant="compact"
-                    area={theme.areas.practice}
-                    icon="tag-multiple-outline"
-                    title={t("study.tags")}
-                    subtitle={t("study.addTag")}
-                    meta={tagsMeta}
-                    onPress={() => open("tags")}
-                  />
-                </CardRow>
-                <NavGroup>
-                  <ListRow
-                    area={theme.areas.settings}
-                    label={t("declutter.manageSubjects")}
-                    subtitle={subjectsMeta}
-                    icon="tune"
-                    onPress={() => open("manage")}
-                  />
-                </NavGroup>
-              </>
+              <MoreSection
+                goalName={chosenTrack ? chosenTrack.name[locale] : null}
+                counts={{
+                  subjects: data.counts.subjects,
+                  lessons: data.counts.lessons,
+                  notes: data.counts.notes,
+                  playlists: data.counts.playlists,
+                  tags: data.tags.length,
+                }}
+                goalPicker={goalPicker}
+                goalPickerOpen={showGoalPicker}
+                onToggleGoalPicker={() => setShowGoalPicker(!showGoalPicker)}
+                onOpen={(destination) => open(destination)}
+              />
             ) : null}
             {section === "subjects" ? (
               <>
