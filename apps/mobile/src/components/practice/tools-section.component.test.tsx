@@ -55,6 +55,7 @@ function props(patch: Partial<ToolsSectionProps> = {}): ToolsSectionProps {
     errorsSummary: { total: 18, due: 18 },
     schoolHours: null,
     essaySummary: null,
+    leiSecaReading: null,
     ...patch,
   };
 }
@@ -178,6 +179,28 @@ describe("ToolsSection (A)", () => {
 
     const chrome = useUiStore.getState().questionChrome;
     expect(chrome?.footer?.summarySubtitle).toBe("nenhuma exige chave ou conta");
+  });
+
+  it("Lei seca tile says the real reading state (B+)", async () => {
+    const first = props({ leiSecaReading: { read: {}, hero: null } });
+    const view = await renderWithProviders(<ToolsSection {...first} />);
+    expect(screen.getByText("Comece pelo art. 5º da Constituição")).toBeTruthy();
+    await act(async () => view.unmount());
+
+    const withUse = props({
+      leiSecaReading: {
+        read: {
+          "cf-art1": "2026-12-27",
+          "cf-art5-caput": "2026-12-27",
+          "cf-art5-ii": "2026-12-28",
+          "cf-art5-xxxix": "2026-12-28",
+          "cf-art37-caput": "2026-12-29",
+        },
+        hero: { dateKey: "2026-12-29", articleId: "cf-art37-caput" },
+      },
+    });
+    await renderWithProviders(<ToolsSection {...withUse} />);
+    expect(screen.getByText("5 de 16 lidos · próximo: Leis 9.784 e 8.429, Art. 2º")).toBeTruthy();
   });
 
   it("Modo escola tile says the real silence state (A · Pacote pronto)", async () => {

@@ -30,7 +30,8 @@ import { EssaySection } from "../../src/components/refinement/essay-section";
 import { PhotoSection } from "../../src/components/refinement/photo-section";
 import { photoBankHistory } from "../../src/components/refinement/photo-logic";
 import { RetentionSessionSection } from "../../src/components/retention/retention-cards";
-import { CalendarSection, LeiSecaSection } from "../../src/components/content/slice6-cards";
+import { CalendarSection } from "../../src/components/content/calendar-section";
+import { LeiSecaSection } from "../../src/components/lei-seca/lei-seca-section";
 import {
   ConcursosSection,
   ExamplesSection,
@@ -339,7 +340,13 @@ export default function PracticeScreen() {
         transitionKey={section ?? "hub"}
         title={t(PRACTICE_SECTION_TITLES[section])}
         // Cofre C: the sketch's single subtitle under the title.
-        subtitle={section === "anki" ? t("ankiVaultUi.subtitle") : undefined}
+        subtitle={
+          section === "anki"
+            ? t("ankiVaultUi.subtitle")
+            : section === "leiseca"
+              ? t("leiSecaUi.subtitle")
+              : undefined
+        }
         backAction={{ label: t("hub.backToHub"), onPress: close }}
         // Long-list sections own scrolling through FlashList
         // (virtualized rows); every other section keeps the shell

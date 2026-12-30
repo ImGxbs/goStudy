@@ -37,6 +37,16 @@ import type { SchoolHours } from "../../product/slice7-logic";
 import { loadSlice7Settings } from "../../product/slice7-service";
 import { daysPhrase, windowLabel } from "../school/school-logic";
 import {
+  leiSecaArticleShort,
+  leiSecaIsFirstUse,
+  leiSecaLawOf,
+  leiSecaNextUnread,
+  leiSecaReadCount,
+  type LeiSecaReadingState,
+} from "../lei-seca/lei-seca-logic";
+import { loadLeiSecaReading } from "../lei-seca/lei-seca-reading-service";
+import { LEI_SECA_ARTICLES } from "../../content/slice6-logic";
+import {
   loadErrorNotebookSummary,
   type ErrorNotebookSummary,
 } from "../../refinement/refinement-service";
@@ -89,6 +99,9 @@ export interface ToolsSectionProps {
    * (draft words / last correction) so the Redação tile says
    * the real state instead of a generic line. */
   essaySummary?: EssayHubSummary | null;
+  /** Injected in tests; undefined loads the lei-seca reading
+   * record so the tile says the real progress/next article. */
+  leiSecaReading?: LeiSecaReadingState | null;
 }
 
 export interface EssayHubSummary {
@@ -220,6 +233,20 @@ export function ToolsSection(props: ToolsSectionProps) {
     };
   }, [props.essaySummary]);
   const essay = props.essaySummary !== undefined ? props.essaySummary : loadedEssay;
+  const [loadedLeiSeca, setLoadedLeiSeca] = useState<LeiSecaReadingState | null>(null);
+  useEffect(() => {
+    if (props.leiSecaReading !== undefined) return;
+    let alive = true;
+    void loadLeiSecaReading()
+      .then((state) => {
+        if (alive) setLoadedLeiSeca(state);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [props.leiSecaReading]);
+  const leiSeca = props.leiSecaReading !== undefined ? props.leiSecaReading : loadedLeiSeca;
 
   const { stats } = props;
   const moment: ToolsMoment = {
@@ -383,8 +410,28 @@ export function ToolsSection(props: ToolsSectionProps) {
         if (essay && essay.latestTotal !== null)
           return t("essayUi.hubLast", { total: essay.latestTotal });
         return t("aiTools.essaySubtitle");
-      case "leiseca":
-        return t("content.leiSecaToolsSubtitle");
+      case "leiseca": {
+        // Lei seca B+: the tile says the real reading state.
+        if (!leiSeca) return t("leiSecaUi.tileFallback");
+        if (leiSecaIsFirstUse(leiSeca)) return t("leiSecaUi.tileFirst");
+        const next = leiSecaNextUnread(leiSeca);
+        if (!next) return t("leiSecaUi.tileAllRead", { total: LEI_SECA_ARTICLES.length });
+        const lawId = leiSecaLawOf(next);
+        return t("leiSecaUi.tileState", {
+          read: leiSecaReadCount(leiSeca),
+          total: LEI_SECA_ARTICLES.length,
+          law: t(
+            lawId === "constituicao"
+              ? "leiSecaUi.lawConstituicao"
+              : lawId === "penal"
+                ? "leiSecaUi.lawPenal"
+                : lawId === "civil"
+                  ? "leiSecaUi.lawCivil"
+                  : "leiSecaUi.lawLeis",
+          ),
+          article: leiSecaArticleShort(next),
+        });
+      }
       case "concursos":
         return t("slice9.toolsConcursosSub");
       case "examples":
@@ -508,7 +555,7 @@ export function ToolsSection(props: ToolsSectionProps) {
     () => filterToolGroups(searching ? query : "", (id) => `${toolTitle(id)} ${toolBody(id)}`),
     // toolTitle/toolBody read t + stats + errors only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searching, query, t, stats, errors, school, locale],
+    [searching, query, t, stats, errors, school, locale, leiSeca],
   );
 
   const toggleSearch = () => {

@@ -623,6 +623,12 @@ export const META_KEYS = {
   // exported. Key suffixed per profile:
   // `${META_KEYS.listenProgressPrefix}${profileId}`.
   listenProgressPrefix: "listen_progress_",
+  // Lei seca B+ (2026-12-29): reading record JSON (read article
+  // ids with local date + pinned article of the day), per profile.
+  // Device-local; schema_meta is never exported — the anti-spoiler
+  // exclusion is a same-device, same-day rule. Key suffixed per
+  // profile: `${META_KEYS.leiSecaReadingPrefix}${profileId}`.
+  leiSecaReadingPrefix: "lei_seca_reading_",
 } as const;
 
 /**
