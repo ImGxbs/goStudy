@@ -62,6 +62,7 @@ import {
   hintCacheKey,
   hintContextFor,
   isHintSafe,
+  resolutionContradictsKey,
   parseAiCache,
   PHOTO_SOURCE_NAME,
   photoSaveKind,
@@ -281,7 +282,9 @@ export async function tutorExplainWithAi(
   );
   if (!input.force) {
     const cached = await getCachedAi<ExplanationDraft>(key, token);
-    if (cached) {
+    // Fidelity: a cached resolution concluding a different letter
+    // than the official key is never shown again; regenerate.
+    if (cached && !resolutionContradictsKey(cached.payload.explanation, input.question)) {
       return {
         result: cached.payload,
         providerId: cached.providerId,
@@ -303,6 +306,12 @@ export async function tutorExplainWithAi(
     (provider, options) => generateTutorExplanation(provider, request, options),
     { signal: input.signal },
   );
+  if (resolutionContradictsKey(outcome.result.explanation, input.question)) {
+    throw new AIError(
+      "invalid_response",
+      "The generated resolution contradicted the official key and was discarded.",
+    );
+  }
   await putCachedAi(
     key,
     {

@@ -208,7 +208,6 @@ export const AnswerInput = memo(function AnswerInput({
                       position={{ index: positionIndex, total: matchingOrder.length }}
                       label={right.right}
                       icon="link-variant"
-                      size="small"
                       selected={draft.matching[leftIndex] === rightIndex}
                       onPress={
                         disabled

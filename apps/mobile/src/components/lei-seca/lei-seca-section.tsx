@@ -271,7 +271,7 @@ export function LeiSecaSection(props: LeiSecaSectionProps) {
           }),
           subtitle:
             session.chosen === null
-              ? t("leiSecaUi.barSubtitleSession")
+              ? t("answerSessionUi.incompleteChoose")
               : t("leiSecaUi.barSubtitleReview"),
           action:
             session.index + 1 >= session.exercises.length

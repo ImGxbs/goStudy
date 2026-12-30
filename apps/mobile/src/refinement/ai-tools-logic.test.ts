@@ -12,6 +12,7 @@ import {
   isHintSafe,
   parseAiCache,
   photoSaveKind,
+  resolutionContradictsKey,
   summaryCacheKey,
   tutorCacheKey,
   tutorContextFor,
@@ -163,5 +164,17 @@ describe("essay stats + photo save mapping", () => {
     expect(photoSaveKind({ options: ["6", "7"], correctIndex: 1 })).toBe("multiple_choice");
     expect(photoSaveKind({ options: ["6", "7"], correctIndex: null })).toBe("essay");
     expect(photoSaveKind({ options: [], correctIndex: null })).toBe("essay");
+  });
+});
+
+describe("resolution fidelity contract", () => {
+  it("discards a resolution concluding a different letter than the key", () => {
+    expect(
+      resolutionContradictsKey("Somando, a resposta correta é a alternativa A.", mcQuestion),
+    ).toBe(true);
+    expect(
+      resolutionContradictsKey("Somando 2 + 2 = 4, a resposta correta é a B.", mcQuestion),
+    ).toBe(false);
+    expect(resolutionContradictsKey("Some os dois valores e compare.", mcQuestion)).toBe(false);
   });
 });

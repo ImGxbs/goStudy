@@ -100,9 +100,11 @@ describe("Primeira vitória B preview flow", () => {
     await user.press(screen.getByText("Aquecer com 3 questões"));
 
     // Question: only "1 de 3" + dots; Responder pinned and
-    // disabled until a choice; nothing reveals the answer.
+    // incomplete-explainable until a choice; nothing reveals.
     expect(await screen.findByText("1 de 3")).toBeOnTheScreen();
-    expect(screen.getByTestId("answer-pill")).toBeDisabled();
+    expect(screen.getByTestId("answer-pill")).toBeEnabled();
+    await user.press(screen.getByText("Responder"));
+    expect(await screen.findByText("Escolha uma alternativa para responder")).toBeOnTheScreen();
     expect(screen.queryByText(/A multiplicação vem primeiro/)).not.toBeOnTheScreen();
     const q1 = pack.questions[0];
     if (!q1) throw new Error("starter question missing");

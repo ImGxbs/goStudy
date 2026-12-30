@@ -1,13 +1,19 @@
-/** Simulados B: evolution hero + bars, continue line, grade,
- * weak rows, summarized history, clean session, review destiny,
- * honest short pool, unseen-first quick start, first time. */
-import { Alert } from "react-native";
-import { screen, userEvent } from "@testing-library/react-native";
+/** Simulados B + Responder questão A+C+B (EXAM mode): evolution
+ * hero + bars, continue line, grade, weak rows, summarized
+ * history, auto-save free-navigation session (Anterior · Próxima
+ * · Finalizar, map sheet, finish sheet naming blanks, essay key
+ * hidden), review cascade, honest short pool in a sheet (no
+ * Alert), unseen-first quick start, first time. */
+import { act, screen, userEvent } from "@testing-library/react-native";
 
 import type { Exam, Question, Subject } from "@study-platform/core";
 
 import type { PracticeData } from "../../services/learning-service";
-import { examEntries, startExamWithQuestions } from "../../services/learning-service";
+import {
+  answerExamQuestion,
+  examEntries,
+  startExamWithQuestions,
+} from "../../services/learning-service";
 import { useUiStore } from "../../store/ui-store";
 import { renderWithProviders } from "../../test-utils/render";
 import { GlassSheetHostProvider } from "../glass-sheet";
@@ -245,19 +251,19 @@ describe("ExamsSection (B)", () => {
 
   it("short pool is said before starting, never delivered silently", async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    (startExamWithQuestions as jest.Mock).mockResolvedValue({ exam: open, questions: [] });
+    (examEntries as jest.Mock).mockResolvedValue([entry(question("q1"), null, 0)]);
     await renderSection({ exams: [finishedB] });
     await user.press(screen.getByTestId("exams-tile-reinforce"));
-    expect(alert).toHaveBeenCalledWith(
-      "Só há 3 questões nesse formato",
-      expect.stringContaining("Você pediu 10"),
-      expect.anything(),
-    );
+    // Sheet, not a native Alert.
+    expect(screen.getByText("Só há 3 questões nesse formato")).toBeTruthy();
+    expect(screen.getByText(/Você pediu 10/)).toBeTruthy();
     expect(startExamWithQuestions).not.toHaveBeenCalled();
-    alert.mockRestore();
+    await user.press(screen.getByText("Começar com 3"));
+    expect(startExamWithQuestions).toHaveBeenCalledTimes(1);
   });
 
-  it("session is clean: essay key hidden, map/finish in bar, finish confirms blanks", async () => {
+  it("EXAM session: auto-save, free navigation, map, finish sheet names blanks, essay key hidden", async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     const mc = question("q4", "hist");
     const essay = question("q5", "hist", "essay");
@@ -266,23 +272,51 @@ describe("ExamsSection (B)", () => {
     await user.press(screen.getByTestId("exams-continue"));
     expect(screen.queryByText("Histórico")).toBeNull();
     expect(screen.queryByTestId("exams-weak-math")).toBeNull();
+    expect(screen.getByTestId("session-counter")).toBeTruthy();
+    expect(screen.getByText("Questão 1 de 2")).toBeTruthy();
     const chrome = useUiStore.getState().questionChrome;
-    expect(chrome?.footer?.actionLabel).toBe("Finalizar");
-    expect(chrome?.footer?.secondary?.actionLabel).toBe("Mapa");
-    await user.press(screen.getByText("Próxima"));
+    expect(chrome?.footer?.actionLabel).toBe("Próxima");
+    expect(chrome?.footer?.secondary?.actionLabel).toBe("Anterior");
+    expect(chrome?.footer?.tertiary).toBeUndefined();
+    expect(screen.getByTestId("session-finish")).toBeTruthy();
+    expect(chrome?.footer?.summaryTitle).toBeUndefined();
+    // Selecting auto-saves immediately; no confirm gate, no feedback.
+    await user.press(screen.getByTestId("question-option-1"));
+    expect(answerExamQuestion).toHaveBeenCalledWith(
+      "open",
+      expect.objectContaining({ id: "q4" }),
+      expect.objectContaining({ type: "multiple_choice", selectedIndex: 1 }),
+    );
+    expect(screen.getByText(/Salvo automaticamente/)).toBeTruthy();
+    expect(screen.queryByText(/Você marcou/)).toBeNull();
+    // Mark for review + map sheet states.
+    await user.press(screen.getByText("Marcar p/ rever"));
+    await user.press(screen.getByTestId("session-navigator"));
+    expect(screen.getByTestId("exam-map-cell-0")).toBeTruthy();
+    expect(screen.getByTestId("exam-map-cell-1")).toBeTruthy();
+    expect(screen.getByText(/Pendentes \(1\)/)).toBeTruthy();
+    await user.press(screen.getByTestId("exam-map-cell-1"));
+    expect(screen.getByText("Questão 2 de 2")).toBeTruthy();
     expect(
       screen.getByText(/resposta esperada e a autoavaliação ficam p\/ a revisão/),
     ).toBeTruthy();
     expect(screen.queryByText("Ver resposta esperada")).toBeNull();
     expect(screen.queryByText("Resposta esperada secreta")).toBeNull();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-    useUiStore.getState().questionChrome?.footer?.onPress();
-    expect(alert).toHaveBeenCalledWith(
-      "Finalizar simulado?",
-      expect.stringContaining("Faltam 2 em branco"),
-      expect.anything(),
-    );
-    alert.mockRestore();
+    // Finish sheet names the blank instead of a native Alert.
+    await act(async () => {
+      expect(useUiStore.getState().questionChrome?.footer?.actionLabel).toBe("Revisar e finalizar");
+      useUiStore.getState().questionChrome?.footer?.onPress();
+    });
+    expect(screen.getByText("1 em branco: 2")).toBeTruthy();
+    expect(screen.getByText("Ver as em branco primeiro")).toBeTruthy();
+    await user.press(screen.getByText("Ver as em branco primeiro"));
+    expect(screen.getByText("Questão 2 de 2")).toBeTruthy();
+    // Back via Anterior: selection preserved.
+    await act(async () => {
+      useUiStore.getState().questionChrome?.footer?.secondary?.onPress();
+    });
+    expect(await screen.findByText("Questão 1 de 2")).toBeTruthy();
+    expect(screen.getByText(/Salvo automaticamente/)).toBeTruthy();
   });
 
   it("bar tap opens review with breakdown and destinations", async () => {
@@ -320,6 +354,10 @@ describe("ExamsSection (B)", () => {
     expect(screen.getByText("Por matéria")).toBeTruthy();
     expect(screen.getByTestId("exams-train-errors")).toBeTruthy();
     expect(screen.getByTestId("exams-redo-similar")).toBeTruthy();
+    // Teaching cascade returns in review: você × correta +
+    // deterministic concept, honest no-explanation (no live AI).
+    expect(screen.getByText("Você marcou B · correta é A")).toBeTruthy();
+    expect(screen.getByText(/Conceito p\/ rever: Matemática/)).toBeTruthy();
     expect(useUiStore.getState().questionChrome?.footer?.actionLabel).toBe("Treinar os erros");
   });
 });

@@ -27,11 +27,20 @@ import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-li
 
 export const AnswerPill = memo(function AnswerPill({
   label,
+  accessibilityLabel,
   onPress,
   busy = false,
   disabled = false,
+  compact = false,
 }: {
+  /** Short visible pill text. */
   label: string;
+  /** Shared-row slot (exam Anterior·Próxima·Finalizar): tighter
+   * padding and a one-line fitting label, so a narrow slot can
+   * never wrap the word letter by letter (2026-12-30). */
+  compact?: boolean;
+  /** Full accessibility sentence; defaults to the visible label. */
+  accessibilityLabel?: string | undefined;
   onPress: () => void;
   busy?: boolean;
   disabled?: boolean;
@@ -61,6 +70,9 @@ export const AnswerPill = memo(function AnswerPill({
         <BusyRing label={label} color={fg} trackColor={theme.colors.primaryContainer} />
       ) : null}
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit={compact}
+        minimumFontScale={compact ? 0.75 : undefined}
         style={[
           pillStyles.label,
           {
@@ -84,7 +96,7 @@ export const AnswerPill = memo(function AnswerPill({
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: disabled || busy, busy }}
     >
       <Animated.View
@@ -97,7 +109,13 @@ export const AnswerPill = memo(function AnswerPill({
             // above the island is unchanged (Gabriel).
             minHeight: theme.components.responderHeight,
             borderRadius: theme.shape.button,
-            paddingHorizontal: useNativeLiquidGlass ? 0 : theme.components.expressive ? 16 : 24,
+            paddingHorizontal: useNativeLiquidGlass
+              ? 0
+              : compact
+                ? 8
+                : theme.components.expressive
+                  ? 16
+                  : 24,
             backgroundColor: useNativeLiquidGlass
               ? "transparent"
               : disabled
@@ -169,7 +187,11 @@ export const AnswerPill = memo(function AnswerPill({
                 pointerEvents="none"
                 style={StyleSheet.absoluteFill}
               />
-              <View style={pillStyles.nativeForeground}>{content}</View>
+              <View
+                style={[pillStyles.nativeForeground, compact ? { paddingHorizontal: 8 } : null]}
+              >
+                {content}
+              </View>
             </>
           </GlassBlurBoundary>
         ) : (

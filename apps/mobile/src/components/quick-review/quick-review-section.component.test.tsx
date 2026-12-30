@@ -22,8 +22,16 @@ jest.mock("../../services/learning-service", () => ({
   gradeFlashcard: jest.fn(async () => ({})),
   solveQuestion: jest.fn(async () => ({
     id: "attempt-1",
+    questionId: "q1",
+    examId: null,
+    answer: { type: "multiple_choice", selectedIndex: 0 },
     isCorrect: false,
     score: 0,
+    answeredAt: "2026-12-30T00:00:00.000Z",
+    durationMs: 1000,
+    confidence: null,
+    context: "practice",
+    hintLevel: 0,
   })),
 }));
 
@@ -180,7 +188,19 @@ beforeEach(() => {
   jest.clearAllMocks();
   useUiStore.setState({ questionChrome: null });
   gradeMock.mockResolvedValue({} as never);
-  solveMock.mockResolvedValue({ id: "attempt-1", isCorrect: false, score: 0 } as never);
+  solveMock.mockResolvedValue({
+    id: "attempt-1",
+    questionId: "q1",
+    examId: null,
+    answer: { type: "multiple_choice", selectedIndex: 0 },
+    isCorrect: false,
+    score: 0,
+    answeredAt: "2026-12-30T00:00:00.000Z",
+    durationMs: 1000,
+    confidence: null,
+    context: "practice",
+    hintLevel: 0,
+  } as never);
 });
 
 describe("QuickReviewSection (Revisão rápida A)", () => {
@@ -220,7 +240,7 @@ describe("QuickReviewSection (Revisão rápida A)", () => {
     expect(await screen.findByText("Qual é a forma geral da função afim?")).toBeTruthy();
     expect(screen.queryByText(/f\(x\) = ax \+ b/)).toBeNull();
     expect(screen.getByText("Item 1 de 2")).toBeTruthy();
-    // No fixed bar inside the session.
+    // Flashcard items keep in-flow actions: no fixed bar.
     expect(useUiStore.getState().questionChrome).toBeNull();
 
     await user.press(screen.getByTestId("quick-review-reveal"));
@@ -234,12 +254,32 @@ describe("QuickReviewSection (Revisão rápida A)", () => {
     expect(screen.queryByText("Gabarito")).toBeNull();
     expect(screen.queryByText(/Substituindo x por 4/)).toBeNull();
 
-    await user.press(screen.getByText("9"));
-    await user.press(screen.getByTestId("quick-review-confirm"));
-    expect(solveMock).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("Gabarito")).toBeTruthy();
+    // Question items pin Responder above the island (chrome /study),
+    // short visible label, full accessibility sentence.
+    const sessionChrome = useUiStore.getState().questionChrome;
+    expect(sessionChrome?.pathname).toBe("/study");
+    expect(sessionChrome?.footer?.actionLabel).toBe("Responder");
+    expect(sessionChrome?.footer?.accessibilityLabel).toBe("Confirmar resposta");
+    expect(sessionChrome?.footer?.secondary?.actionLabel).toBe("Sair");
+    expect(sessionChrome?.footer?.secondary?.label).toBe("Encerrar por agora");
+    // Named confidence before answering.
+    expect(screen.getByText("Chutei")).toBeTruthy();
+    expect(screen.getByText("Tenho certeza")).toBeTruthy();
+    // Incomplete Responder explains what is missing.
+    await act(async () => sessionChrome?.footer?.onPress());
+    expect(await screen.findByText("Escolha uma alternativa para responder")).toBeTruthy();
+    expect(solveMock).not.toHaveBeenCalled();
 
-    await user.press(screen.getByTestId("quick-review-next"));
+    await user.press(screen.getByText("9"));
+    expect(screen.queryByText("Escolha uma alternativa para responder")).toBeNull();
+    await act(async () => useUiStore.getState().questionChrome?.footer?.onPress());
+    expect(solveMock).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Você marcou A · correta é C/)).toBeTruthy();
+    await user.press(screen.getByText("Ver resolução passo a passo"));
+    expect(await screen.findByText("Gabarito")).toBeTruthy();
+    expect(screen.getByText(/Você marcou A · correta é C/)).toBeTruthy();
+
+    await act(async () => useUiStore.getState().questionChrome?.footer?.onPress());
     expect(await screen.findByText("Checkpoint feito")).toBeTruthy();
     expect(screen.getByText(/1 cards revisados · 1 questões respondidas · 0 certas/)).toBeTruthy();
 

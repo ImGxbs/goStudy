@@ -9,7 +9,7 @@
  * with icon + text, and scannable history rows. Logic unchanged.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -41,7 +41,9 @@ import { HintPanel, TutorPanel } from "../refinement/ai-tools";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { SectionHeader } from "../section-header";
 import { QuestionAnnotationBar } from "./annotation";
-import { AnswerInput, AnswerKeyView, GradeResultView } from "./answer-input";
+import { AnswerInput, AnswerKeyView } from "./answer-input";
+import { FeedbackCascade, SaveErrorNotice } from "../answer-session/answer-session";
+import { incompleteReasonKey, showConfidence } from "../answer-session/answer-session-logic";
 import { TYPE_KEYS } from "./question-form";
 import {
   AnswerHiddenNote,
@@ -77,6 +79,8 @@ export function SolvePanel({
   const [history, setHistory] = useState<Attempt[]>([]);
   const [needsAnswer, setNeedsAnswer] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const pendingEssaySelf = useRef<boolean | undefined>(undefined);
   const [confidence, setConfidence] = useState<ConfidenceValue>(null);
   const [hintLevel, setHintLevel] = useState(0);
   const startedAt = useRef(Date.now());
@@ -127,7 +131,9 @@ export function SolvePanel({
   }, [draft, phase, question.id, question.subjectId, question.topicId]);
 
   const record = async (essaySelfCorrect?: boolean) => {
+    pendingEssaySelf.current = essaySelfCorrect;
     setBusy(true);
+    setSaveFailed(false);
     try {
       const attempt = await solveQuestion(
         question,
@@ -141,7 +147,8 @@ export function SolvePanel({
       await loadHistory();
       onRecorded();
     } catch {
-      Alert.alert(t("practice.errorGeneric"));
+      // Inline save failure with retry; answer preserved on screen.
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -165,6 +172,7 @@ export function SolvePanel({
     setResult(null);
     setPhase("answering");
     setNeedsAnswer(false);
+    setSaveFailed(false);
     setConfidence(null);
     setHintLevel(0);
     startedAt.current = Date.now();
@@ -193,6 +201,12 @@ export function SolvePanel({
   const isAnswering = phase === "answering";
   const isEssayRevealed = phase === "essayRevealed";
   const isEssay = question.type === "essay";
+  const incompleteKey = incompleteReasonKey(question, draft);
+  const confidenceVisible = showConfidence({
+    examMode: false,
+    question,
+    alreadyAnswered: phase !== "answering",
+  });
 
   return (
     <View style={styles.sections}>
@@ -210,21 +224,32 @@ export function SolvePanel({
         <QuestionReadAloud question={question} />
       </QuestionStemCard>
 
+      {/* Alternatives loose. SolvePanel mounts inside the bank list
+          header (and its session), never owning a pathname, so the
+          pill stays in-flow directly under the answering controls —
+          pinning chrome here would leak onto the bank/tags tabs. */}
       <View style={styles.actions}>
         <AnswerInput
           question={question}
           draft={draft}
-          onChange={setDraft}
-          disabled={isDone}
+          onChange={(next) => {
+            setDraft(next);
+            if (isDraftComplete(question, next)) setNeedsAnswer(false);
+          }}
+          disabled={busy || isDone || isEssayRevealed}
           feedback={isDone && result ? { isCorrect: result.isCorrect, signalKey: result.id } : null}
         />
         <NoticeSlot reserved={false}>
-          {needsAnswer ? (
-            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+          {needsAnswer && incompleteKey ? (
+            <Notice tone="error" icon="alert-circle" text={t(incompleteKey)} />
           ) : null}
         </NoticeSlot>
+        {saveFailed ? (
+          <SaveErrorNotice onRetry={() => void record(pendingEssaySelf.current)} />
+        ) : null}
 
         {isAnswering ? <AnswerHiddenNote /> : null}
+        {confidenceVisible ? <ConfidenceChips value={confidence} onChange={setConfidence} /> : null}
         {isAnswering || (isDone && result) ? (
           <AnswerPill
             label={
@@ -232,30 +257,26 @@ export function SolvePanel({
                 ? t("practice.modes.stay")
                 : t(isEssay ? "practice.essayReveal" : "practice.modes.answer")
             }
+            accessibilityLabel={
+              isDone
+                ? t("practice.modes.stay")
+                : needsAnswer && incompleteKey
+                  ? t(incompleteKey)
+                  : t(isEssay ? "practice.essayReveal" : "practice.modes.confirmAnswer")
+            }
             busy={isDone ? false : busy}
             onPress={isDone ? onClose : check}
           />
         ) : null}
 
-        {/* R2.12: bookmark anytime; note only after answering. */}
-        <QuestionAnnotationBar
-          question={question}
-          noteVisible={isDone || isEssayRevealed}
-          onChanged={onRecorded}
-        />
-        {isAnswering ? <ConfidenceChips value={confidence} onChange={setConfidence} /> : null}
-        {isAnswering ? (
-          <HintPanel
-            question={question}
-            attempt={null}
-            subjectName={subjectName ?? question.subjectId}
-            topicName={topicName ?? null}
-            hasAttemptDraft={hasDraftAttempt(draft)}
-            onHintLevel={setHintLevel}
-          />
-        ) : null}
         {isEssayRevealed ? (
           <View style={styles.actions}>
+            <Notice
+              tone="warning"
+              icon="lock-outline"
+              text={t("answerSessionUi.essayLocked")}
+              origin="action"
+            />
             <AnswerKeyView question={question} subjectName={subjectName} />
             <Notice
               tone="primary"
@@ -287,40 +308,47 @@ export function SolvePanel({
         ) : null}
 
         {isDone && result ? (
-          <View style={styles.actions}>
-            <GradeResultView isCorrect={result.isCorrect} score={result.score} />
+          <FeedbackCascade
+            question={question}
+            attempt={result}
+            confidence={confidence}
+            conceptLabel={[subjectName, topicName].filter(Boolean).join(" · ") || null}
+            actions={[{ label: t("practice.tryAgain"), icon: "refresh", onPress: retry }]}
+          >
             <CalibrationFeedback question={question} attempt={result} />
             <View style={styles.rowActions}>
               <Chip label={t("practice.resultRecorded")} icon="check" tone="success" />
             </View>
             {!isEssay ? <AnswerKeyView question={question} subjectName={subjectName} /> : null}
+            {/* Explicit-tap only, cached per question: never
+                auto-generates on answer, never blocks Próxima. */}
             <TutorPanel
               question={question}
               attempt={result}
               subjectName={subjectName ?? question.subjectId}
               topicName={topicName ?? null}
             />
-            <View style={styles.actions}>
-              <View>
-                <AppButton
-                  label={t("practice.tryAgain")}
-                  compact
-                  icon="refresh"
-                  variant="tonal"
-                  onPress={retry}
-                />
-              </View>
-              <View style={styles.gridItem}>
-                <AppButton
-                  label={t("practice.close")}
-                  compact
-                  icon="close"
-                  variant="secondary"
-                  onPress={onClose}
-                />
-              </View>
-            </View>
-          </View>
+            {/* Named post-answer actions (Anotar where real; no
+                tags data reaches the bank solve panel). */}
+            <QuestionAnnotationBar question={question} noteVisible onChanged={onRecorded} />
+          </FeedbackCascade>
+        ) : (
+          /* R2.12: bookmark anytime; note only after answering. */
+          <QuestionAnnotationBar
+            question={question}
+            noteVisible={isEssayRevealed}
+            onChanged={onRecorded}
+          />
+        )}
+        {isAnswering ? (
+          <HintPanel
+            question={question}
+            attempt={null}
+            subjectName={subjectName ?? question.subjectId}
+            topicName={topicName ?? null}
+            hasAttemptDraft={hasDraftAttempt(draft)}
+            onHintLevel={setHintLevel}
+          />
         ) : null}
 
         {showClose ? (

@@ -19,7 +19,7 @@
  * footer, focus-owned, pathname /study), content tonal/opaque.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -47,9 +47,13 @@ import { EmptyState } from "../empty-state";
 import { HeroCard } from "../hero-card";
 import { CardRow } from "../hub";
 import { Icon, type IconName } from "../icon";
-import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { AnswerInput, AnswerKeyView } from "../learning/answer-input";
+import { QuestionAnnotationBar } from "../learning/annotation";
+import { FeedbackCascade, SaveErrorNotice } from "../answer-session/answer-session";
+import { incompleteReasonKey, showConfidence } from "../answer-session/answer-session-logic";
+import { ConfidenceChips, type ConfidenceValue } from "../learning-science/confidence";
 import { QuestionStemCard } from "../learning/question-stem";
-import { Notice, QuestionMeta } from "../learning/shared";
+import { Notice, QuestionChips } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { SectionHeader } from "../section-header";
@@ -329,6 +333,9 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
   const [essayRevealed, setEssayRevealed] = useState(false);
   const [needsAnswer, setNeedsAnswer] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confidence, setConfidence] = useState<ConfidenceValue>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const pendingRetryRef = useRef<(() => void) | null>(null);
   const [results, setResults] = useState<SessionResults>({
     cardsReviewed: 0,
     questionsAnswered: 0,
@@ -348,6 +355,8 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
     setAttempt(null);
     setEssayRevealed(false);
     setNeedsAnswer(false);
+    setConfidence(null);
+    setSaveFailed(false);
     setResults({ cardsReviewed: 0, questionsAnswered: 0, correct: 0 });
     requeuedRef.current = new Set();
     const first = pkg.items[0];
@@ -386,6 +395,8 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
       setAttempt(null);
       setEssayRevealed(false);
       setNeedsAnswer(false);
+      setConfidence(null);
+      setSaveFailed(false);
       setDraft(next?.kind === "question" ? emptyDraft(next.question) : null);
       itemStartedAtRef.current = Date.now();
     },
@@ -396,7 +407,9 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
 
   const gradeCard = async (grade: FlashcardGrade) => {
     if (!current || current.kind !== "card" || busy) return;
+    pendingRetryRef.current = () => void gradeCard(grade);
     setBusy(true);
+    setSaveFailed(false);
     try {
       await gradeFlashcard(current.card.id, grade, Date.now() - itemStartedAtRef.current);
       setResults((previous) => ({
@@ -412,7 +425,7 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
         advance(items);
       }
     } catch {
-      Alert.alert(t("quickReviewUi.errorTitle"));
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -430,12 +443,15 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
       setEssayRevealed(true);
       return;
     }
+    pendingRetryRef.current = () => void confirmQuestion(essaySelfCorrect);
     setBusy(true);
+    setSaveFailed(false);
     try {
       const recorded = await solveQuestion(
         question,
         draftToAnswer(question, draft, essaySelfCorrect),
         Date.now() - itemStartedAtRef.current,
+        { confidence },
       );
       setAttempt(recorded);
       setNeedsAnswer(false);
@@ -445,7 +461,8 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
         correct: previous.correct + (recorded.isCorrect ? 1 : 0),
       }));
     } catch {
-      Alert.alert(t("quickReviewUi.errorTitle"));
+      // Inline save failure with retry; answer preserved.
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -466,6 +483,14 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
   firstLessonRef.current = firstLesson;
   const nextLessonRef = useRef(nextLesson);
   nextLessonRef.current = nextLesson;
+  const confirmRef = useRef(confirmQuestion);
+  confirmRef.current = confirmQuestion;
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
+  const quitRef = useRef(quitSession);
+  quitRef.current = quitSession;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const chrome = useMemo<QuestionChrome | null>(() => {
     if (phase === "landing" && pkg) {
@@ -476,6 +501,11 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
           footer: {
             label: t("quickReviewUi.barStart"),
             actionLabel: t("quickReviewUi.barStart"),
+            accessibilityLabel: t("quickReviewUi.startLabel", {
+              module: moduleName,
+              count: pkg.items.length,
+              minutes: pkg.estimatedMinutes,
+            }),
             actionIcon: "play",
             summaryTitle: t("quickReviewUi.barTitle", {
               count: pkg.items.length,
@@ -503,6 +533,12 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
           footer: {
             label: t("quickReviewUi.barWatch"),
             actionLabel: t("quickReviewUi.barWatch"),
+            accessibilityLabel: firstLesson
+              ? t("quickReviewUi.watchFirstLabel", {
+                  module: moduleName,
+                  lesson: firstLesson.title,
+                })
+              : t("quickReviewUi.barWatch"),
             actionIcon: "play",
             summaryTitle: t("quickReviewUi.firstBarTitle"),
             summarySubtitle: t("quickReviewUi.firstBarSubtitle"),
@@ -590,8 +626,103 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
         },
       };
     }
+    if (phase === "session" && current?.kind === "question") {
+      // This section owns pathname /study (landing bar already
+      // pins here), so Responder/Próxima pin above the island;
+      // flashcard items keep their in-flow reveal/grades.
+      const question = current.question;
+      const incompleteKey = draft ? incompleteReasonKey(question, draft) : null;
+      const quit = {
+        label: t("quickReviewUi.quitSession"),
+        actionLabel: t("answerSessionUi.leave"),
+        actionIcon: "close",
+        testID: QUIT_TEST_ID,
+        onPress: () => quitRef.current(),
+      };
+      if (attempt) {
+        return {
+          pathname: "/study",
+          hideHeader: false,
+          footer: {
+            label:
+              index + 1 >= items.length
+                ? t("quickReviewUi.finishSession")
+                : t("quickReviewUi.nextItem"),
+            actionLabel:
+              index + 1 >= items.length
+                ? t("quickReviewUi.finishSession")
+                : t("quickReviewUi.nextItem"),
+            actionIcon: "chevron-right",
+            busy: false,
+            disabled: false,
+            testID: NEXT_TEST_ID,
+            onPress: () => advanceRef.current(itemsRef.current),
+            secondary: quit,
+          },
+        };
+      }
+      if (essayRevealed) {
+        return {
+          pathname: "/study",
+          hideHeader: false,
+          footer: {
+            label: t("practice.essaySelfCorrect"),
+            actionLabel: t("practice.essaySelfCorrect"),
+            actionIcon: "check",
+            busy,
+            disabled: false,
+            testID: CONFIRM_TEST_ID,
+            onPress: () => void confirmRef.current(true),
+            secondary: {
+              label: t("practice.essaySelfIncorrect"),
+              actionLabel: t("practice.essaySelfIncorrect"),
+              actionIcon: "close",
+              onPress: () => void confirmRef.current(false),
+            },
+            tertiary: quit,
+          },
+        };
+      }
+      return {
+        pathname: "/study",
+        hideHeader: false,
+        footer: {
+          label: question.type === "essay" ? t("practice.essayReveal") : t("practice.modes.answer"),
+          actionLabel:
+            question.type === "essay" ? t("practice.essayReveal") : t("practice.modes.answer"),
+          accessibilityLabel:
+            needsAnswer && incompleteKey
+              ? t(incompleteKey)
+              : question.type === "essay"
+                ? t("practice.essayReveal")
+                : t("practice.modes.confirmAnswer"),
+          actionIcon: "check",
+          busy,
+          disabled: false,
+          testID: CONFIRM_TEST_ID,
+          onPress: () => void confirmRef.current(),
+          secondary: quit,
+        },
+      };
+    }
     return null;
-  }, [phase, pkg, kind, firstLesson, moduleName, subject.id, t]);
+  }, [
+    phase,
+    pkg,
+    kind,
+    firstLesson,
+    moduleName,
+    subject.id,
+    t,
+    current,
+    attempt,
+    essayRevealed,
+    busy,
+    needsAnswer,
+    draft,
+    index,
+    items.length,
+  ]);
   useOwnedQuestionChrome(chrome);
 
   /* Faces ---------------------------------------------------------- */
@@ -648,14 +779,12 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
       <View style={{ gap: 16 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           <Chip label={progressLabel} icon="timer-outline" tone="primary" />
-          <Chip
-            label={
-              current.kind === "card"
-                ? t("quickReviewUi.sessionCardLabel", { module: moduleName })
-                : t("quickReviewUi.sessionQuestionLabel", { module: moduleName })
-            }
-            icon={current.kind === "card" ? "cards-outline" : "help-circle-outline"}
-          />
+          {current.kind === "card" ? (
+            <Chip
+              label={t("quickReviewUi.sessionCardLabel", { module: moduleName })}
+              icon="cards-outline"
+            />
+          ) : null}
           {current.kind === "question" && current.fromRecentError ? (
             <Chip label={t("quickReviewUi.fromError")} icon="refresh" tone="warning" />
           ) : null}
@@ -700,6 +829,7 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
                 ) : null}
               </View>
             </Card>
+            {saveFailed ? <SaveErrorNotice onRetry={() => pendingRetryRef.current?.()} /> : null}
             {revealed ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {GRADES.map((grade) => (
@@ -732,107 +862,93 @@ export function QuickReviewSection(props: QuickReviewSectionProps) {
             <QuestionStemCard
               prompt={current.question.prompt}
               meta={
-                <QuestionMeta
+                <QuestionChips
                   question={current.question}
                   subject={subject.name}
                   topic={moduleName}
                 />
               }
             />
-            <Card>
-              <View style={{ gap: theme.spacing.md }}>
-                {draft ? (
-                  <AnswerInput
-                    question={current.question}
-                    draft={draft}
-                    disabled={attempt !== null}
-                    feedback={
-                      attempt ? { isCorrect: attempt.isCorrect, signalKey: attempt.id } : null
-                    }
-                    onChange={setDraft}
-                  />
-                ) : null}
-                {needsAnswer ? (
+            {/* Alternatives loose; Responder/Próxima pin above the
+                island via chrome (this section owns /study). */}
+            <View style={{ gap: theme.spacing.md }}>
+              {draft ? (
+                <AnswerInput
+                  question={current.question}
+                  draft={draft}
+                  disabled={busy || attempt !== null || essayRevealed}
+                  feedback={
+                    attempt ? { isCorrect: attempt.isCorrect, signalKey: attempt.id } : null
+                  }
+                  onChange={(next) => {
+                    setDraft(next);
+                    if (isDraftComplete(current.question, next)) setNeedsAnswer(false);
+                  }}
+                />
+              ) : null}
+              {needsAnswer && draft && incompleteReasonKey(current.question, draft) ? (
+                <Notice
+                  tone="error"
+                  icon="alert-circle"
+                  text={t(incompleteReasonKey(current.question, draft) as string)}
+                />
+              ) : null}
+              {saveFailed ? <SaveErrorNotice onRetry={() => pendingRetryRef.current?.()} /> : null}
+              {showConfidence({
+                examMode: false,
+                question: current.question,
+                alreadyAnswered: attempt !== null || essayRevealed,
+              }) ? (
+                <ConfidenceChips value={confidence} onChange={setConfidence} />
+              ) : null}
+              {essayRevealed && !attempt ? (
+                <>
                   <Notice
-                    tone="error"
-                    icon="alert-circle"
-                    text={t("practice.errorAnswerRequired")}
+                    tone="warning"
+                    icon="lock-outline"
+                    text={t("answerSessionUi.essayLocked")}
+                    origin="action"
                   />
-                ) : null}
-                {essayRevealed && !attempt ? (
-                  <>
+                  <AnswerKeyView question={current.question} subjectName={subject.name} />
+                  <Notice
+                    tone="primary"
+                    icon="information-outline"
+                    text={t("practice.essaySelfHint")}
+                    origin="action"
+                  />
+                </>
+              ) : null}
+              {attempt ? (
+                <FeedbackCascade
+                  question={current.question}
+                  attempt={attempt}
+                  confidence={confidence}
+                  conceptLabel={[subject.name, moduleName].filter(Boolean).join(" · ") || null}
+                >
+                  {current.question.type !== "essay" ? (
                     <AnswerKeyView question={current.question} subjectName={subject.name} />
-                    <Notice
-                      tone="primary"
-                      icon="information-outline"
-                      text={t("practice.essaySelfHint")}
-                      origin="action"
-                    />
-                    <View style={{ flexDirection: "row", gap: 10 }}>
-                      <View style={{ flex: 1 }}>
-                        <AppButton
-                          label={t("practice.essaySelfCorrect")}
-                          icon="check"
-                          variant="primary"
-                          busy={busy}
-                          onPress={() => void confirmQuestion(true)}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <AppButton
-                          label={t("practice.essaySelfIncorrect")}
-                          icon="close"
-                          variant="danger"
-                          busy={busy}
-                          onPress={() => void confirmQuestion(false)}
-                        />
-                      </View>
-                    </View>
-                  </>
-                ) : null}
-                {attempt ? (
-                  <>
-                    <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
-                    {current.question.type !== "essay" ? (
-                      <AnswerKeyView question={current.question} subjectName={subject.name} />
-                    ) : null}
-                    <AppButton
-                      testID={NEXT_TEST_ID}
-                      label={
-                        index + 1 >= items.length
-                          ? t("quickReviewUi.finishSession")
-                          : t("quickReviewUi.nextItem")
-                      }
-                      icon="chevron-right"
-                      variant="primary"
-                      onPress={() => advance(items)}
-                    />
-                  </>
-                ) : !essayRevealed ? (
-                  <AppButton
-                    testID={CONFIRM_TEST_ID}
-                    label={
-                      current.question.type === "essay"
-                        ? t("practice.essayReveal")
-                        : t("practice.modes.confirmAnswer")
-                    }
-                    icon="check"
-                    variant="primary"
-                    busy={busy}
-                    onPress={() => void confirmQuestion()}
-                  />
-                ) : null}
-              </View>
-            </Card>
+                  ) : null}
+                  {/* Named post-answer actions (Anotar where real;
+                      no tags data reaches quick review). Feedback
+                      never depends on live AI and never blocks the
+                      pinned Próxima. */}
+                  <QuestionAnnotationBar question={current.question} noteVisible />
+                </FeedbackCascade>
+              ) : (
+                <QuestionAnnotationBar question={current.question} noteVisible={essayRevealed} />
+              )}
+            </View>
           </>
         )}
-        <AppButton
-          testID={QUIT_TEST_ID}
-          label={t("quickReviewUi.quitSession")}
-          icon="close"
-          variant="ghost"
-          onPress={quitSession}
-        />
+        {current.kind === "card" ? (
+          <AppButton
+            testID={QUIT_TEST_ID}
+            label={t("quickReviewUi.quitSession")}
+            icon="close"
+            variant="ghost"
+            onPress={quitSession}
+          />
+        ) : null}
       </View>
     );
   }

@@ -358,6 +358,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
   const [qIndex, setQIndex] = useState(0);
   const [reserveMode, setReserveMode] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const [needsSelection, setNeedsSelection] = useState(false);
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [answered, setAnswered] = useState<boolean[]>([]);
   const [reserveAnswered, setReserveAnswered] = useState<boolean[]>([]);
@@ -631,7 +632,14 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
   };
 
   const answer = async () => {
+    // Incomplete state is explainable, never a mute disabled pill
+    // (Responder A+C+B state inheritance; geometry unchanged).
+    if (currentQuestion && selected === null && !result && !busy) {
+      setNeedsSelection(true);
+      return;
+    }
     if (!currentQuestion || selected === null || result || busy) return;
+    setNeedsSelection(false);
     setBusy(true);
     try {
       let correct: boolean;
@@ -825,11 +833,11 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
             ? t("firstWin.finishCta")
             : t("firstWin.activateShort");
   const footerDisabled =
-    step === "questions" && currentQuestion && !result
-      ? selected === null
-      : step === "victory" && !victoryPrimaryIsFinish
-        ? reminderCopy === null
-        : false;
+    step === "victory" && !victoryPrimaryIsFinish ? reminderCopy === null : false;
+  const footerAccessibilityLabel =
+    step === "questions" && currentQuestion && !result && selected === null
+      ? t("answerSessionUi.incompleteChoose")
+      : undefined;
   const footerBusy = busy && step !== "concept";
   const footerHasExplore = loaded && !unavailable && step === "victory" && !preview;
   // The press handler reads the latest render through a ref, so
@@ -859,6 +867,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
       hideHeader: false,
       footer: {
         label: footerLabel,
+        accessibilityLabel: footerAccessibilityLabel,
         busy: footerBusy,
         disabled: footerDisabled,
         testID: "first-win-footer-primary",
@@ -876,7 +885,14 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
           : null),
       },
     }),
-    [footerLabel, footerBusy, footerDisabled, footerHasExplore, exploreLabel],
+    [
+      footerLabel,
+      footerAccessibilityLabel,
+      footerBusy,
+      footerDisabled,
+      footerHasExplore,
+      exploreLabel,
+    ],
   );
   useOwnedQuestionChrome(chrome);
 
@@ -1003,13 +1019,24 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                         selected={isSelected}
                         showCorrect={showCorrect}
                         showWrong={showWrong}
-                        disabled={result !== null}
-                        onPress={() => setSelected(index)}
+                        disabled={result !== null || busy}
+                        onPress={() => {
+                          setSelected(index);
+                          setNeedsSelection(false);
+                        }}
                         accessibilityLabel={optionLabel}
                       />
                     );
                   })}
                 </View>
+                {needsSelection && !result ? (
+                  <Notice
+                    tone="error"
+                    icon="alert-circle"
+                    text={t("answerSessionUi.incompleteChoose")}
+                    origin="action"
+                  />
+                ) : null}
                 {result ? (
                   <FeedbackPulse
                     signal={result.correct ? "correct" : "pop"}

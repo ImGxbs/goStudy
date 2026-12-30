@@ -228,6 +228,33 @@ export function isHintSafe(hintText: string, question: Question, labels: AnswerL
   return !hintLeaksAnswer(hintText, correctText);
 }
 
+/**
+ * Fidelity contract (Gabriel, 2026-12-30): a generated resolution
+ * must resolve THIS question and arrive at the official key. When
+ * the text explicitly concludes a different alternative letter
+ * ("resposta correta é a B", "alternativa C", "letra D") than the
+ * key (double official answer accepts both), it contradicts the
+ * gabarito and must never be shown or cached. No explicit letter
+ * conclusion = no contradiction detected (honest limit).
+ */
+export function resolutionContradictsKey(text: string, question: Question): boolean {
+  if (question.type !== "multiple_choice" || question.payload.correctIndex === null) return false;
+  const correct = new Set(
+    [question.payload.correctIndex, ...(question.payload.alsoCorrectIndices ?? [])].map(
+      optionLetter,
+    ),
+  );
+  // Letter must be uppercase in the text (the article "a" in
+  // "resposta é a B" is not alternative A).
+  const pattern =
+    /(?:[Rr]esposta(?:\s+correta)?|[Aa]lternativa(?:\s+correta)?|[Ll]etra|[Gg]abarito|[Cc]orrect answer|[Aa]nswer is|[Oo]ption)\s*(?:é|e|is|:|=)?\s*(?:a|o|the)?\s*\(?([A-E])\b/g;
+  for (const match of text.matchAll(pattern)) {
+    const letter = (match[1] ?? "").toUpperCase();
+    if (letter && !correct.has(letter)) return true;
+  }
+  return false;
+}
+
 /* Essay stats ------------------------------------------------------------- */
 
 export interface EssayStats {

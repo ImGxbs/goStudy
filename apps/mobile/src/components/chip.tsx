@@ -531,7 +531,7 @@ export const Chip = memo(function Chip({
         android_ripple={
           theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
         }
-        hitSlop={size === "small" ? undefined : Math.max(0, (48 - theme.components.chipHeight) / 2)}
+        hitSlop={size === "small" ? 10 : Math.max(0, (48 - theme.components.chipHeight) / 2)}
         onPress={onPress}
         onLongPress={onLongPress}
         accessibilityRole={accessibilityRole}

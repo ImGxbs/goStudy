@@ -13,17 +13,8 @@
  * result. Attempts persist through the Stage 5 machinery.
  */
 import { usePathname } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Animated,
-  Easing,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Animated, Keyboard, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { SafeLinearGradient as LinearGradient } from "../safe-linear-gradient";
 import { useTranslation } from "react-i18next";
@@ -93,13 +84,11 @@ import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
 import { GlassIconTile } from "../gradient-surface";
-import { GlassSheet } from "../glass-sheet";
-import { IconButton } from "../icon-button";
 import { HeroCard } from "../hero-card";
 import { SectionBack } from "../hub";
 import { Icon, type IconName } from "../icon";
 import { QuestionAnnotationBar } from "../learning/annotation";
-import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { AnswerInput, AnswerKeyView } from "../learning/answer-input";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { QuestionStemCard } from "../learning/question-stem";
 import {
@@ -108,12 +97,11 @@ import {
   Notice,
   NoticeSlot,
   QuestionChips,
-  QuestionMeta,
   TextField,
   useLearningStyles,
 } from "../learning/shared";
 import { ListRow } from "../list-row";
-import { CascadeEntrance, usePressMotion, useReducedMotion } from "../../motion";
+import { CascadeEntrance, usePressMotion } from "../../motion";
 import { ProgressBar } from "../progress-bar";
 import {
   CalibrationFeedback,
@@ -145,7 +133,6 @@ import {
   RepairFeedbackPanel,
   repairChoiceFromDraft,
 } from "../learning-loops/learning-loops";
-import { RichText } from "../rich-text";
 import { prefetchQuestionImages } from "../../services/image-cache-service";
 import { logDiagnostic } from "../../services/diagnostics-service";
 import { DelayedSkeleton, MilestoneBanner, QuestionSwap } from "../../session/session-viva";
@@ -181,16 +168,19 @@ import { OfflinePackCard } from "./offline-pack-card";
 import { PastExamsSection } from "./past-exams";
 import type { PreparedPastExam } from "../../practice/past-exams-service";
 import {
-  NAVIGATOR_GRID_FADE_FLOOR,
-  navigatorCellEntrance,
-  navigatorEntries,
-  navigatorVoiceFor,
-  pendingCount,
-  resolveNavigatorMotion,
-  type NavigatorEntrancePhase,
-  type NavigatorEntry,
-  type NavigatorMotion,
-} from "./session-navigator-logic";
+  ExamMapSheet,
+  ExitSessionSheet,
+  FeedbackCascade,
+  FinishExamSheet,
+  PausedSessionView,
+  ReviewQuestionCard,
+  SaveErrorNotice,
+} from "../answer-session/answer-session";
+import {
+  blankIndexes,
+  incompleteReasonKey,
+  showConfidence,
+} from "../answer-session/answer-session-logic";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
 
 // Sketch A (Gabriel, 2026-12-27): one distinct icon per mode —
@@ -208,7 +198,6 @@ const PAST_EXAMS_TEST_ID = "practice-past-exams";
 const TOOLS_TEST_ID = "practice-tools";
 const OFFLINE_TOGGLE_TEST_ID = "practice-offline-toggle";
 const STREAK_ICON: IconName = "fire";
-const PAUSED_ICON: IconName = "pause-circle-outline";
 const STEM_ITEM_KEY = "stem";
 const ANSWERS_ITEM_KEY = "answers";
 
@@ -225,6 +214,12 @@ interface SessionResume {
   drafts: Record<string, AnswerDraft>;
   attempts: Record<string, Attempt>;
   startedAt: string;
+  /** Responder A+C+B extras, persisted beside the resume pointer
+   * (extra JSON fields; old resumes simply lack them). */
+  confidences?: Record<string, ConfidenceValue>;
+  markedIds?: string[];
+  remainingSeconds?: number | null;
+  paused?: boolean;
 }
 
 type ViewState =
@@ -272,6 +267,32 @@ interface SessionResult {
    * day-close gesture). False = first close today (450ms gesture).
    */
   dailyAlreadyDone?: boolean;
+}
+
+/**
+ * Responder A+C+B resume extras (confidence, marked-for-review,
+ * paused remaining time) ride as extra JSON fields on the practice
+ * resume pointer: parseResumeState casts the record through, so
+ * they survive, and old resumes without them load with defaults.
+ */
+function resumeExtras(raw: Record<string, unknown>): Partial<SessionResume> {
+  const confidences: Record<string, ConfidenceValue> = {};
+  if (raw.confidences && typeof raw.confidences === "object") {
+    for (const [id, value] of Object.entries(raw.confidences as Record<string, unknown>)) {
+      if (value === "guess" || value === "sure" || value === null) confidences[id] = value;
+    }
+  }
+  return {
+    confidences,
+    markedIds: Array.isArray(raw.markedIds)
+      ? raw.markedIds.filter((id): id is string => typeof id === "string")
+      : [],
+    remainingSeconds:
+      typeof raw.remainingSeconds === "number" && Number.isFinite(raw.remainingSeconds)
+        ? Math.max(0, raw.remainingSeconds)
+        : null,
+    paused: raw.paused === true,
+  };
 }
 
 interface PracticeModesProps {
@@ -397,6 +418,7 @@ export function PracticeModes({
         drafts: resume.drafts as Record<string, AnswerDraft>,
         attempts,
         startedAt: resume.startedAt,
+        ...resumeExtras(resume as unknown as Record<string, unknown>),
       },
     });
   }, [modesData]);
@@ -1966,7 +1988,10 @@ function SessionHeader({
   backLabel,
   onBack,
   navigatorLabel,
+  navigatorAccessibilityLabel,
   onNavigator,
+  finishAccessibilityLabel,
+  onFinish,
 }: {
   title: string;
   counter: string;
@@ -1976,9 +2001,15 @@ function SessionHeader({
   timerUrgent: boolean;
   backLabel: string;
   onBack: () => void;
-  /** Package 2C: simulado map button beside the counter. */
+  /** Responder A+C+B: short visible "Mapa" beside the counter;
+   * the full sentence rides accessibilityLabel only. */
   navigatorLabel?: string | null;
+  navigatorAccessibilityLabel?: string | null;
   onNavigator?: (() => void) | undefined;
+  /** Quiet terminal action in the header, separated from the
+   * frequent Anterior/Próxima footer (Gabriel, 2026-12-30). */
+  finishAccessibilityLabel?: string | null;
+  onFinish?: (() => void) | undefined;
 }) {
   const theme = useTheme();
   const clamped = Math.max(0, Math.min(1, fraction));
@@ -2029,12 +2060,30 @@ function SessionHeader({
         >
           {counter}
         </Text>
+        {onFinish ? (
+          <Pressable
+            testID="session-finish"
+            onPress={onFinish}
+            accessibilityRole="button"
+            accessibilityLabel={finishAccessibilityLabel ?? undefined}
+            hitSlop={4}
+            style={[
+              headerStyles.finish,
+              {
+                backgroundColor: theme.colors.surfaceContainerHigh,
+                borderColor: theme.colors.outlineVariant,
+              },
+            ]}
+          >
+            <Icon name="flag-checkered" size={20} color={theme.colors.onSurfaceMuted} />
+          </Pressable>
+        ) : null}
         {navigatorLabel && onNavigator ? (
           <Pressable
             testID="session-navigator"
             onPress={onNavigator}
             accessibilityRole="button"
-            accessibilityLabel={navigatorLabel}
+            accessibilityLabel={navigatorAccessibilityLabel ?? navigatorLabel}
             hitSlop={4}
             style={[
               headerStyles.navigator,
@@ -2100,6 +2149,14 @@ const headerStyles = StyleSheet.create({
     borderWidth: 1,
   },
   navigatorLabel: { fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  finish: {
+    width: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+  },
   track: { height: 11, borderRadius: 999, overflow: "hidden" },
   fill: {
     position: "absolute",
@@ -2111,23 +2168,6 @@ const headerStyles = StyleSheet.create({
     overflow: "hidden",
     transformOrigin: "0% 50%",
   },
-});
-
-const navigatorStyles = StyleSheet.create({
-  sheet: { maxHeight: "82%" },
-  sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-  sheetTitle: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "800" },
-  gridScroll: { flexGrow: 0 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 4 },
-  cell: {
-    width: 52,
-    minHeight: 52,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cellLabel: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
 });
 
 const extrasRowStyles = StyleSheet.create({
@@ -2174,7 +2214,30 @@ function SessionView({
   const [essayRevealed, setEssayRevealed] = useState(false);
   const [needsAnswer, setNeedsAnswer] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confidences, setConfidences] = useState<Record<string, ConfidenceValue>>({});
+  const [confidences, setConfidences] = useState<Record<string, ConfidenceValue>>(
+    resume?.confidences ?? {},
+  );
+  // Responder A+C+B exam state: marked-for-review flags, sheets,
+  // inline save failure (draft kept, retry inline — no Alert).
+  const [markedIds, setMarkedIds] = useState<ReadonlySet<string>>(
+    () => new Set(resume?.markedIds ?? []),
+  );
+  const [exitOpen, setExitOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saveRetryRef = useRef<(() => void) | null>(null);
+  const failSave = useCallback((retry: () => void) => {
+    saveRetryRef.current = retry;
+    setSaveFailed(true);
+  }, []);
+  // Exam auto-save: complete drafts queue here and flush debounced
+  // + serialized, so selecting never waits and changing an answer
+  // never races an older save over a newer one.
+  const examPendingRef = useRef(new Map<string, AnswerDraft>());
+  const examSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const examSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [examSaving, setExamSaving] = useState(false);
+  const [examSavedForId, setExamSavedForId] = useState<string | null>(null);
   // Learning loops: repair-retry sessions per question, repaired ids,
   // and the worked-example ladder gate before Fixação.
   const [repairSessions, setRepairSessions] = useState<Record<string, RepairSession>>({});
@@ -2194,14 +2257,25 @@ function SessionView({
   }, [modesData, resume, selection.subjectId, session.mode, session.questions]);
   const [hintLevels, setHintLevels] = useState<Record<string, number>>({});
   const [navigatorOpen, setNavigatorOpen] = useState(false);
-  const [navigatorPendingOnly, setNavigatorPendingOnly] = useState(false);
-  const [remaining, setRemaining] = useState<number | null>(session.timeLimitSeconds);
+  const [remaining, setRemaining] = useState<number | null>(
+    resume?.paused && resume.remainingSeconds != null
+      ? resume.remainingSeconds
+      : session.timeLimitSeconds,
+  );
   // Sessão viva Now Bar pause: freezing shifts the deadline on
   // resume, so paused time never counts against the student.
-  const [paused, setPaused] = useState(false);
-  const pausedAtRef = useRef<number | null>(null);
+  // Responder A+C+B: a paused resume reopens paused, question
+  // hidden, remaining time exactly as persisted.
+  const [paused, setPaused] = useState(Boolean(resume?.paused));
+  const pausedAtRef = useRef<number | null>(resume?.paused ? Date.now() : null);
   const setNowBar = useUiStore((state) => state.setNowBar);
-  const startedAt = useRef(resume ? Date.parse(resume.startedAt) : Date.now());
+  const startedAt = useRef(
+    resume?.paused && resume.remainingSeconds != null && session.timeLimitSeconds !== null
+      ? Date.now() - (session.timeLimitSeconds - resume.remainingSeconds) * 1000
+      : resume
+        ? Date.parse(resume.startedAt)
+        : Date.now(),
+  );
   const questionStartedAt = useRef(Date.now());
   const examIdRef = useRef<string | null>(examId);
   const finishingRef = useRef(false);
@@ -2245,14 +2319,31 @@ function SessionView({
           .map(([id, entry]) => [id, entry!.id]),
       ),
       examId,
-      startedAt: new Date(startedAt.current).toISOString(),
+      // While paused, shift startedAt by the paused span so even a
+      // loader without the extras sees the remaining time from the
+      // save moment instead of an already-expired deadline; the
+      // extras below carry the exact frozen remaining time.
+      startedAt: new Date(
+        startedAt.current +
+          (paused && pausedAtRef.current !== null ? Date.now() - pausedAtRef.current : 0),
+      ).toISOString(),
       timeLimitSeconds: session.timeLimitSeconds,
       partial: session.partial,
       targetCount: session.targetCount,
       dateKey: session.dateKey,
       updatedAt: new Date().toISOString(),
-    });
-  }, [attempts, drafts, examId, index, selection, session]);
+      // Responder A+C+B extras (see resumeExtras): confidence,
+      // marked-for-review and paused remaining time persist beside
+      // the pointer; old resumes without them still load.
+      confidences,
+      markedIds: [...markedIds],
+      remainingSeconds: paused ? remaining : null,
+      paused,
+    } as Parameters<typeof saveResumeStateSoon>[0]);
+    // `remaining` is read at pause/save moments only; ticking it
+    // into deps would rewrite the pointer every second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempts, confidences, drafts, examId, index, markedIds, paused, selection, session]);
 
   const question = session.questions[index]!;
   // Crash breadcrumb (local diagnostics only, no content): if the
@@ -2300,25 +2391,28 @@ function SessionView({
   const finish = useCallback(async () => {
     if (finishingRef.current) return;
     finishingRef.current = true;
+    setBusy(true);
     const timeUsedSeconds = Math.round((Date.now() - startedAt.current) / 1000);
     let finalAttempts = { ...stateRef.current.attempts };
     try {
       if (session.mode === "simulado" && examIdRef.current) {
-        // Save the current draft if it changed and is complete.
-        const current = session.questions[stateRef.current.index]!;
-        const currentDraft = stateRef.current.drafts[current.id];
-        if (
-          currentDraft &&
-          isDraftComplete(current, currentDraft) &&
-          !finalAttempts[current.id] &&
-          !isAnnulledQuestion(current)
-        ) {
-          finalAttempts[current.id] = await answerExamQuestion(
-            examIdRef.current,
-            current,
-            draftToAnswer(current, currentDraft),
-          );
+        // Responder A+C+B free navigation: flush EVERY unsaved or
+        // changed complete draft (auto-save debounce may still be
+        // pending, and timer expiry must not lose the current
+        // selection), serialized after any in-flight auto-save.
+        if (examSaveTimerRef.current) clearTimeout(examSaveTimerRef.current);
+        await examSaveChainRef.current.catch(() => undefined);
+        finalAttempts = { ...stateRef.current.attempts };
+        for (const entry of session.questions) {
+          const entryDraft = stateRef.current.drafts[entry.id];
+          if (!entryDraft || !isDraftComplete(entry, entryDraft)) continue;
+          if (isAnnulledQuestion(entry)) continue;
+          const answer = draftToAnswer(entry, entryDraft);
+          const recorded = finalAttempts[entry.id];
+          if (recorded && JSON.stringify(recorded.answer) === JSON.stringify(answer)) continue;
+          finalAttempts[entry.id] = await answerExamQuestion(examIdRef.current, entry, answer);
         }
+        examPendingRef.current.clear();
         await finishExamById(examIdRef.current);
         const entries = await examEntries(examIdRef.current);
         finalAttempts = Object.fromEntries(
@@ -2328,9 +2422,12 @@ function SessionView({
     } catch {
       if (session.mode === "simulado" && examIdRef.current) {
         // Keep the resume pointer and stay in the session so the
-        // student can retry finishing instead of losing the exam.
+        // student can retry finishing instead of losing the exam:
+        // inline SaveErrorNotice with retry, never a native Alert.
         finishingRef.current = false;
-        Alert.alert(t("practice.errorGeneric"));
+        setBusy(false);
+        setFinishOpen(false);
+        failSave(() => void finish());
         return;
       }
       /* non-exam result still shows what was recorded locally */
@@ -2400,7 +2497,7 @@ function SessionView({
       streak,
       dailyAlreadyDone,
     });
-  }, [onFinish, repairSessions, repairedIds, selection.predictedCorrect, session, t]);
+  }, [failSave, onFinish, repairSessions, repairedIds, selection.predictedCorrect, session]);
 
   // Countdown (Desafie-se / Simulado): auto-finish at zero. While
   // paused (Now Bar) the clock freezes; resume shifts startedAt by
@@ -2469,6 +2566,9 @@ function SessionView({
   useEffect(() => () => setNowBar(null), [setNowBar]);
 
   const goTo = (next: number) => {
+    // Free navigation never waits on the auto-save debounce:
+    // leaving a question flushes its complete draft right away.
+    flushExamSaves();
     const clamped = Math.max(0, Math.min(session.questions.length - 1, next));
     const direction = questionSwapDirection(index, clamped);
     if (direction !== 0) setSwapDirection(direction);
@@ -2477,6 +2577,65 @@ function SessionView({
     setNeedsAnswer(false);
     questionStartedAt.current = Date.now();
   };
+
+  /**
+   * Exam auto-save (Responder A+C+B): selecting a complete draft
+   * records it without a confirm gate. Saves are serialized on one
+   * chain and debounced per burst of changes; failure keeps the
+   * draft queued and surfaces SaveErrorNotice with retry — the
+   * selection is never dropped silently.
+   */
+  const flushExamSaves = useCallback(() => {
+    if (examSaveTimerRef.current) {
+      clearTimeout(examSaveTimerRef.current);
+      examSaveTimerRef.current = null;
+    }
+    if (examPendingRef.current.size === 0 || !examIdRef.current) return;
+    const entries = [...examPendingRef.current.entries()];
+    examPendingRef.current.clear();
+    setExamSaving(true);
+    examSaveChainRef.current = examSaveChainRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        for (const [questionId, pendingDraft] of entries) {
+          const target = session.questions.find((entry) => entry.id === questionId);
+          if (!target || !examIdRef.current) continue;
+          try {
+            const recorded = await answerExamQuestion(
+              examIdRef.current,
+              target,
+              draftToAnswer(target, pendingDraft),
+            );
+            setAttempts((previous) => ({ ...previous, [target.id]: recorded }));
+            setExamSavedForId(target.id);
+            setSaveFailed(false);
+          } catch {
+            // Re-queue the exact draft; retry flushes it again.
+            // A newer selection queued meanwhile wins — never let
+            // the failed older draft overwrite it.
+            if (!examPendingRef.current.has(questionId)) {
+              examPendingRef.current.set(questionId, pendingDraft);
+            }
+            failSave(() => flushExamSaves());
+          }
+        }
+      })
+      .finally(() => setExamSaving(false));
+  }, [failSave, session.questions]);
+
+  const queueExamSave = useCallback(
+    (target: Question, next: AnswerDraft) => {
+      if (!examIdRef.current || isAnnulledQuestion(target)) return;
+      if (!isDraftComplete(target, next)) {
+        examPendingRef.current.delete(target.id);
+        return;
+      }
+      examPendingRef.current.set(target.id, next);
+      if (examSaveTimerRef.current) clearTimeout(examSaveTimerRef.current);
+      examSaveTimerRef.current = setTimeout(flushExamSaves, 350);
+    },
+    [flushExamSaves],
+  );
 
   const recordImmediate = async (
     essaySelfCorrect?: boolean,
@@ -2495,14 +2654,18 @@ function SessionView({
         },
       );
       setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
+      setSaveFailed(false);
     } catch {
-      Alert.alert(t("practice.errorGeneric"));
+      // Draft stays exactly as chosen; retry records the same
+      // answer (essay self-assessment included) inline.
+      failSave(() => void recordImmediate(essaySelfCorrect, draftOverride, hintOverride));
     } finally {
       setBusy(false);
     }
   };
 
   const confirm = async () => {
+    if (busy) return;
     // Annulled booklet slot: no gabarito, no attempt recorded
     // (mastery/Elo/FSRS stay clean), excluded from the result
     // denominator. Answering or leaving blank both just advance.
@@ -2561,39 +2724,15 @@ function SessionView({
         }
       }
       await recordImmediate();
-      return;
     }
-    // Simulado: record into the exam slot, no feedback, move on —
-    // but only when the save landed; advancing on failure would
-    // silently drop the answer.
-    setBusy(true);
-    try {
-      if (examIdRef.current) {
-        const recorded = await answerExamQuestion(
-          examIdRef.current,
-          question,
-          draftToAnswer(question, draft),
-          { confidence: confidences[question.id] ?? null },
-        );
-        setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
-      }
-    } catch {
-      Alert.alert(t("practice.errorGeneric"));
-      return;
-    } finally {
-      setBusy(false);
-    }
-    if (index < session.questions.length - 1) goTo(index + 1);
+    // Exam mode never reaches confirm: the footer navigates freely
+    // (Anterior/Próxima/Finalizar) and selecting auto-saves.
   };
 
-  const quit = () => {
-    Alert.alert(t("practice.modes.quitConfirmTitle"), t("practice.modes.quitConfirmBody"), [
-      { text: t("practice.modes.stay"), style: "cancel" },
-      { text: t("practice.modes.quitConfirm"), style: "destructive", onPress: onQuit },
-    ]);
-  };
+  const quit = () => setExitOpen(true);
 
-  // Android back asks the same quit confirmation as the button.
+  // Android back opens the same exit sheet as the header button
+  // (open glass sheets close first at overlay priority).
   useBackHandler(BACK_PRIORITY.session, () => {
     quit();
     return true;
@@ -2627,8 +2766,14 @@ function SessionView({
     [attempt, showFeedback],
   );
   const onDraftChange = useCallback(
-    (next: AnswerDraft) => setDrafts((previous) => ({ ...previous, [question.id]: next })),
-    [question.id],
+    (next: AnswerDraft) => {
+      setDrafts((previous) => ({ ...previous, [question.id]: next }));
+      // Explainable incomplete clears as soon as the draft is whole.
+      if (isDraftComplete(question, next)) setNeedsAnswer(false);
+      // Exam free navigation: a complete selection auto-saves.
+      if (!immediate) queueExamSave(question, next);
+    },
+    [immediate, question, queueExamSave],
   );
   const onConfidenceChange = useCallback(
     (value: ConfidenceValue) =>
@@ -2647,26 +2792,74 @@ function SessionView({
   // (timer ticks never churn it). The ladder pre-step keeps the
   // Screen header and no pill: it is not a question yet.
   const ladderActive = Boolean(ladderPlan && !ladderDone);
+  // Responder A+C+B footer, pinned above the island (unchanged):
+  // immediate = Responder/Próxima (incomplete stays tappable and
+  // explains itself); exam = Anterior · Próxima only (frequent
+  // navigation separated from the terminal action — Finalizar
+  // lives quiet in the header flag + inside the Mapa, Gabriel
+  // 2026-12-30), last question Próxima becomes Revisar e
+  // finalizar opening the finish sheet. Paused hides the bar.
+  const incompleteKey =
+    immediate && !showFeedback && !essayRevealed && !repairFeedback
+      ? incompleteReasonKey(question, draft)
+      : null;
   const footerVisible =
-    !ladderActive && ((showFeedback && attempt !== null) || (!essayRevealed && !repairFeedback));
-  const footerLabel = showFeedback
+    !ladderActive &&
+    !paused &&
+    (!immediate || (showFeedback && attempt !== null) || (!essayRevealed && !repairFeedback));
+  const footerLabel = !immediate
     ? isLast
-      ? t("practice.modes.finishSession")
-      : t("practice.modes.nextQuestion")
-    : immediate && question.type === "essay"
-      ? t("practice.essayReveal")
-      : t("practice.modes.answer");
+      ? t("answerSessionUi.reviewAndFinish")
+      : t("answerSessionUi.next")
+    : showFeedback
+      ? isLast
+        ? t("practice.modes.finishSession")
+        : t("practice.modes.nextQuestion")
+      : question.type === "essay"
+        ? t("practice.essayReveal")
+        : t("practice.modes.answer");
+  const footerAccessibilityLabel = !immediate
+    ? isLast
+      ? t("answerSessionUi.reviewAndFinishLabel")
+      : [
+          t("answerSessionUi.next"),
+          t("answerSessionUi.questionOf", {
+            current: index + 2,
+            total: session.questions.length,
+          }),
+        ].join(". ")
+    : incompleteKey
+      ? t(incompleteKey)
+      : undefined;
   const footerBusy = showFeedback ? false : busy;
-  const footerDisabled = showFeedback ? false : paused;
   const footerHandlerRef = useRef<() => void>(() => undefined);
   footerHandlerRef.current = () => {
-    if (showFeedback) {
+    if (!immediate) {
+      if (isLast) setFinishOpen(true);
+      else goTo(index + 1);
+    } else if (showFeedback) {
       if (isLast) void finish();
       else goTo(index + 1);
     } else {
       void confirm();
     }
   };
+  const examSecondary = !immediate
+    ? {
+        label: [
+          t("answerSessionUi.previous"),
+          t("answerSessionUi.questionOf", {
+            current: Math.max(1, index),
+            total: session.questions.length,
+          }),
+        ].join(". "),
+        actionLabel: t("answerSessionUi.previous"),
+        actionIcon: "chevron-left",
+        testID: "exam-previous",
+        disabled: index === 0,
+        onPress: () => goTo(index - 1),
+      }
+    : undefined;
   const sessionChrome = useMemo<QuestionChrome>(
     () => ({
       pathname,
@@ -2674,13 +2867,28 @@ function SessionView({
       footer: footerVisible
         ? {
             label: footerLabel,
+            ...(footerAccessibilityLabel ? { accessibilityLabel: footerAccessibilityLabel } : {}),
             busy: footerBusy,
-            disabled: footerDisabled,
+            disabled: false,
             onPress: () => footerHandlerRef.current(),
+            ...(examSecondary ? { secondary: examSecondary } : {}),
           }
         : null,
     }),
-    [pathname, ladderActive, footerVisible, footerLabel, footerBusy, footerDisabled],
+    // goTo/exam buttons read the latest render through closure
+    // values captured in the deps below (index/isLast/labels).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      pathname,
+      ladderActive,
+      footerVisible,
+      footerLabel,
+      footerAccessibilityLabel,
+      footerBusy,
+      index,
+      isLast,
+      immediate,
+    ],
   );
   useOwnedQuestionChrome(sessionChrome);
 
@@ -2691,6 +2899,20 @@ function SessionView({
   useEffect(() => {
     screenScroll?.scrollToField(rootRef.current);
   }, [index, screenScroll]);
+
+  const answeredIndexes = new Set(session.questions.flatMap((q, i) => (attempts[q.id] ? [i] : [])));
+  const markedIndexes = new Set(
+    session.questions.flatMap((q, i) => (markedIds.has(q.id) ? [i] : [])),
+  );
+  const annulledIndexes = new Set(
+    session.questions.flatMap((q, i) => (isAnnulledQuestion(q) ? [i] : [])),
+  );
+  const examBlanks = blankIndexes({
+    total: session.questions.length,
+    answeredIndexes,
+    annulledIndexes,
+  });
+  const displayNumber = (at: number) => String(session.pastExam?.originalNumbers[at] ?? at + 1);
 
   if (ladderPlan && !ladderDone) {
     return (
@@ -2724,547 +2946,370 @@ function SessionView({
         timerUrgent={false}
         backLabel={t("practice.modes.quitSession")}
         onBack={quit}
-        navigatorLabel={
+        navigatorLabel={immediate ? null : t("answerSessionUi.map")}
+        navigatorAccessibilityLabel={
           immediate
             ? null
-            : t("practice.modes.navigatorButton", {
+            : t("answerSessionUi.mapLabel", {
                 current: index + 1,
                 total: session.questions.length,
-                pending: pendingCount(
-                  session.questions.length,
-                  new Set(
-                    session.questions.flatMap((q, i) =>
-                      attempts[q.id] || isAnnulledQuestion(q) ? [i] : [],
-                    ),
-                  ),
-                ),
+                pending: examBlanks.length + markedIndexes.size,
               })
         }
         onNavigator={immediate ? undefined : () => setNavigatorOpen(true)}
+        finishAccessibilityLabel={immediate ? null : t("answerSessionUi.finishTitle")}
+        onFinish={immediate ? undefined : () => setFinishOpen(true)}
       />
 
-      {/* Sessão viva (Pilot A1): stem + alternatives swap
+      {saveFailed ? (
+        <SaveErrorNotice
+          onRetry={() => {
+            setSaveFailed(false);
+            saveRetryRef.current?.();
+          }}
+        />
+      ) : null}
+      {paused ? (
+        // Pause hides the question entirely (stem, alternatives,
+        // feedback) and the remaining time is persisted in resume.
+        <PausedSessionView onResume={togglePause} onLeave={onQuit} remainingPersisted />
+      ) : (
+        <>
+          {/* Sessão viva (Pilot A1): stem + alternatives swap
           directionally in the theme's voice; progress bar above
           and the Responder pill below persist, so the next tap
           never waits. */}
-      {session.pastExam ? (
-        <Notice
-          tone="primary"
-          icon="clipboard-text-outline"
-          text={t("practice.pastExams.originalNumber", {
-            number: session.pastExam.originalNumbers[index] ?? index + 1,
-          })}
-        />
-      ) : null}
-      {isAnnulledQuestion(question) ? (
-        <Notice
-          origin="static"
-          tone="warning"
-          icon="alert-circle-outline"
-          text={t("practice.pastExams.annulledSession")}
-        />
-      ) : null}
-      <QuestionSwap
-        swapKey={question.id}
-        direction={swapDirection}
-        heavy={questionHeavy}
-        items={[
-          <QuestionStemCard
-            key={STEM_ITEM_KEY}
-            prompt={question.prompt}
-            meta={
-              <QuestionChips
-                question={question}
-                subject={subjectName(question.subjectId)}
-                topic={topicName(question.topicId)}
-              />
-            }
-          >
-            <QuestionReadAloud question={question} />
-          </QuestionStemCard>,
-          <View key={ANSWERS_ITEM_KEY} style={[styles.actions, { marginTop: 5 }]}>
-            <AnswerInput
-              question={question}
-              draft={draft}
-              disabled={showFeedback || repairFeedback !== null || paused}
-              disabledMcIndexes={disabledMcIndexes}
-              disabledTfValue={disabledTfValue}
-              feedback={answerFeedback}
-              onChange={onDraftChange}
+          {session.pastExam ? (
+            <Notice
+              tone="primary"
+              icon="clipboard-text-outline"
+              text={t("practice.pastExams.originalNumber", {
+                number: session.pastExam.originalNumbers[index] ?? index + 1,
+              })}
             />
-            {repairFeedback ? (
-              <RepairFeedbackPanel
-                feedback={repairFeedback}
-                busy={busy}
-                onRetry={() => {
-                  if (!repairSession) return;
-                  setRepairSessions((previous) => ({
-                    ...previous,
-                    [question.id]: beginRepairRetry(repairSession),
-                  }));
-                  setDrafts((previous) => ({
-                    ...previous,
-                    [question.id]: { ...draft, mcIndex: null, tfValue: null },
-                  }));
-                }}
-                onGiveUp={() => {
-                  if (!repairSession) return;
-                  setRepairSessions((previous) => ({
-                    ...previous,
-                    [question.id]: giveUpRepair(repairSession),
-                  }));
-                  void recordImmediate(
-                    undefined,
-                    undefined,
-                    Math.max(1, hintLevels[question.id] ?? 0),
-                  );
-                }}
+          ) : null}
+          {isAnnulledQuestion(question) ? (
+            <Notice
+              origin="static"
+              tone="warning"
+              icon="alert-circle-outline"
+              text={t("practice.pastExams.annulledSession")}
+            />
+          ) : null}
+          {!immediate ? (
+            <View style={extrasRowStyles.row}>
+              <Chip
+                label={t(
+                  markedIds.has(question.id)
+                    ? "answerSessionUi.unmarkReview"
+                    : "answerSessionUi.markForReview",
+                )}
+                icon={markedIds.has(question.id) ? "flag" : "flag-outline"}
+                selected={markedIds.has(question.id)}
+                tone="warning"
+                onPress={() =>
+                  setMarkedIds((previous) => {
+                    const next = new Set(previous);
+                    if (next.has(question.id)) next.delete(question.id);
+                    else next.add(question.id);
+                    return next;
+                  })
+                }
               />
-            ) : null}
-            {repairSession?.phase === "repair_attempt" && !attempt ? (
-              <Notice
-                origin="action"
-                tone="primary"
-                icon="refresh"
-                text={t("learningLoops.repairRetry.retryPrompt")}
-              />
-            ) : null}
-            <NoticeSlot reserved={false}>
-              {needsAnswer ? (
-                <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-              ) : null}
-            </NoticeSlot>
-            {paused ? (
-              <View style={styles.actions}>
+              {examSaving ? (
                 <Notice
-                  tone="warning"
-                  icon={PAUSED_ICON}
-                  text={[t("sessionViva.pausedTitle"), t("sessionViva.pausedBody")].join(". ")}
+                  origin="action"
+                  tone="primary"
+                  icon="content-save-outline"
+                  text={t("answerSessionUi.saving")}
                 />
-                <AppButton
-                  label={t("sessionViva.pausedResume")}
-                  icon="play"
-                  variant="primary"
-                  onPress={togglePause}
+              ) : examSavedForId === question.id && attempt ? (
+                <Notice
+                  origin="action"
+                  tone="success"
+                  icon="check-circle-outline"
+                  text={t("answerSessionUi.savedAuto")}
                 />
-              </View>
-            ) : null}
-            {showFeedback && attempt ? (
-              <View style={styles.actions}>
-                <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
-                {repairedIds.includes(question.id) ? (
+              ) : null}
+            </View>
+          ) : null}
+          <QuestionSwap
+            swapKey={question.id}
+            direction={swapDirection}
+            heavy={questionHeavy}
+            items={[
+              <QuestionStemCard
+                key={STEM_ITEM_KEY}
+                prompt={question.prompt}
+                meta={
+                  <QuestionChips
+                    question={question}
+                    subject={subjectName(question.subjectId)}
+                    topic={topicName(question.topicId)}
+                  />
+                }
+              >
+                <QuestionReadAloud question={question} />
+              </QuestionStemCard>,
+              <View key={ANSWERS_ITEM_KEY} style={[styles.actions, { marginTop: 5 }]}>
+                <AnswerInput
+                  question={question}
+                  draft={draft}
+                  disabled={
+                    showFeedback || repairFeedback !== null || paused || busy || essayRevealed
+                  }
+                  disabledMcIndexes={disabledMcIndexes}
+                  disabledTfValue={disabledTfValue}
+                  feedback={answerFeedback}
+                  onChange={onDraftChange}
+                />
+                {repairFeedback ? (
+                  <RepairFeedbackPanel
+                    feedback={repairFeedback}
+                    busy={busy}
+                    onRetry={() => {
+                      if (!repairSession) return;
+                      setRepairSessions((previous) => ({
+                        ...previous,
+                        [question.id]: beginRepairRetry(repairSession),
+                      }));
+                      setDrafts((previous) => ({
+                        ...previous,
+                        [question.id]: { ...draft, mcIndex: null, tfValue: null },
+                      }));
+                    }}
+                    onGiveUp={() => {
+                      if (!repairSession) return;
+                      setRepairSessions((previous) => ({
+                        ...previous,
+                        [question.id]: giveUpRepair(repairSession),
+                      }));
+                      void recordImmediate(
+                        undefined,
+                        undefined,
+                        Math.max(1, hintLevels[question.id] ?? 0),
+                      );
+                    }}
+                  />
+                ) : null}
+                {repairSession?.phase === "repair_attempt" && !attempt ? (
+                  <Notice
+                    origin="action"
+                    tone="primary"
+                    icon="refresh"
+                    text={t("learningLoops.repairRetry.retryPrompt")}
+                  />
+                ) : null}
+                <NoticeSlot reserved={false}>
+                  {needsAnswer && incompleteKey ? (
+                    <Notice tone="error" icon="alert-circle" text={t(incompleteKey)} />
+                  ) : null}
+                </NoticeSlot>
+                {showFeedback && repairedIds.includes(question.id) ? (
                   <Notice
                     tone="success"
                     icon="check-circle-outline"
                     text={t("learningLoops.repairRetry.repaired")}
                   />
                 ) : null}
-                <CalibrationFeedback question={question} attempt={attempt} />
-              </View>
-            ) : null}
-            {immediate && essayRevealed && !attempt ? (
-              <View style={styles.actions}>
-                <CascadeEntrance step={0} onceKey={["essay-explanation", question.id].join("-")}>
-                  <AnswerKeyView
-                    question={question}
-                    subjectName={subjectName(question.subjectId)}
-                  />
-                </CascadeEntrance>
-                <Notice
-                  origin="action"
-                  tone="primary"
-                  icon="information-outline"
-                  text={t("practice.essaySelfHint")}
-                />
-                <View style={styles.actions}>
-                  <View>
-                    <AppButton
-                      label={t("practice.essaySelfCorrect")}
-                      icon="check"
-                      variant="primary"
-                      busy={busy}
-                      onPress={() => void recordImmediate(true)}
+                {immediate && essayRevealed && !attempt ? (
+                  <View style={styles.actions}>
+                    <CascadeEntrance
+                      step={0}
+                      onceKey={["essay-explanation", question.id].join("-")}
+                    >
+                      <AnswerKeyView
+                        question={question}
+                        subjectName={subjectName(question.subjectId)}
+                      />
+                    </CascadeEntrance>
+                    <Notice
+                      origin="action"
+                      tone="primary"
+                      icon="lock-outline"
+                      text={t("answerSessionUi.essayLocked")}
                     />
-                  </View>
-                  <View>
-                    <AppButton
-                      label={t("practice.essaySelfIncorrect")}
-                      icon="close"
-                      variant="danger"
-                      busy={busy}
-                      onPress={() => void recordImmediate(false)}
+                    <Notice
+                      origin="action"
+                      tone="primary"
+                      icon="information-outline"
+                      text={t("practice.essaySelfHint")}
                     />
+                    <View style={styles.actions}>
+                      <View>
+                        <AppButton
+                          label={t("practice.essaySelfCorrect")}
+                          icon="check"
+                          variant="primary"
+                          busy={busy}
+                          onPress={() => void recordImmediate(true)}
+                        />
+                      </View>
+                      <View>
+                        <AppButton
+                          label={t("practice.essaySelfIncorrect")}
+                          icon="close"
+                          variant="danger"
+                          busy={busy}
+                          onPress={() => void recordImmediate(false)}
+                        />
+                      </View>
+                    </View>
                   </View>
-                </View>
-              </View>
-            ) : null}
-          </View>,
-        ]}
-      />
+                ) : null}
+              </View>,
+            ]}
+          />
 
-      {/* Slice 1: Responder is pinned fixed above the island
-          (question chrome); extras are one quiet icon row —
-          bookmark anytime, confidence/hint pre-attempt only,
-          note/report post-attempt only (R2.12). Expanded panels
-          take a full-width line below the icons. */}
-      <View style={extrasRowStyles.row}>
-        <QuestionAnnotationBar
-          question={question}
-          noteVisible={showFeedback || essayRevealed}
-          iconOnly
-        />
-        {!showFeedback && !essayRevealed && !repairFeedback ? (
-          <ConfidenceChips
-            value={confidences[question.id] ?? null}
-            onChange={onConfidenceChange}
-            iconOnly
-          />
-        ) : null}
-        {immediate && !attempt && !essayRevealed && !repairFeedback ? (
-          <HintPanel
-            question={question}
-            attempt={null}
-            subjectName={subjectName(question.subjectId)}
-            topicName={topicName(question.topicId)}
-            hasAttemptDraft={hasDraftAttempt(draft)}
-            onHintLevel={onHintLevel}
-            iconOnly
-          />
-        ) : null}
-      </View>
-      {!showFeedback && !essayRevealed && !repairFeedback ? <AnswerHiddenNote /> : null}
-      {/* Essay slot stays in-session: theme + extra minutes are
+          {/* Responder A+C+B: confidence is named and optional before
+          answering (immediate only — never exam/annulled/after);
+          bookmark/hint stay a quiet icon row pre-attempt, and the
+          named Anotar/Etiquetar actions live in the feedback
+          cascade post-answer (R2.12). */}
+          {showConfidence({
+            examMode: !immediate,
+            question,
+            alreadyAnswered: attempt !== null,
+          }) &&
+          !essayRevealed &&
+          !repairFeedback ? (
+            <ConfidenceChips
+              value={confidences[question.id] ?? null}
+              onChange={onConfidenceChange}
+            />
+          ) : null}
+          {!showFeedback ? (
+            <View style={extrasRowStyles.row}>
+              <QuestionAnnotationBar question={question} noteVisible={essayRevealed} iconOnly />
+              {immediate && !attempt && !essayRevealed && !repairFeedback ? (
+                <HintPanel
+                  question={question}
+                  attempt={null}
+                  subjectName={subjectName(question.subjectId)}
+                  topicName={topicName(question.topicId)}
+                  hasAttemptDraft={hasDraftAttempt(draft)}
+                  onHintLevel={onHintLevel}
+                  iconOnly
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {!showFeedback && !essayRevealed && !repairFeedback ? <AnswerHiddenNote /> : null}
+          {/* Essay slot stays in-session: theme + extra minutes are
           task instructions for the simulado being taken, not a
           composition notice. */}
-      {session.essaySlot ? (
-        <Notice
-          tone="primary"
-          icon="file-document-edit-outline"
-          text={
-            session.essaySlot.extraMinutes > 0
-              ? t("content.simuladoEssaySlot", {
-                  theme: session.essaySlot.theme.title,
-                  minutes: session.essaySlot.extraMinutes,
-                })
-              : t("vestibulinho.essaySlotInFormat", { theme: session.essaySlot.theme.title })
-          }
-        />
-      ) : null}
-      {showFeedback && attempt ? (
-        // Pilot B explanation cascade: the answer-key card arrives
-        // 120ms behind the option feedback, tutor 60ms behind it —
-        // the text the student must read no longer mounts dry.
-        // Support-diagram rendering inside AnswerKeyView is untouched.
-        <CascadeEntrance step={0} onceKey={["explanation", question.id].join("-")}>
-          <Card>
-            {question.type !== "essay" ? (
-              <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
-            ) : null}
-            <CascadeEntrance step={1} onceKey={["explanation-tutor", question.id].join("-")}>
-              <TutorPanel
-                question={question}
-                attempt={attempt}
-                subjectName={subjectName(question.subjectId)}
-                topicName={topicName(question.topicId)}
-              />
+          {session.essaySlot ? (
+            <Notice
+              tone="primary"
+              icon="file-document-edit-outline"
+              text={
+                session.essaySlot.extraMinutes > 0
+                  ? t("content.simuladoEssaySlot", {
+                      theme: session.essaySlot.theme.title,
+                      minutes: session.essaySlot.extraMinutes,
+                    })
+                  : t("vestibulinho.essaySlotInFormat", { theme: session.essaySlot.theme.title })
+              }
+            />
+          ) : null}
+          {showFeedback && attempt ? (
+            // Responder C cascade: verdict (confidence-aware) →
+            // você marcou × correta → why the distractor attracts
+            // (only when honestly classifiable) → attached/cached
+            // explanation → named actions. Feedback never depends on
+            // live AI and never blocks Próxima (pinned above the
+            // island): AnswerKeyView renders attached + cached tutor
+            // commentary, TutorPanel stays explicit-tap only and
+            // caches per question — nothing auto-generates on answer.
+            // No real Caderno de erros / Tentar parecida destination
+            // exists in this surface's context, so those named actions
+            // are omitted rather than faked; Anotar/Etiquetar ride the
+            // named annotation bar below.
+            <CascadeEntrance step={0} onceKey={["explanation", question.id].join("-")}>
+              <Card>
+                <FeedbackCascade
+                  question={question}
+                  attempt={attempt}
+                  confidence={confidences[question.id] ?? attempt.confidence ?? null}
+                  conceptLabel={
+                    [subjectName(question.subjectId), topicName(question.topicId)]
+                      .filter(Boolean)
+                      .join(" · ") || null
+                  }
+                >
+                  {question.type !== "essay" ? (
+                    <AnswerKeyView
+                      question={question}
+                      subjectName={subjectName(question.subjectId)}
+                    />
+                  ) : null}
+                  <CascadeEntrance step={1} onceKey={["explanation-tutor", question.id].join("-")}>
+                    <TutorPanel
+                      question={question}
+                      attempt={attempt}
+                      subjectName={subjectName(question.subjectId)}
+                      topicName={topicName(question.topicId)}
+                    />
+                  </CascadeEntrance>
+                </FeedbackCascade>
+                {/* Short-first format: cascade children (AnswerKey
+                    + explicit-tap Tutor) sit behind "Ver resolução
+                    passo a passo", collapsed; calibration and the
+                    named Anotar/Etiquetar actions stay visible. */}
+                <CalibrationFeedback question={question} attempt={attempt} />
+                <QuestionAnnotationBar question={question} noteVisible />
+              </Card>
             </CascadeEntrance>
-          </Card>
-        </CascadeEntrance>
-      ) : null}
+          ) : null}
+        </>
+      )}
 
       {!immediate ? (
-        <NavigatorSheet
-          visible={navigatorOpen}
-          total={session.questions.length}
-          currentIndex={index}
-          answeredIndexes={
-            new Set(
-              session.questions.flatMap((q, i) =>
-                attempts[q.id] || isAnnulledQuestion(q) ? [i] : [],
-              ),
-            )
-          }
-          pendingOnly={navigatorPendingOnly}
-          onTogglePendingOnly={() => setNavigatorPendingOnly((value) => !value)}
-          onSelect={(next) => {
-            setNavigatorOpen(false);
-            goTo(next);
-          }}
-          onFinish={() => {
-            setNavigatorOpen(false);
-            void finish();
-          }}
-          finishBusy={busy}
-          finishDisabled={paused}
-          onClose={() => setNavigatorOpen(false)}
-        />
+        <>
+          <ExamMapSheet
+            visible={navigatorOpen}
+            total={session.questions.length}
+            currentIndex={index}
+            answeredIndexes={answeredIndexes}
+            markedIndexes={markedIndexes}
+            annulledIndexes={annulledIndexes}
+            displayNumbers={session.pastExam?.originalNumbers}
+            onSelect={(next) => {
+              setNavigatorOpen(false);
+              goTo(next);
+            }}
+            onFinish={() => {
+              setNavigatorOpen(false);
+              setFinishOpen(true);
+            }}
+            onClose={() => setNavigatorOpen(false)}
+          />
+          <FinishExamSheet
+            visible={finishOpen}
+            blankDisplayNumbers={examBlanks.map(displayNumber)}
+            busy={busy}
+            onViewBlanks={() => {
+              setFinishOpen(false);
+              if (examBlanks.length > 0) goTo(examBlanks[0]!);
+            }}
+            onFinish={() => void finish()}
+            onClose={() => setFinishOpen(false)}
+          />
+        </>
       ) : null}
+      <ExitSessionSheet
+        visible={exitOpen}
+        title={t("practice.modes.quitConfirmTitle")}
+        body={t("answerSessionUi.pauseAndLeave")}
+        stayLabel={t("answerSessionUi.stay")}
+        leaveLabel={t("answerSessionUi.leave")}
+        onStay={() => setExitOpen(false)}
+        onLeave={() => {
+          setExitOpen(false);
+          onQuit();
+        }}
+      />
     </View>
-  );
-}
-
-/**
- * Package 2C: simulado question map as a sheet from the header —
- * grid + pending filter + finish live here, so Responder, NowBar
- * and island never stack over a buried navigator row.
- */
-function NavigatorSheet({
-  visible,
-  total,
-  currentIndex,
-  answeredIndexes,
-  pendingOnly,
-  onTogglePendingOnly,
-  onSelect,
-  onFinish,
-  finishBusy,
-  finishDisabled,
-  onClose,
-}: {
-  visible: boolean;
-  total: number;
-  currentIndex: number;
-  answeredIndexes: ReadonlySet<number>;
-  pendingOnly: boolean;
-  onTogglePendingOnly: () => void;
-  onSelect: (index: number) => void;
-  onFinish: () => void;
-  finishBusy: boolean;
-  finishDisabled: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const reducedMotion = useReducedMotion();
-  const lowEnd = useLowEndMode();
-  const entries = navigatorEntries(total, currentIndex, answeredIndexes, pendingOnly);
-  const pending = pendingCount(total, answeredIndexes);
-  // Pilot B1: the sheet body drags closed only while the grid
-  // scroll is at the top; scrolled, the grid owns the gesture.
-  const gridScrollOffsetRef = useRef(0);
-  // Pilot E2: cell press + capped stagger + filter fade-through.
-  // Decisions live in session-navigator-logic; this sheet only owns
-  // the grid fade value and the entrance generation (open vs filter
-  // toggle), so surviving and newly mounted cells stagger alike.
-  const motion = resolveNavigatorMotion(
-    navigatorVoiceFor(theme.id),
-    {
-      fadeThroughMs: theme.motion.transition.fadeThroughMs,
-      entranceMs: theme.motion.intent.entrance.durationMs,
-      staggerMs: theme.motion.staggerMs,
-      maxStaggeredEntrances: theme.motion.maxStaggeredEntrances,
-      themePressScale: theme.motion.press.scale,
-    },
-    { reducedMotion, lowEnd },
-  );
-  const [entrance, setEntrance] = useState<{ generation: number; phase: NavigatorEntrancePhase }>({
-    generation: 0,
-    phase: "open",
-  });
-  useEffect(() => {
-    if (!visible) return;
-    setEntrance((previous) => ({ generation: previous.generation + 1, phase: "open" }));
-  }, [visible]);
-  const gridFade = useRef(new Animated.Value(1)).current;
-  const previousPendingOnlyRef = useRef(pendingOnly);
-  const fadeCurve = theme.motion.curve[motion.curve];
-  useLayoutEffect(() => {
-    if (previousPendingOnlyRef.current === pendingOnly) return undefined;
-    previousPendingOnlyRef.current = pendingOnly;
-    // The accessible list already swapped with the state; this fade
-    // is paint only, so no ghost cells stay focusable mid-crossfade.
-    gridFade.setValue(0);
-    const animation = Animated.timing(gridFade, {
-      toValue: 1,
-      duration: motion.fadeThroughMs,
-      easing: Easing.bezier(fadeCurve[0], fadeCurve[1], fadeCurve[2], fadeCurve[3]),
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [fadeCurve, gridFade, motion.fadeThroughMs, pendingOnly]);
-  return (
-    <GlassSheet
-      visible={visible}
-      onClose={onClose}
-      closeLabel={t("practice.close")}
-      style={navigatorStyles.sheet}
-      scrollOffsetRef={gridScrollOffsetRef}
-    >
-      <View style={navigatorStyles.sheetHeader}>
-        <Text
-          style={[navigatorStyles.sheetTitle, { color: theme.colors.onSurface }]}
-          accessibilityRole="header"
-        >
-          {t("practice.modes.navigatorTitle", { pending })}
-        </Text>
-        <IconButton icon="close" label={t("practice.close")} glass onPress={onClose} />
-      </View>
-      <Chip
-        label={t("practice.modes.navigatorPendingOnly")}
-        icon="filter-variant"
-        selected={pendingOnly}
-        onPress={() => {
-          setEntrance((previous) => ({ generation: previous.generation + 1, phase: "filter" }));
-          onTogglePendingOnly();
-        }}
-      />
-      <ScrollView
-        style={navigatorStyles.gridScroll}
-        scrollEventThrottle={16}
-        onScroll={(event) => {
-          gridScrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-        }}
-      >
-        <Animated.View
-          style={[
-            navigatorStyles.grid,
-            {
-              opacity: gridFade.interpolate({
-                inputRange: [0, 1],
-                outputRange: [NAVIGATOR_GRID_FADE_FLOOR, 1],
-              }),
-            },
-          ]}
-        >
-          {entries.map((entry, position) => (
-            <NavigatorCell
-              key={entry.index}
-              entry={entry}
-              total={total}
-              position={position}
-              motion={motion}
-              entranceGeneration={entrance.generation}
-              entrancePhase={entrance.phase}
-              onSelect={onSelect}
-            />
-          ))}
-        </Animated.View>
-      </ScrollView>
-      <AppButton
-        label={t("practice.modes.finishSimulado")}
-        icon="flag-checkered"
-        variant="primary"
-        glass="prominent"
-        busy={finishBusy}
-        disabled={finishDisabled}
-        onPress={onFinish}
-      />
-    </GlassSheet>
-  );
-}
-
-/**
- * Pilot E2 cell: house press motion (usePressMotion, `selection`
- * haptic — the proposed pending decision) on an Animated.View
- * inside the Pressable, like OptionRow. Geometry, 52dp target,
- * label and selected state are unchanged; the entrance is visual
- * only and the cell is tappable from frame zero. Reduced motion
- * loses the sink (opacity still answers) and the stagger; a weak
- * phone keeps the press scale and loses only the stagger.
- */
-function NavigatorCell({
-  entry,
-  total,
-  position,
-  motion,
-  entranceGeneration,
-  entrancePhase,
-  onSelect,
-}: {
-  entry: NavigatorEntry;
-  total: number;
-  position: number;
-  motion: NavigatorMotion;
-  entranceGeneration: number;
-  entrancePhase: NavigatorEntrancePhase;
-  onSelect: (index: number) => void;
-}) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const press = usePressMotion({ scale: motion.pressScale, haptic: "selection" });
-  const entrance = useRef(new Animated.Value(1)).current;
-  // Latest spec for the entrance effect, which must run only on
-  // mount and on an open/filter generation change — never replay
-  // because an answer landed or the theme object was re-derived.
-  const latestRef = useRef({
-    position,
-    motion,
-    entrancePhase,
-    curve: theme.motion.curve[motion.curve],
-  });
-  latestRef.current = { position, motion, entrancePhase, curve: theme.motion.curve[motion.curve] };
-  useLayoutEffect(() => {
-    const latest = latestRef.current;
-    const spec = navigatorCellEntrance(latest.position, latest.motion, latest.entrancePhase);
-    if (!spec.animate) {
-      entrance.setValue(1);
-      return undefined;
-    }
-    // Before paint, so a filtered grid never flashes at full
-    // opacity in its new positions and then fades.
-    entrance.setValue(0);
-    const animation = Animated.timing(entrance, {
-      toValue: 1,
-      duration: spec.durationMs,
-      delay: spec.delayMs,
-      easing: Easing.bezier(latest.curve[0], latest.curve[1], latest.curve[2], latest.curve[3]),
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [entrance, entranceGeneration]);
-  return (
-    <Pressable
-      {...press.handlers}
-      onPress={() => onSelect(entry.index)}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        t("practice.modes.progress", { current: entry.index + 1, total }),
-        t(entry.answered ? "practice.answeredBadge" : "practice.pendingBadge"),
-      ].join(". ")}
-      accessibilityState={{ selected: entry.current }}
-    >
-      <Animated.View
-        style={[
-          navigatorStyles.cell,
-          {
-            backgroundColor: entry.current
-              ? theme.colors.primaryContainer
-              : entry.answered
-                ? theme.colors.successContainer
-                : theme.colors.surfaceContainerHigh,
-            borderColor: entry.current ? theme.colors.islandSelected : theme.colors.outlineVariant,
-            opacity: Animated.multiply(entrance, press.style.opacity),
-            transform: [
-              ...press.style.transform,
-              {
-                translateY: entrance.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [motion.riseDp, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <Text
-          style={[
-            navigatorStyles.cellLabel,
-            {
-              color: entry.current
-                ? theme.colors.onPrimaryContainer
-                : entry.answered
-                  ? theme.colors.onSuccessContainer
-                  : theme.colors.onSurface,
-            },
-          ]}
-        >
-          {entry.index + 1}
-        </Text>
-        {entry.answered ? <Icon name="check" size={14} color={theme.colors.success} /> : null}
-      </Animated.View>
-    </Pressable>
   );
 }
 
@@ -3711,91 +3756,78 @@ function ResultView({
       <Card>
         <SectionHeader title={t("practice.modes.resultReviewTitle")} icon="history" />
         <View style={styles.actions}>
-          {reviewQuestions.map((question, index) => {
+          {reviewQuestions.map((question) => {
             const attempt = result.attempts[question.id] ?? null;
+            const originalIndex = result.questions.indexOf(question);
             return (
-              <View key={[question.id, index].join(":")} style={styles.subCard}>
-                <QuestionMeta
+              <View key={["review", question.id, originalIndex].join(":")} style={styles.subCard}>
+                {/* Responder A+C+B review: stem + alternatives +
+                    você marcou × correta + gabarito, teaching
+                    layer back; distractor notices, annotation and
+                    explicit-tap tutor stay as children. */}
+                <ReviewQuestionCard
                   question={question}
-                  subject={subjectName(question.subjectId)}
-                  extra={String(index + 1)}
-                  topic={topicName(question.topicId)}
-                />
-                <RichText text={question.prompt} style={styles.prompt} />
-                {isAnnulledQuestion(question) ? (
-                  <Notice
-                    origin="static"
-                    tone="warning"
-                    icon="alert-circle-outline"
-                    text={t("practice.pastExams.annulledReview")}
-                  />
-                ) : attempt ? (
-                  <GradeResultView
-                    isCorrect={attempt.isCorrect}
-                    score={attempt.score}
-                    origin="static"
-                  />
-                ) : (
-                  <Notice
-                    origin="static"
-                    tone="warning"
-                    icon="alert-circle"
-                    text={t("practice.modes.resultUnanswered")}
-                  />
-                )}
-                {attempt && attempt.isCorrect === false && isRepairQuestion(question)
-                  ? (() => {
-                      const draftForAttempt: AnswerDraft = {
-                        mcIndex:
-                          attempt.answer.type === "multiple_choice"
-                            ? attempt.answer.selectedIndex
-                            : null,
-                        tfValue: attempt.answer.type === "true_false" ? attempt.answer.value : null,
-                        essayText: "",
-                        matching: [],
-                        fillValues: [],
-                      };
-                      const choice = repairChoiceFromDraft(question, draftForAttempt);
-                      const feedback = choice ? buildDistractorFeedback(question, choice) : null;
-                      if (!feedback) return null;
-                      return feedback.messages.slice(0, 2).map((message) => (
-                        <Notice
-                          origin="static"
-                          key={message.key}
-                          tone="warning"
-                          icon="alert-circle-outline"
-                          text={t(message.key, {
-                            ...message.params,
-                            choice:
-                              "value" in feedback.chosen
-                                ? feedback.chosen.value
-                                  ? t("practice.trueLabel")
-                                  : t("practice.falseLabel")
-                                : "",
-                          })}
-                        />
-                      ));
-                    })()
-                  : null}
-                {result.repairedIds?.includes(question.id) ? (
-                  <Notice
-                    origin="static"
-                    tone="success"
-                    icon="check-circle-outline"
-                    text={t("learningLoops.repairRetry.repaired")}
-                  />
-                ) : null}
-                <AnswerKeyView question={question} subjectName={subjectName(question.subjectId)} />
-                {/* R2.12: note visible in post-answer review. */}
-                <QuestionAnnotationBar question={question} noteVisible />
-                {attempt ? (
-                  <TutorPanel
-                    question={question}
-                    attempt={attempt}
-                    subjectName={subjectName(question.subjectId)}
-                    topicName={topicName(question.topicId)}
-                  />
-                ) : null}
+                  attempt={attempt}
+                  subjectName={subjectName(question.subjectId)}
+                  topicName={topicName(question.topicId)}
+                  extra={String(
+                    result.pastExam?.originalNumbers[originalIndex] ?? originalIndex + 1,
+                  )}
+                >
+                  {attempt && attempt.isCorrect === false && isRepairQuestion(question)
+                    ? (() => {
+                        const draftForAttempt: AnswerDraft = {
+                          mcIndex:
+                            attempt.answer.type === "multiple_choice"
+                              ? attempt.answer.selectedIndex
+                              : null,
+                          tfValue:
+                            attempt.answer.type === "true_false" ? attempt.answer.value : null,
+                          essayText: "",
+                          matching: [],
+                          fillValues: [],
+                        };
+                        const choice = repairChoiceFromDraft(question, draftForAttempt);
+                        const feedback = choice ? buildDistractorFeedback(question, choice) : null;
+                        if (!feedback) return null;
+                        return feedback.messages.slice(0, 2).map((message) => (
+                          <Notice
+                            origin="static"
+                            key={message.key}
+                            tone="warning"
+                            icon="alert-circle-outline"
+                            text={t(message.key, {
+                              ...message.params,
+                              choice:
+                                "value" in feedback.chosen
+                                  ? feedback.chosen.value
+                                    ? t("practice.trueLabel")
+                                    : t("practice.falseLabel")
+                                  : "",
+                            })}
+                          />
+                        ));
+                      })()
+                    : null}
+                  {result.repairedIds?.includes(question.id) ? (
+                    <Notice
+                      origin="static"
+                      tone="success"
+                      icon="check-circle-outline"
+                      text={t("learningLoops.repairRetry.repaired")}
+                    />
+                  ) : null}
+                  {/* R2.12: note visible in post-answer review. */}
+                  <QuestionAnnotationBar question={question} noteVisible />
+                  {attempt ? (
+                    <TutorPanel
+                      question={question}
+                      attempt={attempt}
+                      subjectName={subjectName(question.subjectId)}
+                      topicName={topicName(question.topicId)}
+                    />
+                  ) : null}
+                </ReviewQuestionCard>
               </View>
             );
           })}

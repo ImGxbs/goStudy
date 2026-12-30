@@ -13,14 +13,36 @@
  * come from the local bank filled by the
  * expanded official bank / ENEM API — keyless, no AI, partial
  * coverage stated honestly.
+ *
+ * Responder questão A+C+B (2026-12-30): EXAM mode on the unified
+ * shell — selecting auto-saves (selection never lost on map
+ * jump/finish/timer; the old Confirmar gate and 45 inline chips
+ * are gone), Anterior · Próxima · Finalizar pinned above the
+ * island, ExamMapSheet (respondida/branco/marcada/atual +
+ * pendentes), mark for review, pause hides the question and
+ * freezes the clock in session (remaining is not persisted in
+ * the mock record — leaving keeps answers + resume pointer, the
+ * wall clock from the exam start keeps counting; copy says only
+ * what is true), finish sheet naming the blanks, exit sheet,
+ * SaveErrorNotice retry, input locked while saving, no
+ * confidence/feedback during. Result review =
+ * ReviewQuestionCard (conceptLabel subject · area; explanation
+ * from attached/cached commentary; TutorPanel explicit-tap
+ * only, cached per question, never auto-generated, never
+ * blocking navigation). No Alert.alert left in this file.
  */
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
-import type { Attempt, EssaySubmission, Question } from "@study-platform/core";
+import {
+  isAnnulledQuestion,
+  type Attempt,
+  type EssaySubmission,
+  type Question,
+} from "@study-platform/core";
 
 import { listEssays } from "../../refinement/ai-tools-service";
 import {
@@ -62,22 +84,33 @@ import {
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import { usePreservedState } from "../../store/use-preserved-state";
-import { useUiStore } from "../../store/ui-store";
+import { useUiStore, type QuestionChrome } from "../../store/ui-store";
 import { useTheme } from "../../theme-context";
 import { applyExtraTime } from "../../product/slice7-logic";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
+import { GlassSheet } from "../glass-sheet";
+import { useOwnedQuestionChrome } from "../use-owned-question-chrome";
+import {
+  AnswerSessionHeader,
+  ExamMapSheet,
+  ExitSessionSheet,
+  FinishExamSheet,
+  PausedSessionView,
+  ReviewQuestionCard,
+  SaveErrorNotice,
+} from "../answer-session/answer-session";
+import { blankIndexes } from "../answer-session/answer-session-logic";
 import { GlassIconTile } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
 import { SectionBack } from "../hub";
 import { QuestionAnnotationBar } from "../learning/annotation";
-import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { AnswerInput } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
-import { Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
+import { Notice, QuestionChips, useLearningStyles } from "../learning/shared";
 import { ProgressBar } from "../progress-bar";
-import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
 import { InlineLoading } from "../skeleton";
@@ -96,11 +129,14 @@ import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { QuestionReadAloud } from "./read-aloud";
 import { EnemSisuHome } from "./enem-sisu-home";
 import { pickEnemTrainingSubject } from "../../refinement/enem-sisu-a-logic";
-import { enemAreaIcon } from "../../knowledge-web/knowledge-icons";
 
 type Part = "day1" | "day2" | "single";
 
 const FILTER_ICON = "filter-outline" as const;
+const PAUSE_ICON = "pause-circle-outline" as const;
+const MAP_SHEET = "map" as const;
+const FINISH_SHEET = "finish" as const;
+const EXIT_SHEET = "exit" as const;
 
 function sessionKey(session: SessionState): string {
   return session.record.id + ":" + session.part;
@@ -166,6 +202,8 @@ export function EnemMockSection({
   );
   const [busy, setBusy] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
+  const [homeNotice, setHomeNotice] = useState<string | null>(null);
+  const [abandonPrompt, setAbandonPrompt] = useState(false);
   const router = useRouter();
 
   // Area tap destination: Fixação of the area's weakest subject
@@ -344,7 +382,7 @@ export function EnemMockSection({
       }
       await openSession(record, currentPart(record), Date.now());
     } catch (error) {
-      if (!isCancellation(error)) Alert.alert(t("practice.errorGeneric"));
+      if (!isCancellation(error)) setHomeNotice(t("practice.errorGeneric"));
       setView({ kind: "home" });
     }
   };
@@ -365,13 +403,13 @@ export function EnemMockSection({
         }
         return true;
       } catch {
-        Alert.alert(t("practice.errorGeneric"));
+        // Session surfaces SaveErrorNotice + retry; answers kept.
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [onChanged, reload, t],
+    [onChanged, reload],
   );
 
   // Android back: preparing consumes (fill lands in the session,
@@ -405,6 +443,16 @@ export function EnemMockSection({
     const latestEssay = essays[0] ?? null;
     return (
       <Card>
+        {homeNotice ? (
+          <Notice
+            tone="error"
+            icon="alert-circle"
+            text={homeNotice}
+            origin="action"
+            actionLabel={t("ui.close")}
+            onAction={() => setHomeNotice(null)}
+          />
+        ) : null}
         <SectionHeader
           title={t("refinement2b.enemEssaySlotTitle")}
           icon="file-document-edit-outline"
@@ -438,7 +486,7 @@ export function EnemMockSection({
                     });
                   }
                 } catch {
-                  Alert.alert(t("practice.errorGeneric"));
+                  setHomeNotice(t("practice.errorGeneric"));
                 } finally {
                   setBusy(false);
                 }
@@ -591,7 +639,7 @@ export function EnemMockSection({
           await reload();
           await openSession(record, "day2", Date.now());
         } catch {
-          Alert.alert(t("practice.errorGeneric"));
+          setHomeNotice(t("practice.errorGeneric"));
         } finally {
           setBusy(false);
         }
@@ -599,51 +647,88 @@ export function EnemMockSection({
       return;
     }
     void openSession(active, currentPart(active)).catch(() =>
-      Alert.alert(t("practice.errorGeneric")),
+      setHomeNotice(t("practice.errorGeneric")),
     );
   };
 
   const abandonActive = () => {
     if (!active) return;
-    Alert.alert(t("refinement2b.enemAbandon"), t("refinement2b.enemAbandonConfirm"), [
-      { text: t("practice.modes.stay"), style: "cancel" },
-      {
-        text: t("refinement2b.enemAbandon"),
-        style: "destructive",
-        onPress: () =>
-          void abandonEnemMock(active)
-            .then(async () => {
-              saveResumeStateSoon(null);
-              onChanged();
-              await reload();
-            })
-            .catch(() => Alert.alert(t("practice.errorGeneric"))),
-      },
-    ]);
+    setAbandonPrompt(true);
+  };
+
+  const confirmAbandon = () => {
+    if (!active) return;
+    setAbandonPrompt(false);
+    void abandonEnemMock(active)
+      .then(async () => {
+        saveResumeStateSoon(null);
+        onChanged();
+        await reload();
+      })
+      .catch(() => setHomeNotice(t("practice.errorGeneric")));
   };
 
   return (
-    <EnemSisuHome
-      active={active}
-      latest={latest}
-      history={history}
-      linkedEssayScore={active?.essayScore ?? latest?.essayScore ?? null}
-      structure={structure}
-      onStructureChange={setStructure}
-      busy={busy}
-      expiredNotice={expiredNotice}
-      onStartQuick={() => void start("quick")}
-      onStartFull={() => void start("full")}
-      onContinueActive={continueActive}
-      onAbandonActive={abandonActive}
-      onOpenEssay={onOpenEssay}
-      onOpenResult={(record) => setView({ kind: "result", record })}
-      onTrainArea={trainArea}
-      trainingSubjectName={(area) => {
-        const subjectId = trainingSubjectByArea.get(area);
-        return data.subjects.find((subject) => subject.id === subjectId)?.name ?? null;
-      }}
-    />
+    <View style={styles.sections}>
+      {homeNotice ? (
+        <Notice
+          tone="error"
+          icon="alert-circle"
+          text={homeNotice}
+          origin="action"
+          actionLabel={t("ui.close")}
+          onAction={() => setHomeNotice(null)}
+        />
+      ) : null}
+      <EnemSisuHome
+        active={active}
+        latest={latest}
+        history={history}
+        linkedEssayScore={active?.essayScore ?? latest?.essayScore ?? null}
+        structure={structure}
+        onStructureChange={setStructure}
+        busy={busy}
+        expiredNotice={expiredNotice}
+        onStartQuick={() => void start("quick")}
+        onStartFull={() => void start("full")}
+        onContinueActive={continueActive}
+        onAbandonActive={abandonActive}
+        onOpenEssay={onOpenEssay}
+        onOpenResult={(record) => setView({ kind: "result", record })}
+        onTrainArea={trainArea}
+        trainingSubjectName={(area) => {
+          const subjectId = trainingSubjectByArea.get(area);
+          return data.subjects.find((subject) => subject.id === subjectId)?.name ?? null;
+        }}
+      />
+      <GlassSheet
+        visible={abandonPrompt}
+        onClose={() => setAbandonPrompt(false)}
+        closeLabel={t("ui.close")}
+      >
+        <View style={styles.actions}>
+          <Text
+            accessibilityRole="header"
+            style={{ color: theme.colors.onSurface, fontSize: 20, fontWeight: "800" }}
+          >
+            {t("refinement2b.enemAbandon")}
+          </Text>
+          <Text style={styles.body}>{t("refinement2b.enemAbandonConfirm")}</Text>
+          <AppButton
+            label={t("refinement2b.enemAbandon")}
+            icon="close-circle-outline"
+            variant="danger"
+            onPress={confirmAbandon}
+          />
+          <AppButton
+            label={t("practice.cancel")}
+            icon="close"
+            variant="ghost"
+            onPress={() => setAbandonPrompt(false)}
+          />
+        </View>
+      </GlassSheet>
+    </View>
   );
 }
 
@@ -669,18 +754,64 @@ function EnemSession({
   const [index, setIndex] = useState(initial.index);
   const [drafts, setDrafts] = useState(initial.drafts);
   const [attempts, setAttempts] = useState(initial.attempts);
-  const [needsAnswer, setNeedsAnswer] = useState(false);
+  const [markedIds, setMarkedIds] = useState<ReadonlySet<string>>(new Set());
+  const [sheet, setSheet] = useState<"map" | "finish" | "exit" | null>(null);
+  const [paused, setPaused] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [localBusy, setLocalBusy] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const finishedRef = useRef(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const savedJsonRef = useRef<Record<string, string>>(
+    Object.fromEntries(
+      initial.questions
+        .filter((q) => initial.attempts[q.id])
+        .map((q) => [q.id, JSON.stringify(initial.drafts[q.id] ?? emptyDraft(q))]),
+    ),
+  );
+  const saveRetryRef = useRef<(() => Promise<boolean>) | null>(null);
+  const saveFailedRef = useRef(false);
+  const savingCountRef = useRef(0);
+  const pausedAtRef = useRef<number | null>(null);
+  const startedAtRef = useRef(initial.startedAtMs);
+  const lastTimeUpRetryRef = useRef(0);
   const { record, part, questions } = initial;
   const question = questions[index]!;
   const draft = drafts[question.id] ?? emptyDraft(question);
-  const answeredCount = questions.filter((q) => attempts[q.id]).length;
   const areaOf = (q: Question): EnemArea | null => record.areaByQuestionId[q.id] ?? null;
   const currentArea = areaOf(question);
   const subjectName = (id: string) =>
     data.subjects.find((subject) => subject.id === id)?.name ?? id;
+  const partTitle =
+    part === "day1"
+      ? t("refinement2b.enemDay1Short")
+      : part === "day2"
+        ? t("refinement2b.enemDay2Short")
+        : record.kind === "quick"
+          ? t("refinement2b.enemQuickTitle")
+          : t("refinement2b.enemFullTitle");
+
+  // Effective answered = saved attempt ∪ complete draft whose
+  // auto-save is still in flight, so map/finish never call a
+  // selected answer blank. Annulled never counts as blank.
+  const answeredIndexes = new Set<number>();
+  const markedIndexes = new Set<number>();
+  const annulledIndexes = new Set<number>();
+  questions.forEach((q, qIndex) => {
+    const qDraft = drafts[q.id];
+    if (attempts[q.id] || (qDraft && isDraftComplete(q, qDraft))) {
+      answeredIndexes.add(qIndex);
+    }
+    if (markedIds.has(q.id)) markedIndexes.add(qIndex);
+    if (isAnnulledQuestion(q)) annulledIndexes.add(qIndex);
+  });
+  const answeredCount = answeredIndexes.size;
+  const blankList = blankIndexes({
+    total: questions.length,
+    answeredIndexes,
+    annulledIndexes,
+  });
 
   // R1.2 resume pointer: own drafts/position only, never gabaritos.
   useEffect(() => {
@@ -697,7 +828,7 @@ function EnemSession({
           .map(([id, entry]) => [id, entry!.id]),
       ),
       examId: record.examIds[part],
-      startedAt: new Date(initial.startedAtMs).toISOString(),
+      startedAt: new Date(startedAtRef.current).toISOString(),
       timeLimitSeconds: initial.timeLimitSeconds,
       partial: record.partial,
       targetCount: questions.length,
@@ -706,98 +837,251 @@ function EnemSession({
     });
   }, [attempts, drafts, index, initial, part, questions, record]);
 
-  // Official timing: auto-finish this part at zero.
+  /* Auto-save engine: selecting persists immediately (serialized
+   * queue); every transition flushes first, so a selection is
+   * never lost on map jump, finish, timer or exit. A failed save
+   * keeps the draft + SaveErrorNotice retry. Input locks while
+   * a save is in flight. */
+  const persistDraft = (q: Question, qDraft: AnswerDraft): Promise<boolean> => {
+    const json = JSON.stringify(qDraft);
+    if (savedJsonRef.current[q.id] === json) return Promise.resolve(true);
+    const runSave = async (): Promise<boolean> => {
+      if (savedJsonRef.current[q.id] === json) return true;
+      savingCountRef.current += 1;
+      setSaving(true);
+      try {
+        const examId = record.examIds[part];
+        if (examId) {
+          const recorded = await answerExamQuestion(examId, q, draftToAnswer(q, qDraft));
+          setAttempts((previous) => ({ ...previous, [q.id]: recorded }));
+        }
+        savedJsonRef.current = { ...savedJsonRef.current, [q.id]: json };
+        saveFailedRef.current = false;
+        setSaveFailed(false);
+        saveRetryRef.current = null;
+        return true;
+      } catch {
+        saveFailedRef.current = true;
+        setSaveFailed(true);
+        saveRetryRef.current = () => persistDraft(q, qDraft);
+        return false;
+      } finally {
+        savingCountRef.current -= 1;
+        if (savingCountRef.current <= 0) setSaving(false);
+      }
+    };
+    const result = saveQueueRef.current.then(runSave, runSave);
+    saveQueueRef.current = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
+
+  const flushCurrent = async (): Promise<boolean> => {
+    if (saveFailedRef.current && saveRetryRef.current) {
+      const ok = await saveRetryRef.current();
+      if (!ok) return false;
+    }
+    const currentDraft = drafts[question.id];
+    if (currentDraft && isDraftComplete(question, currentDraft)) {
+      return persistDraft(question, currentDraft);
+    }
+    await saveQueueRef.current;
+    return !saveFailedRef.current;
+  };
+  const flushRef = useRef(flushCurrent);
+  flushRef.current = flushCurrent;
+
+  const onDraftChange = (next: AnswerDraft) => {
+    setDrafts((previous) => ({ ...previous, [question.id]: next }));
+    if (isDraftComplete(question, next)) void persistDraft(question, next);
+  };
+
+  const navigate = async (next: number) => {
+    if (paused) return;
+    setLocalBusy(true);
+    try {
+      const ok = await flushRef.current();
+      setSheet(null);
+      if (!ok) return; // stay; SaveErrorNotice carries the retry
+      setIndex(Math.max(0, Math.min(questions.length - 1, next)));
+    } finally {
+      setLocalBusy(false);
+    }
+  };
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  const finish = async (expired: boolean) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setLocalBusy(true);
+    try {
+      const ok = await flushRef.current();
+      if (!ok) {
+        // Never finish over an unsaved selection.
+        if (expired) lastTimeUpRetryRef.current = Date.now();
+        finishedRef.current = false;
+        setSheet(null);
+        return;
+      }
+      const done = await onFinish(expired);
+      if (!done) {
+        finishedRef.current = false;
+        saveFailedRef.current = true;
+        setSaveFailed(true);
+        saveRetryRef.current = () => {
+          saveFailedRef.current = false;
+          setSaveFailed(false);
+          saveRetryRef.current = null;
+          return finish(expired).then(() => !saveFailedRef.current);
+        };
+        setSheet(null);
+      }
+    } finally {
+      setLocalBusy(false);
+    }
+  };
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  const leave = async () => {
+    // A save already failed and the retry notice is on screen:
+    // leaving now is the student's conscious discard, never a
+    // trap inside the session.
+    if (saveFailedRef.current) {
+      setSheet(null);
+      onQuit();
+      return;
+    }
+    setLocalBusy(true);
+    try {
+      const ok = await flushRef.current();
+      setSheet(null);
+      if (!ok) return; // stay; nothing lost, retry on screen
+      onQuit();
+    } finally {
+      setLocalBusy(false);
+    }
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+
+  /** Pause hides the question and freezes the clock in session.
+   * Remaining time is not persisted in the mock record: leaving
+   * keeps answers + resume, the wall clock keeps counting. */
+  const togglePause = async () => {
+    if (paused) {
+      if (pausedAtRef.current !== null) {
+        startedAtRef.current += Date.now() - pausedAtRef.current;
+        pausedAtRef.current = null;
+      }
+      setPaused(false);
+      return;
+    }
+    const ok = await flushRef.current();
+    if (!ok) return;
+    pausedAtRef.current = Date.now();
+    setSheet(null);
+    setPaused(true);
+  };
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+
+  // Official timing: auto-finish this part at zero (flushing the
+  // current selection first; a failed save retries throttled).
   useEffect(() => {
-    const deadline = initial.startedAtMs + initial.timeLimitSeconds * 1000;
+    if (paused) return;
     const tick = () => {
+      const deadline = startedAtRef.current + initial.timeLimitSeconds * 1000;
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setRemaining(left);
-      if (left <= 0 && !finishedRef.current) {
-        finishedRef.current = true;
-        void onFinish(true).then((ok) => {
-          // A failed finish must be retryable, not a dead session.
-          if (!ok) finishedRef.current = false;
-        });
+      setRemaining((previous) => (previous === left ? previous : left));
+      if (left <= 0 && Date.now() - lastTimeUpRetryRef.current > 5_000) {
+        void finishRef.current(true);
       }
     };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [initial.startedAtMs, initial.timeLimitSeconds, onFinish]);
+  }, [initial.timeLimitSeconds, paused]);
 
-  const goTo = (next: number) => {
-    setIndex(Math.max(0, Math.min(questions.length - 1, next)));
-    setNeedsAnswer(false);
-  };
-
-  const confirm = async () => {
-    if (!isDraftComplete(question, draft)) {
-      setNeedsAnswer(true);
-      return;
-    }
-    setNeedsAnswer(false);
-    setSaving(true);
-    try {
-      const examId = record.examIds[part];
-      if (examId) {
-        const recorded = await answerExamQuestion(examId, question, draftToAnswer(question, draft));
-        setAttempts((previous) => ({ ...previous, [question.id]: recorded }));
-      }
-    } catch {
-      Alert.alert(t("practice.errorGeneric"));
-      return;
-    } finally {
-      setSaving(false);
-    }
-    if (index < questions.length - 1) goTo(index + 1);
-  };
-
-  const finish = () => {
-    const unanswered = questions.length - answeredCount;
-    const doFinish = () => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      void onFinish(false).then((ok) => {
-        if (!ok) finishedRef.current = false;
-      });
-    };
-    if (unanswered > 0) {
-      Alert.alert(
-        part === "day1" ? t("refinement2b.enemFinishDay1") : t("refinement2b.enemFinishMock"),
-        t("refinement2b.enemFinishConfirm", { unanswered, count: unanswered }),
-        [
-          { text: t("practice.modes.stay"), style: "cancel" },
-          { text: t("refinement2b.enemFinishMock"), onPress: doFinish },
-        ],
-      );
-    } else {
-      doFinish();
-    }
-  };
-
-  // Quitting keeps the mock in progress (resumable, answers kept);
-  // confirm first — same for the button and Android back, which
-  // previously left the session with no confirmation at all.
-  const quit = () => {
-    Alert.alert(t("refinement2b.enemQuitTitle"), t("refinement2b.enemQuitBody"), [
-      { text: t("practice.modes.stay"), style: "cancel" },
-      { text: t("practice.modes.quitConfirm"), style: "destructive", onPress: onQuit },
-    ]);
-  };
+  // Quitting keeps the mock in progress (resumable, answers
+  // auto-saved); confirm in a sheet — button and Android back.
   useBackHandler(BACK_PRIORITY.session, () => {
-    quit();
+    if (sheet !== null) {
+      setSheet(null);
+    } else {
+      setSheet(EXIT_SHEET);
+    }
     return true;
   });
-
-  const areaQuestions = questions
-    .map((q, qIndex) => ({ q, qIndex }))
-    .filter(({ q }) => areaOf(q) === currentArea);
 
   const screenScroll = useScreenScroll();
   const rootRef = useRef<MeasurableNode | null>(null);
   useEffect(() => {
     screenScroll?.scrollToField(rootRef.current);
   }, [index, screenScroll]);
+
+  // Island becomes the Now Bar (time + pause) while the mock runs.
+  const setNowBar = useUiStore((state) => state.setNowBar);
+  useEffect(() => {
+    setNowBar({
+      label: partTitle,
+      detail: t("answerSessionUi.questionOf", {
+        current: index + 1,
+        total: questions.length,
+      }),
+      remainingSeconds: remaining,
+      progress: questions.length > 0 ? answeredCount / questions.length : 0,
+      paused,
+      onTogglePause: () => void togglePauseRef.current(),
+    });
+  }, [answeredCount, index, partTitle, paused, questions.length, remaining, setNowBar, t]);
+  useEffect(() => () => setNowBar(null), [setNowBar]);
+
+  /* Fixed bar above the island: Anterior · Próxima only;
+   * Finalizar quiet in header flag + Mapa (Gabriel 2026-12-30),
+   * last question Próxima becomes Revisar e finalizar. */
+  const barActionRef = useRef<() => void>(() => undefined);
+  const barSecondaryRef = useRef<() => void>(() => undefined);
+  const chrome = useMemo<QuestionChrome>(() => {
+    if (paused) return { pathname: "/practice", hideHeader: false, footer: null };
+    const isLast = index >= questions.length - 1;
+    barActionRef.current = () =>
+      isLast ? setSheet(FINISH_SHEET) : void navigateRef.current(index + 1);
+    barSecondaryRef.current = () => void navigateRef.current(index - 1);
+    const barBusy = busy || localBusy;
+    return {
+      pathname: "/practice",
+      hideHeader: false,
+      footer: {
+        label: isLast ? t("answerSessionUi.reviewAndFinish") : t("answerSessionUi.next"),
+        accessibilityLabel: isLast
+          ? t("answerSessionUi.reviewAndFinishLabel")
+          : t("practice.modes.nextQuestion"),
+        actionLabel: isLast ? t("answerSessionUi.reviewAndFinish") : t("answerSessionUi.next"),
+        actionIcon: "chevron-right",
+        busy: barBusy,
+        disabled: barBusy,
+        testID: "enem-bar-next",
+        onPress: () => barActionRef.current(),
+        secondary: {
+          label: t("practice.modes.previousQuestion"),
+          actionLabel: t("answerSessionUi.previous"),
+          actionIcon: "chevron-left",
+          testID: "enem-bar-previous",
+          disabled: barBusy || index === 0,
+          onPress: () => barSecondaryRef.current(),
+        },
+      },
+    };
+  }, [answeredCount, busy, index, localBusy, part, paused, questions.length, t]);
+  useOwnedQuestionChrome(chrome);
+
+  const mapPillLabel = [t("answerSessionUi.map"), `${index + 1}/${questions.length}`].join(" ");
+  const currentMarked = markedIds.has(question.id);
+  const currentAnswered = answeredIndexes.has(index);
 
   return (
     <View
@@ -806,6 +1090,31 @@ function EnemSession({
       }}
       style={styles.sections}
     >
+      <AnswerSessionHeader
+        title={partTitle}
+        counter={t("answerSessionUi.questionOf", {
+          current: index + 1,
+          total: questions.length,
+        })}
+        progressLabel={t("practice.modes.answeredCount", {
+          answered: answeredCount,
+          total: questions.length,
+        })}
+        fraction={questions.length > 0 ? answeredCount / questions.length : 0}
+        backLabel={t("practice.modes.quitSession")}
+        onBack={() => setSheet(EXIT_SHEET)}
+        mapLabel={mapPillLabel}
+        mapAccessibilityLabel={t("answerSessionUi.mapLabel", {
+          current: index + 1,
+          total: questions.length,
+          pending: questions.length - answeredCount,
+        })}
+        onMap={() => setSheet(MAP_SHEET)}
+        finishAccessibilityLabel={t("answerSessionUi.finishTitle")}
+        onFinish={() => setSheet(FINISH_SHEET)}
+        timerLabel={remaining !== null ? formatClock(remaining) : null}
+        timerUrgent={remaining !== null && remaining <= 300}
+      />
       {record.partial ? (
         <Notice
           origin="static"
@@ -814,142 +1123,109 @@ function EnemSession({
           text={t("refinement2b.enemPartialNote")}
         />
       ) : null}
-      <View style={styles.rowActions}>
-        <Chip
-          label={
-            part === "day1"
-              ? t("refinement2b.enemDay1Short")
-              : part === "day2"
-                ? t("refinement2b.enemDay2Short")
-                : record.kind === "quick"
-                  ? t("refinement2b.enemQuickTitle")
-                  : t("refinement2b.enemFullTitle")
-          }
-          icon="school-outline"
-          tone="primary"
+      {saveFailed ? <SaveErrorNotice onRetry={() => void saveRetryRef.current?.()} /> : null}
+      {paused ? (
+        <PausedSessionView
+          onResume={() => void togglePauseRef.current()}
+          onLeave={() => void leaveRef.current()}
         />
-        {remaining !== null ? (
-          <Chip
-            label={t("practice.modes.timeLeft", { time: formatClock(remaining) })}
-            icon="timer-outline"
-            tone={remaining <= 300 ? "error" : "warning"}
-          />
-        ) : null}
-        <Chip
-          label={t("practice.modes.answeredCount", {
-            answered: answeredCount,
-            total: questions.length,
-          })}
-          icon="check-circle-outline"
-        />
-        {currentArea ? (
-          <Chip label={t(ENEM_AREA_LABEL_KEYS[currentArea])} icon={enemAreaIcon(currentArea)} />
-        ) : null}
-      </View>
-      <ProgressBar
-        value={questions.length > 0 ? answeredCount / questions.length : 0}
-        accessibilityLabel={t("practice.modes.answeredCount", {
-          answered: answeredCount,
-          total: questions.length,
-        })}
-      />
-      <QuestionStemCard
-        prompt={question.prompt}
-        meta={
-          <QuestionMeta
-            question={question}
-            subject={subjectName(question.subjectId)}
-            extra={t("practice.modes.progress", {
-              current: index + 1,
-              total: questions.length,
-            })}
-          />
-        }
-      >
-        <QuestionReadAloud question={question} />
-      </QuestionStemCard>
-
-      <Card>
-        <AnswerInput
-          question={question}
-          draft={draft}
-          onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
-        />
-        <NoticeSlot reserved={false}>
-          {needsAnswer ? (
-            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
-          ) : null}
-        </NoticeSlot>
-        {/* Bookmark anytime; personal note stays hidden until review. */}
-        <QuestionAnnotationBar question={question} noteVisible={false} />
-        <AppButton
-          label={t("practice.modes.confirmAnswer")}
-          icon="check"
-          variant="primary"
-          busy={saving}
-          onPress={() => void confirm()}
-        />
-        <View style={styles.gridRow}>
-          <View style={styles.gridItem}>
-            <AppButton
-              label={t("practice.previous")}
-              accessibilityLabel={t("practice.modes.previousQuestion")}
-              compact
-              icon="chevron-left"
-              variant="secondary"
-              disabled={index === 0}
-              onPress={() => goTo(index - 1)}
-            />
-          </View>
-          <View style={styles.gridItem}>
-            <AppButton
-              label={t("practice.next")}
-              accessibilityLabel={t("practice.modes.nextQuestion")}
-              compact
-              icon="chevron-right"
-              variant="secondary"
-              disabled={index === questions.length - 1}
-              onPress={() => goTo(index + 1)}
-            />
-          </View>
-        </View>
-        {/* Question map for the current area only (45 chips max). */}
-        <View style={styles.rowActions}>
-          {areaQuestions.map(({ q, qIndex }) => (
+      ) : (
+        <>
+          <View style={styles.rowActions}>
             <Chip
-              key={q.id}
-              label={String(qIndex + 1)}
-              accessibilityLabel={[
-                t("practice.modes.progress", {
-                  current: qIndex + 1,
-                  total: questions.length,
-                }),
-                t(attempts[q.id] ? "practice.answeredBadge" : "practice.pendingBadge"),
-              ].join(". ")}
-              icon={attempts[q.id] ? "check" : undefined}
-              selected={qIndex === index}
-              tone={attempts[q.id] ? "success" : "neutral"}
-              onPress={() => goTo(qIndex)}
+              label={t(
+                currentMarked ? "answerSessionUi.unmarkReview" : "answerSessionUi.markForReview",
+              )}
+              icon={currentMarked ? "flag" : "flag-outline"}
+              tone="warning"
+              selected={currentMarked}
+              onPress={() =>
+                setMarkedIds((previous) => {
+                  const next = new Set(previous);
+                  if (next.has(question.id)) {
+                    next.delete(question.id);
+                  } else {
+                    next.add(question.id);
+                  }
+                  return next;
+                })
+              }
             />
-          ))}
-        </View>
-        <AppButton
-          label={
-            part === "day1" ? t("refinement2b.enemFinishDay1") : t("refinement2b.enemFinishMock")
-          }
-          icon="flag-checkered"
-          variant="primary"
-          busy={busy}
-          onPress={finish}
-        />
-        <AppButton
-          label={t("practice.modes.quitSession")}
-          icon="close"
-          variant="ghost"
-          onPress={quit}
-        />
-      </Card>
-      {essaySlot}
+            <Chip
+              label={t("answerSessionUi.pause")}
+              icon={PAUSE_ICON}
+              onPress={() => void togglePauseRef.current()}
+            />
+            <Chip
+              label={
+                saving
+                  ? t("answerSessionUi.saving")
+                  : currentAnswered
+                    ? t("answerSessionUi.savedAuto")
+                    : t("practice.pendingBadge")
+              }
+              icon={saving ? "sync" : currentAnswered ? "check-circle" : "clock-outline"}
+              tone={currentAnswered && !saving ? "success" : "neutral"}
+              size="small"
+            />
+          </View>
+          <QuestionStemCard
+            prompt={question.prompt}
+            meta={
+              <QuestionChips
+                question={question}
+                subject={subjectName(question.subjectId)}
+                topic={currentArea ? t(ENEM_AREA_LABEL_KEYS[currentArea]) : null}
+              />
+            }
+          >
+            <QuestionReadAloud question={question} />
+          </QuestionStemCard>
+          {/* Alternatives loose under the stem, no extra Card.
+              No feedback/confidence during the mock. */}
+          <AnswerInput
+            key={question.id}
+            question={question}
+            draft={draft}
+            disabled={saving || busy || localBusy}
+            onChange={onDraftChange}
+          />
+          {/* Bookmark anytime; personal note stays hidden until review. */}
+          <QuestionAnnotationBar question={question} noteVisible={false} />
+          {essaySlot}
+        </>
+      )}
+      <ExamMapSheet
+        visible={sheet === MAP_SHEET}
+        total={questions.length}
+        currentIndex={index}
+        answeredIndexes={answeredIndexes}
+        markedIndexes={markedIndexes}
+        annulledIndexes={annulledIndexes}
+        onSelect={(next) => void navigate(next)}
+        onFinish={() => setSheet(FINISH_SHEET)}
+        onClose={() => setSheet(null)}
+      />
+      <FinishExamSheet
+        visible={sheet === FINISH_SHEET}
+        blankDisplayNumbers={blankList.map((blank) => String(blank + 1))}
+        busy={busy || localBusy}
+        onViewBlanks={() => {
+          const first = blankList[0];
+          if (first !== undefined) void navigate(first);
+        }}
+        onFinish={() => void finish(false)}
+        onClose={() => setSheet(null)}
+      />
+      <ExitSessionSheet
+        visible={sheet === EXIT_SHEET}
+        title={t("refinement2b.enemQuitTitle")}
+        body={t("answerSessionUi.exitBody")}
+        stayLabel={t("practice.modes.stay")}
+        leaveLabel={t("practice.modes.quitConfirm")}
+        onStay={() => setSheet(null)}
+        onLeave={() => void leave()}
+      />
     </View>
   );
 }
@@ -1167,7 +1443,7 @@ function EnemResult({
       ) : null}
       {coverage}
       {essaySlot}
-      <Card>
+      <View style={styles.sections}>
         <SectionHeader title={t("refinement2b.enemResultReviewTitle")} icon="history" />
         <AppButton
           label={
@@ -1182,48 +1458,34 @@ function EnemResult({
             setVisibleCount(10);
           }}
         />
-        <View style={styles.actions}>
-          {visible.slice(0, visibleCount).map(({ question, attempt }, entryIndex) => (
-            <View key={question.id} style={styles.subCard}>
-              <QuestionMeta
+        {visible.slice(0, visibleCount).map(({ question, attempt }, entryIndex) => (
+          <ReviewQuestionCard
+            key={question.id}
+            question={question}
+            attempt={attempt}
+            subjectName={subjectName(question.subjectId)}
+            topicName={
+              record.areaByQuestionId[question.id]
+                ? t(ENEM_AREA_LABEL_KEYS[record.areaByQuestionId[question.id]!])
+                : null
+            }
+            extra={String(entryIndex + 1)}
+          >
+            <QuestionAnnotationBar question={question} noteVisible />
+            {/* Explicit tap only, cached per question after
+                generation — never auto-generated, never blocks
+                navigation; the cascade above stands on its own. */}
+            {attempt ? (
+              <TutorPanel
                 question={question}
-                subject={subjectName(question.subjectId)}
-                extra={String(entryIndex + 1)}
-                topic={
-                  record.areaByQuestionId[question.id]
-                    ? t(ENEM_AREA_LABEL_KEYS[record.areaByQuestionId[question.id]!])
-                    : null
-                }
+                attempt={attempt}
+                subjectName={subjectName(question.subjectId)}
+                topicName={null}
               />
-              <RichText text={question.prompt} style={styles.prompt} />
-              {attempt ? (
-                <GradeResultView
-                  isCorrect={attempt.isCorrect}
-                  score={attempt.score}
-                  origin="static"
-                />
-              ) : (
-                <Notice
-                  origin="static"
-                  tone="warning"
-                  icon="alert-circle"
-                  text={t("practice.modes.resultUnanswered")}
-                />
-              )}
-              <AnswerKeyView question={question} />
-              <QuestionAnnotationBar question={question} noteVisible />
-              {attempt ? (
-                <TutorPanel
-                  question={question}
-                  attempt={attempt}
-                  subjectName={subjectName(question.subjectId)}
-                  topicName={null}
-                />
-              ) : null}
-            </View>
-          ))}
-        </View>
-      </Card>
+            ) : null}
+          </ReviewQuestionCard>
+        ))}
+      </View>
       {visible.length > visibleCount ? (
         <AppButton
           label={[

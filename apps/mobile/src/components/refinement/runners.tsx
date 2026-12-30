@@ -7,7 +7,7 @@
  * ids) so killing the app mid-block resumes precisely.
  */
 import { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import type { Attempt, Flashcard, FlashcardGrade, Question } from "@study-platform/core";
@@ -25,14 +25,21 @@ import { clozeFilledText, parseCloze } from "../../product/slice7-logic";
 import { gradeFlashcard, solveQuestion } from "../../services/learning-service";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
-import { MorphingActionPill } from "../../session/session-viva";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { QuestionAnnotationBar } from "../learning/annotation";
 import { ExpandedFlashcard } from "../learning/expanded-flashcard";
-import { AnswerInput, AnswerKeyView, GradeResultView } from "../learning/answer-input";
+import { AnswerInput, AnswerKeyView } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
-import { Notice, NoticeSlot, QuestionMeta, useLearningStyles } from "../learning/shared";
+import {
+  AnswerPill,
+  Notice,
+  NoticeSlot,
+  QuestionChips,
+  useLearningStyles,
+} from "../learning/shared";
+import { FeedbackCascade, SaveErrorNotice } from "../answer-session/answer-session";
+import { incompleteReasonKey, showConfidence } from "../answer-session/answer-session-logic";
 import { ProgressBar } from "../progress-bar";
 import { RichText } from "../rich-text";
 import { useScreenScroll, type MeasurableNode } from "../screen";
@@ -112,6 +119,12 @@ export function QuestionRunner({
   const [essayRevealed, setEssayRevealed] = useState(false);
   const [needsAnswer, setNeedsAnswer] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const pendingRecord = useRef<{
+    essaySelfCorrect: boolean | undefined;
+    hintOverride: number | undefined;
+    draftOverride: AnswerDraft | undefined;
+  } | null>(null);
   const [confidences, setConfidences] = useState<Record<string, ConfidenceValue>>({});
   const [hintLevels, setHintLevels] = useState<Record<string, number>>({});
   // Learning loops repair retry (immediate practice only; pretest
@@ -154,6 +167,13 @@ export function QuestionRunner({
   );
   const disabledTfValue =
     disabledChoices.find((choice) => choice.type === "true_false")?.value ?? null;
+  const incompleteKey = incompleteReasonKey(question, draft);
+  const confidenceVisible = showConfidence({
+    // Placement (atEnd) is exam-like: no confidence, no feedback.
+    examMode: feedback === "atEnd",
+    question,
+    alreadyAnswered: attempt !== null || essayRevealed || repairFeedback !== null,
+  });
 
   const emit = (
     nextIndex: number,
@@ -175,6 +195,7 @@ export function QuestionRunner({
     setIndex(clamped);
     setEssayRevealed(false);
     setNeedsAnswer(false);
+    setSaveFailed(false);
     questionStartedAt.current = Date.now();
     emit(clamped, drafts, nextAttempts);
   };
@@ -184,7 +205,9 @@ export function QuestionRunner({
     hintOverride?: number,
     draftOverride?: AnswerDraft,
   ) => {
+    pendingRecord.current = { essaySelfCorrect, hintOverride, draftOverride };
     setBusy(true);
+    setSaveFailed(false);
     try {
       const recorded = await solveQuestion(
         question,
@@ -201,7 +224,8 @@ export function QuestionRunner({
       emit(index, drafts, nextAttempts);
       if (feedback === "atEnd" && !isLast) goTo(index + 1, nextAttempts);
     } catch {
-      Alert.alert(t("refinement.errorGeneric"));
+      // Inline save failure with retry; the answer stays on screen.
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -272,9 +296,11 @@ export function QuestionRunner({
       }}
       style={styles.sections}
     >
+      {/* Single session header/progress: parents own the title, so
+          the runner never duplicates it — counter + bar only. */}
       <View style={styles.rowActions}>
         <Chip
-          label={t("refinement.questionProgress", {
+          label={t("answerSessionUi.questionOf", {
             current: index + 1,
             total: questions.length,
           })}
@@ -293,7 +319,7 @@ export function QuestionRunner({
       </View>
       <ProgressBar
         value={(index + (showFeedback ? 1 : 0)) / questions.length}
-        accessibilityLabel={t("refinement.questionProgress", {
+        accessibilityLabel={t("answerSessionUi.questionOf", {
           current: index + 1,
           total: questions.length,
         })}
@@ -301,7 +327,7 @@ export function QuestionRunner({
       <QuestionStemCard
         prompt={question.prompt}
         meta={
-          <QuestionMeta
+          <QuestionChips
             question={question}
             subject={subjectName(question.subjectId)}
             topic={topicName(question.topicId)}
@@ -310,11 +336,16 @@ export function QuestionRunner({
       >
         <QuestionReadAloud question={question} />
       </QuestionStemCard>
-      <Card>
+      {/* Alternatives loose (no extra Card). This runner mounts
+          inside tab sections (guided/error/placement/pretest/
+          retention), never owning a pathname, so the pill stays
+          in-flow directly under the answering controls instead of
+          leaking chrome onto other surfaces. */}
+      <View style={styles.actions}>
         <AnswerInput
           question={question}
           draft={draft}
-          disabled={attempt !== null || repairFeedback !== null}
+          disabled={busy || attempt !== null || repairFeedback !== null || essayRevealed}
           disabledMcIndexes={disabledMcIndexes}
           disabledTfValue={disabledTfValue}
           feedback={
@@ -323,14 +354,61 @@ export function QuestionRunner({
           onChange={(next) => {
             const nextDrafts = { ...drafts, [question.id]: next };
             setDrafts(nextDrafts);
+            if (isDraftComplete(question, next)) setNeedsAnswer(false);
             emit(index, nextDrafts, attempts);
           }}
         />
         <NoticeSlot reserved={false}>
-          {needsAnswer ? (
-            <Notice tone="error" icon="alert-circle" text={t("practice.errorAnswerRequired")} />
+          {needsAnswer && incompleteKey ? (
+            <Notice tone="error" icon="alert-circle" text={t(incompleteKey)} />
           ) : null}
         </NoticeSlot>
+        {saveFailed ? (
+          <SaveErrorNotice
+            onRetry={() => {
+              const pending = pendingRecord.current;
+              void record(pending?.essaySelfCorrect, pending?.hintOverride, pending?.draftOverride);
+            }}
+          />
+        ) : null}
+        {confidenceVisible ? (
+          <ConfidenceChips
+            value={confidences[question.id] ?? null}
+            onChange={(value) =>
+              setConfidences((previous) => ({ ...previous, [question.id]: value }))
+            }
+          />
+        ) : null}
+        {showFeedback && attempt ? (
+          <AnswerPill
+            label={isLast ? t("answerSessionUi.finish") : t("answerSessionUi.next")}
+            accessibilityLabel={
+              isLast ? (finishLabel ?? t("refinement.finishBlock")) : t("refinement.nextQuestion")
+            }
+            onPress={() => (isLast ? finish() : goTo(index + 1))}
+          />
+        ) : !attempt && !essayRevealed && !repairFeedback ? (
+          <AnswerPill
+            label={
+              feedback === "immediate" && question.type === "essay"
+                ? t("practice.essayReveal")
+                : feedback === "atEnd"
+                  ? t("refinement.placementConfirm")
+                  : t("practice.modes.answer")
+            }
+            accessibilityLabel={
+              needsAnswer && incompleteKey
+                ? t(incompleteKey)
+                : feedback === "immediate" && question.type === "essay"
+                  ? t("practice.essayReveal")
+                  : feedback === "atEnd"
+                    ? t("refinement.placementConfirm")
+                    : t("practice.modes.confirmAnswer")
+            }
+            busy={busy}
+            onPress={() => void confirm()}
+          />
+        ) : null}
         {repairFeedback ? (
           <RepairFeedbackPanel
             feedback={repairFeedback}
@@ -366,10 +444,14 @@ export function QuestionRunner({
             origin="action"
           />
         ) : null}
-        {/* R2.12: bookmark anytime; note only post-answer. */}
-        <QuestionAnnotationBar question={question} noteVisible={showFeedback || essayRevealed} />
         {feedback === "immediate" && essayRevealed && !attempt ? (
           <View style={styles.actions}>
+            <Notice
+              tone="warning"
+              icon="lock-outline"
+              text={t("answerSessionUi.essayLocked")}
+              origin="action"
+            />
             <AnswerKeyView question={question} />
             <Notice
               tone="primary"
@@ -400,8 +482,16 @@ export function QuestionRunner({
           </View>
         ) : null}
         {showFeedback && attempt ? (
-          <View style={styles.actions}>
-            <GradeResultView isCorrect={attempt.isCorrect} score={attempt.score} />
+          <FeedbackCascade
+            question={question}
+            attempt={attempt}
+            confidence={confidences[question.id] ?? null}
+            conceptLabel={
+              [subjectName(question.subjectId), topicName(question.topicId)]
+                .filter(Boolean)
+                .join(" · ") || null
+            }
+          >
             {repairedIds.includes(question.id) ? (
               <Notice
                 tone="success"
@@ -411,31 +501,22 @@ export function QuestionRunner({
             ) : null}
             <CalibrationFeedback question={question} attempt={attempt} />
             {question.type !== "essay" ? <AnswerKeyView question={question} /> : null}
+            {/* Explicit-tap only, cached per question: never
+                auto-generates on answer, never blocks Próxima. */}
             <TutorPanel
               question={question}
               attempt={attempt}
               subjectName={subjectName(question.subjectId)}
               topicName={topicName(question.topicId)}
             />
-            <MorphingActionPill
-              morphKey={["continue", question.id].join("-")}
-              label={
-                isLast ? (finishLabel ?? t("refinement.finishBlock")) : t("refinement.nextQuestion")
-              }
-              icon="chevron-right"
-              variant="primary"
-              onPress={() => (isLast ? finish() : goTo(index + 1))}
-            />
-          </View>
-        ) : null}
-        {!attempt && !essayRevealed && !repairFeedback ? (
-          <ConfidenceChips
-            value={confidences[question.id] ?? null}
-            onChange={(value) =>
-              setConfidences((previous) => ({ ...previous, [question.id]: value }))
-            }
-          />
-        ) : null}
+            {/* Named post-answer actions (Anotar/Etiquetar where
+                real; no tags data reaches this runner). */}
+            <QuestionAnnotationBar question={question} noteVisible />
+          </FeedbackCascade>
+        ) : (
+          /* R2.12: bookmark anytime; note only post-answer. */
+          <QuestionAnnotationBar question={question} noteVisible={essayRevealed} />
+        )}
         {feedback === "immediate" && !attempt && !essayRevealed && !repairFeedback ? (
           <HintPanel
             question={question}
@@ -446,22 +527,6 @@ export function QuestionRunner({
             onHintLevel={(level) =>
               setHintLevels((previous) => ({ ...previous, [question.id]: level }))
             }
-          />
-        ) : null}
-        {!attempt && !(feedback === "immediate" && essayRevealed) && !repairFeedback ? (
-          <MorphingActionPill
-            morphKey={["verify", question.id].join("-")}
-            label={
-              feedback === "immediate" && question.type === "essay"
-                ? t("practice.essayReveal")
-                : feedback === "atEnd"
-                  ? t("refinement.placementConfirm")
-                  : t("practice.modes.confirmAnswer")
-            }
-            icon="check"
-            variant="primary"
-            busy={busy}
-            onPress={() => void confirm()}
           />
         ) : null}
         {feedback === "atEnd" ? (
@@ -507,7 +572,7 @@ export function QuestionRunner({
             onPress={onQuit}
           />
         ) : null}
-      </Card>
+      </View>
     </View>
   );
 }
@@ -549,6 +614,8 @@ export function FlashcardRunner({
   const [index, setIndex] = useState(() => Math.min(initialIndex, Math.max(0, cards.length - 1)));
   const [revealed, setRevealed] = useState(initialRevealed);
   const [busy, setBusy] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const lastGrade = useRef<FlashcardGrade | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   // Android back quits the runner (same as its quit button).
@@ -581,7 +648,9 @@ export function FlashcardRunner({
   });
 
   const grade = async (value: FlashcardGrade) => {
+    lastGrade.current = value;
     setBusy(true);
+    setSaveFailed(false);
     try {
       const { flashcard } = await gradeFlashcard(card.id, value);
       const nextQueue = value === "again" ? [...queue, flashcard] : queue;
@@ -599,7 +668,7 @@ export function FlashcardRunner({
         nextQueue.map((entry) => entry.id),
       );
     } catch {
-      Alert.alert(t("refinement.errorGeneric"));
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -673,6 +742,13 @@ export function FlashcardRunner({
         }}
         busy={busy}
       />
+      {saveFailed ? (
+        <SaveErrorNotice
+          onRetry={() => {
+            if (lastGrade.current) void grade(lastGrade.current);
+          }}
+        />
+      ) : null}
       {revealed ? (
         <View style={styles.gridRow}>
           {GRADES.map((value) => (

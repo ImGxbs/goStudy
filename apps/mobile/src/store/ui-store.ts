@@ -40,6 +40,23 @@ export interface QuestionChrome {
       disabled?: boolean;
       onPress: () => void;
     };
+    /** Responder questão A+C+B exam bar: Anterior (secondary) ·
+     * Próxima (primary pill) · Finalizar (tertiary), all pinned
+     * above the island; navigation, never a gate. Absent
+     * everywhere else, so other bars render exactly as before.
+     * `label` is the full accessibility sentence, `actionLabel`
+     * the short visible text (Anki lesson: never swap them). */
+    tertiary?: {
+      label: string;
+      actionLabel?: string;
+      actionIcon?: string;
+      testID?: string;
+      disabled?: boolean;
+      onPress: () => void;
+    };
+    /** Full accessibility sentence for the primary pill when the
+     * visible label is short (e.g. incomplete Responder). */
+    accessibilityLabel?: string | undefined;
   } | null;
 }
 

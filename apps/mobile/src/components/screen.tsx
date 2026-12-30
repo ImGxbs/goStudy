@@ -869,10 +869,14 @@ export function Screen({
           alignItems: "center",
           justifyContent: "center",
           gap: theme.spacing.xs,
-          paddingHorizontal: theme.spacing.lg,
+          paddingHorizontal: theme.spacing.md,
           borderRadius: theme.shape.button,
           overflow: "hidden" as const,
-          flexShrink: 0,
+          // Two-action summary bars share the row with the texts:
+          // shrink + fit the label instead of squeezing a sibling
+          // into a vertical letter stack (Gabriel, 2026-12-30).
+          flexShrink: 1,
+          minWidth: 0,
         },
         summaryActionLabel: {
           color: theme.colors.onFilledButton,
@@ -888,11 +892,12 @@ export function Screen({
           alignItems: "center",
           justifyContent: "center",
           gap: theme.spacing.xs,
-          paddingHorizontal: theme.spacing.md,
+          paddingHorizontal: theme.spacing.sm,
           borderRadius: theme.shape.button,
           backgroundColor: theme.colors.surfaceContainerHigh,
           overflow: "hidden" as const,
-          flexShrink: 0,
+          flexShrink: 1,
+          minWidth: 0,
         },
         summarySecondaryLabel: {
           color: theme.colors.onSurface,
@@ -908,19 +913,30 @@ export function Screen({
           flexDirection: "row",
           alignItems: "stretch",
           gap: theme.spacing.sm,
+          width: "100%",
         },
-        footerPillPrimary: { flex: 1, minWidth: 0 },
+        // Exam bar fix (Gabriel device photo, 2026-12-30):
+        // Anterior/Finalizar were flexShrink:0 with 24dp padding
+        // and took the row, leaving the flex:1/minWidth:0 primary
+        // ~70dp; its 48dp of pill padding left ~22dp of text, so
+        // "Próxima" wrapped letter by letter. Every slot now
+        // shares the row proportionally and labels fit on one
+        // line; no slot can starve a sibling.
+        footerPillSlot: { flex: 1, minWidth: 0 },
+        footerPillPrimary: { flex: 1.1, minWidth: 0 },
         footerPillSecondary: {
           minHeight: Math.max(52, theme.components.responderHeight),
+          flex: 1,
+          alignSelf: "stretch",
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: theme.spacing.xs,
-          paddingHorizontal: theme.spacing.lg,
+          gap: 2,
+          paddingHorizontal: theme.spacing.sm,
           borderRadius: theme.shape.button,
           backgroundColor: theme.colors.surfaceContainerHigh,
           overflow: "hidden" as const,
-          flexShrink: 0,
+          minWidth: 0,
         },
         fabPosition: {
           position: "absolute",
@@ -1397,7 +1413,12 @@ export function Screen({
                             color={theme.colors.onSurface}
                           />
                         ) : null}
-                        <Text style={styles.summarySecondaryLabel} numberOfLines={1}>
+                        <Text
+                          style={styles.summarySecondaryLabel}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                        >
                           {footer.secondary.actionLabel ?? footer.secondary.label}
                         </Text>
                       </View>
@@ -1458,6 +1479,9 @@ export function Screen({
                           styles.summaryActionLabel,
                           footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
                         ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
                       >
                         {footer.actionLabel ?? footer.label}
                       </Text>
@@ -1488,7 +1512,10 @@ export function Screen({
                       disabled: footer.secondary.disabled || footer.busy,
                       busy: footer.busy,
                     }}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+                    style={({ pressed }) => [
+                      styles.footerPillSlot,
+                      { opacity: pressed ? 0.75 : 1 },
+                    ]}
                   >
                     <GlassSurface
                       material={FUNCTIONAL_GLASS}
@@ -1498,27 +1525,92 @@ export function Screen({
                       {footer.secondary.actionIcon ? (
                         <Icon
                           name={footer.secondary.actionIcon as IconName}
-                          size={20}
-                          color={theme.colors.onSurface}
+                          size={18}
+                          color={
+                            footer.secondary.disabled
+                              ? theme.colors.onSurfaceMuted
+                              : theme.colors.onSurface
+                          }
                         />
                       ) : null}
-                      <Text style={styles.summarySecondaryLabel} numberOfLines={1}>
+                      <Text
+                        style={[
+                          styles.summarySecondaryLabel,
+                          footer.secondary.disabled ? { color: theme.colors.onSurfaceMuted } : null,
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
                         {footer.secondary.actionLabel ?? footer.secondary.label}
                       </Text>
                     </GlassSurface>
                   </Pressable>
                   <View style={styles.footerPillPrimary}>
                     <AnswerPill
+                      compact
                       label={footer.label}
+                      accessibilityLabel={footer.accessibilityLabel}
                       busy={footer.busy}
                       disabled={footer.disabled}
                       onPress={footer.onPress}
                     />
                   </View>
+                  {footer.tertiary ? (
+                    // Exam bar (Responder A+C+B): Anterior ·
+                    // Próxima · Finalizar above the island.
+                    <Pressable
+                      testID={footer.tertiary.testID}
+                      onPress={footer.tertiary.onPress}
+                      disabled={footer.tertiary.disabled || footer.busy}
+                      accessibilityRole="button"
+                      accessibilityLabel={footer.tertiary.label}
+                      accessibilityState={{
+                        disabled: footer.tertiary.disabled || footer.busy,
+                        busy: footer.busy,
+                      }}
+                      style={({ pressed }) => [
+                        styles.footerPillSlot,
+                        { opacity: pressed ? 0.75 : 1 },
+                      ]}
+                    >
+                      <GlassSurface
+                        material={FUNCTIONAL_GLASS}
+                        nativeLiquidGlass
+                        style={styles.footerPillSecondary}
+                      >
+                        {footer.tertiary.actionIcon ? (
+                          <Icon
+                            name={footer.tertiary.actionIcon as IconName}
+                            size={18}
+                            color={
+                              footer.tertiary.disabled
+                                ? theme.colors.onSurfaceMuted
+                                : theme.colors.onSurface
+                            }
+                          />
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.summarySecondaryLabel,
+                            footer.tertiary.disabled
+                              ? { color: theme.colors.onSurfaceMuted }
+                              : null,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                        >
+                          {footer.tertiary.actionLabel ?? footer.tertiary.label}
+                        </Text>
+                      </GlassSurface>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : (
                 <AnswerPill
                   label={footer.label}
+                  accessibilityLabel={footer.accessibilityLabel}
                   busy={footer.busy}
                   disabled={footer.disabled}
                   onPress={footer.onPress}
