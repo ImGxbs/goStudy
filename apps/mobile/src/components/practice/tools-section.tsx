@@ -337,7 +337,11 @@ export function ToolsSection(props: ToolsSectionProps) {
       case "listen":
         return t("slice7.toolsListenSub");
       case "anki":
-        return t("slice7.toolsAnkiSub");
+        // Cofre C: the tile says the real vault state.
+        if (stats.flashcards === 0) return t("ankiVaultUi.toolsEmpty");
+        return stats.dueFlashcards > 0
+          ? t("ankiVaultUi.toolsDue", { total: stats.flashcards, due: stats.dueFlashcards })
+          : t("ankiVaultUi.toolsInDay", { total: stats.flashcards });
       case "reforco":
         return t("toolsUi.reforcoBody");
       case "bank":

@@ -40,7 +40,8 @@ import {
   RegionSection,
 } from "../../src/components/bigbets/slice9-cards";
 import { ListenSection } from "../../src/components/listen/listen-section";
-import { AnkiSection, MindMapSection } from "../../src/components/product/slice7-cards";
+import { CardVaultSection } from "../../src/components/card-vault/card-vault-section";
+import { MindMapSection } from "../../src/components/product/slice7-cards";
 import { SchoolSection } from "../../src/components/school/school-section";
 import {
   RETENTION_SESSION_KINDS,
@@ -337,6 +338,8 @@ export default function PracticeScreen() {
       <Screen
         transitionKey={section ?? "hub"}
         title={t(PRACTICE_SECTION_TITLES[section])}
+        // Cofre C: the sketch's single subtitle under the title.
+        subtitle={section === "anki" ? t("ankiVaultUi.subtitle") : undefined}
         backAction={{ label: t("hub.backToHub"), onPress: close }}
         // Long-list sections own scrolling through FlashList
         // (virtualized rows); every other section keeps the shell
@@ -446,7 +449,21 @@ export default function PracticeScreen() {
             {section === "calendar" ? <CalendarSection /> : null}
             {section === "listen" ? <ListenSection /> : null}
             {section === "school" ? <SchoolSection /> : null}
-            {section === "anki" ? <AnkiSection onChanged={onChanged} /> : null}
+            {section === "anki" ? (
+              <CardVaultSection
+                onChanged={onChanged}
+                onOpenFlashcards={(subjectId, startReview) =>
+                  open("flashcards", {
+                    moduleSubjectId: subjectId ?? undefined,
+                    start: startReview ? RESUME_PARAM : undefined,
+                    nonce: String(Date.now()),
+                  })
+                }
+                onOpenSubjects={() =>
+                  router.navigate({ pathname: "/study", params: { section: "catalog" } })
+                }
+              />
+            ) : null}
             {section === "mindmap" ? <MindMapSection /> : null}
             {section === "leiseca" ? <LeiSecaSection /> : null}
             {section === "material" ? <MaterialSection onChanged={onChanged} /> : null}
