@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="assets/badges/version.svg" alt="version 0.3.1">
+  <img src="assets/badges/version.svg" alt="version 0.4">
   <img src="assets/badges/android.svg" alt="Android APK">
   <img src="assets/badges/data.svg" alt="data on device">
   <img src="assets/badges/account.svg" alt="no account">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="assets/badges/download-apk.svg" alt="Download the APK 0.3.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4/gostudy-0.4.apk"><img src="assets/badges/download-apk.svg" alt="Download the APK 0.4"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">all releases</a>
 </p>
 
@@ -42,7 +42,7 @@ Personal, offline-first, local-first study platform. Android first (installable 
 
 ## Status
 
-Version **0.3.1** published as a pre-release (APK `gostudy-0.3.1.apk`, Android, versionName 1.3.1): real past exams, Material 3 Expressive, Liquid Glass sheets, and the redesigned Início/Estudar/Praticar/Progresso tabs. Stages 0–10 and refinements implemented and approved on device; development continues on Expo Go between milestones, with an APK only at an approved milestone. Stage 12 (Windows, Tauri) is not started. Detailed history lives in [docs/](docs/README.en.md).
+Version **0.4** published as a pre-release (APK `gostudy-0.4.apk`, Android, versionName 1.4.0): content packs and the update notice debut, new pilots and animations, dozens of obsolete screens modernized, and a unified answer-question experience — teaching feedback, free-navigation exam mode, and Finalizar separated from navigation. The bank still holds 27,627 questions and 335 complete past exams, as in 0.3.1. Stages 0–10 and refinements implemented and approved on device; development continues on Expo Go between milestones, with an APK only at an approved milestone. Stage 12 (Windows, Tauri) is not started. Detailed history lives in [docs/](docs/README.en.md).
 
 ## Run
 

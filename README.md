@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="assets/badges/versao.svg" alt="versão 0.3.1">
+  <img src="assets/badges/versao.svg" alt="versão 0.4">
   <img src="assets/badges/android.svg" alt="Android APK">
   <img src="assets/badges/dados.svg" alt="dados no aparelho">
   <img src="assets/badges/conta.svg" alt="nenhuma conta">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.3.1/gostudy-0.3.1.apk"><img src="assets/badges/baixar-apk.svg" alt="Baixar o APK 0.3.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4/gostudy-0.4.apk"><img src="assets/badges/baixar-apk.svg" alt="Baixar o APK 0.4"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">todas as releases</a>
 </p>
 
@@ -42,7 +42,7 @@ Plataforma de estudos pessoal, offline-first e local-first. Android primeiro (AP
 
 ## Estado
 
-Versão **0.3.1** publicada como pré-release (APK `gostudy-0.3.1.apk`, Android, versionName 1.3.1): provas anteriores reais, Material 3 Expressive, Liquid Glass nas gavetas e as abas Início/Estudar/Praticar/Progresso redesenhadas. Etapas 0–10 e refinamentos implementados e aprovados no aparelho; o desenvolvimento segue no Expo Go entre marcos, com APK só em marco aprovado. A Etapa 12 (Windows, Tauri) não começou. O histórico detalhado está em [docs/](docs/README.md).
+Versão **0.4** publicada como pré-release (APK `gostudy-0.4.apk`, Android, versionName 1.4.0): estreia dos pacotes de conteúdo e do aviso de atualização, pilotos e animações novas, dezenas de telas obsoletas modernizadas e o responder questão unificado — feedback que ensina, modo prova com navegação livre e Finalizar separado da navegação. Banco com 27.627 questões e 335 provas anteriores completas, como na 0.3.1. Etapas 0–10 e refinamentos implementados e aprovados no aparelho; o desenvolvimento segue no Expo Go entre marcos, com APK só em marco aprovado. A Etapa 12 (Windows, Tauri) não começou. O histórico detalhado está em [docs/](docs/README.md).
 
 ## Como rodar
 

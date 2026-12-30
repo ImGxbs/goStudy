@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="254" height="36" role="img" aria-label="Download the APK 0.3.1">
-  <title>Download the APK 0.3.1</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="254" height="36" role="img" aria-label="Download the APK 0.4">
+  <title>Download the APK 0.4</title>
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#913CFF"/>
@@ -8,5 +8,5 @@
   </defs>
   <rect width="254" height="36" rx="18" fill="url(#g)"/>
   <path d="M22 11 v9 M17 16 l5 5 5-5 M16 25 h12" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="134.0" y="23" fill="#FFFFFF" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="14" font-weight="bold" text-anchor="middle">Download the APK 0.3.1</text>
+  <text x="134.0" y="23" fill="#FFFFFF" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="14" font-weight="bold" text-anchor="middle">Download the APK 0.4</text>
 </svg>

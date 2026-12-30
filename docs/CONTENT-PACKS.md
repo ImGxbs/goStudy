@@ -60,8 +60,8 @@ once a day (prereleases included; `/releases/latest` would miss
 them). A newer release shows a dismissible card in the Offline
 section linking to the release page. It never blocks studying,
 never forces an update, and dismissal is per version. Release
-tags are marketing versions (`v0.3.1`); app.json `1.3.1` maps
-to release `0.3.1`.
+tags are marketing versions (`v0.4`); app.json `1.4.0` maps
+to release `0.4`.
 
 ## Limits
 
