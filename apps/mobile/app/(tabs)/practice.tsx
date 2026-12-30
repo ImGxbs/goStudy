@@ -370,6 +370,9 @@ export default function PracticeScreen() {
                 photoCount={photoBankHistory(data.questions).length}
                 onOpen={(next, extra) => open(next as (typeof PRACTICE_SECTIONS)[number], extra)}
                 onOpenReforco={() => router.push("/ai")}
+                onOpenQuickReview={() =>
+                  router.navigate({ pathname: "/study", params: { section: "review" } })
+                }
               />
             ) : null}
             {section === "daily" ? (

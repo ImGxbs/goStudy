@@ -1,23 +1,23 @@
 /**
  * Ferramentas A · Para agora + grade honesta (Gabriel chose A,
- * 2026-12-29), replacing the 22 equal neutral cards inline in
+ * 2026-12-29), replacing the equal neutral cards inline in
  * practice.tsx:
  *  1. Hero dinâmico pelo momento — due flashcards > due errors >
  *     open mock > Reforço automático, queue behind the headline
  *     in the same order, CTA straight into the named action
  *     (due review / redo today's errors / resume the mock /
  *     Reforço session), never the generic section.
- *  2. Grade tonal 2xN in the corrected groups (Revisar 4 ·
+ *  2. Grade tonal 2xN in the groups (Revisar 5 ·
  *     Criar e trazer 6 · Simular e treinar 6 · Organizar e ver
  *     6): one honest line per tool — real data where it exists,
  *     function description where it does not, never both fighting,
  *     never a praised zero. Anti-collision names/icons
  *     (Gráficos e frações, Calendário oficial, Lei seca).
  *  3. First use: hero is the ready start (Reforço, no key),
- *     "Ou traga o seu" starters, the full 22 grouped right below.
+ *     "Ou traga o seu" starters, the full 23 grouped right below.
  *  4. Fixed bar above the island (focus-owned, pathname
- *     /practice): "22 ferramentas · 4 grupos · nada escondido" +
- *     Buscar (filters the 22 by name, accent-free, here) +
+ *     /practice): "23 ferramentas · 4 grupos · nada escondido" +
+ *     Buscar (filters the 23 by name, accent-free, here) +
  *     Reforço always one tap away. The orphan explanation at the
  *     end of the old wall is gone — it lives in the hero/bar.
  * Next-module suggestion left the top (it lives in Estudar/
@@ -40,6 +40,9 @@ import {
   loadErrorNotebookSummary,
   type ErrorNotebookSummary,
 } from "../../refinement/refinement-service";
+import { listEssays, loadEssayDraft } from "../../refinement/ai-tools-service";
+import { essayStats } from "../../refinement/ai-tools-logic";
+import { essayEvolution, latestCorrectedEssay } from "../refinement/essay-logic";
 import type { LearningStats } from "@study-platform/db";
 import { useUiStore, type QuestionChrome } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
@@ -72,12 +75,27 @@ export interface ToolsSectionProps {
   onOpen: (section: string, extra?: Record<string, string | undefined>) => void;
   /** Reforço automático generator (/ai). */
   onOpenReforco: () => void;
+  /** Revisão rápida A lives in Estudar (section=review); the
+   * tile here is its always-visible entry (Gabriel, 2026-12-29)
+   * — the Estudar card stays conditional on real data. */
+  onOpenQuickReview: () => void;
   /** Injected in tests; undefined loads the light summary. */
   errorsSummary?: ErrorNotebookSummary | null;
   /** Injected in tests; undefined loads the school-hours config
    * (light settings read) so the Modo escola tile says the real
    * silence state instead of a generic line. */
   schoolHours?: SchoolHours | null;
+  /** Injected in tests; undefined loads the light essay state
+   * (draft words / last correction) so the Redação tile says
+   * the real state instead of a generic line. */
+  essaySummary?: EssayHubSummary | null;
+}
+
+export interface EssayHubSummary {
+  draftWords: number;
+  latestTotal: number | null;
+  firstTotal: number | null;
+  correctedCount: number;
 }
 
 const HERO_TEST_ID = "tools-hero";
@@ -95,6 +113,7 @@ const tileTestId = (id: ToolId) =>
 const TOOL_ICON: Record<ToolId, IconName> = {
   flashcards: "cards",
   errors: "book-alert-outline",
+  quickreview: "flash-outline",
   listen: "volume-high",
   anki: "swap-horizontal",
   reforco: "creation",
@@ -117,8 +136,9 @@ const TOOL_ICON: Record<ToolId, IconName> = {
   stats: "chart-line",
 };
 
-/** Practice section per tool (deep links unchanged); reforco is /ai. */
-const TOOL_SECTION: Record<Exclude<ToolId, "reforco">, string> = {
+/** Practice section per tool (deep links unchanged); reforco
+ * is /ai and quickreview is Estudar section=review. */
+const TOOL_SECTION: Record<Exclude<ToolId, "reforco" | "quickreview">, string> = {
   flashcards: "flashcards",
   errors: "errors",
   listen: "listen",
@@ -179,6 +199,27 @@ export function ToolsSection(props: ToolsSectionProps) {
     };
   }, [props.schoolHours]);
   const school = props.schoolHours !== undefined ? props.schoolHours : loadedSchool;
+  const [loadedEssay, setLoadedEssay] = useState<EssayHubSummary | null>(null);
+  useEffect(() => {
+    if (props.essaySummary !== undefined) return;
+    let alive = true;
+    void Promise.all([listEssays(), loadEssayDraft()])
+      .then(([history, draft]) => {
+        if (!alive) return;
+        const evolution = essayEvolution(history);
+        setLoadedEssay({
+          draftWords: draft ? essayStats(draft.text).words : 0,
+          latestTotal: latestCorrectedEssay(history)?.correction?.total ?? null,
+          firstTotal: evolution?.firstTotal ?? null,
+          correctedCount: evolution?.count ?? 0,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [props.essaySummary]);
+  const essay = props.essaySummary !== undefined ? props.essaySummary : loadedEssay;
 
   const { stats } = props;
   const moment: ToolsMoment = {
@@ -216,6 +257,7 @@ export function ToolsSection(props: ToolsSectionProps) {
       case "material":
       case "essay":
         return areas.ai;
+      case "quickreview":
       case "bank":
       case "discover":
       case "mindmap":
@@ -233,6 +275,8 @@ export function ToolsSection(props: ToolsSectionProps) {
         return t("practice.flashcardsTitle");
       case "errors":
         return t("refinement.errorsTitle");
+      case "quickreview":
+        return t("declutter.quickReview");
       case "listen":
         return t("slice7.toolsListen");
       case "anki":
@@ -288,6 +332,8 @@ export function ToolsSection(props: ToolsSectionProps) {
         if (errors && errors.due > 0) return t("toolsUi.errorsDue", { count: errors.due });
         if (errors && errors.total > 0) return t("toolsUi.errorsTotal", { count: errors.total });
         return t("toolsUi.errorsNone");
+      case "quickreview":
+        return t("quickReviewUi.subtitle");
       case "listen":
         return t("slice7.toolsListenSub");
       case "anki":
@@ -323,6 +369,15 @@ export function ToolsSection(props: ToolsSectionProps) {
       case "enem":
         return t("refinement2b.enemSubtitle");
       case "essay":
+        if (essay && essay.draftWords > 0)
+          return t("essayUi.hubDraft", { words: essay.draftWords });
+        if (essay && essay.latestTotal !== null && essay.correctedCount > 1)
+          return t("essayUi.hubEvolution", {
+            first: essay.firstTotal ?? essay.latestTotal,
+            latest: essay.latestTotal,
+          });
+        if (essay && essay.latestTotal !== null)
+          return t("essayUi.hubLast", { total: essay.latestTotal });
         return t("aiTools.essaySubtitle");
       case "leiseca":
         return t("content.leiSecaToolsSubtitle");
@@ -366,6 +421,7 @@ export function ToolsSection(props: ToolsSectionProps) {
 
   const openTool = (id: ToolId) => {
     if (id === "reforco") props.onOpenReforco();
+    else if (id === "quickreview") props.onOpenQuickReview();
     else props.onOpen(TOOL_SECTION[id]);
   };
 

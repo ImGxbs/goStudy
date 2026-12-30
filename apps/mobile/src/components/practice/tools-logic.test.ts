@@ -26,11 +26,12 @@ const moment = (patch: Partial<ToolsMoment> = {}): ToolsMoment => ({
 });
 
 describe("tools catalog", () => {
-  it("is the 22 real tools in balanced 4/6/6/6 groups, no duplicates", () => {
-    expect(TOOL_COUNT).toBe(22);
-    expect(TOOL_GROUPS.map((group) => group.tools.length)).toEqual([4, 6, 6, 6]);
+  it("is the 23 real tools in 5/6/6/6 groups, no duplicates (Revisão rápida in Revisar)", () => {
+    expect(TOOL_COUNT).toBe(23);
+    expect(TOOL_GROUPS.map((group) => group.tools.length)).toEqual([5, 6, 6, 6]);
+    expect(TOOL_GROUPS[0]?.tools).toContain("quickreview");
     const ids = TOOL_GROUPS.flatMap((group) => group.tools);
-    expect(new Set(ids).size).toBe(22);
+    expect(new Set(ids).size).toBe(23);
   });
 });
 
@@ -90,8 +91,8 @@ describe("filterToolGroups", () => {
 
   it("empty query keeps every group and tool", () => {
     const result = filterToolGroups("  ", labelOf);
-    expect(result.matched).toBe(22);
-    expect(result.groups.map((group) => group.tools.length)).toEqual([4, 6, 6, 6]);
+    expect(result.matched).toBe(23);
+    expect(result.groups.map((group) => group.tools.length)).toEqual([5, 6, 6, 6]);
   });
 
   it("matches accent-free against the visible label", () => {

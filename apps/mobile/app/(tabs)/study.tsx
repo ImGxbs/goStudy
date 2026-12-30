@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 
 import type { Lesson } from "@study-platform/core";
 
-import { AppButton } from "../../src/components/app-button";
 import { EmptyState } from "../../src/components/empty-state";
 import { HeroCard } from "../../src/components/hero-card";
 import { SubjectTilesSection } from "../../src/components/home-layout-sections";
@@ -20,7 +19,6 @@ import {
 import { Icon, type IconName } from "../../src/components/icon";
 import { Notice } from "../../src/components/learning/shared";
 import { Screen } from "../../src/components/screen";
-import { SectionHeader } from "../../src/components/section-header";
 import {
   durationParts,
   orderedTrackSubjects,
@@ -65,7 +63,7 @@ import {
   setLoaderSnapshot,
 } from "../../src/store/loader-gate";
 import { useUiStore } from "../../src/store/ui-store";
-import { ModuleHome } from "../../src/components/catalog/module-home";
+import { QuickReviewSection } from "../../src/components/quick-review/quick-review-section";
 import { LessonDiscoverySection } from "../../src/components/discovery/discovery-sections";
 import { NotesSection } from "../../src/components/notes/notes-section";
 import { MoreSection } from "../../src/components/study-more/more-section";
@@ -146,6 +144,11 @@ import { profileModuleIcon, profileSubjectIcon } from "../../src/knowledge-web/k
  * Continuar hero + fila detail + ready-made empty suggestions
  * (components/playlists/); the open fila is selectedPlaylistId,
  * so Gerenciar's add-to-playlist icon keeps working for it.
+ * Revisão rápida A "Sessão relâmpago" (Gabriel chose A,
+ * 2026-12-29; components/quick-review/): the app mounts a short
+ * checkpoint from the current module (due cards + ~5 questions,
+ * recent errors in the mix) and one tap reviews — the old stack
+ * with the whole ModuleHome catalog left this surface.
  */
 /** Deep-section header titles (Direction A): title = section. */
 const STUDY_SECTION_TITLES = {
@@ -851,7 +854,9 @@ export default function StudyScreen() {
                       ? t("tagsUi.subtitle", { count: data.tags.length })
                       : section === "knowledge"
                         ? t("knowledgeWeb.subtitle")
-                        : undefined
+                        : section === "review"
+                          ? t("quickReviewUi.subtitle")
+                          : undefined
       }
       backAction={
         heroSubject
@@ -1066,56 +1071,34 @@ export default function StudyScreen() {
                     icon="timer-outline"
                     title={t("declutter.quickReview")}
                     body={t("autoTrack.preparingBody")}
+                    actionLabel={t("declutter.catalogExplore")}
+                    actionIcon="compass-outline"
+                    onAction={() => open("catalog")}
                   />
                 )
               ) : (
-                <>
-                  <SectionHeader
-                    title={
-                      reviewTarget.topic
-                        ? t("declutter.reviewModule", { module: reviewTarget.topic.name })
-                        : t("declutter.quickReview")
-                    }
-                    icon={
-                      reviewTarget.topic
-                        ? profileModuleIcon(
-                            reviewTarget.subject.name,
-                            reviewTarget.topic.name,
-                            chosenTrack,
-                          )
-                        : profileSubjectIcon(reviewTarget.subject, chosenTrack)
-                    }
-                    subtitle={reviewTarget.subject.name}
-                  />
-                  <View style={styles.rowActions}>
-                    <AppButton
-                      label={t("declutter.reviewPractice")}
-                      variant="primary"
-                      icon="target"
-                      onPress={() => router.navigate("/practice")}
-                    />
-                    <AppButton
-                      label={t("declutter.reviewFlashcards")}
-                      variant="tonal"
-                      icon="cards-outline"
-                      onPress={() =>
-                        router.navigate({
-                          pathname: "/practice",
-                          params: { section: "flashcards" },
-                        })
-                      }
-                    />
-                  </View>
-                  <SectionHeader title={t("declutter.reviewLessons")} icon="play-box-multiple" />
-                  <ModuleHome
-                    subject={reviewTarget.subject}
-                    topics={data.topics}
-                    lessons={data.lessons}
-                    onChanged={() => void refresh()}
-                    onToggleLesson={(lesson) => void run(() => toggleLessonCompleted(lesson))}
-                    onOpenLesson={handleOpenLesson}
-                  />
-                </>
+                <QuickReviewSection
+                  subject={reviewTarget.subject}
+                  topic={reviewTarget.topic}
+                  topics={data.topics}
+                  lessons={data.lessons}
+                  track={chosenTrack}
+                  onWatchLesson={handleOpenLesson}
+                  onOpenSubject={(subjectId) => openSubjectLessons(subjectId)}
+                  onPracticeModule={() =>
+                    router.navigate({
+                      pathname: "/practice",
+                      params: {
+                        section: "fixation",
+                        count: "5",
+                        moduleSubjectId: reviewTarget.subject.id,
+                        moduleTopicId: reviewTarget.topic?.id ?? undefined,
+                        nonce: String(Date.now()),
+                      },
+                    })
+                  }
+                  onBackToStudy={close}
+                />
               )
             ) : null}
             {section === "catalog" ? (

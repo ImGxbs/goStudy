@@ -1,5 +1,5 @@
-/** Ferramentas A: hero pelo momento + fila, grade 4/6/6/6 com
- * dado real, busca filtrando as 22, primeira vez com começo
+/** Ferramentas A: hero pelo momento + fila, grade 5/6/6/6 com
+ * dado real, busca filtrando as 23, primeira vez com começo
  * pronto, barra fixa Buscar + Reforço. */
 import { act, screen, userEvent } from "@testing-library/react-native";
 
@@ -51,8 +51,10 @@ function props(patch: Partial<ToolsSectionProps> = {}): ToolsSectionProps {
     stats: stats(),
     onOpen: jest.fn(),
     onOpenReforco: jest.fn(),
+    onOpenQuickReview: jest.fn(),
     errorsSummary: { total: 18, due: 18 },
     schoolHours: null,
+    essaySummary: null,
     ...patch,
   };
 }
@@ -68,7 +70,7 @@ describe("ToolsSection (A)", () => {
     expect(screen.getByText("depois: 18 erros p/ refazer · 1 simulado aberto")).toBeTruthy();
 
     // Corrected groups, counts in the label, nothing hidden.
-    expect(screen.getByText("Revisar · 4")).toBeTruthy();
+    expect(screen.getByText("Revisar · 5")).toBeTruthy();
     expect(screen.getByText("Criar e trazer · 6")).toBeTruthy();
     expect(screen.getByText("Simular e treinar · 6")).toBeTruthy();
     expect(screen.getByText("Organizar e ver · 6")).toBeTruthy();
@@ -87,16 +89,23 @@ describe("ToolsSection (A)", () => {
     await user.press(screen.getByTestId("tools-tile-errors"));
     expect(p.onOpen).toHaveBeenCalledWith("errors");
 
+    // Revisão rápida tile is always here (Gabriel, 2026-12-29):
+    // its Estudar card is conditional, this entry is not.
+    expect(screen.getByText("Revisão rápida")).toBeTruthy();
+    expect(screen.getByText("Checkpoint do módulo atual · sem montar nada")).toBeTruthy();
+    await user.press(screen.getByTestId("tools-tile-quickreview"));
+    expect(p.onOpenQuickReview).toHaveBeenCalledTimes(1);
+
     // Fixed bar armed above the island.
     const chrome = useUiStore.getState().questionChrome;
     expect(chrome?.pathname).toBe("/practice");
-    expect(chrome?.footer?.summaryTitle).toBe("22 ferramentas");
+    expect(chrome?.footer?.summaryTitle).toBe("23 ferramentas");
     expect(chrome?.footer?.summarySubtitle).toBe("4 grupos · nada escondido");
     expect(chrome?.footer?.actionLabel).toBe("Reforço");
     expect(chrome?.footer?.secondary?.actionLabel).toBe("Buscar");
   });
 
-  it("search filters the 22 by name accent-free; empty result is honest", async () => {
+  it("search filters the 23 by name accent-free; empty result is honest", async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     const p = props();
     await renderWithProviders(<ToolsSection {...p} />);
@@ -108,6 +117,11 @@ describe("ToolsSection (A)", () => {
     expect(await screen.findByText("1 ferramenta")).toBeTruthy();
     expect(screen.getByText("Gráficos e frações")).toBeTruthy();
     expect(screen.queryByText("Caderno de erros")).toBeNull();
+
+    // Accent-free search finds Revisão rápida too.
+    await user.clear(field);
+    await user.type(field, "revisao rapida");
+    expect(await screen.findByText("Revisão rápida")).toBeTruthy();
 
     await user.clear(field);
     await user.type(field, "xyzzy");
@@ -125,7 +139,7 @@ describe("ToolsSection (A)", () => {
     expect(p.onOpen).toHaveBeenCalledWith("errors", { start: "1" });
   });
 
-  it("first use: Reforço hero, starters, full 22 below, no praised zeros", async () => {
+  it("first use: Reforço hero, starters, full 23 below, no praised zeros", async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     const p = props({
       stats: stats({
@@ -155,8 +169,8 @@ describe("ToolsSection (A)", () => {
     expect(screen.getByText("COMECE POR AQUI")).toBeTruthy();
     expect(screen.getByText("o app escolhe matéria e nível · sem chave")).toBeTruthy();
     expect(screen.getByText("Ou traga o seu")).toBeTruthy();
-    expect(screen.getByText("As 22 ferramentas ficam logo abaixo, agrupadas.")).toBeTruthy();
-    expect(screen.getByText("Revisar · 4")).toBeTruthy();
+    expect(screen.getByText("As 23 ferramentas ficam logo abaixo, agrupadas.")).toBeTruthy();
+    expect(screen.getByText("Revisar · 5")).toBeTruthy();
     expect(screen.queryByText(/0 vencidos|0 questões/)).toBeNull();
 
     await user.press(screen.getByTestId("tools-hero"));
@@ -172,6 +186,21 @@ describe("ToolsSection (A)", () => {
     });
     await renderWithProviders(<ToolsSection {...on} />);
     expect(screen.getByText("Silêncio 07:00–12:30 · seg · ter · qua · qui · sáb")).toBeTruthy();
+  });
+
+  it("Redação tile says the real essay state (rascunho > evolução > função)", async () => {
+    const draft = props({
+      essaySummary: { draftWords: 214, latestTotal: 720, firstTotal: 640, correctedCount: 4 },
+    });
+    const first = await renderWithProviders(<ToolsSection {...draft} />);
+    expect(screen.getByText("Rascunho salvo · 214 palavras")).toBeTruthy();
+    await act(async () => first.unmount());
+
+    const evolution = props({
+      essaySummary: { draftWords: 0, latestTotal: 720, firstTotal: 640, correctedCount: 4 },
+    });
+    await renderWithProviders(<ToolsSection {...evolution} />);
+    expect(screen.getByText("Evolução 640 → 720 (estimativa)")).toBeTruthy();
   });
 
   it("Modo escola tile says desligado when the silence is off", async () => {

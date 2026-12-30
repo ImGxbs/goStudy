@@ -1,14 +1,16 @@
 /**
  * Ferramentas A · Para agora + grade honesta (Gabriel chose A,
- * 2026-12-29), replacing the 22 equal neutral cards inline in
+ * 2026-12-29), replacing the equal neutral cards inline in
  * practice.tsx (Simular as a 13-item drawer, meta hiding the
  * subtitle, nothing answering the moment, next-module suggestion
  * on top vanishing on first use, orphan explanation at the end,
  * colliding names/icons, no search, dead first use).
  *
  * Pure catalog + moment logic:
- *  - 22 tools regrouped by intention, balanced 4/6/6/6, no
- *    orphan rows; section ids/deep links unchanged.
+ *  - 23 tools regrouped by intention (5/6/6/6), no orphan
+ *    rows; section ids/deep links unchanged. Revisão rápida
+ *    joined Revisar 2026-12-29 (Gabriel): its only entry was
+ *    the conditional Estudar card, so it was unfindable.
  *  - Hero priority is stable and explainable: due flashcards >
  *    due errors > open mock exam > Reforço automático. The queue
  *    behind the headline is the remaining waiting items, in the
@@ -16,14 +18,15 @@
  *    reason.
  *  - First use (nothing answered/reviewed/saved yet) is its own
  *    state: hero is the ready start (Reforço), grade opens with
- *    "Ou traga o seu" and the full 22 right below.
- *  - Search filters the 22 by name/description, accent-free.
+ *    "Ou traga o seu" and the full 23 right below.
+ *  - Search filters the 23 by name/description, accent-free.
  */
 import { normalizeSearchText } from "@study-platform/core";
 
 export type ToolId =
   | "flashcards"
   | "errors"
+  | "quickreview"
   | "listen"
   | "anki"
   | "reforco"
@@ -52,9 +55,9 @@ export interface ToolGroup {
   tools: readonly ToolId[];
 }
 
-/** Corrected groups (proposal common to A/B/C): 4/6/6/6 = 22. */
+/** Groups: Revisar 5 (incl. Revisão rápida) · 6 · 6 · 6 = 23. */
 export const TOOL_GROUPS: readonly ToolGroup[] = [
-  { id: "review", tools: ["flashcards", "errors", "listen", "anki"] },
+  { id: "review", tools: ["flashcards", "errors", "quickreview", "listen", "anki"] },
   { id: "create", tools: ["reforco", "bank", "discover", "photo", "material", "mindmap"] },
   { id: "simulate", tools: ["exams", "enem", "essay", "leiseca", "concursos", "examples"] },
   { id: "organize", tools: ["school", "calendar", "manipulatives", "packs", "region", "stats"] },
