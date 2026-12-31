@@ -1,8 +1,1298 @@
 {
   "schemaVersion": 1,
-  "version": 0,
-  "generatedAt": "2026-12-27T20:17:40.225Z",
-  "totalQuestions": 27627,
-  "minAppVersion": "1.3.1",
-  "packs": []
+  "version": 1,
+  "generatedAt": "2026-12-30T21:29:15.309Z",
+  "totalQuestions": 28035,
+  "minAppVersion": "1.4.0",
+  "packs": [
+    {
+      "version": 1,
+      "rows": 660,
+      "countableRows": 654,
+      "chunks": [
+        {
+          "path": "packs/1/chunk-0.txt",
+          "sha256": "713fc9047d67633e8b6d3eeca9ed2625fe355f829f854ddb626049cd2a7c9312",
+          "bytes": 306880
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/1/past-exams.jsonl",
+        "sha256": "952d0b5153abc286d4d77d41e0ff2615c3b50a9492a44390938e3626a23f55a3",
+        "bytes": 157194
+      },
+      "counts": {
+        "path": "packs/1/counts.json",
+        "sha256": "aa4929418c804aca33de379d3822682862f73ada08450085c54b32a90612685c",
+        "bytes": 18581
+      },
+      "boards": {
+        "path": "packs/1/boards.json",
+        "sha256": "0623964d734e1f30a7f0777a7d1e32f33d3316c1e63fa0fdce430719c345eb0b",
+        "bytes": 1161
+      },
+      "tombstones": [
+        {
+          "externalId": "expanded:cefetmg-2014-q010",
+          "promptHash": "11dl9192vr",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q011",
+          "promptHash": "0f5xxv20lk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q014",
+          "promptHash": "1fva2jx06f",
+          "bucket": "0,0,cefetmg,literatura+portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q015",
+          "promptHash": "1bokifz04l",
+          "bucket": "0,0,cefetmg,literatura,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q016",
+          "promptHash": "0j29ciy0ds",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q017",
+          "promptHash": "08jsgld16r",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q018",
+          "promptHash": "17hwsby00k",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q019",
+          "promptHash": "1tp0k302lu",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q020",
+          "promptHash": "0tg9phx2kz",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q021",
+          "promptHash": "1ae4lv407q",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q022",
+          "promptHash": "0ijyzww0zm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q023",
+          "promptHash": "0lbwukv045",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q024",
+          "promptHash": "02rci5d2mn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q025",
+          "promptHash": "1n3cm5l0jn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q027",
+          "promptHash": "1c6yyv928r",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q031",
+          "promptHash": "15ajldh2yb",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q032",
+          "promptHash": "1x8x0wy2q0",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q033",
+          "promptHash": "12c0twr2s5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q034",
+          "promptHash": "1vqat1i1xo",
+          "bucket": "0,0,cefetmg,fisica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q035",
+          "promptHash": "1acv9yj1ol",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q036",
+          "promptHash": "00c5jnp2ur",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q038",
+          "promptHash": "0adj4bu0i8",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q039",
+          "promptHash": "1skxkum038",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q040",
+          "promptHash": "1okln291g7",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q042",
+          "promptHash": "1va72pe0h8",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q043",
+          "promptHash": "0r9akyi080",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q047",
+          "promptHash": "1d0sxhk09m",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q048",
+          "promptHash": "1w6o43s0em",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q049",
+          "promptHash": "0f48l9w2xi",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q051",
+          "promptHash": "1mc3qxv2sd",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q054",
+          "promptHash": "1s8ngpj29p",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q055",
+          "promptHash": "0aepxf92r3",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q056",
+          "promptHash": "1rp2joj0n1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q058",
+          "promptHash": "1q59du72n1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2014-q059",
+          "promptHash": "1kwjcur1hx",
+          "bucket": "0,0,cefetmg,historia+sociologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q003",
+          "promptHash": "1m3fr271yp",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q004",
+          "promptHash": "1xhjnp72yp",
+          "bucket": "0,0,cefetmg,literatura+filosofia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q006",
+          "promptHash": "01he7080tq",
+          "bucket": "0,0,cefetmg,portugues+sociologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q007",
+          "promptHash": "13c8y9g202",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q012",
+          "promptHash": "0xz9wir1e9",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q015",
+          "promptHash": "1l223702wy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q016",
+          "promptHash": "0snz5eu1ic",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q017",
+          "promptHash": "1wej6t81ge",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q018",
+          "promptHash": "1ld7kmr2i9",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q019",
+          "promptHash": "0xqkual2rr",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q020",
+          "promptHash": "1d3dv2917b",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q021",
+          "promptHash": "0mjohhh0bn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q022",
+          "promptHash": "0ue5pq71wl",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q023",
+          "promptHash": "1d1kvfy02s",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q025",
+          "promptHash": "1heulmo0vy",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q027",
+          "promptHash": "0no3mfo2si",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q028",
+          "promptHash": "17lr56g0uu",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q029",
+          "promptHash": "1nxle252vb",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q033",
+          "promptHash": "1h2d8i22tg",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q039",
+          "promptHash": "1wa2du92hv",
+          "bucket": "0,0,cefetmg,quimica+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q042",
+          "promptHash": "1jw3drs2k2",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q043",
+          "promptHash": "12q0s7y0j8",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q044",
+          "promptHash": "0milfaa1qc",
+          "bucket": "0,0,cefetmg,quimica+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q046",
+          "promptHash": "0ar7r18146",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q050",
+          "promptHash": "1i6qe7f0l1",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q053",
+          "promptHash": "03nge1e1fc",
+          "bucket": "0,0,cefetmg,historia+sociologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2015-q058",
+          "promptHash": "06pou5t2jn",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q013",
+          "promptHash": "0czgqqj23d",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q015",
+          "promptHash": "04e645f0g9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q016",
+          "promptHash": "098h8ct2ev",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q017",
+          "promptHash": "128exvu2ew",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q021",
+          "promptHash": "19jthw32g5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q023",
+          "promptHash": "1ra56rq218",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q026",
+          "promptHash": "0hkw4py0k8",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q030",
+          "promptHash": "0whhde50xv",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q033",
+          "promptHash": "1gbhzao022",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q034",
+          "promptHash": "0rulsoc13m",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q035",
+          "promptHash": "0ihi0jg1tq",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q038",
+          "promptHash": "1qmxu721eo",
+          "bucket": "0,0,cefetmg,quimica+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q039",
+          "promptHash": "078ce4e04k",
+          "bucket": "0,0,cefetmg,matematica+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q040",
+          "promptHash": "053fbvc07m",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q041",
+          "promptHash": "02cselb0rx",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q042",
+          "promptHash": "088ow2k346",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q045",
+          "promptHash": "0vvjdd804q",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q047",
+          "promptHash": "1a65i3g2dm",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q053",
+          "promptHash": "0hrco2006q",
+          "bucket": "0,0,cefetmg,geografia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q055",
+          "promptHash": "0pc837f2zp",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q056",
+          "promptHash": "0wnru3j2gl",
+          "bucket": "0,0,cefetmg,quimica+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2016-q058",
+          "promptHash": "0v12w1w13e",
+          "bucket": "0,0,cefetmg,geografia+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q005",
+          "promptHash": "1sq2obp1nj",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q013",
+          "promptHash": "06wolcu2ls",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q016",
+          "promptHash": "00brue20vs",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q018",
+          "promptHash": "1fgcmfe0oc",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q019",
+          "promptHash": "19wy1xu1y0",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q021",
+          "promptHash": "0sq7qxz2qx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q027",
+          "promptHash": "0c7tagt1cj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q029",
+          "promptHash": "1k4zv1f2e9",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q030",
+          "promptHash": "1wnsm9j1p5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q032",
+          "promptHash": "0loz7jx35b",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q034",
+          "promptHash": "17ekerr1up",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q035",
+          "promptHash": "1t58mqk0zi",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q037",
+          "promptHash": "1ab3kmi2g4",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q040",
+          "promptHash": "18sgeve0e0",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q041",
+          "promptHash": "006u5ou150",
+          "bucket": "0,0,cefetmg,quimica+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q042",
+          "promptHash": "0fm6jl60jo",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q043",
+          "promptHash": "1ftzpw22ew",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q045",
+          "promptHash": "09dzgmx2y3",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q048",
+          "promptHash": "18xjni028q",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q049",
+          "promptHash": "0v04kio05q",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q052",
+          "promptHash": "11mpj0r2sx",
+          "bucket": "0,0,cefetmg,geografia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q054",
+          "promptHash": "03lbt7q05o",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2017-q057",
+          "promptHash": "1cslfb30hd",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q001",
+          "promptHash": "1tjhlx20m0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q003",
+          "promptHash": "0hmme5k172",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q004",
+          "promptHash": "19bfzgd2u3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q011",
+          "promptHash": "1jb8xvl2pv",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q012",
+          "promptHash": "0eyiekn2wl",
+          "bucket": "0,0,cefetmg,historia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q015",
+          "promptHash": "0g83vw127j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q016",
+          "promptHash": "1n7nyh40ee",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q017",
+          "promptHash": "1xetiw0092",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q019",
+          "promptHash": "0pxq4g502v",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q020",
+          "promptHash": "028hi0r00h",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q021",
+          "promptHash": "1ooh0ki08s",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q026",
+          "promptHash": "08lo24i0hs",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q027",
+          "promptHash": "02nbcys12m",
+          "bucket": "0,0,cefetmg,matematica+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q031",
+          "promptHash": "19wjsh3241",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q032",
+          "promptHash": "0a19o2t0cr",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q037",
+          "promptHash": "0w3avn61x0",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q039",
+          "promptHash": "1ihrmix34r",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q040",
+          "promptHash": "1xzicwn00d",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q042",
+          "promptHash": "02hjs7m0e4",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q044",
+          "promptHash": "11fhscl2y7",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q046",
+          "promptHash": "0wh77bb1kh",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q048",
+          "promptHash": "09wkzqm15k",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q052",
+          "promptHash": "0kxykbk03m",
+          "bucket": "0,0,cefetmg,geografia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q054",
+          "promptHash": "1grg8fk26i",
+          "bucket": "0,0,cefetmg,geografia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q055",
+          "promptHash": "06nn2072s1",
+          "bucket": "0,0,cefetmg,historia+sociologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q056",
+          "promptHash": "0ly8g392x7",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q057",
+          "promptHash": "05g8q2f0l9",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2018-q058",
+          "promptHash": "09uvobr1s1",
+          "bucket": "0,0,cefetmg,literatura+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q002",
+          "promptHash": "0lmwesq1h8",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q007",
+          "promptHash": "0je7spg1jm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q011",
+          "promptHash": "0cu88g30ul",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q014",
+          "promptHash": "10qobmg2gu",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q015",
+          "promptHash": "1c0o1z727t",
+          "bucket": "0,0,cefetmg,portugues+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q016",
+          "promptHash": "0azym6224c",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q018",
+          "promptHash": "1dlhlq30ut",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q019",
+          "promptHash": "0fpllf40b6",
+          "bucket": "0,0,cefetmg,matematica+ciencias,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q020",
+          "promptHash": "1ppvw6u1ek",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q021",
+          "promptHash": "0t43h852dz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q023",
+          "promptHash": "1vju2ot0kf",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q026",
+          "promptHash": "1vlfxiq1lg",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q033",
+          "promptHash": "1m7uupx10r",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q037",
+          "promptHash": "171ucln1ld",
+          "bucket": "0,0,cefetmg,quimica+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q039",
+          "promptHash": "0h1593c14m",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q042",
+          "promptHash": "1i9v0sh0z3",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q043",
+          "promptHash": "0aze55708l",
+          "bucket": "0,0,cefetmg,portugues+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q045",
+          "promptHash": "1amn4n1353",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q047",
+          "promptHash": "0917x5o0vq",
+          "bucket": "0,0,cefetmg,portugues+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q048",
+          "promptHash": "0nqybks0f6",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q052",
+          "promptHash": "1iyiwrv04d",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q055",
+          "promptHash": "0opkt5n0xd",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q056",
+          "promptHash": "0o5uaae0a4",
+          "bucket": "0,0,cefetmg,fisica+sociologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2019-q057",
+          "promptHash": "1iyaams1ti",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q001",
+          "promptHash": "1fvxfez1a9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q007",
+          "promptHash": "1p7egw62rw",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q008",
+          "promptHash": "1m5vy7h0bb",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q011",
+          "promptHash": "18lm6nb0b1",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q012",
+          "promptHash": "0bkmp6z17h",
+          "bucket": "0,0,cefetmg,literatura+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q013",
+          "promptHash": "1xv407n0nd",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q014",
+          "promptHash": "0upkpr91dj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q015",
+          "promptHash": "1usl0uh2uf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q020",
+          "promptHash": "1ki4zdb02l",
+          "bucket": "0,0,cefetmg,matematica+ciencias,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q021",
+          "promptHash": "12i92se07k",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q022",
+          "promptHash": "1xzcr7j2wl",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q027",
+          "promptHash": "0bbnkj32dd",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q032",
+          "promptHash": "1di9z1i1v4",
+          "bucket": "0,0,cefetmg,fisica+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q033",
+          "promptHash": "0l85w1u0ew",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q034",
+          "promptHash": "1ty7ji72q9",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q036",
+          "promptHash": "03h4mrh217",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q038",
+          "promptHash": "16gxctf2yp",
+          "bucket": "0,0,cefetmg,quimica+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q039",
+          "promptHash": "110hcbx2yv",
+          "bucket": "0,0,cefetmg,ciencias+biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q041",
+          "promptHash": "0ezego82w6",
+          "bucket": "0,0,cefetmg,ciencias+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q042",
+          "promptHash": "0g22soa0do",
+          "bucket": "0,0,cefetmg,biologia+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q043",
+          "promptHash": "1d7uzm00je",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q044",
+          "promptHash": "130r7f51pr",
+          "bucket": "0,0,cefetmg,biologia+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q046",
+          "promptHash": "1xw2p632o1",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2020-q047",
+          "promptHash": "0vydgoi058",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q001",
+          "promptHash": "0ztuoom358",
+          "bucket": "0,0,cefetmg,literatura+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q005",
+          "promptHash": "09wgpq51sb",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q022",
+          "promptHash": "0v7132l247",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q023",
+          "promptHash": "0i6nr4v35p",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q025",
+          "promptHash": "1gogi3t2br",
+          "bucket": "0,0,cefetmg,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q026",
+          "promptHash": "15xwit50i7",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q028",
+          "promptHash": "0dgih3p067",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q029",
+          "promptHash": "1ablvgk28i",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q031",
+          "promptHash": "0lwf1kj1ot",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q032",
+          "promptHash": "1kokjdx08b",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2022-q039",
+          "promptHash": "06rcs7s1dy",
+          "bucket": "0,0,cefetmg,ciencias+quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q002",
+          "promptHash": "0hgrc9r1tp",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q006",
+          "promptHash": "0mh8rxo2oi",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q009",
+          "promptHash": "16dcfjf23l",
+          "bucket": "0,0,cefetmg,portugues+historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q012",
+          "promptHash": "0u9g7op24j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q017",
+          "promptHash": "0auvqaq0hw",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q021",
+          "promptHash": "1reil142aq",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q023",
+          "promptHash": "1d8d242064",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q025",
+          "promptHash": "1uczdfn0ll",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q026",
+          "promptHash": "1mrqyju0ac",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q028",
+          "promptHash": "083u76k1oa",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q029",
+          "promptHash": "0pldzd62fo",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q032",
+          "promptHash": "1pw17on189",
+          "bucket": "0,0,cefetmg,matematica+ciencias,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q033",
+          "promptHash": "1nbsknl0rj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q034",
+          "promptHash": "1l8eqp610w",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2023-q039",
+          "promptHash": "06bpi0z1b5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q003",
+          "promptHash": "07pceik0ve",
+          "bucket": "0,0,cefetmg,literatura,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q005",
+          "promptHash": "0gctps834y",
+          "bucket": "0,0,cefetmg,literatura,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q017",
+          "promptHash": "0y0xqyc0fm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q018",
+          "promptHash": "1r735n530j",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q021",
+          "promptHash": "10l3z6s2hi",
+          "bucket": "0,0,cefetmg,quimica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q022",
+          "promptHash": "10b82us06u",
+          "bucket": "0,0,cefetmg,fisica+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q023",
+          "promptHash": "035ozp310d",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q027",
+          "promptHash": "01dlp1h0rf",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q029",
+          "promptHash": "1ary9x433u",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q031",
+          "promptHash": "118zuda0js",
+          "bucket": "0,0,cefetmg,biologia+matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q035",
+          "promptHash": "1qegll51ej",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q037",
+          "promptHash": "12wu2pi0e4",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q041",
+          "promptHash": "1aqjcqm0cw",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q043",
+          "promptHash": "1hpcc6y110",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q045",
+          "promptHash": "0vdzdpp2iv",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2024-q052",
+          "promptHash": "0npk0xq1bg",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q011",
+          "promptHash": "1n37jio0rq",
+          "bucket": "0,0,cefetmg,portugues+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q016",
+          "promptHash": "11hkl1201c",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q017",
+          "promptHash": "1pcv3am0zw",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q020",
+          "promptHash": "1mg1w9v2el",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q021",
+          "promptHash": "1604ua016e",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q023",
+          "promptHash": "046gpub30p",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q024",
+          "promptHash": "1rpq4vw1xm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q025",
+          "promptHash": "0a45sea0y8",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q026",
+          "promptHash": "10k93z20vw",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q027",
+          "promptHash": "1uj5cfd1i7",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q028",
+          "promptHash": "1a68qi42li",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q029",
+          "promptHash": "15w6u1z1wx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q039",
+          "promptHash": "18a358y1rc",
+          "bucket": "0,0,cefetmg,geografia+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q040",
+          "promptHash": "11wp49i2cs",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q042",
+          "promptHash": "01fhboe220",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2025-q046",
+          "promptHash": "1wra7x30f1",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q017",
+          "promptHash": "0bnigmz03d",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q020",
+          "promptHash": "1vowlfj0m9",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q022",
+          "promptHash": "0i45m501ha",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q023",
+          "promptHash": "05p9cod2jz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q024",
+          "promptHash": "0cdkwhh0mj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q025",
+          "promptHash": "1bkfucv2dx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q026",
+          "promptHash": "1sv29410zj",
+          "bucket": "0,0,cefetmg,matematica+fisica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q027",
+          "promptHash": "0dvlykx23v",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q028",
+          "promptHash": "0rso82k10e",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q029",
+          "promptHash": "04dxo221as",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "expanded:cefetmg-2026-q034",
+          "promptHash": "0h9posy1k8",
+          "bucket": "0,0,cefetmg,quimica+fisica,,1"
+        }
+      ]
+    }
+  ]
 }
