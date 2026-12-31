@@ -84,17 +84,27 @@ export function imageCacheFileName(rawUrl: string, variant: ImageVariant): strin
  * Full variant is always the original — the banca's own file.
  */
 /**
- * Mirror for goStudy-hosted figures (repo ROOT, Gabriel 2026-12-24):
+ * Hosted-figure URL forms in the wild: seed rows use the canonical
+ * root form `main/<sha>.webp`, while content-pack rows (CEFET-MG,
+ * 2026-12-30) use `main/figures/<sha>.webp`. Both name the same
+ * figure; group 1 is the optional `figures/` segment, group 2 the
+ * `<sha>.webp` file name. Anything else is not a hosted figure.
+ */
+const HOSTED_FIGURE_URL =
+  /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/(figures\/)?([0-9a-f]{64}\.webp)$/i;
+
+/**
+ * Mirror for goStudy-hosted figures (Gabriel 2026-12-24):
  * raw.githubusercontent rate-limits bursts (429 observed live), so a
  * failed primary download retries once through jsDelivr, which
- * serves the same public repo. Other hosts have no mirror.
+ * serves the same public repo at the same path (root or figures/).
+ * Other hosts have no mirror.
  */
 export function hostedFigureMirrorUrl(rawUrl: string): string | null {
-  const match =
-    /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/([0-9a-f]{64}\.webp)$/i.exec(
-      rawUrl.trim(),
-    );
-  return match ? `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/${match[1]}` : null;
+  const match = HOSTED_FIGURE_URL.exec(rawUrl.trim());
+  return match
+    ? `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/${match[1] ?? ""}${match[2]}`
+    : null;
 }
 
 /**
@@ -108,14 +118,13 @@ export function hostedFigureMirrorUrl(rawUrl: string): string | null {
  * real WebP bytes. Seed URLs stay the canonical root .webp form.
  */
 export function hostedFigureB64Urls(rawUrl: string): string[] {
-  const match =
-    /^https:\/\/raw\.githubusercontent\.com\/ImGxbs\/goStudy\/main\/([0-9a-f]{64}\.webp)$/i.exec(
-      rawUrl.trim(),
-    );
+  const match = HOSTED_FIGURE_URL.exec(rawUrl.trim());
   if (!match) return [];
+  // The base64 copy always lives under figures/, whichever form
+  // (root or figures/) the row used to name the figure.
   return [
-    `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${match[1]}.b64.txt`,
-    `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${match[1]}.b64.txt`,
+    `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${match[2]}.b64.txt`,
+    `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${match[2]}.b64.txt`,
   ];
 }
 

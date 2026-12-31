@@ -89,7 +89,12 @@ describe("image cache logic", () => {
 });
 
 describe("hosted figure mirror + magic bytes", () => {
-  it("mirrors only goStudy root figures to jsDelivr", () => {
+  // Regression (CEFET-MG content pack, 2026-12-30): pack rows name
+  // figures as main/figures/<sha>.webp while seed rows use the root
+  // form main/<sha>.webp. Both must get the mirror + b64 fallback;
+  // before the fix the figures/ form got neither, so a failed
+  // primary download had no second attempt.
+  it("mirrors goStudy figures to jsDelivr in both URL forms", () => {
     const sha = "a".repeat(64);
     expect(
       hostedFigureMirrorUrl(`https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp`),
@@ -98,19 +103,41 @@ describe("hosted figure mirror + magic bytes", () => {
       hostedFigureMirrorUrl(
         `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp`,
       ),
-    ).toBeNull();
-    expect(hostedFigureMirrorUrl("https://banca.example/fig.png")).toBeNull();
+    ).toBe(`https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${sha}.webp`);
   });
 
-  it("falls back to base64-text hosting for goStudy figures", () => {
+  it("falls back to base64-text hosting for goStudy figures in both URL forms", () => {
     const sha = "b".repeat(64);
-    expect(
-      hostedFigureB64Urls(`https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp`),
-    ).toEqual([
+    const b64 = [
       `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp.b64.txt`,
       `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${sha}.webp.b64.txt`,
-    ]);
-    expect(hostedFigureB64Urls("https://banca.example/fig.png")).toEqual([]);
+    ];
+    expect(
+      hostedFigureB64Urls(`https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.webp`),
+    ).toEqual(b64);
+    expect(
+      hostedFigureB64Urls(
+        `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp`,
+      ),
+    ).toEqual(b64);
+  });
+
+  it("leaves non-hosted and malformed URLs unchanged (no mirror, no b64)", () => {
+    const sha = "c".repeat(64);
+    const nonHosted = [
+      "https://banca.example/fig.png",
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/${sha}.webp.b64.txt`,
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/other/${sha}.webp`,
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/figures/${sha}.webp`,
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/${sha}.png`,
+      `https://raw.githubusercontent.com/ImGxbs/goStudy/main/${"c".repeat(63)}.webp`,
+      `https://raw.githubusercontent.com/Other/goStudy/main/figures/${sha}.webp`,
+      `https://cdn.jsdelivr.net/gh/ImGxbs/goStudy@main/figures/${sha}.webp`,
+    ];
+    for (const url of nonHosted) {
+      expect(hostedFigureMirrorUrl(url)).toBeNull();
+      expect(hostedFigureB64Urls(url)).toEqual([]);
+    }
   });
 
   it("accepts raster magic, rejects HTML error pages", () => {

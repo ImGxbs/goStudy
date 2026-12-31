@@ -64,7 +64,16 @@ require a new app version each time.
    Board metadata is validated against the pack rows (board
    present, no booklet group overflowing its expected slots).
 4. Run the gates: past-exams gate, content-pack tests,
-   typecheck. Gabriel tests in Expo Go / installed app.
+   typecheck, and the hosted-figure gate (offline; every hosted
+   figure ref in the seed, the latest pack and the latest
+   `tools/*/rows-v<N>.jsonl` must resolve to a b64 copy in the
+   hosting mirror or an embedded asset):
+
+   ```sh
+   node tools/hosted-figure-gate.mjs
+   ```
+
+   Gabriel tests in Expo Go / installed app.
 5. Push `content/` (explicit authorization). Installed apps
    pick the pack up on Wi-Fi; the bank total in the Offline
    card grows. No APK, no release.
