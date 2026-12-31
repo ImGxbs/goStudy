@@ -1,0 +1,99 @@
+{
+ "official:cefetmg-2015-q026-c79dc778": {
+  "promptReplace": "A figura abaixo é plana e composta por dois trapézios isósceles e um losango.\n\n![figura|807x254](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/584f2017e062331a0b770c3f48476f0dc624f09f9f8cf220736027f01b012709.webp)\n\nO comprimento da base maior do trapézio ABCD é igual ao da base menor do trapézio EFGH, que vale *2x* e, a base maior de cada trapézio é o dobro da base menor, e o lado EF do losango vale *y*. O perímetro da figura dada, expresso em função de *x* e *y*, é",
+  "_notes": "Figura recortada da p.27; rótulos A-H vazados removidos."
+ },
+ "official:cefetmg-2016-q037-f64d2e7d": {
+  "promptReplace": "Imagine que um tubo de ensaio preenchido com um gás tenha uma de suas extremidades conectada a um balão de borracha vazio que se expande após o aquecimento do tubo. Além disso, considere que as moléculas do gás são representadas por esferas pretas, evidenciadas abaixo:\n\n![figura|419x484](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/a40b5aed457314d602d868f36a9067274a4dad5c7f124670dc031880dcd84230.webp)\n\nA figura que esquematiza o comportamento das moléculas do gás após o aquecimento é",
+  "options": {
+   "0": "Alternativa A — ver figura\n\n![figura|232x412](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/81371bb99d27c9bcbca418037f831ead684c92a119b7c768d7f450eb56b36114.webp)",
+   "1": "Alternativa B — ver figura\n\n![figura|235x418](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/e8a0496343497b71794422bd40a71d4fb0828abda6248c46ef141374ff9b4ec2.webp)",
+   "2": "Alternativa C — ver figura\n\n![figura|233x414](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/43215ca3e361c0d72ded25e2abcc46303d8d8728d106bd4bba8a01acbf25023a.webp)",
+   "3": "Alternativa D — ver figura\n\n![figura|231x411](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/66ee5d7db746eee21fd02477a0ece579cdeece75273e0625383e5fc2ead06ef4.webp)"
+  },
+  "_notes": "Nada faltava: alternativas deslocadas de uma posição (A estava no enunciado, B em A, C em B, D em C). Recortes existentes reaproveitados, conferidos visualmente um a um."
+ },
+ "official:cefetmg-2017-q031-56b9b37a": {
+  "promptReplace": "Quatro funcionários de uma empresa receberam a tarefa de guardar caixas pesadas de 100 kg em prateleiras elevadas de um depósito. Como nenhum deles conseguiria suspender sozinho pesos tão grandes, cada um resolveu montar um sistema de roldanas para a tarefa. O dispositivo que exigiu menos força do operário que o montou, foi",
+  "options": {
+   "0": "Alternativa A — ver figura\n\n![figura|459x459](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1dab93503604d064899cee20298598d38160fff52a244776ef9bf21360e6364b.webp)",
+   "1": "Alternativa B — ver figura\n\n![figura|449x351](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/0b17bb1f7be5d26bc832dd82e81e039f165886a97c9362a23ed6add0a8897caa.webp)",
+   "2": "Alternativa C — ver figura\n\n![figura|449x411](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/7d004bde050ffb41c50a944856befcaab6d0fea4ea21c494f87770a94e415022.webp)",
+   "3": "Alternativa D — ver figura\n\n![figura|450x340](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/fb4d9654d4c8cdcdf06a4fda977745f299eb7762757cae3c8e809b5fb172ed1a.webp)"
+  },
+  "_notes": "Alternativas deslocadas: A estava no enunciado, C era a 2ª figura de B. Recortes existentes reaproveitados e conferidos."
+ },
+ "official:cefetmg-2019-q024-1eba9ffb": {
+  "promptReplace": "Duas pesquisas foram encomendadas a um Instituto para comparar a popularidade dos candidatos A e B que concorriam à Prefeitura de uma cidade. Na primeira pesquisa, 60 dias antes da eleição, o candidato A tinha 20% das intenções de voto e o candidato B, 62%. Na segunda pesquisa, realizada aos 30 dias antes das eleições, o candidato A teve um aumento de 80% em relação à pesquisa anterior e o candidato B teve uma queda de 30% também em relação à pesquisa anterior. Após a eleição, na apuração final dos votos, verificou-se que o crescimento do número de eleitores do candidato A foi constante em todo o período acompanhado (60 dias antes da eleição) e o decrescimento do número de eleitores do candidato B também foi constante nesse mesmo período. O gráfico que apresenta corretamente o resultado dessa eleição é",
+  "options": {
+   "0": "Alternativa A — ver figura\n\n![figura|483x306](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/110b3d9fd520f3d8b6451f4ac6466a421ae6f04166736ee5a403289ba6d87534.webp)",
+   "1": "Alternativa B — ver figura\n\n![figura|439x306](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/8be04642100afa8200c79774ace8671208300791a3152a5ae4712c73ef64c6ed.webp)",
+   "2": "Alternativa C — ver figura\n\n![figura|483x311](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/2e5bd168205185cd0ed35f278d84a732c880697bf658d5fab5b129d211b11ae3.webp)",
+   "3": "Alternativa D — ver figura\n\n![figura|439x311](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/3052dfd4676ed9623a96b2cbf26dcc1b3ce988095f2bea2755a58573cc557f92.webp)"
+  },
+  "_notes": "Recortes novos das 4 alternativas (p.29, com legenda P0/E); recortes antigos eram fragmentos sem rótulos e o texto vazado das alternativas B/D sai."
+ },
+ "official:cefetmg-2019-q035-ec0f46c0": {
+  "promptReplace": "Em uma sala de aula do CEFET-MG, há seis lâmpadas ligadas a três interruptores. As lâmpadas estão associadas de forma que, caso alguma delas queime, as outras continuem funcionando normalmente.\n\nPara que cada interruptor acenda e apague apenas duas lâmpadas, a representação abaixo que indica a maneira correta de se ligarem os interruptores e as lâmpadas é",
+  "options": {
+   "0": "Alternativa A — ver figura\n\n![figura|269x382](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/6cc96a952b6e28e0d7a34a8f74992443f9ee0943d75573f0c78ed383889dbc4c.webp)",
+   "1": "Alternativa B — ver figura\n\n![figura|293x382](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1d8dd81151a66a51b6203b483fcf574b70c58b8f23394bad2ed712844ad64be4.webp)",
+   "2": "Alternativa C — ver figura\n\n![figura|269x491](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/2416cdf37f5bade7e7be8ed555017c4fc1882a53ff5db1357cc1a3b77f1240c0.webp)",
+   "3": "Alternativa D — ver figura\n\n![figura|311x484](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/91622f08b921db828c6393148a599226bbf0ed97aeb7a015fc43ff9711303619.webp)"
+  },
+  "_notes": "Grade 2x2 deslocada: A/B estavam no enunciado, C/D eram as 2 figuras de B. Recortes existentes reaproveitados e conferidos."
+ },
+ "official:cefetmg-2026-q041-62050f1f": {
+  "promptReplace": "Analise a figura.\n\n![figura|1352x1150](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/c0ada039131803ff28d16ed18d269ef703066b38909b26d75fd397e6568453e9.webp)\n\nIBGE. *Características gerais dos domicílios e dos moradores 2022/ PNAD contínua*. Rio de Janeiro: IBGE, 2025. Disponível em: <https://biblioteca.ibge.gov.br/index.php/biblioteca-catalogo?view=detalhes&id=2102197>. Acesso em 25 ago 2025.\n\nOs dados apresentados na figura revelam que, no Brasil, nos últimos anos, tem ocorrido a",
+  "options": {
+   "1": "ampliação do comprometimento da renda com domicílio no país.",
+   "3": "diminuição do quantitativo de unidades domiciliares ao longo do tempo."
+  },
+  "_notes": "Não é alternativa gráfica: faltava a tabela do enunciado (recortada, p.50). Na cópia reconstruída a alternativa C está truncada (só resta \"cidades.\", p.51) — início irrecuperável desta fonte, não inventado; C fica sem patch. B limpa do rodapé/D absorvidos."
+ },
+ "official:cefetmg-2026-q044-4bece9c1": {
+  "promptReplace": "Analise a figura.\n\n![figura|1415x617](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/1cda6bc51c240e2b466430d867a63231611696f22d48d9cbfa9d8374801e949d.webp)\n\nFundação Heinrich Böll. *Atlas da Amazônia brasileira: fatos, dados e saberes da maior floresta tropical do mundo*. Rio de Janeiro: 2025, p. 42. Disponível em: <https://shs.hal.science/halshs-05044052/>. Acesso em 28 ago 2025.\n\nConforme a figura, a ocupação do espaço agrário amazônico tem-se caracterizado predominantemente pela",
+  "options": {
+   "3": "manutenção do baixo Coeficiente de Gini fundiário na região."
+  },
+  "_notes": "Não é alternativa gráfica: faltava o infográfico do enunciado (recortado, p.54). Alternativa B está em branco na própria cópia reconstruída — irrecuperável desta fonte, não inventada. D limpa do rodapé."
+ },
+ "official:cefetmg-2026-q045-0695639f": {
+  "options": {
+   "3": "intervenção militar brasileira, que atuou para derrubar um governo legitimamente eleito no Uruguai e aliado do Paraguai."
+  },
+  "_notes": "Sem figura: alternativa B em branco e C truncada (\"...desejava o acesso\") na própria cópia reconstruída (p.55) — irrecuperável desta fonte, nada inventado. Só D limpa do número de página."
+ },
+ "official:cefetmg-2014-q026-7616045e": {
+  "promptReplace": "A figura a seguir representa uma cadeira onde o assento é um paralelogramo perpendicular ao encosto.\n\n![figura|353x504](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/f6a11019ad950a7ea8683fc6bdec9108dfc3037f2ad7f599137ad8cb81094a7d.webp)\n\nA partir dos pontos dados, é correto afirmar que os segmentos de retas",
+  "_notes": "Recorte antigo cortava pernas/rótulos; recorte novo completo, vazamento I/J removido."
+ },
+ "official:cefetmg-2015-q038-982ac2df": {
+  "promptReplace": "Após uma aula de revisão sobre processos de separação de misturas, um professor de Química lançou um desafio aos alunos:\n“Considerem uma mistura contendo três componentes sólidos e proponham um modo de separá-los”. Para tanto, utilizem o quadro seguinte que contêm algumas características dos constituintes dessa mistura.\n\n![figura|938x303](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/36684cff9ce3cd7946632ffc4d679aca54da4d8042e7c1cfd9a5bb2baff0e9b8.webp)\n\nA sequência correta de processos para a separação de cada um dos componentes da mistura é",
+  "_notes": "Recorte antigo era só o cabeçalho da tabela; tabela inteira recortada, vazamento removido."
+ },
+ "official:cefetmg-2015-q050-cf2388d0": {
+  "promptReplace": "A questão (**50**) refere-se à porção de domicílios com computador por classe social no Brasil.\n\n![figura|696x419](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/95fb3e42727b6aa52ecfddf2f114d4c722064f9a4a0d76bed21348c40c5f1f94.webp)\n\nFonte: BRASIL. *CETIC*. Pesquisa sobre o uso das Tecnologias de Informação e Comunicação no Brasil. TIC domicílios, 2012.\n\nConsiderando-se a classe que obteve o maior aumento percentual, de 2008 para 2012, **NÃO** é uma justificativa para esse incremento, a",
+  "_notes": "Recorte antigo era só as linhas A/B; gráfico inteiro recortado, vazamento removido."
+ },
+ "official:cefetmg-2024-q042-55a819ae": {
+  "promptReplace": "A figura abaixo representa, esquematicamente, uma garrafa térmica e suas várias camadas internas.\n\n![figura|550x507](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/4b5ae9e695236a47056dfbe56aba8da754b4fc35ed2e7fb42199c9e85580fee0.webp)\n\nSobre o funcionamento de uma garrafa térmica, analise se as afirmações a seguir são verdadeiras (**V**) ou falsas (**F**).\n\n( ) A região de vácuo entre as superfícies espelhadas funciona para impedir a transmissão de calor por radiação.\n\n( ) As paredes espelhadas funcionam para impedir a transmissão de calor por radiação.\n\n( ) O apoio isolante na base serve para impedir a transmissão de calor por convecção.\n\n( ) O vácuo entre as camadas interna e externa das superfícies espelhadas serve para impedir a transmissão de calor por condução.\n\nA sequência correta de cima para baixo é",
+  "_notes": "Recorte antigo era só a tampa; figura inteira recortada, vazamento VÁCUO removido."
+ },
+ "official:cefetmg-2026-q018-62906ab7": {
+  "promptReplace": "Na figura, BC=CA=AD=DE e o ângulo BÂF mede 160°.\n\n![figura|1321x578](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/8cadaab169d07a54a7b29c36abfddf8da76a7f1a511817fefa83b9082f75c6c5.webp)\n\nA medida de x+y, em grau, é",
+  "_notes": "Figura recortada (p.25); primeira linha restaurada da página, vazamento removido."
+ },
+ "official:cefetmg-2026-q019-75798bf5": {
+  "promptReplace": "Na figura, os gráficos das funções f e g se interceptam nos pontos A e B.\n\n![figura|1067x770](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/0d9e643a0453e1960449594cab6434542cb03da06f480ccd14c30abd72fee32a.webp)\n\nSe [fórmula ausente na cópia reconstruída] ² − 7x + 10, é igual a",
+  "_notes": "Figura recortada (p.26); vazamento removido. A fórmula após \"Se\" está ausente na própria cópia reconstruída — marcada, não inventada."
+ },
+ "official:cefetmg-2026-q026-70e98aa8": {
+  "promptReplace": "Arthur e Bernardo partem simultaneamente dos pontos A e B, sobre a reta r, e correm com a mesma velocidade, em direção ao ponto P, onde o primeiro a chegar aguardará pelo outro.\n\nNa figura, que representa a situação, os segmentos AX, XY, YZ, ZP e BN medem, respectivamente, 36, 9, 12, 6 e 20 metros e r//s//t//u.\n\n![figura|1020x604](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/b89ddf7126d2c5824bd47da1c123524bf5b664195e64b707183cc94dee2c826d.webp)\n\nNo instante em que Arthur se encontra no ponto X, Bernardo está",
+  "_notes": "Figura recortada (p.33); vazamento removido."
+ },
+ "official:cefetmg-2026-q027-e113e07c": {
+  "promptReplace": "Na figura, ABCD é um quadrilátero inserido numa malha quadriculada cujo lado mede 1 cm. Os pontos A, B, C e D estão situados em vértices de quadrados da malha.\n\n![figura|1119x925](https://raw.githubusercontent.com/ImGxbs/goStudy/main/figures/77a40769b80fdd783c9258ada03fafea22a662cafb1e6e5dba10aa952bf365d8.webp)\n\nA medida do perímetro do quadrilátero ABCD, em cm, é igual a",
+  "_notes": "Figura recortada (p.34); vazamento removido."
+ }
+}
