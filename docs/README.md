@@ -8,8 +8,6 @@
 
 - [Plano do produto](PRODUCT_PLAN.md) — visão, funcionalidades e roadmap original.
 - [Roteiro de etapas](ROADMAP.md) — Etapas 0–12, escopo e critérios de aceite.
-- [Processo de produção](PRODUCTION-PROCESS.md) — Muse comandante, agentes especialistas e gates de aprovação.
-- [Quadro de produção](PRODUCTION-BOARD.md) — frentes ativas, gate atual, responsável e próxima decisão.
 - [Decisões](DECISIONS.md) — decisões D1–D15 e o que cada uma bloqueia.
 - [Arquitetura](ARCHITECTURE.md) — camadas, pacotes e fluxo offline-first.
 - [Como buildar](BUILD.md) — EAS e Gradle local, APK assinado.

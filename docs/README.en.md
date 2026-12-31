@@ -8,8 +8,6 @@ English index. The detailed technical documents are in English; the repository f
 
 - [Product plan](PRODUCT_PLAN.md) — vision, features, and original roadmap.
 - [Roadmap](ROADMAP.md) — Stages 0–12, scope, and acceptance criteria.
-- [Production process](PRODUCTION-PROCESS.md) — Muse as commander, specialist agents, and approval gates.
-- [Production board](PRODUCTION-BOARD.md) — active fronts, current gate, owner, and next decision.
 - [Decisions](DECISIONS.md) — decisions D1–D15 and what each blocks.
 - [Architecture](ARCHITECTURE.md) — layers, packages, offline-first flow.
 - [Build](BUILD.md) — EAS and local Gradle, signed APK.
