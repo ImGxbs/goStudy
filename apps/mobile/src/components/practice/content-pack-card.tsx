@@ -4,6 +4,9 @@
  * One glance: bank size, content version, update state, manual
  * check. A newer app release is a dismissible notice with a
  * link — never a modal, never a gate on studying.
+ *
+ * "Limpar banco local" moved to Meus dados A+B risk zone
+ * (Gabriel, 2026-12-31) — its only address is there now.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
@@ -32,7 +35,6 @@ import { SectionHeader } from "../section-header";
 const BANK_ICON = "database-outline" as const;
 const REFRESH_ICON = "refresh" as const;
 const OPEN_ICON = "open-in-new" as const;
-
 export function ContentPackCard() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();

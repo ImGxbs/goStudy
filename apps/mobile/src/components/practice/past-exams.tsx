@@ -33,6 +33,10 @@ import {
   type PastExamCatalogEntry,
   type PreparedPastExam,
 } from "../../practice/past-exams-service";
+import {
+  loadContentPackSnapshot,
+  subscribeContentPacks,
+} from "../../practice/content-pack-service";
 import { loadResumeStateRaw } from "../../refinement/resume-store";
 import { logDiagnostic } from "../../services/diagnostics-service";
 import type { PracticeData } from "../../services/learning-service";
@@ -84,7 +88,7 @@ export function PastExamsSection({
   onBack: () => void;
   onStart: (prepared: PreparedPastExam) => Promise<void>;
   /** Resume the exact unfinished past-exam session, when one exists. */
-  onResume?: (() => void) | undefined;
+  onResume?: (() => Promise<boolean>) | undefined;
 }) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
@@ -114,6 +118,23 @@ export function PastExamsSection({
   const [resumeChecked, setResumeChecked] = useState(false);
   const screenScroll = useScreenScroll();
   const boardGridRef = useRef<MeasurableNode | null>(null);
+  // A catalog built before "Limpar banco local" (or a pack
+  // install) points at pack files that changed underneath it
+  // and booklets stopped opening (Gabriel, 2026-12-31). Reload
+  // whenever the installed content version actually changes;
+  // status-only notifications (checking/downloading) do not.
+  const packVersionRef = useRef(loadContentPackSnapshot().version);
+  useEffect(
+    () =>
+      subscribeContentPacks(() => {
+        const version = loadContentPackSnapshot().version;
+        if (version !== packVersionRef.current) {
+          packVersionRef.current = version;
+          setReloadNonce((nonce) => nonce + 1);
+        }
+      }),
+    [],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -265,9 +286,17 @@ export function PastExamsSection({
         `${entry.id} available=${entry.available}`,
       );
       setStartFailed(true);
+      // Never leave a stale catalog behind a failed tap: the
+      // next tap must see the bank as it is now.
+      setReloadNonce((nonce) => nonce + 1);
     } finally {
       setStartingId(null);
     }
+  };
+
+  const openEntry = async (entry: PastExamCatalogEntry, status: ExamStatus) => {
+    if (status.kind === "continue" && onResume && (await onResume())) return;
+    await start(entry);
   };
 
   const accents = [
@@ -440,9 +469,7 @@ export function PastExamsSection({
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
             disabled={startingId !== null}
-            onPress={() =>
-              status.kind === "continue" && onResume ? onResume() : void start(entry)
-            }
+            onPress={() => void openEntry(entry, status)}
           >
             <Text style={local.rowTitle}>{showBoard ? entry.title : edition || entry.title}</Text>
             <Text style={local.rowMeta}>{rowMeta}</Text>
@@ -459,9 +486,7 @@ export function PastExamsSection({
             accessibilityLabel={t("practice.pastExams.start")}
             accessibilityState={{ busy, disabled: startingId !== null }}
             disabled={startingId !== null}
-            onPress={() =>
-              status.kind === "continue" && onResume ? onResume() : void start(entry)
-            }
+            onPress={() => void openEntry(entry, status)}
           >
             {busy ? (
               <BusyRing
@@ -867,15 +892,17 @@ export function PastExamsSection({
                 backgroundColor={theme.colors.primaryContainer}
                 accessibilityLabel={continueLabel}
                 onPress={() => {
-                  if (onResume) onResume();
-                  else {
+                  void (async () => {
+                    if (onResume && (await onResume())) return;
+                    {
                     const board =
                       completeBoards.find(
                         (candidate) => candidate.name === resumeEntry.bancaNome,
                       ) ??
                       otherBoards.find((candidate) => candidate.name === resumeEntry.bancaNome);
-                    if (board) openBoard(board, board.allComplete ? "entry" : "other");
-                  }
+                      if (board) openBoard(board, board.allComplete ? "entry" : "other");
+                    }
+                  })();
                 }}
               >
                 <View style={local.continueCard}>

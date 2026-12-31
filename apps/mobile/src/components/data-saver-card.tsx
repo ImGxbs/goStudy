@@ -3,9 +3,12 @@
  *
  * Wi-Fi-only fills toggle, low-end mode override (auto/on/off with
  * the detection verdict shown honestly), and per-category cache
- * sizes with clear. Study content is never listed or cleared.
+ * sizes with clear. Study content is never listed as clearable.
  * Changes apply immediately via the UI store and persist through
  * the same dual-write settings path as theme/font.
+ *
+ * Meus dados A+B (2026-12-31) reuses the pieces separately:
+ * Wi-Fi row + cache categories in Cache, low-end in Aparelho.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
@@ -28,9 +31,10 @@ import { AppButton } from "./app-button";
 import { Card } from "./card";
 import { Chip } from "./chip";
 import { ListRow } from "./list-row";
+import { sortLargestFirst } from "./my-data/my-data-logic";
 import { SectionHeader } from "./section-header";
 
-const CACHE_LABEL_KEYS: Record<CacheCategoryId, string> = {
+export const CACHE_LABEL_KEYS: Record<CacheCategoryId, string> = {
   lessonSearch: "dataSaver.cacheLessonSearch",
   aiCache: "dataSaver.cacheAi",
   discoveryMeta: "dataSaver.cacheDiscoveryMeta",
@@ -46,29 +50,97 @@ const LOW_END_LABEL_KEYS: Record<LowEndMode, string> = {
   off: "dataSaver.lowEndOff",
 };
 
-export function DataSaverSettingsCard() {
-  const { t, i18n } = useTranslation();
-  const theme = useTheme();
-  const typography = useTypography();
+function persist(changes: Parameters<typeof saveSettings>[0], errorLabel: string) {
+  void saveSettings(changes).catch(() => Alert.alert(errorLabel));
+}
+
+/** Wi-Fi-only fills toggle row (Cache detail in Meus dados). */
+export function WifiOnlyToggleRow() {
+  const { t } = useTranslation();
   const wifiOnlyFills = useUiStore((state) => state.wifiOnlyFills);
   const setWifiOnlyFills = useUiStore((state) => state.setWifiOnlyFills);
+  return (
+    <ListRow
+      icon="wifi"
+      label={t("dataSaver.wifiOnly")}
+      subtitle={t("dataSaver.wifiOnlyNote")}
+      value={t(wifiOnlyFills ? "dataSaver.wifiOnlyOn" : "dataSaver.wifiOnlyOff")}
+      selected={wifiOnlyFills}
+      toggle
+      onPress={() => {
+        const next = !wifiOnlyFills;
+        setWifiOnlyFills(next);
+        resetNetworkFillGateCache();
+        persist({ wifiOnlyFills: next }, t("profiles.errorGeneric"));
+      }}
+    />
+  );
+}
+
+/** Low-end mode override + detection verdict (Aparelho detail). */
+export function LowEndModeSection() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
   const lowEndMode = useUiStore((state) => state.lowEndMode);
   const setLowEndMode = useUiStore((state) => state.setLowEndMode);
   const deviceWeak = useUiStore((state) => state.deviceWeak);
-  const [inventory, setInventory] = useState<CacheCategory[]>([]);
+  const styles = StyleSheet.create({
+    group: { gap: theme.spacing.sm },
+    body: {
+      color: theme.colors.onSurfaceMuted,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+    },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+  });
+  return (
+    <View style={styles.group}>
+      <Text style={styles.body}>{t("dataSaver.lowEnd")}</Text>
+      <Text style={styles.body}>{t("dataSaver.lowEndNote")}</Text>
+      <View style={styles.chips}>
+        {LOW_END_MODES.map((mode) => (
+          <Chip
+            key={mode}
+            label={t(LOW_END_LABEL_KEYS[mode])}
+            selected={lowEndMode === mode}
+            onPress={() => {
+              setLowEndMode(mode);
+              persist({ lowEndMode: mode }, t("profiles.errorGeneric"));
+            }}
+          />
+        ))}
+      </View>
+      <Text style={styles.body} accessibilityLiveRegion="polite">
+        {t(
+          deviceWeak === null
+            ? "dataSaver.lowEndDetectedUnknown"
+            : deviceWeak
+              ? "dataSaver.lowEndDetectedWeak"
+              : "dataSaver.lowEndDetectedOk",
+        )}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Cache category rows, largest first. Clearable (regenerable)
+ * rows get a Limpar button; study-content rows are size-only.
+ * The caller owns the inventory so hero totals stay in sync.
+ */
+export function CacheCategoryRows({
+  inventory,
+  onChanged,
+}: {
+  inventory: CacheCategory[];
+  onChanged?: (() => void) | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
   const [clearing, setClearing] = useState<CacheCategoryId | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-
-  const refresh = useCallback(() => {
-    loadCacheInventory()
-      .then(setInventory)
-      .catch((error) => logBestEffortFailure("cache_inventory_failed", error));
-  }, []);
-  useEffect(refresh, [refresh]);
-
-  const persist = (changes: Parameters<typeof saveSettings>[0]) => {
-    void saveSettings(changes).catch(() => Alert.alert(t("profiles.errorGeneric")));
-  };
 
   const sizeLabel = (category: CacheCategory): string => {
     if (category.bytes === 0) return t("dataSaver.cacheEmpty");
@@ -90,7 +162,7 @@ export function DataSaverSettingsCard() {
           clearCacheCategory(category.id)
             .then(() => {
               setMessage(t("dataSaver.cacheCleared"));
-              refresh();
+              onChanged?.();
             })
             .catch((error) => logBestEffortFailure("cache_clear_failed", error))
             .finally(() => setClearing(null));
@@ -106,8 +178,59 @@ export function DataSaverSettingsCard() {
       fontSize: typography.body,
       lineHeight: typography.body * typography.lineHeightMultiplier,
     },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
     cacheRow: { gap: theme.spacing.xs },
+  });
+
+  return (
+    <View style={styles.group}>
+      {sortLargestFirst(inventory).map((category) => (
+        <View key={category.id} style={styles.cacheRow}>
+          <ListRow
+            icon="cached"
+            label={t(CACHE_LABEL_KEYS[category.id])}
+            value={sizeLabel(category)}
+          />
+          {category.clearable ? (
+            <AppButton
+              label={t("dataSaver.cacheClear")}
+              icon="delete-outline"
+              variant="ghost"
+              busy={clearing === category.id}
+              disabled={category.bytes === 0}
+              onPress={() => confirmClear(category)}
+            />
+          ) : null}
+        </View>
+      ))}
+      {message ? (
+        <Text style={styles.body} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function DataSaverSettingsCard() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const [inventory, setInventory] = useState<CacheCategory[]>([]);
+
+  const refresh = useCallback(() => {
+    loadCacheInventory()
+      .then(setInventory)
+      .catch((error) => logBestEffortFailure("cache_inventory_failed", error));
+  }, []);
+  useEffect(refresh, [refresh]);
+
+  const styles = StyleSheet.create({
+    group: { gap: theme.spacing.sm },
+    body: {
+      color: theme.colors.onSurfaceMuted,
+      fontSize: typography.body,
+      lineHeight: typography.body * typography.lineHeightMultiplier,
+    },
   });
 
   return (
@@ -118,73 +241,14 @@ export function DataSaverSettingsCard() {
         subtitle={t("dataSaver.subtitle")}
       />
       <View style={styles.group}>
-        <ListRow
-          icon="wifi"
-          label={t("dataSaver.wifiOnly")}
-          subtitle={t("dataSaver.wifiOnlyNote")}
-          value={t(wifiOnlyFills ? "dataSaver.wifiOnlyOn" : "dataSaver.wifiOnlyOff")}
-          selected={wifiOnlyFills}
-          toggle
-          onPress={() => {
-            const next = !wifiOnlyFills;
-            setWifiOnlyFills(next);
-            resetNetworkFillGateCache();
-            persist({ wifiOnlyFills: next });
-          }}
-        />
-        <Text style={styles.body}>{t("dataSaver.lowEnd")}</Text>
-        <Text style={styles.body}>{t("dataSaver.lowEndNote")}</Text>
-        <View style={styles.chips}>
-          {LOW_END_MODES.map((mode) => (
-            <Chip
-              key={mode}
-              label={t(LOW_END_LABEL_KEYS[mode])}
-              selected={lowEndMode === mode}
-              onPress={() => {
-                setLowEndMode(mode);
-                persist({ lowEndMode: mode });
-              }}
-            />
-          ))}
-        </View>
-        <Text style={styles.body} accessibilityLiveRegion="polite">
-          {t(
-            deviceWeak === null
-              ? "dataSaver.lowEndDetectedUnknown"
-              : deviceWeak
-                ? "dataSaver.lowEndDetectedWeak"
-                : "dataSaver.lowEndDetectedOk",
-          )}
-        </Text>
+        <WifiOnlyToggleRow />
+        <LowEndModeSection />
       </View>
       <View style={styles.group}>
         <SectionHeader icon="database-outline" title={t("dataSaver.cacheTitle")} />
         <Text style={styles.body}>{t("dataSaver.cacheNote")}</Text>
         <Text style={styles.body}>{t("dataSaver.cacheContentNote")}</Text>
-        {inventory.map((category) => (
-          <View key={category.id} style={styles.cacheRow}>
-            <ListRow
-              icon="cached"
-              label={t(CACHE_LABEL_KEYS[category.id])}
-              value={sizeLabel(category)}
-            />
-            {category.clearable ? (
-              <AppButton
-                label={t("dataSaver.cacheClear")}
-                icon="delete-outline"
-                variant="ghost"
-                busy={clearing === category.id}
-                disabled={category.bytes === 0}
-                onPress={() => confirmClear(category)}
-              />
-            ) : null}
-          </View>
-        ))}
-        {message ? (
-          <Text style={styles.body} accessibilityLiveRegion="polite">
-            {message}
-          </Text>
-        ) : null}
+        <CacheCategoryRows inventory={inventory} onChanged={refresh} />
       </View>
     </Card>
   );

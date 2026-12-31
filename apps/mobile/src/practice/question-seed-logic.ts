@@ -779,21 +779,17 @@ export async function loadQuestionSeedCandidatesByRef(
         wanted.set(candidate.externalId, candidate);
       }
     }
-    return wanted;
+    // Never return early on a partial cache hit (Gabriel,
+    // 2026-12-31: CEFET-MG would not open): the cache may be
+    // the embedded-only bank while the entry's slots live in a
+    // content pack (or the merged bank while the entry is the
+    // embedded partial). Refs the cache does not hold fall
+    // through to pack/embedded chunk decode below.
+    if (refs.every((ref) => wanted.has(ref.externalId))) return wanted;
   }
-  // Pack slots decode from their pack chunk; embedded slots a
-  // pack tombstoned (without replacement) must not resurrect
-  // through an old catalog entry.
   const store = await import("./content-pack-store").catch(() => null);
   const loadContentPackChunkText = store?.loadContentPackChunkText;
-  const activePacks = store?.loadActiveContentPacks() ?? null;
-  const tombstoned = new Set<string>();
-  const replaced = new Set<string>();
-  for (const pack of activePacks?.packs ?? []) {
-    for (const tombstone of pack.tombstones) tombstoned.add(tombstone.externalId);
-  }
   const packRefs = refs.filter((ref) => ref.packVersion !== undefined);
-  for (const ref of packRefs) replaced.add(ref.externalId);
   const packChunks = new Map<string, string[] | null>();
   for (const ref of packRefs) {
     if (wanted.has(ref.externalId)) continue;
@@ -825,7 +821,10 @@ export async function loadQuestionSeedCandidatesByRef(
   const refsByChunk = new Map<number, Set<string>>();
   for (const ref of refs) {
     if (ref.packVersion !== undefined) continue;
-    if (tombstoned.has(ref.externalId) && !replaced.has(ref.externalId)) continue;
+    // An explicitly referenced embedded slot decodes even if a
+    // pack tombstoned it: the catalog already filters the
+    // current state, and an entry built before a reinstall
+    // must still open its partial booklet (2026-12-31).
     if (wanted.has(ref.externalId)) continue;
     const ids = refsByChunk.get(ref.chunkIndex) ?? new Set<string>();
     ids.add(ref.externalId);

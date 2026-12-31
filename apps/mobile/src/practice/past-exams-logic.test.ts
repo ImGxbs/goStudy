@@ -6,6 +6,8 @@ import {
   parsePastExamRef,
   pastExamRefFromExplanation,
   pastExamTimeLimitSeconds,
+  resolveFreshPastExamEntry,
+  stalePastExamPackVersions,
   type PastExamCandidate,
 } from "./past-exams-logic";
 
@@ -929,5 +931,51 @@ describe("two-screen catalog grouping (2026-12-27)", () => {
       "ENEM 2024 Dia 2 Azul",
     ]);
     expect(searchPastExams(entries, "")).toHaveLength(4);
+  });
+});
+
+describe("stale catalog after clear local bank (Gabriel, 2026-12-31)", () => {
+  type SlotItem = { kind: "seed"; packVersion?: number | undefined };
+  const booklet = (packVersion: number | undefined, count: number) =>
+    buildPastExamCatalog<SlotItem>(
+      Array.from({ length: count }, (_, index) => {
+        const n = index + 1;
+        return {
+          item: { kind: "seed" as const, packVersion },
+          externalId: `expanded:etec-2024-1s-q${String(n).padStart(3, "0")}`,
+          bancaNome: "CEFET-MG",
+          year: 2024,
+          sourceUrl: null,
+          local: false,
+        };
+      }),
+      { minQuestions: 5 },
+    )[0]!;
+
+  it("pack present: entry slots are not stale", () => {
+    const entry = booklet(3, 50);
+    expect(stalePastExamPackVersions(entry, [1, 2, 3])).toEqual([]);
+  });
+
+  it("after clear (factory): pack entry is stale and resolves to the fresh partial", () => {
+    const staleEntry = booklet(3, 50);
+    expect(stalePastExamPackVersions(staleEntry, [])).toEqual([3]);
+    // Fresh catalog after the clear: same booklet id, embedded
+    // partial slots only — that is what must open, labeled partial.
+    const freshPartial = booklet(undefined, 16);
+    const resolved = resolveFreshPastExamEntry(staleEntry, [freshPartial]);
+    expect(resolved?.id).toBe(staleEntry.id);
+    expect(resolved?.available).toBe(16);
+    expect(resolved && stalePastExamPackVersions(resolved, [])).toEqual([]);
+  });
+
+  it("partial embedded board is never stale, with or without packs", () => {
+    const partial = booklet(undefined, 16);
+    expect(stalePastExamPackVersions(partial, [])).toEqual([]);
+    expect(stalePastExamPackVersions(partial, [1, 2, 3])).toEqual([]);
+  });
+
+  it("no fresh entry resolves to null instead of opening the stale one", () => {
+    expect(resolveFreshPastExamEntry(booklet(3, 50), [])).toBeNull();
   });
 });

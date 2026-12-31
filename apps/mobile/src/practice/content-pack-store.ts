@@ -120,6 +120,94 @@ export function forgetActiveContentPacksCache(): void {
   activeCache = undefined;
 }
 
+/* Clear local bank (Gabriel, 2026-12-31) --------------------------- */
+
+export interface ContentPackStorageUsage {
+  /** Bytes of pack/staging directories + the active pointer. */
+  bytes: number;
+  directories: number;
+  hasPointer: boolean;
+}
+
+function directoryBytes(directory: Directory): number {
+  let total = 0;
+  for (const entry of directory.list()) {
+    if (entry instanceof File) total += entry.size ?? 0;
+    else if (entry instanceof Directory) total += directoryBytes(entry);
+  }
+  return total;
+}
+
+function packDirectories(): Directory[] {
+  return packsDirectory()
+    .list()
+    .filter(
+      (entry): entry is Directory =>
+        entry instanceof Directory &&
+        (entry.name.startsWith("pack-") || entry.name.startsWith("staging-")),
+    );
+}
+
+/** Real on-disk pack footprint, stale staging included. */
+export function contentPackStorageUsage(): ContentPackStorageUsage {
+  try {
+    const directories = packDirectories();
+    const pointer = new File(packsDirectory(), "active.json");
+    const bytes =
+      directories.reduce((sum, directory) => sum + directoryBytes(directory), 0) +
+      (pointer.exists ? (pointer.size ?? 0) : 0);
+    return { bytes, directories: directories.length, hasPointer: pointer.exists };
+  } catch (error) {
+    logBestEffortFailure("content_pack_usage_read_failed", error);
+    return { bytes: 0, directories: 0, hasPointer: false };
+  }
+}
+
+export interface ContentPackClearStorageResult {
+  bytesFreed: number;
+  directoriesRemoved: number;
+  /** Directories that could not be deleted (retryable leftovers). */
+  failures: number;
+}
+
+/**
+ * Remove every downloaded pack, returning to the embedded bank.
+ * Order is the safety contract: the active pointer goes first
+ * (readers immediately fall back to the seed — never a
+ * half-applied bank), the cache is forgotten, and only then are
+ * pack/staging directories deleted best-effort. A pointer
+ * deletion failure throws with the bank untouched; a directory
+ * failure leaves inert files a later clear retries.
+ * update-state.json (app-update bookkeeping) is kept.
+ */
+export function clearInstalledContentPacksStorage(): ContentPackClearStorageResult {
+  const before = contentPackStorageUsage();
+  const dir = packsDirectory();
+  for (const name of ["active.json", "active.json.tmp"]) {
+    const file = new File(dir, name);
+    if (file.exists) file.delete();
+  }
+  forgetActiveContentPacksCache();
+  let directoriesRemoved = 0;
+  let failures = 0;
+  for (const directory of packDirectories()) {
+    try {
+      directory.delete();
+      directoriesRemoved += 1;
+    } catch (error) {
+      failures += 1;
+      logBestEffortFailure("content_pack_directory_delete_failed", error);
+    }
+  }
+  forgetActiveContentPacksCache();
+  const after = contentPackStorageUsage();
+  return {
+    bytesFreed: Math.max(0, before.bytes - after.bytes),
+    directoriesRemoved,
+    failures,
+  };
+}
+
 /** Raw base64-gzip chunk texts of one installed pack. */
 export async function loadContentPackChunkTexts(pack: ContentPackDescriptor): Promise<string[]> {
   const dir = contentPackDirectory(pack.version);

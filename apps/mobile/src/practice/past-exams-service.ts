@@ -22,6 +22,8 @@ import {
   buildPastExamCatalog,
   isolateBatchFailures,
   pastExamTimeLimitSeconds,
+  resolveFreshPastExamEntry,
+  stalePastExamPackVersions,
   type PastExamCandidate,
   type PastExamBoardFormat,
   type PastExamEntry,
@@ -105,7 +107,7 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
   const tombstoned = new Set<string>();
   const packCandidates: SeedSlotCandidate[] = [];
   const boardFormats: PastExamBoardFormat[] = [];
-  for (const pack of activePacks?.packs ?? []) {
+  for (const pack of [...(activePacks?.packs ?? [])].sort((a, b) => b.version - a.version)) {
     for (const tombstone of pack.tombstones) tombstoned.add(tombstone.externalId);
     // Board format metadata rides in the pack: completeness
     // seal + official timer for a board with no code branch.
@@ -151,8 +153,12 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
           },
         ];
       }),
-    ...seedVisible,
+    // Pack slots win their slot over the embedded copy, newest
+    // pack first (first candidate wins a slot in the catalog
+    // builder): v2/v3 repairs must reach Provas anteriores,
+    // not the pre-repair v1 rows (Gabriel, 2026-12-31).
     ...packCandidates,
+    ...seedVisible,
   ];
   return buildPastExamCatalog(candidates, { boardFormats });
 }
@@ -169,7 +175,30 @@ export interface PreparedPastExam {
   timeKind: "official" | "proportional" | "training";
 }
 
-export async function preparePastExam(entry: PastExamCatalogEntry): Promise<PreparedPastExam> {
+export async function preparePastExam(
+  entry: PastExamCatalogEntry,
+  options: { freshRetry?: boolean } = {},
+): Promise<PreparedPastExam> {
+  // Stale catalog guard (Gabriel, 2026-12-31): a catalog built
+  // before "Limpar banco local" points at pack files that no
+  // longer exist; decoding yields nothing and the tap died
+  // silently. Rebuild the catalog against the bank as it is
+  // now and open the same booklet from there (embedded partial
+  // after a clear, labeled partial). Local slots are not lost:
+  // seed slots materialize through the dedup save path, which
+  // matches already-saved copies by provenance ref.
+  if (!options.freshRetry) {
+    const activeVersions = (loadActiveContentPacks()?.packs ?? []).map((pack) => pack.version);
+    if (stalePastExamPackVersions(entry, activeVersions).length > 0) {
+      const freshCatalog = await loadPastExamCatalog({
+        questions: [],
+      } as unknown as PracticeData);
+      const freshEntry = resolveFreshPastExamEntry(entry, freshCatalog);
+      if (freshEntry && freshEntry.available >= 5) {
+        return preparePastExam(freshEntry, { freshRetry: true });
+      }
+    }
+  }
   const byLabel = new Map<string, Question>();
   const seedRefs: {
     label: string;
@@ -278,6 +307,22 @@ export async function preparePastExam(entry: PastExamCatalogEntry): Promise<Prep
   const droppedNumbers = entry.slots
     .map((slot) => slot.label)
     .filter((label) => !byLabel.has(label));
+  // Last-resort stale guard (Gabriel, 2026-12-31, CEFET-MG
+  // still not opening after the version-based guard): whatever
+  // made this entry's slots undecodable — pack files gone,
+  // pointer/cache disagreement, a catalog built in a previous
+  // app state — a booklet that materializes almost nothing
+  // must rebuild the catalog against the bank as it is NOW and
+  // open the same booklet from there, never die on the tap.
+  if (ordered.length < 5 && !options.freshRetry) {
+    const freshCatalog = await loadPastExamCatalog({
+      questions: [],
+    } as unknown as PracticeData);
+    const freshEntry = resolveFreshPastExamEntry(entry, freshCatalog);
+    if (freshEntry && freshEntry.available >= 5) {
+      return preparePastExam(freshEntry, { freshRetry: true });
+    }
+  }
   const time = pastExamTimeLimitSeconds(entry);
   return {
     entry,

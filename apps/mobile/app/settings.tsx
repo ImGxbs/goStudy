@@ -12,9 +12,8 @@ import { AiSettingsSection } from "../src/components/ai/ai-settings-section";
 import { YouTubeSettingsSection } from "../src/components/discovery/youtube-settings-section";
 import { AppButton } from "../src/components/app-button";
 import { Card } from "../src/components/card";
-import { DataSaverSettingsCard } from "../src/components/data-saver-card";
-import { OfflinePackCard } from "../src/components/practice/offline-pack-card";
-import { AccessibilityPresetsCard, WidgetCard } from "../src/components/product/slice7-cards";
+import { MyDataSection } from "../src/components/my-data/my-data-section";
+import { AccessibilityPresetsCard } from "../src/components/product/slice7-cards";
 import { useSectionParam } from "../src/components/hub";
 import { Icon } from "../src/components/icon";
 import { Notice } from "../src/components/learning/shared";
@@ -23,12 +22,6 @@ import { ListRow } from "../src/components/list-row";
 import { Screen } from "../src/components/screen";
 import { SettingsHub } from "../src/components/settings-hub/settings-hub";
 import { ThemePicker } from "../src/components/theme-picker";
-import {
-  BackupSettingsCard,
-  DiagnosticsSettingsCard,
-  FsrsSettingsCard,
-  YouTubeRefreshCard,
-} from "../src/components/refinement/slice-d-cards";
 import { IfThenPlanSettingsCard } from "../src/components/retention/retention-cards";
 import { loadAutoTrackState } from "../src/catalog/auto-track-service";
 import { catalogName, trackById } from "../src/catalog/catalog-logic";
@@ -73,7 +66,7 @@ const SETTINGS_SECTION_TITLES: Record<(typeof SETTINGS_SECTIONS)[number], string
   discovery: "discovery.settingsTitle",
   accessibility: "settings.accessibility",
   credits: "settings.credits",
-  data: "refinement2d.dataTitle",
+  data: "settings.myData",
   firstwin: "firstWin.settingsTitle",
   plan: "retention.planSettingsTitle",
 };
@@ -387,17 +380,7 @@ export default function SettingsScreen() {
             </>
           ) : null}
 
-          {section === "data" ? (
-            <>
-              <DataSaverSettingsCard />
-              <OfflinePackCard />
-              <BackupSettingsCard />
-              <FsrsSettingsCard />
-              <YouTubeRefreshCard />
-              <DiagnosticsSettingsCard />
-              <WidgetCard />
-            </>
-          ) : null}
+          {section === "data" ? <MyDataSection /> : null}
           {section === "firstwin" ? (
             <Card backgroundColor={theme.areas.practice.container}>
               <Text style={[styles.note, { color: theme.areas.practice.onContainerMuted }]}>

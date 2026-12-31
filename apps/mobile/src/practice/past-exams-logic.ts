@@ -638,3 +638,46 @@ export function searchPastExams<T>(
     );
   });
 }
+
+/* Stale catalog after clear/install (Gabriel, 2026-12-31) -------- */
+
+/** Slot item shape the stale check reads (seed slots only). */
+export interface PastExamPackSlotLike {
+  kind?: string;
+  packVersion?: number | undefined;
+}
+
+/**
+ * Pack versions an entry's slots point at that are no longer
+ * installed. A catalog built before "Limpar banco local" (or
+ * before a pack install replaced a delta) keeps slots whose
+ * pack files are gone: decoding them yields nothing, the
+ * booklet materializes under the minimum and the tap dies on
+ * a generic error — "simplesmente não abre". Embedded/partial
+ * slots carry no packVersion and are never stale.
+ */
+export function stalePastExamPackVersions<T extends PastExamPackSlotLike>(
+  entry: PastExamEntry<T>,
+  activePackVersions: readonly number[],
+): number[] {
+  const active = new Set(activePackVersions);
+  const stale = new Set<number>();
+  for (const slot of entry.slots) {
+    const version = slot.item.packVersion;
+    if (version !== undefined && !active.has(version)) stale.add(version);
+  }
+  return [...stale].sort((a, b) => a - b);
+}
+
+/**
+ * The same booklet in a freshly built catalog (same stable id),
+ * or null when it no longer exists there. After a clear this is
+ * the embedded partial, labeled partial — what must open
+ * instead of the stale complete entry.
+ */
+export function resolveFreshPastExamEntry<T>(
+  entry: PastExamEntry<T>,
+  freshCatalog: readonly PastExamEntry<T>[],
+): PastExamEntry<T> | null {
+  return freshCatalog.find((candidate) => candidate.id === entry.id) ?? null;
+}

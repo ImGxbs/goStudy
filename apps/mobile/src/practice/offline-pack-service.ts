@@ -131,6 +131,8 @@ export interface OfflinePackSnapshot {
   needsMobileConsent: boolean;
   clearableCount: number;
   preservedCount: number;
+  /** Stored text bytes of the clearable (untouched) pack questions. */
+  clearableBytes: number;
   lastCompletedAt: string | null;
   nextRetryAt: string | null;
 }
@@ -359,6 +361,9 @@ export async function loadOfflinePackSnapshot(): Promise<OfflinePackSnapshot | n
     needsMobileConsent: !network.unmetered && network.networkType !== "none",
     clearableCount: partition.clearableIds.length,
     preservedCount: partition.preservedIds.length,
+    clearableBytes: bank.packQuestions
+      .filter((question) => partition.clearableIds.includes(question.id))
+      .reduce((sum, question) => sum + questionBytes(question), 0),
     lastCompletedAt: pack.state.lastCompletedAt,
     nextRetryAt: pack.state.nextRetryAt,
   };

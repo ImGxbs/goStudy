@@ -386,18 +386,21 @@ export function PracticeModes({
 
   // R1.2 Continuar de onde parei: rebuild the exact session
   // (questions, index, own drafts, recorded attempts, timer start).
-  const openResume = useCallback(async () => {
-    if (!modesData) return;
+  const openResume = useCallback(async (): Promise<boolean> => {
+    if (!modesData) return false;
     const resume = await loadResumeStateRaw().catch(() => null);
-    if (!resume || resume.kind !== "practice") return;
+    if (!resume || resume.kind !== "practice") return false;
     if (!["daily", "fixation", "review", "challenge", "simulado"].includes(resume.mode)) {
-      return;
+      return false;
     }
     const byId = new Map(modesData.practice.questions.map((q) => [q.id, q]));
     const questions = resume.questionIds
       .map((id) => byId.get(id))
       .filter((q): q is Question => Boolean(q));
-    if (questions.length === 0) return;
+    // A resume whose questions were cleared with the local bank
+    // must not swallow the tap (Gabriel, 2026-12-31): report
+    // failure so the caller opens the booklet fresh instead.
+    if (questions.length === 0) return false;
     const attempts = await loadAttemptsByIds(Object.values(resume.attemptIds)).catch(() => ({}));
     setView({
       kind: "session",
@@ -421,6 +424,7 @@ export function PracticeModes({
         ...resumeExtras(resume as unknown as Record<string, unknown>),
       },
     });
+    return true;
   }, [modesData]);
 
   const resumeTried = useRef(false);
@@ -699,7 +703,7 @@ export function PracticeModes({
             data={modesData.practice}
             onBack={backHome}
             onStart={startPastExam}
-            onResume={() => void openResume()}
+            onResume={() => openResume()}
           />
         </ContentArrival>
       );

@@ -38,6 +38,7 @@ import {
   type ContentPackFile,
 } from "./content-pack-logic";
 import {
+  clearInstalledContentPacksStorage,
   contentPackDirectory,
   contentPackFile,
   contentPackStagingDirectory,
@@ -78,6 +79,8 @@ const APP_UPDATE_CHECK_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 30_000;
 
 let status: ContentPackStatus = "idle";
+/** A clear is removing packs; checks must not resurrect them. */
+let clearing = false;
 let lastCheckedAt: string | null = null;
 let running: Promise<ContentPackSnapshot> | null = null;
 const listeners = new Set<() => void>();
@@ -289,6 +292,7 @@ async function runCheck(manual: boolean): Promise<ContentPackSnapshot> {
 
 /** Manual check (explicit tap; mobile data allowed). */
 export function checkContentPacksNow(): Promise<ContentPackSnapshot> {
+  if (clearing) return Promise.resolve(loadContentPackSnapshot());
   running ??= runCheck(true).finally(() => {
     running = null;
   });
@@ -300,6 +304,7 @@ export function checkContentPacksNow(): Promise<ContentPackSnapshot> {
  * data-saver respected, throttled. Silent on every failure.
  */
 export function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
+  if (clearing) return Promise.resolve(loadContentPackSnapshot());
   if (
     lastCheckedAt &&
     Date.now() - Date.parse(lastCheckedAt) < AUTO_CHECK_MIN_INTERVAL_MS &&
@@ -311,4 +316,30 @@ export function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
     running = null;
   });
   return running;
+}
+
+/**
+ * "Limpar banco local": remove downloaded packs and return to
+ * the embedded factory bank. Waits out an in-flight check so a
+ * download cannot re-activate packs mid-clear, blocks new
+ * checks while clearing, drops decoded seed memory (it may hold
+ * the merged pack bank) and notifies subscribers. Packs are
+ * re-downloadable via checkContentPacksNow.
+ */
+export async function clearInstalledContentPacks(): Promise<{
+  bytesFreed: number;
+  directoriesRemoved: number;
+  failures: number;
+}> {
+  clearing = true;
+  try {
+    if (running) await running.catch(() => undefined);
+    const result = clearInstalledContentPacksStorage();
+    releaseQuestionSeedMemory();
+    status = "idle";
+    notify();
+    return result;
+  } finally {
+    clearing = false;
+  }
 }

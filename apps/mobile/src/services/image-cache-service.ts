@@ -111,6 +111,36 @@ export function imageCacheBytes(): number {
   return listEntries().reduce((sum, entry) => sum + entry.bytes, 0);
 }
 
+/** Real figure-cache footprint for "Limpar banco local". */
+export function imageCacheUsage(): { count: number; bytes: number } {
+  const entries = listEntries();
+  return { count: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0) };
+}
+
+/**
+ * Delete every cached figure file (full + thumb). Figures are
+ * re-downloadable on demand, so nothing here is user data.
+ * Best-effort per file; a figure downloading right now may land
+ * after the clear and simply be cached again.
+ */
+export function clearImageCache(): { removed: number; bytesFreed: number; failures: number } {
+  let removed = 0;
+  let bytesFreed = 0;
+  let failures = 0;
+  for (const entry of listEntries()) {
+    try {
+      const file = new File(cacheDirectory(), entry.fileName);
+      if (file.exists) file.delete();
+      removed += 1;
+      bytesFreed += entry.bytes;
+    } catch (error) {
+      failures += 1;
+      logBestEffortFailure("image_cache_clear_failed", error);
+    }
+  }
+  return { removed, bytesFreed, failures };
+}
+
 function evictIfNeeded(protectFileName: string): void {
   const entries = listEntries();
   for (const fileName of planImageEviction(entries, IMAGE_CACHE_MAX_BYTES, protectFileName)) {
