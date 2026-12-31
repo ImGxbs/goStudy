@@ -79,6 +79,31 @@ const APP_UPDATE_CHECK_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 30_000;
 
 let status: ContentPackStatus = "idle";
+/** Newer pack seen by a peek, not yet downloaded (offer sheet A). */
+let pendingOffer: ContentPackOffer | null = null;
+let downloadAbort: AbortController | null = null;
+
+export interface ContentPackOffer {
+  version: number;
+  totalQuestions: number;
+  /** Rows the missing packs carry. */
+  rows: number;
+  /** Bytes to download (all files of missing packs). */
+  bytes: number;
+}
+
+export function loadContentPackOffer(): ContentPackOffer | null {
+  return pendingOffer;
+}
+
+function packFiles(pack: ContentPackDescriptor): ContentPackFile[] {
+  return [
+    ...pack.chunks,
+    ...(pack.pastExamsIndex ? [pack.pastExamsIndex] : []),
+    ...(pack.boards ? [pack.boards] : []),
+    ...(pack.counts ? [pack.counts] : []),
+  ];
+}
 /** A clear is removing packs; checks must not resurrect them. */
 let clearing = false;
 let lastCheckedAt: string | null = null;
@@ -116,13 +141,20 @@ export function loadContentPackSnapshot(): ContentPackSnapshot {
   };
 }
 
-async function fetchWithTimeout(url: string, accept: string): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  accept: string,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onExternalAbort);
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     return await fetch(url, { headers: { Accept: accept }, signal: controller.signal });
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
@@ -131,8 +163,16 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /** Download one pack file into staging; hash + size must match. */
-async function downloadPackFile(staging: Directory, file: ContentPackFile): Promise<string> {
-  const response = await fetchWithTimeout(CONTENT_PACK_BASE_URL + file.path, "text/plain");
+async function downloadPackFile(
+  staging: Directory,
+  file: ContentPackFile,
+  onBytes?: (bytes: number) => void,
+): Promise<string> {
+  const response = await fetchWithTimeout(
+    CONTENT_PACK_BASE_URL + file.path,
+    "text/plain",
+    downloadAbort?.signal,
+  );
   if (!response.ok) throw new Error(`content pack download ${response.status}: ${file.path}`);
   const text = await response.text();
   if (new TextEncoder().encode(text).length !== file.bytes) {
@@ -142,6 +182,7 @@ async function downloadPackFile(staging: Directory, file: ContentPackFile): Prom
     throw new Error(`content pack hash mismatch: ${file.path}`);
   }
   await contentPackFile(staging, file.path).write(text);
+  onBytes?.(file.bytes);
   return text;
 }
 
@@ -151,7 +192,10 @@ async function downloadPackFile(staging: Directory, file: ContentPackFile): Prom
  * declared row must decode (annulled included), or the pack is
  * rejected whole — never partially applied.
  */
-async function installPack(pack: ContentPackDescriptor): Promise<void> {
+async function installPack(
+  pack: ContentPackDescriptor,
+  onBytes?: (bytes: number) => void,
+): Promise<void> {
   const staging = contentPackStagingDirectory(pack.version);
   if (staging.exists) staging.delete();
   staging.create({ intermediates: true });
@@ -159,7 +203,7 @@ async function installPack(pack: ContentPackDescriptor): Promise<void> {
     let decodedRows = 0;
     let countableRows = 0;
     for (const chunk of pack.chunks) {
-      const text = await downloadPackFile(staging, chunk);
+      const text = await downloadPackFile(staging, chunk, onBytes);
       const candidates = decodeQuestionSeedPart(text.trim());
       decodedRows += candidates.length;
       countableRows += candidates.filter((candidate) => !candidate.annulled).length;
@@ -167,15 +211,15 @@ async function installPack(pack: ContentPackDescriptor): Promise<void> {
     if (decodedRows !== pack.rows || countableRows !== pack.countableRows) {
       throw new Error(`content pack row mismatch v${pack.version}: ${decodedRows}/${pack.rows}`);
     }
-    if (pack.pastExamsIndex) await downloadPackFile(staging, pack.pastExamsIndex);
+    if (pack.pastExamsIndex) await downloadPackFile(staging, pack.pastExamsIndex, onBytes);
     if (pack.boards) {
-      const boardsText = await downloadPackFile(staging, pack.boards);
+      const boardsText = await downloadPackFile(staging, pack.boards, onBytes);
       if (!parseContentPackBoards(boardsText)) {
         throw new Error(`content pack boards malformed v${pack.version}`);
       }
     }
     if (pack.counts) {
-      const countsText = await downloadPackFile(staging, pack.counts);
+      const countsText = await downloadPackFile(staging, pack.counts, onBytes);
       const counts = JSON.parse(countsText) as Record<string, unknown>;
       if (
         typeof counts.buckets !== "string" ||
@@ -232,7 +276,24 @@ export async function dismissAppUpdate(version: string): Promise<void> {
   notify();
 }
 
-async function runCheck(manual: boolean): Promise<ContentPackSnapshot> {
+/**
+ * Best-effort saved-row refresh (dynamic import: the refresh
+ * service pulls the learning graph, which must stay out of this
+ * module's static imports — _layout loads it at cold start).
+ */
+async function refreshSavedPackRows(): Promise<void> {
+  try {
+    const { refreshSavedRowsFromInstalledPacks } = await import("./pack-row-refresh-service");
+    await refreshSavedRowsFromInstalledPacks();
+  } catch (error) {
+    logBestEffortFailure("pack_row_refresh_failed", error);
+  }
+}
+
+async function runCheck(
+  manual: boolean,
+  onProgress?: (downloadedBytes: number, totalBytes: number) => void,
+): Promise<ContentPackSnapshot> {
   status = "checking";
   notify();
   try {
@@ -262,13 +323,34 @@ async function runCheck(manual: boolean): Promise<ContentPackSnapshot> {
       (active?.packs ?? []).map((pack) => pack.version),
     );
     if (missing.length === 0) {
+      // Fix A (2026-12-31): heal saved rows materialized from a
+      // defective older pack even when the corrected pack is
+      // already installed (it arrived before this code did).
+      await refreshSavedPackRows();
       status = "up-to-date";
       await checkAppUpdate(manual);
       return loadContentPackSnapshot();
     }
     status = "downloading";
     notify();
-    for (const pack of missing) await installPack(pack);
+    const totalBytes = missing.reduce(
+      (sum, pack) => sum + packFiles(pack).reduce((fileSum, file) => fileSum + file.bytes, 0),
+      0,
+    );
+    let downloadedBytes = 0;
+    onProgress?.(0, totalBytes);
+    downloadAbort = new AbortController();
+    try {
+      for (const pack of missing) {
+        await installPack(pack, (bytes) => {
+          downloadedBytes += bytes;
+          onProgress?.(downloadedBytes, totalBytes);
+        });
+      }
+    } finally {
+      downloadAbort = null;
+    }
+    pendingOffer = null;
     const next: ActiveContentPacks = {
       version: manifest.version,
       totalQuestions: manifest.totalQuestions,
@@ -278,6 +360,10 @@ async function runCheck(manual: boolean): Promise<ContentPackSnapshot> {
     await saveActiveContentPacks(next);
     // Decoded seed/caches must not keep serving the old bank.
     releaseQuestionSeedMemory();
+    // Fix A (2026-12-31): saved rows materialized from the older
+    // pack get the corrected content in place (same id, progress
+    // preserved) — the local copy must not shadow the fix.
+    await refreshSavedPackRows();
     status = "updated";
     await checkAppUpdate(manual);
     return loadContentPackSnapshot();
@@ -290,32 +376,106 @@ async function runCheck(manual: boolean): Promise<ContentPackSnapshot> {
   }
 }
 
-/** Manual check (explicit tap; mobile data allowed). */
-export function checkContentPacksNow(): Promise<ContentPackSnapshot> {
+/**
+ * Manual check (explicit tap; mobile data allowed): downloads
+ * and installs right away — the tap is the consent. The offer
+ * sheet passes onProgress for its progress bar.
+ */
+export function checkContentPacksNow(
+  onProgress?: (downloadedBytes: number, totalBytes: number) => void,
+): Promise<ContentPackSnapshot> {
   if (clearing) return Promise.resolve(loadContentPackSnapshot());
-  running ??= runCheck(true).finally(() => {
+  running ??= runCheck(true, onProgress).finally(() => {
     running = null;
   });
   return running;
 }
 
+/** Cancel an in-flight pack download (offer sheet). */
+export function cancelContentPackDownload(): void {
+  downloadAbort?.abort();
+}
+
+/**
+ * Peek (offer sheet A, 2026-12-31): fetch the manifest on
+ * Wi-Fi/Ethernet only and record a pending offer instead of
+ * downloading — the student decides Baixar agora/Depois/Recusar
+ * on Home entry. Offline/no update: no offer, total silence.
+ * Already up to date still heals saved rows (fix A).
+ */
+export async function peekContentPacks(): Promise<ContentPackOffer | null> {
+  if (clearing || running) return pendingOffer;
+  try {
+    const [network, fillBlocked] = await Promise.all([
+      getPackNetworkState(),
+      isNetworkFillBlocked(),
+    ]);
+    if (!network.unmetered || fillBlocked) {
+      status = "waiting-wifi";
+      notify();
+      return null;
+    }
+    const response = await fetchWithTimeout(CONTENT_PACK_MANIFEST_URL, "application/json");
+    if (!response.ok) throw new Error(`content manifest ${response.status}`);
+    const manifest: ContentManifest | null = parseContentManifest(await response.json());
+    if (!manifest) throw new Error("content manifest invalid");
+    lastCheckedAt = new Date().toISOString();
+    await checkAppUpdate(false);
+    if (compareVersions(manifest.minAppVersion, currentAppVersion()) > 0) {
+      status = "needs-newer-app";
+      pendingOffer = null;
+      notify();
+      return null;
+    }
+    const active = loadActiveContentPacks();
+    const missing = missingPacks(
+      manifest,
+      (active?.packs ?? []).map((pack) => pack.version),
+    );
+    if (missing.length === 0) {
+      pendingOffer = null;
+      await refreshSavedPackRows();
+      status = "up-to-date";
+      notify();
+      return null;
+    }
+    pendingOffer = {
+      version: manifest.version,
+      totalQuestions: manifest.totalQuestions,
+      rows: missing.reduce((sum, pack) => sum + pack.rows, 0),
+      bytes: missing.reduce(
+        (sum, pack) => sum + packFiles(pack).reduce((fileSum, file) => fileSum + file.bytes, 0),
+        0,
+      ),
+    };
+    status = "idle";
+    notify();
+    return pendingOffer;
+  } catch (error) {
+    logBestEffortFailure("content_pack_peek_failed", error);
+    status = "error";
+    notify();
+    return null;
+  }
+}
+
 /**
  * Automatic check on app open/foreground: Wi-Fi/Ethernet only,
- * data-saver respected, throttled. Silent on every failure.
+ * data-saver respected, throttled. Since the offer sheet
+ * (2026-12-31) this only peeks — downloading waits for the
+ * student's Baixar agora (or the manual check in Meus dados).
  */
-export function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
-  if (clearing) return Promise.resolve(loadContentPackSnapshot());
+export async function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
+  if (clearing) return loadContentPackSnapshot();
   if (
     lastCheckedAt &&
     Date.now() - Date.parse(lastCheckedAt) < AUTO_CHECK_MIN_INTERVAL_MS &&
     status !== "waiting-wifi"
   ) {
-    return Promise.resolve(loadContentPackSnapshot());
+    return loadContentPackSnapshot();
   }
-  running ??= runCheck(false).finally(() => {
-    running = null;
-  });
-  return running;
+  await peekContentPacks();
+  return loadContentPackSnapshot();
 }
 
 /**
@@ -336,6 +496,7 @@ export async function clearInstalledContentPacks(): Promise<{
     if (running) await running.catch(() => undefined);
     const result = clearInstalledContentPacksStorage();
     releaseQuestionSeedMemory();
+    pendingOffer = null;
     status = "idle";
     notify();
     return result;

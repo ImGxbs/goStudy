@@ -286,13 +286,26 @@ export async function createQuestion(input: QuestionInput): Promise<Question> {
  * preserved; the quality flag and edited-copy mark clear because
  * the content is new. Exam slots keep their frozen snapshot.
  */
-export async function replaceQuestionContent(id: string, input: QuestionInput): Promise<Question> {
+export async function replaceQuestionContent(
+  id: string,
+  input: QuestionInput,
+  options?: {
+    /**
+     * Pack-row refresh (2026-12-31): also move the row to the
+     * corrected subject (topic cleared — it belonged to the old
+     * subject). Dedup replacement keeps the banked subject.
+     */
+    subjectId?: string;
+  },
+): Promise<Question> {
   const { driver, now } = await context();
   const repo = new QuestionRepository(driver);
   const existing = await repo.get(id);
   if (!existing || existing.deletedAt) throw new Error("Question not found");
+  const moveSubject = options?.subjectId !== undefined && options.subjectId !== existing.subjectId;
   const updated = {
     ...existing,
+    ...(moveSubject ? { subjectId: options.subjectId, topicId: null } : {}),
     type: input.type,
     prompt: input.prompt.trim(),
     explanation: input.explanation.trim() || null,

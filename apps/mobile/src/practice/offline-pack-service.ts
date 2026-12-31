@@ -100,6 +100,7 @@ import {
   type OfflinePackStatus,
   type PackSubjectPlan,
 } from "./offline-pack-logic";
+import { partitionMaterializedClear } from "./pack-row-refresh-logic";
 
 export type { OfflinePackStatus };
 
@@ -310,6 +311,36 @@ export function isOfflinePackRunning(): boolean {
   return activeRun !== null;
 }
 
+/**
+ * Clear partition, complete (fix C, 2026-12-31): offline-pack-
+ * owned rows plus untouched materialized official ref rows
+ * (opening a past exam / Praticar fill saved them; they are not
+ * pack-owned, so the old partition never cleared them and a
+ * defective copy survived "Limpar banco local"). Touched rows
+ * of both kinds are preserved.
+ */
+function combinedClearPartition(pack: PackContext, bank: BankView) {
+  const owned = partitionPackClear({
+    packQuestionIds: pack.state.packQuestionIds,
+    questions: bank.questions,
+    attemptedQuestionIds: bank.attemptedIds,
+    listedQuestionIds: bank.listedIds,
+    taggedQuestionIds: bank.taggedIds,
+  });
+  const materialized = partitionMaterializedClear({
+    questions: bank.questions,
+    attemptedQuestionIds: bank.attemptedIds,
+    listedQuestionIds: bank.listedIds,
+    taggedQuestionIds: bank.taggedIds,
+    excludeIds: new Set(pack.state.packQuestionIds),
+  });
+  return {
+    owned,
+    clearableIds: [...owned.clearableIds, ...materialized.clearableIds],
+    preservedIds: [...owned.preservedIds, ...materialized.preservedIds],
+  };
+}
+
 /* Snapshot ------------------------------------------------------------- */
 
 export async function loadOfflinePackSnapshot(): Promise<OfflinePackSnapshot | null> {
@@ -325,13 +356,7 @@ export async function loadOfflinePackSnapshot(): Promise<OfflinePackSnapshot | n
   const observedPerQuestion =
     bank.packQuestions.length >= 20 ? bank.packBytes / bank.packQuestions.length : null;
   const estimate = estimatePackBytes(remaining, observedPerQuestion);
-  const partition = partitionPackClear({
-    packQuestionIds: pack.state.packQuestionIds,
-    questions: bank.questions,
-    attemptedQuestionIds: bank.attemptedIds,
-    listedQuestionIds: bank.listedIds,
-    taggedQuestionIds: bank.taggedIds,
-  });
+  const partition = combinedClearPartition(pack, bank);
   const running = activeRun !== null && isProfileTokenCurrent(activeRun.token);
   const status: OfflinePackStatus = running
     ? "downloading"
@@ -361,7 +386,7 @@ export async function loadOfflinePackSnapshot(): Promise<OfflinePackSnapshot | n
     needsMobileConsent: !network.unmetered && network.networkType !== "none",
     clearableCount: partition.clearableIds.length,
     preservedCount: partition.preservedIds.length,
-    clearableBytes: bank.packQuestions
+    clearableBytes: bank.questions
       .filter((question) => partition.clearableIds.includes(question.id))
       .reduce((sum, question) => sum + questionBytes(question), 0),
     lastCompletedAt: pack.state.lastCompletedAt,
@@ -504,12 +529,12 @@ async function runExtractionChunk(
     });
     added += created.length;
     void prefetchPackImages(
-        created.flatMap((q) => [
-          q.prompt,
-          q.explanation,
-          ...(q.type === "multiple_choice" ? q.payload.options : []),
-        ]),
-      );
+      created.flatMap((q) => [
+        q.prompt,
+        q.explanation,
+        ...(q.type === "multiple_choice" ? q.payload.options : []),
+      ]),
+    );
     createdIds.push(...created.map((question) => question.id));
   }
   pack.state = {
@@ -924,13 +949,7 @@ export async function clearOfflinePack(): Promise<OfflinePackClearResult> {
   const pack = await loadContext(token);
   if (!pack) return { removed: 0, preserved: 0 };
   const bank = await loadBankView(pack);
-  const partition = partitionPackClear({
-    packQuestionIds: pack.state.packQuestionIds,
-    questions: bank.questions,
-    attemptedQuestionIds: bank.attemptedIds,
-    listedQuestionIds: bank.listedIds,
-    taggedQuestionIds: bank.taggedIds,
-  });
+  const partition = combinedClearPartition(pack, bank);
   const repo = new QuestionRepository(pack.ctx.driver);
   const now = new Date().toISOString();
   let removed = 0;
@@ -941,9 +960,10 @@ export async function clearOfflinePack(): Promise<OfflinePackClearResult> {
   }
   await saveState(pack, {
     ...pack.state,
-    // Preserved questions stay recorded as pack-owned (still
-    // counted, still protected); deleted/missing ids drop out.
-    packQuestionIds: partition.preservedIds,
+    // Preserved pack-owned questions stay recorded as pack-owned
+    // (still counted, still protected); deleted/missing ids drop
+    // out. Materialized preserved rows were never pack-owned.
+    packQuestionIds: partition.owned.preservedIds,
     paused: true,
     status: "paused",
     exhaustedSubjectIds: [],

@@ -11,8 +11,9 @@
  *    notified, decoded seed memory released (readers fall back
  *    to the embedded seed, never a half-applied bank);
  * 2. figure cache files;
- * 3. untouched fetched questions via clearOfflinePack, which
- *    re-partitions fresh, preserves everything touched, and
+ * 3. untouched fetched/materialized questions via
+ *    clearOfflinePack (fix C: materialized official ref rows
+ *    included), which re-partitions fresh, preserves touched, and
  *    leaves the offline pack paused so it does not refill
  *    until the student resumes/downloads it in its card.
  * A failed step is reported and the rest still run; clearing is

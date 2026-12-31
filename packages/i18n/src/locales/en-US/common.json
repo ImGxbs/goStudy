@@ -5638,5 +5638,32 @@
     "deviceSubtitle": "Diagnostics, widget and patches",
     "offlineSubtitle": "Bank and questions on device",
     "storageA11y": "Local storage: {{total}}. Bank {{bank}}, figures {{figures}}, offline {{offline}}, cache {{cache}}."
+  },
+  "updateOffer": {
+    "title": "Update available",
+    "subtitle": "Fixed before you study.",
+    "bankTitle": "Question bank v{{version}}",
+    "bankBody": "{{rows}} questions · {{size}} MB",
+    "otaTitle": "App fix",
+    "otaBody": "OTA patch · applies on next launch",
+    "appTitle": "New goStudy {{version}}",
+    "appBody": "New APK · opens the release page",
+    "downloadNow": "Download now",
+    "download": "Download",
+    "later": "Later",
+    "refuse": "Decline this one",
+    "downloadingTitle": "Downloading update…",
+    "downloadingHint": "You can close this: it continues in the background.",
+    "downloadingBody": "Downloading · {{percent}}%",
+    "progress": "Bank · {{percent}}% · {{downloaded}} of {{total}} MB",
+    "verifying": "Verifying signature and questions",
+    "studyWhileDownloading": "Study while it downloads",
+    "cancelDownload": "Cancel download",
+    "waitingTitle": "Update waiting",
+    "waitingBody": "In My data · nothing blocks your study",
+    "doneTitle": "Update ready",
+    "doneBody": "Bank installed. The app fix applies on next launch.",
+    "doneAction": "Continue",
+    "errorBody": "Could not download now; the current app keeps working. Try again whenever you like."
   }
 }

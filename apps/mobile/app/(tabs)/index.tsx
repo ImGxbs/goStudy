@@ -53,6 +53,7 @@ import { subjectProgress } from "../../src/catalog/auto-track-logic";
 import { nextLessonAfter, planHomeHero, resumeDuplicatesContinue } from "../../src/ux/ux-logic";
 import type { Lesson } from "@study-platform/core";
 import { Screen } from "../../src/components/screen";
+import { UpdateOffer } from "../../src/components/update-offer";
 import { SectionHeader } from "../../src/components/section-header";
 import { durationParts } from "../../src/catalog/auto-track-logic";
 import {
@@ -1065,6 +1066,9 @@ export default function HomeScreen() {
       }}
     >
       <View style={styles.sections}>
+        {/* Update sheet A on entry + waiting card (2026-12-31);
+            renders nothing offline/without update. */}
+        <UpdateOffer />
         {loaded && !activeProfile ? (
           <EmptyState
             icon="account-plus"

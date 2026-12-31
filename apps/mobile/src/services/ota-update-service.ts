@@ -20,6 +20,8 @@ import { isOtaUrlConfigured, otaAutoCheckDecision, type OtaStatus } from "./ota-
 
 export interface OtaSnapshot {
   status: OtaStatus;
+  /** Update seen by a peek, not yet downloaded (offer sheet A). */
+  availableUpdateId: string | null;
   /** Update id ready to apply on next launch, if any. */
   pendingUpdateId: string | null;
   dismissedUpdateId: string | null;
@@ -35,6 +37,7 @@ interface OtaState {
 }
 
 let status: OtaStatus = "idle";
+let availableUpdateId: string | null = null;
 let running: Promise<OtaSnapshot> | null = null;
 const listeners = new Set<() => void>();
 
@@ -90,6 +93,7 @@ export function loadOtaSnapshot(): OtaSnapshot {
   const state = loadState();
   return {
     status,
+    availableUpdateId,
     pendingUpdateId: state.pendingUpdateId,
     dismissedUpdateId: state.dismissedUpdateId,
     currentUpdateId: Updates.updateId,
@@ -104,49 +108,78 @@ export function dismissOtaNotice(): void {
   notify();
 }
 
-async function runCheck(): Promise<OtaSnapshot> {
+/**
+ * Peek (offer sheet A, 2026-12-31): check only, download waits
+ * for Baixar agora. Rollback directives apply immediately —
+ * they remove a broken patch, never offer a choice.
+ */
+async function runPeek(): Promise<OtaSnapshot> {
   const state = loadState();
   try {
     status = "checking";
     notify();
     const check = await Updates.checkForUpdateAsync();
     saveState({ ...loadState(), lastCheckedAtMs: Date.now() });
-    if (!check.isAvailable && !check.isRollBackToEmbedded) {
-      status = "up-to-date";
-      return loadOtaSnapshot();
-    }
     if (check.isRollBackToEmbedded) {
-      // Fetch applies the rollback directive; embedded bundle
-      // runs from next launch.
       await Updates.fetchUpdateAsync();
       saveState({ ...loadState(), pendingUpdateId: "rollback-embedded", dismissedUpdateId: null });
+      availableUpdateId = null;
       status = "ready-next-launch";
       return loadOtaSnapshot();
     }
-    status = "downloading";
-    notify();
-    const fetched = await Updates.fetchUpdateAsync();
-    if (fetched.isNew) {
-      // Applies on next launch by default; we never reload under
-      // the student mid-session.
-      saveState({
-        ...loadState(),
-        pendingUpdateId: fetched.manifest?.id ?? "new",
-        dismissedUpdateId: null,
-      });
-      status = "ready-next-launch";
-    } else {
+    if (!check.isAvailable) {
+      availableUpdateId = null;
       status = "up-to-date";
+      return loadOtaSnapshot();
     }
+    availableUpdateId = (check.manifest as { id?: string } | undefined)?.id ?? "available";
+    status = "idle";
   } catch (error) {
-    // Silent for auto checks; manual check surfaces status text.
-    logBestEffortFailure("ota_check_failed", error);
+    logBestEffortFailure("ota_peek_failed", error);
     status = "error";
     saveState({ ...state, lastCheckedAtMs: Date.now() });
   } finally {
     notify();
   }
   return loadOtaSnapshot();
+}
+
+/** Download the peeked patch; applies on next launch. */
+export async function fetchOtaUpdate(): Promise<OtaSnapshot> {
+  if (isExpoGo() || !Updates.isEnabled) {
+    status = "unavailable";
+    notify();
+    return loadOtaSnapshot();
+  }
+  try {
+    status = "downloading";
+    notify();
+    const fetched = await Updates.fetchUpdateAsync();
+    if (fetched.isNew) {
+      saveState({
+        ...loadState(),
+        pendingUpdateId: fetched.manifest?.id ?? availableUpdateId ?? "new",
+        dismissedUpdateId: null,
+      });
+      availableUpdateId = null;
+      status = "ready-next-launch";
+    } else {
+      availableUpdateId = null;
+      status = "up-to-date";
+    }
+  } catch (error) {
+    logBestEffortFailure("ota_fetch_failed", error);
+    status = "error";
+  } finally {
+    notify();
+  }
+  return loadOtaSnapshot();
+}
+
+async function runCheck(): Promise<OtaSnapshot> {
+  const peeked = await runPeek();
+  if (!peeked.availableUpdateId) return peeked;
+  return fetchOtaUpdate();
 }
 
 function startCheck(): Promise<OtaSnapshot> {
@@ -175,7 +208,14 @@ export async function maybeAutoCheckOta(): Promise<OtaSnapshot> {
     notify();
     return loadOtaSnapshot();
   }
-  return startCheck();
+  // Offer sheet A: automatic pass only peeks; the download
+  // waits for Baixar agora on Home entry.
+  if (!running) {
+    running = runPeek().finally(() => {
+      running = null;
+    });
+  }
+  return running;
 }
 
 /** Explicit tap in the Offline card: may use mobile data. */

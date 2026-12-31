@@ -5638,5 +5638,32 @@
     "deviceSubtitle": "Diagnóstico, widget e correções",
     "offlineSubtitle": "Banco e questões no aparelho",
     "storageA11y": "Armazenamento local: {{total}}. Banco {{bank}}, figuras {{figures}}, offline {{offline}}, cache {{cache}}."
+  },
+  "updateOffer": {
+    "title": "Atualização disponível",
+    "subtitle": "Corrigido antes de você estudar.",
+    "bankTitle": "Banco de questões v{{version}}",
+    "bankBody": "{{rows}} questões · {{size}} MB",
+    "otaTitle": "Correção do app",
+    "otaBody": "Patch OTA · aplica na próxima abertura",
+    "appTitle": "Novo goStudy {{version}}",
+    "appBody": "Novo APK · abre a página da release",
+    "downloadNow": "Baixar agora",
+    "download": "Baixar",
+    "later": "Depois",
+    "refuse": "Recusar esta",
+    "downloadingTitle": "Baixando atualização…",
+    "downloadingHint": "Pode fechar: continua em segundo plano.",
+    "downloadingBody": "Baixando · {{percent}}%",
+    "progress": "Banco · {{percent}}% · {{downloaded}} de {{total}} MB",
+    "verifying": "Conferindo assinatura e questões",
+    "studyWhileDownloading": "Estudar enquanto baixa",
+    "cancelDownload": "Cancelar download",
+    "waitingTitle": "Atualização esperando",
+    "waitingBody": "Em Meus dados · nada trava seu estudo",
+    "doneTitle": "Atualização pronta",
+    "doneBody": "Banco instalado. Correção do app entra na próxima abertura.",
+    "doneAction": "Continuar",
+    "errorBody": "Não deu para baixar agora; o app atual continua funcionando. Tente de novo quando quiser."
   }
 }
