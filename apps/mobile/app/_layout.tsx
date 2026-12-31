@@ -36,6 +36,7 @@ import { runVideoHealthRepair } from "../src/services/video-health-service";
 import { repairExistingLessonLines } from "../src/catalog/module-prep-service";
 import { maybeAutoTopUpOfflinePack } from "../src/practice/offline-pack-service";
 import { maybeAutoCheckContentPacks } from "../src/practice/content-pack-service";
+import { maybeAutoCheckOta } from "../src/services/ota-update-service";
 import { useUiStore } from "../src/store/ui-store";
 import { ThemeProvider, ThemeTransitionVeil, useLowEndMode, useTheme } from "../src/theme-context";
 import { loadPrintFonts } from "../src/fonts";
@@ -188,6 +189,10 @@ function RootNavigator() {
           // throttled, silent; new boards land without an APK.
           void maybeAutoCheckContentPacks().catch((error) =>
             logBestEffortFailure("content_pack_auto_check_failed", error),
+          );
+          // OTA patch: throttled, Wi-Fi only, applies next launch.
+          void maybeAutoCheckOta().catch((error) =>
+            logBestEffortFailure("ota_auto_check_failed", error),
           );
         }, 11000),
         setTimeout(() => {

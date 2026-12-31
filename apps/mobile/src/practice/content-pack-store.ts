@@ -162,6 +162,18 @@ export async function loadContentPackPastExamIndexText(
   }
 }
 
+export async function loadContentPackBoardsText(
+  pack: ContentPackDescriptor,
+): Promise<string | null> {
+  if (!pack.boards) return null;
+  try {
+    return await contentPackFile(contentPackDirectory(pack.version), pack.boards.path).text();
+  } catch (error) {
+    logBestEffortFailure("content_pack_boards_read_failed", error);
+    return null;
+  }
+}
+
 export async function loadContentPackCounts(
   pack: ContentPackDescriptor,
 ): Promise<PrecomputedSeedCounts | null> {

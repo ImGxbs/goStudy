@@ -85,6 +85,42 @@ describe("decodeQuestionSeedPart", () => {
     expect(decoded[0]?.provenanceTier).toBe("official");
   });
 
+  it("decodes license index 12 (CEFET-MG didactic reproduction) and quarantines 13", () => {
+    const tupleWithLicense = (license: number) => [
+      0,
+      "expanded:cefetmg-2025-q001",
+      0,
+      "Questão oficial do CEFET-MG 2025?",
+      0,
+      ["A", "B", "C", "D", 0],
+      "CEFET-MG 2025",
+      license,
+      "https://example.org/cefetmg-2025.pdf",
+      "CEFET-MG",
+      2025,
+      "portugues",
+      null,
+      0,
+      "CEFET-MG",
+      null,
+      null,
+    ];
+    const decoded = decodeQuestionSeedPart(
+      gzipSync(Buffer.from(JSON.stringify(tupleWithLicense(12)))).toString("base64"),
+    );
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.license).toContain("CEFET-MG");
+    expect(decoded[0]?.license).toContain("fins didáticos");
+    // Unknown future indices quarantine, never decode with a
+    // guessed license — this is also why installed 0.4 (which
+    // stops at index 11) rejects a pack carrying index 12.
+    expect(
+      decodeQuestionSeedPart(
+        gzipSync(Buffer.from(JSON.stringify(tupleWithLicense(13)))).toString("base64"),
+      ),
+    ).toHaveLength(0);
+  });
+
   it("decodes tuple field 19 area-only as restrictedSurface", () => {
     const tuple = [
       0,

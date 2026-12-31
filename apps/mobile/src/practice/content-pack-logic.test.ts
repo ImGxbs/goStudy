@@ -8,12 +8,13 @@ import {
   mergeSeedCountBuckets,
   missingPacks,
   parseContentManifest,
+  parseContentPackBoards,
   parseContentPackPastExamIndex,
   parseLatestAppRelease,
   releaseVersionFromAppVersion,
   type ContentManifest,
 } from "./content-pack-logic";
-import { buildPastExamCatalog } from "./past-exams-logic";
+import { buildPastExamCatalog, pastExamTimeLimitSeconds } from "./past-exams-logic";
 import type { SeedCandidate } from "./question-seed-logic";
 import { seedCountKey, type PrecomputedSeedCounts } from "./seed-count-logic";
 import { normalizeSearchText } from "@study-platform/core";
@@ -54,6 +55,7 @@ const manifestFixture: ContentManifest = {
       chunks: [{ path: "packs/1/chunk-0.txt", sha256: "a".repeat(64), bytes: 1000 }],
       pastExamsIndex: { path: "packs/1/past-exams.jsonl", sha256: "b".repeat(64), bytes: 500 },
       counts: { path: "packs/1/counts.json", sha256: "c".repeat(64), bytes: 300 },
+      boards: { path: "packs/1/boards.json", sha256: "d".repeat(64), bytes: 200 },
       tombstones: [],
     },
   ],
@@ -174,6 +176,58 @@ describe("content pack merge", () => {
     expect(catalog[0]?.annulledNumbers).toEqual([1]);
     // Malformed lines are skipped, never invented.
     expect(parseContentPackPastExamIndex("not json\n{}", 1, 1)).toEqual([]);
+  });
+});
+
+describe("pack board metadata", () => {
+  it("a pack-only board gets completeness seal + official timer with no code branch", () => {
+    const boardsText = JSON.stringify({
+      boards: [
+        {
+          bancaNome: "BANCA-NOVA",
+          yearFrom: 2020,
+          yearTo: 2030,
+          expected: 30,
+          durationMinutes: 150,
+          firstNumber: 1,
+          boardOrder: 10,
+          licenseAttribution: "BANCA-NOVA · fins didáticos",
+        },
+      ],
+    });
+    const formats = parseContentPackBoards(boardsText);
+    expect(formats).toHaveLength(1);
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      item: index,
+      externalId: `official:bancanova-2028-q${index + 1}`,
+      bancaNome: "BANCA-NOVA",
+      year: 2028,
+      sourceUrl: null,
+      annulled: false,
+    }));
+    // Without pack metadata the format is unknown: never complete.
+    expect(buildPastExamCatalog(rows)[0]).toMatchObject({ expected: null, complete: false });
+    const [entry] = buildPastExamCatalog(rows, { boardFormats: formats! });
+    expect(entry).toMatchObject({
+      expected: 30,
+      durationMinutes: 150,
+      complete: true,
+      boardOrder: 10,
+      licenseAttribution: "BANCA-NOVA · fins didáticos",
+    });
+    expect(pastExamTimeLimitSeconds(entry!)).toEqual({ seconds: 150 * 60, kind: "official" });
+    // Malformed metadata rejects whole, never guessed.
+    expect(parseContentPackBoards("{}")).toBeNull();
+    expect(parseContentPackBoards('{"boards":[{"bancaNome":"X","expected":0}]}')).toBeNull();
+    expect(parseContentPackBoards("not json")).toBeNull();
+  });
+
+  it("manifest with boards parses; unknown fields stay ignorable for older apps", () => {
+    const parsed = parseContentManifest(JSON.parse(JSON.stringify(manifestFixture)));
+    expect(parsed?.packs[0]?.boards?.path).toBe("packs/1/boards.json");
+    const traversal = JSON.parse(JSON.stringify(manifestFixture));
+    traversal.packs[0].boards.path = "packs/2/boards.json";
+    expect(parseContentManifest(traversal)).toBeNull();
   });
 });
 

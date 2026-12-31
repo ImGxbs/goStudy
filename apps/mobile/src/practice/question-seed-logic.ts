@@ -390,6 +390,19 @@ const SEED_LICENSES = [
   "Prova oficial COTIL · direitos da banca · estudo com atribuição",
   "Prova oficial EsPCEx · direitos da banca · estudo com atribuição",
   "Prova oficial UPE (SSA) · direitos da banca · estudo com atribuição",
+  // Index 12 (2026-12-30): CEFET-MG covers expressly allow
+  // reproduction "apenas para fins didáticos, desde que citada
+  // a fonte". Append-only, but installed 0.4 does not know this
+  // index: a tuple carrying it is quarantined at decode there,
+  // and a content pack containing such rows is rejected whole
+  // (decoded rows !== declared rows). A pack targeting 0.4
+  // must therefore keep license <= 11 (the 444 embedded
+  // CEFET-MG rows use index 2) and carry the didactic-
+  // reproduction notice in attribution/provenance; rows move
+  // to index 12 only via a later tombstone-replacement pack
+  // gated by minAppVersion, or seed consolidation in an APK
+  // that already carries this registration.
+  "Prova oficial CEFET-MG · reprodução apenas para fins didáticos, citada a fonte",
 ] as const;
 const SEED_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 

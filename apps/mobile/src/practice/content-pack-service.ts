@@ -28,6 +28,7 @@ import {
   compareVersions,
   missingPacks,
   parseContentManifest,
+  parseContentPackBoards,
   parseLatestAppRelease,
   releaseVersionFromAppVersion,
   type ActiveContentPacks,
@@ -164,6 +165,12 @@ async function installPack(pack: ContentPackDescriptor): Promise<void> {
       throw new Error(`content pack row mismatch v${pack.version}: ${decodedRows}/${pack.rows}`);
     }
     if (pack.pastExamsIndex) await downloadPackFile(staging, pack.pastExamsIndex);
+    if (pack.boards) {
+      const boardsText = await downloadPackFile(staging, pack.boards);
+      if (!parseContentPackBoards(boardsText)) {
+        throw new Error(`content pack boards malformed v${pack.version}`);
+      }
+    }
     if (pack.counts) {
       const countsText = await downloadPackFile(staging, pack.counts);
       const counts = JSON.parse(countsText) as Record<string, unknown>;

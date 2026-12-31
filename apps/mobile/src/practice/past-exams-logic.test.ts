@@ -200,6 +200,110 @@ describe("ETEC remaining editions (2026-12-26)", () => {
   }, 60_000);
 });
 
+describe("CEFET-MG formats by era from pack metadata (2026-12-30)", () => {
+  // No CEFET-MG branch exists in knownFormat anymore: the
+  // format arrives inside the content pack (boards.json).
+  const cefetFormats = [
+    {
+      bancaNome: "CEFET-MG",
+      yearFrom: 2005,
+      yearTo: 2020,
+      expected: 60,
+      durationMinutes: 180,
+      firstNumber: 1,
+      boardOrder: 9,
+      licenseAttribution: "CEFET-MG · fins didáticos",
+    },
+    {
+      bancaNome: "CEFET-MG",
+      yearFrom: 2022,
+      yearTo: 2023,
+      expected: 40,
+      durationMinutes: 180,
+      firstNumber: 1,
+      boardOrder: 9,
+    },
+    {
+      bancaNome: "CEFET-MG",
+      groupKey: "cefetmg-2024",
+      expected: 60,
+      durationMinutes: 180,
+      firstNumber: 1,
+      boardOrder: 9,
+    },
+    {
+      bancaNome: "CEFET-MG",
+      yearFrom: 2025,
+      yearTo: 2026,
+      expected: 50,
+      durationMinutes: 180,
+      firstNumber: 1,
+      boardOrder: 9,
+    },
+  ];
+  const cefetRows = (year: number, count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      candidate(`expanded:cefetmg-${year}-q${String(i + 1).padStart(3, "0")}`, "CEFET-MG", year),
+    );
+
+  it("60/180 through 2020 and in 2024, 40/180 in 2022-2023, 50/180 from 2025", () => {
+    const catalog = buildPastExamCatalog(
+      [
+        ...cefetRows(2008, 60),
+        ...cefetRows(2020, 60),
+        ...cefetRows(2022, 40),
+        ...cefetRows(2023, 40),
+        ...cefetRows(2024, 60),
+        ...cefetRows(2025, 50),
+        ...cefetRows(2026, 50),
+      ],
+      { boardFormats: cefetFormats },
+    );
+    const byId = new Map(catalog.map((entry) => [entry.id, entry]));
+    for (const [id, expected] of [
+      ["cefetmg-2008", 60],
+      ["cefetmg-2020", 60],
+      ["cefetmg-2022", 40],
+      ["cefetmg-2023", 40],
+      ["cefetmg-2024", 60],
+      ["cefetmg-2025", 50],
+      ["cefetmg-2026", 50],
+    ] as const) {
+      expect(byId.get(id)).toMatchObject({
+        available: expected,
+        expected,
+        durationMinutes: 180,
+        complete: true,
+        missingNumbers: [],
+      });
+      expect(pastExamTimeLimitSeconds(byId.get(id)!)).toEqual({
+        seconds: 180 * 60,
+        kind: "official",
+      });
+    }
+  });
+
+  it("partial CEFET-MG booklet reports exact missing numbers and proportional time", () => {
+    const rows = cefetRows(2025, 50).filter((_, i) => i !== 49);
+    const [entry] = buildPastExamCatalog(rows, { boardFormats: cefetFormats });
+    expect(entry).toMatchObject({ available: 49, expected: 50, complete: false });
+    expect(entry!.missingNumbers).toEqual([50]);
+    expect(pastExamTimeLimitSeconds(entry!)).toEqual({
+      seconds: Math.ceil((180 * 60 * 49) / 50),
+      kind: "proportional",
+    });
+  });
+
+  it("2021 had no booklet (histórico + sorteio): format stays unknown, never complete", () => {
+    const [entry] = buildPastExamCatalog(cefetRows(2021, 40), { boardFormats: cefetFormats });
+    expect(entry).toMatchObject({ expected: null, durationMinutes: null, complete: false });
+    expect(pastExamTimeLimitSeconds(entry!)).toEqual({
+      seconds: 40 * 3 * 60,
+      kind: "training",
+    });
+  });
+});
+
 describe("ENEM complete blue booklets (2026-12-26)", () => {
   it("all 53 ENEM blue booklets catalog as complete 90-slot exams", async () => {
     const { loadQuestionSeedCandidates } = await import("./question-seed-logic");

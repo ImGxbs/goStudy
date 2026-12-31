@@ -23,10 +23,15 @@ import {
   isolateBatchFailures,
   pastExamTimeLimitSeconds,
   type PastExamCandidate,
+  type PastExamBoardFormat,
   type PastExamEntry,
 } from "./past-exams-logic";
-import { parseContentPackPastExamIndex } from "./content-pack-logic";
-import { loadActiveContentPacks, loadContentPackPastExamIndexText } from "./content-pack-store";
+import { parseContentPackBoards, parseContentPackPastExamIndex } from "./content-pack-logic";
+import {
+  loadActiveContentPacks,
+  loadContentPackBoardsText,
+  loadContentPackPastExamIndexText,
+} from "./content-pack-store";
 import { releaseSeedFillMemory } from "./practice-service";
 import {
   PAST_EXAM_INDEX_BANCAS,
@@ -99,8 +104,13 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
   const activePacks = loadActiveContentPacks();
   const tombstoned = new Set<string>();
   const packCandidates: SeedSlotCandidate[] = [];
+  const boardFormats: PastExamBoardFormat[] = [];
   for (const pack of activePacks?.packs ?? []) {
     for (const tombstone of pack.tombstones) tombstoned.add(tombstone.externalId);
+    // Board format metadata rides in the pack: completeness
+    // seal + official timer for a board with no code branch.
+    const boardsText = await loadContentPackBoardsText(pack);
+    if (boardsText) boardFormats.push(...(parseContentPackBoards(boardsText) ?? []));
     const indexText = await loadContentPackPastExamIndexText(pack);
     if (!indexText) continue;
     for (const slot of parseContentPackPastExamIndex(indexText, pack.version, pack.chunks.length)) {
@@ -144,7 +154,7 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
     ...seedVisible,
     ...packCandidates,
   ];
-  return buildPastExamCatalog(candidates);
+  return buildPastExamCatalog(candidates, { boardFormats });
 }
 
 export interface PreparedPastExam {

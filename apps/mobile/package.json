@@ -32,6 +32,7 @@
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.25",
     "fflate": "^0.8.4",
     "i18next": "^25.0.0",
     "react": "19.3.0",
@@ -67,5 +68,5 @@
     "test:component": "jest --runInBand",
     "typecheck": "tsc --noEmit"
   },
-  "version": "1.4.0"
+  "version": "1.4.1"
 }

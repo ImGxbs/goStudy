@@ -54,6 +54,56 @@ export interface PastExamEntry<T> {
   /** Official booklet duration when known. */
   durationMinutes: number | null;
   sourceUrl: string | null;
+  /** License attribution carried by pack board metadata. */
+  licenseAttribution: string | null;
+  /** Complete-board display order from pack metadata, if any. */
+  boardOrder: number | null;
+}
+
+/**
+ * Board format metadata carried inside a content pack
+ * (Gabriel, 2026-12-30): a new board must arrive whole —
+ * expected slots, official duration, completeness seal and
+ * board order — without an APK carrying a code branch for it.
+ * Matching specificity: exact groupKey > year range > board
+ * default. Completeness is still proven from slots present;
+ * metadata only declares what "complete" means.
+ */
+export interface PastExamBoardFormat {
+  bancaNome: string;
+  /** Exact edition group key, e.g. `cefetmg-2025`. */
+  groupKey?: string | null;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  expected: number;
+  durationMinutes: number | null;
+  firstNumber: number;
+  boardOrder?: number | null;
+  licenseAttribution?: string | null;
+}
+
+function packFormat(
+  formats: readonly PastExamBoardFormat[],
+  bancaNome: string,
+  groupKey: string,
+  year: number | null,
+): PastExamBoardFormat | null {
+  let best: { format: PastExamBoardFormat; score: number } | null = null;
+  for (const format of formats) {
+    if (format.bancaNome !== bancaNome) continue;
+    let score = 0;
+    if (format.groupKey) {
+      if (format.groupKey !== groupKey) continue;
+      score = 3;
+    } else if (format.yearFrom != null || format.yearTo != null) {
+      if (year === null) continue;
+      if (format.yearFrom != null && year < format.yearFrom) continue;
+      if (format.yearTo != null && year > format.yearTo) continue;
+      score = 2;
+    } else score = 1;
+    if (!best || score > best.score) best = { format, score };
+  }
+  return best?.format ?? null;
 }
 
 const KNOWN_FORMATS: Record<
@@ -286,7 +336,7 @@ export interface PastExamCandidate<T> {
  */
 export function buildPastExamCatalog<T>(
   candidates: readonly PastExamCandidate<T>[],
-  options: { minQuestions?: number } = {},
+  options: { minQuestions?: number; boardFormats?: readonly PastExamBoardFormat[] } = {},
 ): PastExamEntry<T>[] {
   const minQuestions = options.minQuestions ?? 10;
   type Group = {
@@ -359,7 +409,8 @@ export function buildPastExamCatalog<T>(
       }))
       .sort((a, b) => a.number - b.number || (a.subItem ?? "").localeCompare(b.subItem ?? ""));
     if (slots.length < minQuestions) continue;
-    const format = knownFormat(group.bancaNome, groupKey);
+    const fromPack = packFormat(options.boardFormats ?? [], group.bancaNome, groupKey, group.year);
+    const format = fromPack ?? knownFormat(group.bancaNome, groupKey);
     const firstNumber = format?.firstNumber ?? slots[0]!.number;
     const lastNumber = format ? firstNumber + format.expected - 1 : slots[slots.length - 1]!.number;
     const present = new Set(slots.map((slot) => slot.number));
@@ -387,6 +438,8 @@ export function buildPastExamCatalog<T>(
       coverage: Math.min(1, expected ? slots.length / expected : slots.length / span),
       durationMinutes: format?.durationMinutes ?? null,
       sourceUrl: group.sourceUrl,
+      licenseAttribution: fromPack?.licenseAttribution ?? null,
+      boardOrder: fromPack?.boardOrder ?? null,
     });
   }
   return entries.sort(
@@ -535,12 +588,17 @@ export function groupPastExamBoards<T>(
   const learned = (board: PastExamBoard<T>) => lastUsedAtByBoard.get(board.name) ?? 0;
   const completeBoards = boards
     .filter((board) => board.allComplete)
-    .sort(
-      (a, b) =>
-        learned(b) - learned(a) ||
-        COMPLETE_BOARD_ORDER.indexOf(a.name) - COMPLETE_BOARD_ORDER.indexOf(b.name) ||
-        a.name.localeCompare(b.name),
-    );
+    .sort((a, b) => {
+      const orderOf = (board: PastExamBoard<T>) => {
+        const fromPack = board.entries
+          .map((entry) => entry.boardOrder)
+          .filter((order): order is number => order !== null);
+        if (fromPack.length > 0) return Math.min(...fromPack);
+        const known = COMPLETE_BOARD_ORDER.indexOf(board.name);
+        return known >= 0 ? known : Number.MAX_SAFE_INTEGER;
+      };
+      return learned(b) - learned(a) || orderOf(a) - orderOf(b) || a.name.localeCompare(b.name);
+    });
   const otherBoards = boards
     .filter((board) => !board.allComplete)
     .sort((a, b) => learned(b) - learned(a) || a.name.localeCompare(b.name));

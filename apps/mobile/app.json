@@ -8,7 +8,7 @@
       },
       "minSdkVersion": 29,
       "package": "app.gostudy",
-      "versionCode": 6,
+      "versionCode": 7,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -31,7 +31,10 @@
     },
     "name": "goStudy",
     "orientation": "portrait",
-    "platforms": ["android", "ios"],
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "plugins": [
       "expo-router",
       "expo-system-ui",
@@ -52,7 +55,8 @@
         }
       ],
       "./plugins/with-min-sdk.js",
-      "./plugins/with-release-signing.js"
+      "./plugins/with-release-signing.js",
+      "expo-updates"
     ],
     "scheme": "gostudy",
     "slug": "gostudy",
@@ -62,12 +66,26 @@
       "backgroundColor": "#0B0714"
     },
     "userInterfaceStyle": "automatic",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "app.gostudy",
       "supportsTablet": false,
       "icon": "./assets/AppIcon.icon"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://gostudy-ota.gabrielxsanches.workers.dev/manifest",
+      "enabled": true,
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0,
+      "codeSigningCertificate": "./certs/certificate.pem",
+      "codeSigningMetadata": {
+        "keyid": "main",
+        "alg": "rsa-v1_5-sha256"
+      }
     }
   }
 }

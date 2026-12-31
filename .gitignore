@@ -13,3 +13,8 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# OTA signing: certificate is public and committed; private key never
+**/private-key.pem
+*.pem
+!apps/mobile/certs/certificate.pem

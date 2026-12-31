@@ -17,6 +17,7 @@
 import { normalizeSearchText, type Question } from "@study-platform/core";
 
 import { existingExternalIds } from "../services/discovery-logic";
+import type { PastExamBoardFormat } from "./past-exams-logic";
 import type { SeedCandidate } from "./question-seed-logic";
 import {
   adjustedSeedCountBuckets,
@@ -69,6 +70,14 @@ export interface ContentPackDescriptor {
   pastExamsIndex: ContentPackFile | null;
   /** Count-bucket delta (JSON PrecomputedSeedCounts), or null. */
   counts: ContentPackFile | null;
+  /**
+   * Board format metadata (boards.json), or null. Optional and
+   * additive: installed 0.4 ignores this unknown descriptor
+   * field (its manifest parser reads named fields only) and
+   * never downloads the file, so pack v1 still activates there
+   * with questions playable and format unknown.
+   */
+  boards: ContentPackFile | null;
   tombstones: ContentPackTombstone[];
 }
 
@@ -182,8 +191,12 @@ export function parseContentManifest(value: unknown): ContentManifest | null {
     if (rawPack.pastExamsIndex != null && !pastExamsIndex) return null;
     const counts = rawPack.counts == null ? null : parsePackFile(rawPack.counts);
     if (rawPack.counts != null && !counts) return null;
+    const boards = rawPack.boards == null ? null : parsePackFile(rawPack.boards);
+    if (rawPack.boards != null && !boards) return null;
+    if (boards && !boards.path.startsWith(`packs/${packVersion}/`)) return null;
     if (pastExamsIndex) totalBytes += pastExamsIndex.bytes;
     if (counts) totalBytes += counts.bytes;
+    if (boards) totalBytes += boards.bytes;
     if (!Array.isArray(rawPack.tombstones) || rawPack.tombstones.length > CONTENT_PACK_MAX_ROWS) {
       return null;
     }
@@ -200,6 +213,7 @@ export function parseContentManifest(value: unknown): ContentManifest | null {
       chunks,
       pastExamsIndex,
       counts,
+      boards,
       tombstones,
     });
   }
@@ -361,6 +375,87 @@ export function parseContentPackPastExamIndex(
     }
   }
   return slots;
+}
+
+/**
+ * Parse a pack boards.json: board format metadata so a new
+ * board arrives whole (expected slots, duration, order,
+ * license) without a code branch. Strict: any malformed entry
+ * rejects the file whole (null), never a guessed format.
+ */
+export function parseContentPackBoards(text: string): PastExamBoardFormat[] | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || !Array.isArray(raw.boards) || raw.boards.length > 200) return null;
+  const formats: PastExamBoardFormat[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw.boards) {
+    if (!isRecord(entry)) return null;
+    const {
+      bancaNome,
+      groupKey,
+      yearFrom,
+      yearTo,
+      expected,
+      durationMinutes,
+      firstNumber,
+      boardOrder,
+      licenseAttribution,
+    } = entry;
+    if (typeof bancaNome !== "string" || !bancaNome.trim() || bancaNome.length > 80) return null;
+    if (groupKey != null && (typeof groupKey !== "string" || !/^[a-z0-9-]+$/.test(groupKey)))
+      return null;
+    for (const year of [yearFrom, yearTo]) {
+      if (
+        year != null &&
+        (!Number.isInteger(year) || (year as number) < 1900 || (year as number) > 2100)
+      )
+        return null;
+    }
+    if (yearFrom != null && yearTo != null && (yearFrom as number) > (yearTo as number))
+      return null;
+    if (!Number.isInteger(expected) || (expected as number) < 1 || (expected as number) > 300)
+      return null;
+    if (
+      durationMinutes !== null &&
+      (!Number.isInteger(durationMinutes) ||
+        (durationMinutes as number) < 1 ||
+        (durationMinutes as number) > 1440)
+    )
+      return null;
+    if (
+      !Number.isInteger(firstNumber) ||
+      (firstNumber as number) < 1 ||
+      (firstNumber as number) > 300
+    )
+      return null;
+    if (boardOrder != null && (!Number.isInteger(boardOrder) || (boardOrder as number) < 0))
+      return null;
+    if (
+      licenseAttribution != null &&
+      (typeof licenseAttribution !== "string" || licenseAttribution.length > 300)
+    )
+      return null;
+    const key = `${bancaNome}|${groupKey ?? ""}|${yearFrom ?? ""}|${yearTo ?? ""}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    formats.push({
+      bancaNome,
+      groupKey: typeof groupKey === "string" ? groupKey : null,
+      yearFrom: Number.isInteger(yearFrom) ? (yearFrom as number) : null,
+      yearTo: Number.isInteger(yearTo) ? (yearTo as number) : null,
+      expected: expected as number,
+      durationMinutes: durationMinutes as number | null,
+      firstNumber: firstNumber as number,
+      boardOrder: Number.isInteger(boardOrder) ? (boardOrder as number) : null,
+      licenseAttribution: typeof licenseAttribution === "string" ? licenseAttribution : null,
+    });
+  }
+  return formats;
 }
 
 /* App update prompt (non-blocking) ----------------------------------

@@ -25,6 +25,18 @@ require a new app version each time.
   Provas anteriores catalog + booklet decode (delta index,
   pack chunk), Praticar setup counts (delta buckets).
   Tombstones remove/replace embedded rows everywhere.
+- Board format metadata rides inside the pack
+  (`packs/<version>/boards.json`, hash-pinned in the manifest):
+  per board/edition expected slots, official duration, first
+  number, complete-board order and license attribution. The
+  catalog prefers pack metadata and falls back to the code
+  registry (`knownFormat`) for embedded boards, so a new board
+  arrives whole — completeness seal + official timer — with no
+  APK code branch. Completeness is still proven from slots
+  present; metadata only declares what "complete" means.
+  Older apps ignore the unknown `boards` descriptor field and
+  never download the file (0.4 activates pack v1 with questions
+  playable, format unknown).
 - Figures keep the existing path: push figures first, download
   on demand with permanent cache.
 
@@ -38,15 +50,19 @@ require a new app version each time.
 3. Generate the pack:
 
    ```sh
-   node tools/build-content-pack.mjs --rows rows.jsonl
+   node tools/build-content-pack.mjs --rows rows.jsonl --boards boards.json
    # corrections/removals of shipped rows:
    node tools/build-content-pack.mjs --rows fixed.jsonl --tombstones ids.txt
+   # rebuild a not-yet-published pack in place:
+   node tools/build-content-pack.mjs --rows rows.jsonl --boards boards.json --version N --replace
    ```
 
    The tool validates rows, dedupes against embedded + prior
    packs (same externalId only as tombstone replacement),
    writes `content/packs/<version>/` (chunk, past-exam index,
-   counts) and updates the manifest with pinned hashes.
+   counts, boards) and updates the manifest with pinned hashes.
+   Board metadata is validated against the pack rows (board
+   present, no booklet group overflowing its expected slots).
 4. Run the gates: past-exams gate, content-pack tests,
    typecheck. Gabriel tests in Expo Go / installed app.
 5. Push `content/` (explicit authorization). Installed apps

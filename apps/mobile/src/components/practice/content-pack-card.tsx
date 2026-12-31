@@ -18,6 +18,13 @@ import {
   type ContentPackSnapshot,
 } from "../../practice/content-pack-service";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
+import {
+  checkOtaNow,
+  dismissOtaNotice,
+  loadOtaSnapshot,
+  subscribeOta,
+  type OtaSnapshot,
+} from "../../services/ota-update-service";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { SectionHeader } from "../section-header";
@@ -32,6 +39,8 @@ export function ContentPackCard() {
   const typography = useTypography();
   const [snapshot, setSnapshot] = useState<ContentPackSnapshot>(() => loadContentPackSnapshot());
   const [busy, setBusy] = useState(false);
+  const [ota, setOta] = useState<OtaSnapshot>(() => loadOtaSnapshot());
+  const [otaBusy, setOtaBusy] = useState(false);
   const mounted = useRef(true);
 
   const refresh = useCallback(() => {
@@ -42,9 +51,13 @@ export function ContentPackCard() {
     mounted.current = true;
     refresh();
     const unsubscribe = subscribeContentPacks(refresh);
+    const unsubscribeOta = subscribeOta(() => {
+      if (mounted.current) setOta(loadOtaSnapshot());
+    });
     return () => {
       mounted.current = false;
       unsubscribe();
+      unsubscribeOta();
     };
   }, [refresh]);
 
@@ -73,6 +86,23 @@ export function ContentPackCard() {
                 ? "contentPack.statusError"
                 : snapshot.status === "needs-newer-app"
                   ? "contentPack.statusNeedsNewerApp"
+                  : null;
+
+  const otaStatusKey =
+    ota.status === "checking"
+      ? "contentPack.otaChecking"
+      : ota.status === "downloading"
+        ? "contentPack.otaDownloading"
+        : ota.status === "up-to-date"
+          ? "contentPack.otaUpToDate"
+          : ota.status === "waiting-wifi"
+            ? "contentPack.otaWaitingWifi"
+            : ota.status === "not-configured"
+              ? "contentPack.otaNotConfigured"
+              : ota.status === "unavailable"
+                ? "contentPack.otaUnavailable"
+                : ota.status === "error"
+                  ? "contentPack.otaError"
                   : null;
 
   const styles = StyleSheet.create({
@@ -164,6 +194,53 @@ export function ContentPackCard() {
           </View>
         </View>
       ) : null}
+      <View style={styles.divider} />
+      <SectionHeader icon={REFRESH_ICON} title={t("contentPack.otaTitle")} />
+      {ota.pendingUpdateId && ota.pendingUpdateId !== ota.dismissedUpdateId ? (
+        <View style={styles.group}>
+          <Text style={styles.body} accessibilityLiveRegion="polite">
+            {t("contentPack.otaReady")}
+          </Text>
+          <View style={styles.actions}>
+            <View style={styles.action}>
+              <AppButton
+                label={t("contentPack.otaDismiss")}
+                variant="ghost"
+                onPress={() => {
+                  dismissOtaNotice();
+                  setOta(loadOtaSnapshot());
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {otaStatusKey ? (
+        <Text style={styles.body} accessibilityLiveRegion="polite">
+          {t(otaStatusKey)}
+        </Text>
+      ) : null}
+      <View style={styles.actions}>
+        <View style={styles.action}>
+          <AppButton
+            label={t("contentPack.otaCheck")}
+            icon={REFRESH_ICON}
+            variant="tonal"
+            busy={otaBusy}
+            onPress={() => {
+              setOtaBusy(true);
+              void checkOtaNow()
+                .catch((error) => logBestEffortFailure("ota_card_check_failed", error))
+                .finally(() => {
+                  if (mounted.current) {
+                    setOtaBusy(false);
+                    setOta(loadOtaSnapshot());
+                  }
+                });
+            }}
+          />
+        </View>
+      </View>
     </View>
   );
 }

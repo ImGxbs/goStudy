@@ -3702,7 +3702,18 @@
     "appUpdateTitle": "New goStudy version: {{version}}",
     "appUpdateBody": "You are on {{current}}. Updating is optional — nothing stops working.",
     "appUpdateAction": "View the release",
-    "appUpdateDismiss": "Not now"
+    "appUpdateDismiss": "Not now",
+    "otaTitle": "App patches",
+    "otaReady": "A patch was downloaded and applies next time the app opens.",
+    "otaDismiss": "Not now",
+    "otaCheck": "Check for patches",
+    "otaChecking": "Checking for patches…",
+    "otaDownloading": "Downloading patch… keep studying.",
+    "otaUpToDate": "App is up to date.",
+    "otaWaitingWifi": "Automatic patches only on Wi-Fi.",
+    "otaNotConfigured": "Patches are not enabled on this device yet.",
+    "otaUnavailable": "Patches are not available here (Expo Go).",
+    "otaError": "Could not check now; the current app keeps working."
   },
   "emptyStates": {
     "practiceDailyAction": "Practice Today's questions",

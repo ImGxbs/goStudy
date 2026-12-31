@@ -3702,7 +3702,18 @@
     "appUpdateTitle": "Nova versão do goStudy: {{version}}",
     "appUpdateBody": "Você está na {{current}}. Atualizar é opcional — nada para de funcionar.",
     "appUpdateAction": "Ver a release",
-    "appUpdateDismiss": "Agora não"
+    "appUpdateDismiss": "Agora não",
+    "otaTitle": "Correções do app",
+    "otaReady": "Uma correção foi baixada e entra na próxima abertura do app.",
+    "otaDismiss": "Agora não",
+    "otaCheck": "Verificar correções",
+    "otaChecking": "Verificando correções…",
+    "otaDownloading": "Baixando correção… pode continuar estudando.",
+    "otaUpToDate": "App atualizado.",
+    "otaWaitingWifi": "Correções automáticas só no Wi-Fi.",
+    "otaNotConfigured": "Correções ainda não ativadas neste aparelho.",
+    "otaUnavailable": "Correções não disponíveis aqui (Expo Go).",
+    "otaError": "Não deu para verificar agora; o app atual continua funcionando."
   },
   "emptyStates": {
     "practiceDailyAction": "Praticar Questões do dia",
