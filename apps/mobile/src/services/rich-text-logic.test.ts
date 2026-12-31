@@ -4,6 +4,7 @@ import {
   DEFAULT_IMAGE_ASPECT_RATIO,
   frameAspectAfterLoad,
   hasInlineFormatting,
+  hasRichTables,
   inlineFormattingToHtml,
   hasRichImages,
   parseInlineFormatting,
@@ -15,12 +16,19 @@ import {
   parseRichText,
   reservedImageAspectRatio,
   reservedImageHeight,
+  richTableCellAlignment,
+  richTableColumnMinWidths,
+  richTablePlainText,
+  richTablePreview,
   richTextImageMaxHeight,
   richTextPlain,
+  splitRichTableRow,
   toggledZoomScale,
   zoomedImageSize,
+  RICH_TABLE_PREVIEW_ROWS,
   RICH_TEXT_IMAGE_MAX_HEIGHT,
   RICH_TEXT_PREVIEW_IMAGE_MAX_HEIGHT,
+  type RichTable,
 } from "./rich-text-logic";
 
 describe("parseRichText", () => {
@@ -256,5 +264,160 @@ describe("inlineFormattingToHtml (Anki export)", () => {
     );
     expect(inlineFormattingToHtml("{{c1::**resposta**}}")).toBe("{{c1::<b>resposta</b>}}");
     expect(inlineFormattingToHtml("2 * 3 < 7")).toBe("2 * 3 &lt; 7");
+  });
+});
+
+describe("markdown tables", () => {
+  // Real bank shape (ENEM 2021, seed chunk-10): bold headers,
+  // right-aligned numeric columns, prose before and after.
+  const ENEM =
+    "Distâncias médias dos planetas ao Sol\n\n" +
+    "| **Planetas** | **Distância média ao Sol (u.a.)** | **Densidade relativa média** |\n" +
+    "| --- | ---: | ---: |\n" +
+    "| Mercúrio | 0,39 | 5,6 |\n" +
+    "| Terra | 1,0 | 5,5 |\n\n" +
+    "u.a. = 150 000 000 km.";
+
+  it("lifts a table out of the stem, keeping cell markup raw", () => {
+    expect(parseRichText(ENEM)).toEqual([
+      { kind: "text", text: "Distâncias médias dos planetas ao Sol\n" },
+      {
+        kind: "table",
+        header: [
+          "**Planetas**",
+          "**Distância média ao Sol (u.a.)**",
+          "**Densidade relativa média**",
+        ],
+        alignments: [null, "right", "right"],
+        rows: [
+          ["Mercúrio", "0,39", "5,6"],
+          ["Terra", "1,0", "5,5"],
+        ],
+      },
+      { kind: "text", text: "\nu.a. = 150 000 000 km." },
+    ]);
+    expect(hasRichTables(ENEM)).toBe(true);
+    expect(hasRichTables("sem tabela | aqui")).toBe(false);
+  });
+
+  it("accepts no-outer-pipe rows, alignments and empty header cells", () => {
+    const segments = parseRichText("Nome | Nota\n:-- | :-:\nAna | 9,5\nBia | 8");
+    expect(segments).toEqual([
+      {
+        kind: "table",
+        header: ["Nome", "Nota"],
+        alignments: ["left", "center"],
+        rows: [
+          ["Ana", "9,5"],
+          ["Bia", "8"],
+        ],
+      },
+    ]);
+    // ENEM 2021 fios: first header cell is genuinely empty.
+    const fios = parseRichText("|  | **Área** |\n| --- | ---: |\n| **Fio 1** | 9 |");
+    expect(fios[0]).toMatchObject({
+      kind: "table",
+      header: ["", "**Área**"],
+      rows: [["**Fio 1**", "9"]],
+    });
+  });
+
+  it("pads short body rows and truncates long ones (GFM)", () => {
+    const segments = parseRichText("| A | B | C |\n|---|---|---|\n| 1 | 2 |\n| 1 | 2 | 3 | 4 |");
+    expect(segments[0]).toMatchObject({
+      rows: [
+        ["1", "2", ""],
+        ["1", "2", "3"],
+      ],
+    });
+  });
+
+  it("keeps escaped and code-span pipes inside cells", () => {
+    expect(splitRichTableRow("| a \\| b | `x|y` |")).toEqual(["a | b", "`x|y`"]);
+    expect(splitRichTableRow("sem pipe")).toBeNull();
+    expect(splitRichTableRow("   ")).toBeNull();
+  });
+
+  it("never turns booklet math pipes into a table", () => {
+    for (const literal of [
+      "O conjunto { x ∈ IR | −5 < x < 1 } é",
+      "f(x) = 2|−x + 2| − |x − 1| − 4",
+      "| A | B |\n| 1 | 2 |", // no separator row
+      "| A | B |\n|---|---|---|", // separator wider than header
+      "Título\n---\ntexto", // heading/rule, no pipes
+      "|  |  |\n|---|---|", // empty header
+      "a | b\n- | - | -", // mismatched counts
+    ]) {
+      expect(parseRichText(literal).some((s) => s.kind === "table")).toBe(false);
+    }
+  });
+
+  it("a table ends at a blank line, prose, or a figure line", () => {
+    const segments = parseRichText(
+      "| A | B |\n|---|---|\n| 1 | 2 |\n\nDepois | isto é prosa\n![figura](https://x.com/f.png)",
+    );
+    expect(segments.map((s) => s.kind)).toEqual(["table", "text", "image"]);
+    const imaged = parseRichText("| A | B |\n|---|---|\n| ![f](https://x.com/f.png) | 2 |");
+    expect(imaged.some((s) => s.kind === "table")).toBe(false);
+    expect(imaged.some((s) => s.kind === "image")).toBe(true);
+  });
+
+  it("plain text speaks the table instead of dropping or piping it", () => {
+    expect(richTextPlain(ENEM)).toBe(
+      "Distâncias médias dos planetas ao Sol Planetas, Distância média ao Sol (u.a.), " +
+        "Densidade relativa média; Mercúrio, 0,39, 5,6; Terra, 1,0, 5,5 u.a. = 150 000 000 km.",
+    );
+    const table: RichTable = {
+      header: ["", "Área"],
+      alignments: [null, "right"],
+      rows: [["Fio 1", "9"]],
+    };
+    expect(richTablePlainText(table)).toBe("Área; Fio 1, 9");
+  });
+
+  it("column minimums: numeric columns narrow, prose columns wider, capped", () => {
+    const table: RichTable = {
+      header: ["Planetas", "Distância média ao Sol (u.a.)", "Valor"],
+      alignments: [null, "right", null],
+      rows: [["Mercúrio", "0,39", "150 000 000"]],
+    };
+    const widths = richTableColumnMinWidths(table);
+    expect(widths).toHaveLength(3);
+    expect(widths[0]).toBeGreaterThanOrEqual(64);
+    expect(widths[1]).toBeGreaterThan(widths[0] ?? 0);
+    for (const width of widths) expect(width).toBeLessThanOrEqual(208);
+    // 8-column bank table must overflow a phone card (scrolls).
+    const wide: RichTable = {
+      header: ["", "A", "+", "B", "→", "C", "+", "D"],
+      alignments: Array(8).fill(null),
+      rows: [["1ª experiência", "15 g", "", "x g", "", "19 g", "", "9 g"]],
+    };
+    expect(richTableColumnMinWidths(wide).reduce((a, b) => a + b, 0)).toBeGreaterThan(360);
+  });
+
+  it("alignment: separator wins, numbers right, header centers", () => {
+    const table: RichTable = {
+      header: ["Nome", "Nota", "Obs"],
+      alignments: [null, null, "center"],
+      rows: [["Ana", "9,5", "ok"]],
+    };
+    expect(richTableCellAlignment(table, 0, "Ana")).toBe("left");
+    expect(richTableCellAlignment(table, 1, "9,5")).toBe("right");
+    expect(richTableCellAlignment(table, 1, "96,5 %")).toBe("right");
+    expect(richTableCellAlignment(table, 2, "ok")).toBe("center");
+    expect(richTableCellAlignment(table, 0, "Nome", true)).toBe("center");
+    expect(richTableCellAlignment(table, 1, "3,9 a 5,0 milhões/mm³")).toBe("left");
+  });
+
+  it("previews keep header rows capped and report hidden rows", () => {
+    const table: RichTable = {
+      header: ["A"],
+      alignments: [null],
+      rows: [["1"], ["2"], ["3"], ["4"]],
+    };
+    expect(richTablePreview(table, false)).toEqual({ rows: table.rows, hiddenRows: 0 });
+    const preview = richTablePreview(table, true);
+    expect(preview.rows).toHaveLength(RICH_TABLE_PREVIEW_ROWS);
+    expect(preview.hiddenRows).toBe(2);
   });
 });

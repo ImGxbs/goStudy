@@ -131,14 +131,25 @@ def detect(row):
         row[11] in MATH_SUBJECTS or (year == 2022 and num >= 22))
 
     plines = [l for l in prompt.split("\n") if l.strip()]
+    # Calibrated 2026-12-30 (v3): URL continuations, chart/list labels,
+    # verse/dialogue short lines and the broken-\\frac escape (own class
+    # below) are not mid-sentence breaks.
     out["mid_sentence_break"] = any(
         len(a.strip()) > 25 and re.match(r"[a-zà-ú]", b.strip())
         and "\\frac{" not in a and not a.strip().startswith("[")
-        and not b.strip().startswith("por ")
+        and not b.strip().startswith(("por ", "rac{", "a partir de", "- "))
+        and not re.match(r"(I{1,3}|IV|V|\d+)[\s.–-]", b.strip())
+        and "http" not in a and "www." not in a
+        and not re.search(r"\.(com|br|org|net|gov)(\.br)?[/>\s]*$", a.strip())
         and not (a.strip().startswith("**") and a.strip().endswith("**"))
+        and not (len(a.strip()) <= 55 and len(b.strip()) <= 55
+                 and a.strip().endswith((",", ";")))
         and not re.search(r"[.!?:;”\"]\s*$", a.rstrip())
         for a, b in zip(plines, plines[1:])
     )
+    out["broken_frac_escape"] = bool(
+        re.search(r"[\n\x0c]rac\{", prompt)
+        or any(re.search(r"[\n\x0c]rac\{", o) for o in options))
     out["emphasis_punct_only"] = bool(
         re.search(r"\*\*[:;,.!?]\*\*|(?<!\*)\*[:;,.!? ]\*(?!\*)|\*\*\s+\*\*|\*\*\*,\*\*\*", joined)
     )
@@ -168,7 +179,8 @@ def detect(row):
         r"paraÍndice|pelaOrganização|Saúde\(OMS\)|recémmortos|poéticoreflexivo|"
         r"\bquese\b|\d+oC\b", joined))
     out["table_dismantled_required"] = (
-        (year, num) == (2014, 16) and "1ª carta" in prompt and "|" not in prompt
+        (year, num) == (2014, 16) and "1ª carta" in prompt
+        and "|" not in prompt and "·" not in prompt  # v2 middle-dot table
     ) or (
         (year, num) == (2024, 24) and "PRODUTO\nPREÇO" in prompt
     )
@@ -183,6 +195,7 @@ def detect(row):
     )
     out["grave"] = bool(
         out["fraction_dismantled_lines"] or out["graphic_alt_empty"]
+        or out["broken_frac_escape"]
         or out["figure_labels_leaked"] or out["header_footer_2026"]
         or out["table_dismantled_required"]
     )
@@ -211,6 +224,7 @@ CLASS_LABELS = [
     ("unit_exponent_glued", "Unit exponent glued (m3/cm 2)"),
     ("qmark_quote_2026", "? used as quote/dash/minus/root (2026)"),
     ("exponent_flattened", "Flattened variable exponent"),
+    ("broken_frac_escape", "Broken \\frac escape (newline/formfeed + rac{)"),
     ("grave", "Grave (any of fraction/graphic/labels/header/table)"),
 ]
 

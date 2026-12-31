@@ -350,7 +350,11 @@
     "offlineFirst": "Offline-first",
     "stage": "Etapa {{number}}",
     "start": "Começar",
-    "imageExpandBadge": "Ampliar"
+    "imageExpandBadge": "Ampliar",
+    "tableSummary": "Tabela com {{columns}} colunas e {{rows}} linhas",
+    "tableColumn": "Coluna {{number}}",
+    "tableRow": "Linha {{number}}",
+    "tableMoreRows": "+{{count}} linhas"
   },
   "dashboard": {
     "activeProfile": "Perfil ativo",

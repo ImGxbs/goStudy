@@ -24,6 +24,20 @@ Row formats accepted:
     optional year/subject.
 
 Detector notes / known diffs vs. the audit's counts (660 rows):
+  * Calibrated 2026-12-30 (v3): URLs (bare/<...>/www) are stripped
+    before analysis, so URL dates/slugs/camelCase no longer count as
+    a/b fractions or glued words; units (km/h, m/s), dates (dd/mm[/yyyy],
+    month/year), verse/dialogue short lines, list/chart labels and
+    numeric-option sequences (thousands separators, decimals, axis
+    numbers) are excluded from mid_sentence_break / num_space_num /
+    inline_fraction. num_space_num and inline_fraction only fire in
+    math/science rows (2022/2023 Q>=21 counted as math: subject labels
+    are unreliable there). Empty-emphasis no longer matches adjacent
+    italic spans (*a* *b*); unbalanced-italic ignores set notation
+    (N*/R* with unicode symbols) and footnote (*). Glued-words ignores
+    chemical formulas (NaCl, ZnO) and brand camelCase (TikTok).
+    New severe class broken_frac_escape: newline/formfeed + 'rac{'
+    where a literal backslash-frac was mangled by escape handling.
   * alt_newline 128 vs audit 132: trailing whitespace is stripped, so
     graphic alternatives whose only newline precedes the figure image
     are not counted.
@@ -47,6 +61,8 @@ import re
 import sys
 
 FIG_MD = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+URL_MD = re.compile(r"<https?://[^>\s]+>|https?://[^\s)]+|www\.[^\s)]+")
+MATH_SUBJECTS = {"matematica", "ciencias", "fisica", "quimica", "biologia"}
 LOWER = "a-záéíóúâêôãõç"
 # A line that is only a number, optionally with a trailing operator/dot:
 # the numerator/denominator fragments a dismantled fraction leaves behind.
@@ -55,7 +71,70 @@ LONE_CAPITAL = re.compile(r"[A-ZÁÉÍÓÚ]")
 
 
 def strip_figures(text):
-    return FIG_MD.sub("", text or "")
+    # Figures and URLs: neither is prose, so neither may trigger
+    # date/fraction/glued-word/mid-sentence classes.
+    return URL_MD.sub("URL", FIG_MD.sub("", text or ""))
+
+
+def _math_row(row):
+    m = re.search(r"-(\d{4})-q0*(\d+)", row.id or "")
+    if m and int(m.group(1)) in (2022, 2023) and int(m.group(2)) >= 21:
+        return True
+    return row.subject in MATH_SUBJECTS
+
+
+def _mid_sentence(prompt):
+    lines = [l for l in prompt.split("\n") if l.strip()]
+    for a, b in zip(lines, lines[1:]):
+        a, b = a.strip(), b.strip()
+        if len(a) <= 25 or not re.match(rf"[{LOWER}]", b):
+            continue
+        if "\\frac{" in a:
+            continue  # display-math line, lowercase continuation is layout
+        if b.startswith(("por ", "rac{", "a partir de", "- ", "\u2013 ")):
+            continue  # attribution / chart or list label / broken frac
+        if re.match(r"(I{1,3}|IV|V|\d+)[\s.\u2013-]", b):
+            continue  # list item
+        if "http" in a or "www." in a or a.endswith("URL"):
+            continue  # URL continuation
+        if a.startswith("**") and a.endswith("**"):
+            continue  # heading line
+        if len(a) <= 55 and len(b) <= 55 and a.endswith((",", ";")):
+            continue  # verse/dialogue short lines
+        if re.search(r"[.!?:;\u201d\"]$", a):
+            continue
+        return True
+    return False
+
+
+def _num_space_num(row):
+    # Only a dismantled fraction in math/science: single digit, space,
+    # single digit, not part of a decimal/thousands/sequence/axis run.
+    return _math_row(row) and bool(
+        re.search(r"(?<![\d.,])\b[1-9] [1-9]\b(?![\d.,])", row.text))
+
+
+def _inline_fraction(row):
+    if not _math_row(row):
+        return False
+    for m in re.finditer(r"(\d+)\s*/\s*(\d+)", row.text):
+        a, b = m.group(1), m.group(2)
+        if len(a) <= 2 and len(b) in (1, 2, 4):
+            continue  # date-like dd/mm[/yyyy] or simple a/b (renderer stacks it)
+        return True
+    return False
+
+
+def _glued(row):
+    text = re.sub(r"\b(?:[A-Z][a-z]?){2,}\b", " ", row.text)  # NaCl, ZnO
+    text = text.replace("TikTok", " ")
+    return bool(re.search(rf"[{LOWER}][A-ZÁÉÍÓÚ][a-záéíóú]", text))
+
+
+def _unbalanced_italic(row):
+    text = (row.text.replace("\u2115*", "").replace("\u211d*", "")
+            .replace("(*)", "").replace("[***]", ""))
+    return len(re.findall(r"(?<!\*)\*(?!\*)", text)) % 2 == 1
 
 
 class Row:
@@ -125,13 +204,12 @@ CLASSES = [
     ("dismantled_fraction", "Fração desmontada em linhas", 108, True,
      lambda r: r.fragment_lines() >= 3),
     ("mid_sentence_break", "Quebra de linha no meio da frase", 90, False,
-     lambda r: bool(re.search(rf"\n[{LOWER}]", r.prompt))),
+     lambda r: _mid_sentence(r.prompt)),
     ("empty_emphasis", "Ênfase vazia/só pontuação", 80, False,
-     lambda r: bool(re.search(r"\*\*[:;,.!?]\*\*|\*[:;,.!?]\*|\*\s+\*", r.text))),
-    # Subject labels are unreliable for 2022/2023 math rows, so no
-    # subject filter: audit labelled this (mat/ciências) but counted ~all.
+     lambda r: bool(re.search(
+         r"\*\*[:;,.!?]\*\*|(?<!\*)\*[:;,.!? ]\*(?!\*)", r.text))),
     ("num_space_num", "Fração virada 'número espaço número'", 80, False,
-     lambda r: bool(re.search(r"(?<!\d)\d{1,2}\s\d{1,2}(?!\d)", r.text))),
+     _num_space_num),
     ("space_before_punct", "Espaço antes de pontuação", 63, False,
      lambda r: bool(re.search(r"\s[.,;:!?](?=\s|$)", r.text))),
     ("stem_lowercase", "Enunciado começa com fragmento minúsculo", 38, False,
@@ -140,7 +218,7 @@ CLASSES = [
      lambda r: bool(re.search(r"Cursos Técnicos CEFET-MG|\d{1,3}\s+Cursos Técnicos\b",
                               r.text))),
     ("inline_fraction", "Fração inline com barra a/b", 24, False,
-     lambda r: bool(re.search(r"\d\s*/\s*\d", r.text))),
+     _inline_fraction),
     ("reals_ascii", "Conjunto dos reais como IR/LR sem símbolo", 15, False,
      lambda r: bool(re.search(r"\b(?:IR|LR)\b", r.text))),
     ("figure_label", "Rótulo de figura vazado em linhas soltas", 9, True,
@@ -149,9 +227,8 @@ CLASSES = [
      lambda r: any("ver figura da questão" in o and "![" not in o
                    for o in r.raw_options)),
     ("unbalanced_italic", "Itálico desbalanceado", 6, False,
-     lambda r: len(re.findall(r"(?<!\*)\*(?!\*)", r.text)) % 2 == 1),
-    ("glued_words", "Palavras coladas", 5, False,
-     lambda r: bool(re.search(rf"[{LOWER}][A-ZÁÉÍÓÚ][a-záéíóú]", r.text))),
+     _unbalanced_italic),
+    ("glued_words", "Palavras coladas", 5, False, _glued),
     ("unbalanced_bold", "Negrito desbalanceado", 4, False,
      lambda r: r.text.count("**") % 2 == 1),
     ("dismantled_table", "Tabela desmontada em linhas soltas", 2, True,
@@ -160,6 +237,9 @@ CLASSES = [
      lambda r: bool(re.search(r"[A-Za-zÀ-ÿ]{2,}-\n", r.text))),
     ("unit_exponent", "Expoente de unidade colado (m3)", 1, False,
      lambda r: bool(re.search(r"\b(?:m|cm|mm|dm|km)[23]\b", r.text))),
+    ("broken_frac_escape", "Escape \\frac quebrado (\\nrac{)", 0, True,
+     lambda r: bool(re.search(r"[\n\x0c]rac\{", r.raw_prompt))
+     or any(re.search(r"[\n\x0c]rac\{", o) for o in r.raw_options)),
     ("quote_question_mark", "Aspas viradas ? (cópia reconstruída)", 6, False,
      lambda r: r.year in (2026, None)
      and bool(re.search(rf"[{LOWER}]\?[.,)]", r.text))),

@@ -17,7 +17,24 @@ export type RichTextSegment =
       /** Declared pixel size from `![alt|800x600](url)` / title, when present. */
       width?: number;
       height?: number;
-    };
+    }
+  | ({ kind: "table" } & RichTable);
+
+/** Column alignment declared by the separator row (`:--`, `:-:`, `--:`). */
+export type RichTableAlignment = "left" | "center" | "right" | null;
+
+/**
+ * A GitHub-flavored markdown table lifted out of the text so it can
+ * render as a real table (school style) instead of literal pipes.
+ * Cells keep their raw inline markup (`**bold**`, `*italic*`, math)
+ * for the renderer's inline/math pass; the separator row is consumed
+ * into `alignments` and never shown.
+ */
+export interface RichTable {
+  header: string[];
+  rows: string[][];
+  alignments: RichTableAlignment[];
+}
 
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|bmp|svg)(?:[?#].*)?$/i;
 
@@ -180,12 +197,191 @@ function pushTextWithBareImages(segments: RichTextSegment[], text: string): void
 }
 
 /**
+ * Split one markdown table row into trimmed cells, or null when the
+ * line carries no unescaped pipe outside a code span. Outer pipes
+ * are optional (`a | b` and `| a | b |` both split to two cells);
+ * `\|` is a literal pipe inside a cell and a pipe inside backticks
+ * (`` `a|b` ``) never delimits.
+ */
+export function splitRichTableRow(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (trimmed.length === 0) return null;
+  const cells: string[] = [];
+  let cell = "";
+  let inCode = false;
+  let sawPipe = false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i] ?? "";
+    if (ch === "\\" && trimmed[i + 1] === "|") {
+      cell += "|";
+      i += 1;
+      continue;
+    }
+    if (ch === "`") inCode = !inCode;
+    if (ch === "|" && !inCode) {
+      sawPipe = true;
+      cells.push(cell);
+      cell = "";
+      continue;
+    }
+    cell += ch;
+  }
+  if (!sawPipe) return null;
+  cells.push(cell);
+  // Drop the empty artifacts of the optional outer pipes only: a
+  // genuinely empty first/last cell (`|  | **Área** |`, ENEM 2021)
+  // is kept because the outer pipe was already consumed as the
+  // delimiter that produced that empty cell.
+  if (trimmed.startsWith("|")) cells.shift();
+  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) cells.pop();
+  return cells.map((value) => value.trim());
+}
+
+const TABLE_SEPARATOR_CELL = /^:?-+:?$/;
+
+function tableAlignments(cells: string[]): RichTableAlignment[] | null {
+  const alignments: RichTableAlignment[] = [];
+  for (const cell of cells) {
+    if (!TABLE_SEPARATOR_CELL.test(cell)) return null;
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    alignments.push(left && right ? "center" : right ? "right" : left ? "left" : null);
+  }
+  return alignments;
+}
+
+/**
+ * A table starting at `lines[start]`, or null. Recognition is
+ * deliberately strict so booklet math keeps its pipes literal
+ * (`|x|`, `{x ∈ IR | x > 1}`, determinant bars): a header row AND
+ * the very next line a separator row (`|---|---|`, `--- | ---:`)
+ * with the same cell count, at least one non-empty header cell,
+ * and no image markup in any cell (an imaged cell keeps the old
+ * text+figure rendering instead of a broken table). Body rows are
+ * the following pipe lines, padded/truncated to the header width
+ * (GFM); a blank or pipe-less line ends the table.
+ */
+function parseRichTableAt(
+  lines: string[],
+  start: number,
+): { table: RichTable; nextIndex: number } | null {
+  const headerLine = lines[start] ?? "";
+  const separatorLine = lines[start + 1];
+  if (separatorLine === undefined) return null;
+  const header = splitRichTableRow(headerLine);
+  const separator = splitRichTableRow(separatorLine);
+  if (!header || !separator || header.length === 0) return null;
+  if (header.length !== separator.length) return null;
+  // One column only in the explicit outer-pipe form (`| a |` /
+  // `|---|`); a bare `a` over `---` is a heading/rule, not a table.
+  if (
+    header.length === 1 &&
+    !(headerLine.trim().startsWith("|") && separatorLine.trim().startsWith("|"))
+  ) {
+    return null;
+  }
+  if (header.every((cell) => cell.length === 0)) return null;
+  const alignments = tableAlignments(separator);
+  if (!alignments) return null;
+  const rows: string[][] = [];
+  let index = start + 2;
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    if (line.trim().startsWith("![")) break;
+    const cells = splitRichTableRow(line);
+    if (!cells) break;
+    if (tableAlignments(cells) && cells.length === header.length) break;
+    rows.push(Array.from({ length: header.length }, (_, column) => cells[column] ?? ""));
+    index += 1;
+  }
+  const imaged = [...header, ...rows.flat()].some(
+    (cell) =>
+      cell.includes("![") || /https?:\/\/\S+\.(?:png|jpe?g|gif|webp|bmp)(?:[?#]\S*)?/i.test(cell),
+  );
+  if (imaged) return null;
+  return { table: { header, rows, alignments }, nextIndex: index };
+}
+
+/** True when the text carries at least one markdown table. */
+export function hasRichTables(input: string): boolean {
+  return parseRichText(input).some((segment) => segment.kind === "table");
+}
+
+/**
+ * Minimum column widths (dp) for the table layout: columns share
+ * the available width equally (flex) but never shrink below what
+ * their longest word needs, so a wide table (8 columns in the
+ * bank) scrolls horizontally instead of crushing cells. Short
+ * numeric columns stay narrow; a long prose column earns more.
+ */
+export function richTableColumnMinWidths(table: RichTable): number[] {
+  return table.header.map((_, column) => {
+    let longestWord = 0;
+    let longestCell = 0;
+    for (const cell of [
+      table.header[column] ?? "",
+      ...table.rows.map((row) => row[column] ?? ""),
+    ]) {
+      const plain = stripInlineFormatting(cell);
+      longestCell = Math.max(longestCell, plain.length);
+      for (const word of plain.split(/\s+/)) longestWord = Math.max(longestWord, word.length);
+    }
+    const byWord = 28 + longestWord * 7.5;
+    const byCell = longestCell <= 12 ? 56 + longestCell * 4 : 104;
+    return Math.round(Math.min(208, Math.max(64, byWord, byCell)));
+  });
+}
+
+const NUMERIC_CELL =
+  /^[+-]?(?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:%|°C|°|kg|g|mg|km|cm|mm|m|h|min|s)?$/;
+
+/**
+ * Effective cell alignment: the separator declaration wins; with
+ * no declaration, plain numbers sit right (school tables align
+ * figures) and everything else reads left. Headers center unless
+ * the separator declared otherwise.
+ */
+export function richTableCellAlignment(
+  table: RichTable,
+  column: number,
+  cell: string,
+  header = false,
+): "left" | "center" | "right" {
+  const declared = table.alignments[column] ?? null;
+  if (declared) return declared;
+  if (header) return "center";
+  return NUMERIC_CELL.test(stripInlineFormatting(cell).trim()) ? "right" : "left";
+}
+
+/** Body rows kept in a numberOfLines preview (carousel/folded text). */
+export const RICH_TABLE_PREVIEW_ROWS = 2;
+
+/**
+ * Preview contexts (carousel card, folded base text) show the
+ * header plus the first rows and report how many body rows are
+ * hidden, mirroring the preview image cap: the full table belongs
+ * to the opened question. Non-preview tables pass through whole.
+ */
+export function richTablePreview(
+  table: RichTable,
+  preview: boolean,
+): { rows: string[][]; hiddenRows: number } {
+  if (!preview || table.rows.length <= RICH_TABLE_PREVIEW_ROWS) {
+    return { rows: table.rows, hiddenRows: 0 };
+  }
+  return {
+    rows: table.rows.slice(0, RICH_TABLE_PREVIEW_ROWS),
+    hiddenRows: table.rows.length - RICH_TABLE_PREVIEW_ROWS,
+  };
+}
+
+/**
  * Split text into text/image segments. Malformed markdown (missing
  * closing paren, non-http target) stays as plain text; non-image
  * URLs stay as plain text. Adjacent text segments are merged and
  * surrounding blank lines around images are trimmed.
  */
-export function parseRichText(input: string): RichTextSegment[] {
+function parseTextAndImages(input: string): RichTextSegment[] {
   if (!input) return [];
   const segments: RichTextSegment[] = [];
   let lastIndex = 0;
@@ -226,9 +422,42 @@ export function parseRichText(input: string): RichTextSegment[] {
       return { kind: "text" as const, text };
     })
     .filter(
-      (segment) =>
-        segment.kind === "image" || segment.text.trim().length > 0 || merged.length === 1,
+      (segment) => segment.kind !== "text" || segment.text.trim().length > 0 || merged.length === 1,
     );
+}
+
+/**
+ * Split text into text/image/table segments. Markdown tables are
+ * lifted out line-wise first (21 questions in the shipped seed
+ * carry one; before this they showed literal pipes), and the text
+ * between tables keeps the exact image parsing above. Text with
+ * no table parses byte-identically to the pre-table behavior.
+ */
+export function parseRichText(input: string): RichTextSegment[] {
+  if (!input) return [];
+  if (!input.includes("|") || !input.includes("-")) return parseTextAndImages(input);
+  const lines = input.split("\n");
+  const segments: RichTextSegment[] = [];
+  let textLines: string[] = [];
+  const flushText = () => {
+    if (textLines.length === 0) return;
+    segments.push(...parseTextAndImages(textLines.join("\n")));
+    textLines = [];
+  };
+  let index = 0;
+  while (index < lines.length) {
+    const parsed = parseRichTableAt(lines, index);
+    if (parsed) {
+      flushText();
+      segments.push({ kind: "table", ...parsed.table });
+      index = parsed.nextIndex;
+    } else {
+      textLines.push(lines[index] ?? "");
+      index += 1;
+    }
+  }
+  flushText();
+  return segments;
 }
 
 /** True when the text embeds at least one renderable image. */
@@ -482,12 +711,26 @@ export function stripInlineFormatting(input: string): string {
 }
 
 /** Plain-text rendering with image references removed (for labels). */
+/** Table as speakable plain text: header, then each row's cells. */
+export function richTablePlainText(table: RichTable): string {
+  return [table.header, ...table.rows]
+    .map((row) =>
+      row
+        .map((cell) => stripInlineFormatting(cell).trim())
+        .filter((cell) => cell.length > 0)
+        .join(", "),
+    )
+    .filter((row) => row.length > 0)
+    .join("; ");
+}
+
 export function richTextPlain(input: string): string {
   return parseRichText(input)
-    .filter(
-      (segment): segment is Extract<RichTextSegment, { kind: "text" }> => segment.kind === "text",
-    )
-    .map((segment) => stripInlineFormatting(segment.text))
+    .flatMap((segment) => {
+      if (segment.kind === "text") return [stripInlineFormatting(segment.text)];
+      if (segment.kind === "table") return [richTablePlainText(segment)];
+      return [];
+    })
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();

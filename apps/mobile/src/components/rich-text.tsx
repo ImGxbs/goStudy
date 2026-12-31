@@ -1,7 +1,9 @@
 /**
  * Rich text renderer for question/flashcard content: plain text with
  * inline images (markdown image syntax or bare image URLs, including
- * legacy ENEM imports that stored bare links in the prompt).
+ * legacy ENEM imports that stored bare links in the prompt) and
+ * markdown tables rendered as real school-style tables (bold header,
+ * borders, horizontal scroll when wide, cell bold/italic/math kept).
  *
  * Images are hosted externally and download on demand (Gabriel,
  * 2026-12-24: no preinstalled figures): the frame reserves its
@@ -19,6 +21,7 @@ import {
   Animated,
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   type ColorValue,
@@ -44,9 +47,14 @@ import {
   parseInlineFormatting,
   parseRichText,
   type InlineRun,
+  type RichTable,
   reservedImageAspectRatio,
   reservedImageHeight,
+  richTableCellAlignment,
+  richTableColumnMinWidths,
+  richTablePreview,
   richTextImageMaxHeight,
+  stripInlineFormatting,
 } from "../services/rich-text-logic";
 import {
   cachedImageUri,
@@ -649,11 +657,14 @@ function MathText({
   style,
   accessibilityRole,
   numberOfLines,
+  textAlign,
 }: {
   text: string;
   style?: StyleProp<TextStyle> | undefined;
   accessibilityRole?: "header" | "text" | undefined;
   numberOfLines?: number | undefined;
+  /** Table-cell alignment; prose keeps the caller's style alignment. */
+  textAlign?: "left" | "center" | "right" | undefined;
 }) {
   const { i18n } = useTranslation();
   const typography = useTypography();
@@ -665,7 +676,7 @@ function MathText({
   if (!hasMath) {
     return (
       <Text
-        style={style}
+        style={textAlign ? [style, { textAlign }] : style}
         accessibilityRole={accessibilityRole}
         numberOfLines={numberOfLines}
         ellipsizeMode={numberOfLines ? "tail" : undefined}
@@ -703,6 +714,11 @@ function MathText({
         flexWrap: "wrap",
         alignItems: "center",
         rowGap: 2,
+        ...(textAlign === "center"
+          ? { justifyContent: "center" as const }
+          : textAlign === "right"
+            ? { justifyContent: "flex-end" as const }
+            : null),
         ...(numberOfLines
           ? {
               maxHeight:
@@ -735,6 +751,163 @@ function MathText({
   );
 }
 
+const RICH_TABLE_SCROLL_TEST_ID = "rich-table-scroll";
+
+/**
+ * School-style table: bold header on a tonal surface, hairline
+ * borders on every cell, zebra body rows, columns sharing the
+ * width equally but never below their content minimum — a wide
+ * table (8 columns in the bank) scrolls horizontally instead of
+ * crushing cells or overflowing the question card. Cells go
+ * through MathText, so booklet bold/italic and school math inside
+ * a cell render exactly as in the stem. TalkBack reads one label
+ * per row ("Linha 2: Planetas: Mercúrio; Distância…: 0,39"), the
+ * header row first with the table summary; the visual cells are
+ * hidden from the a11y tree so nothing is read twice or as pipes.
+ */
+function RichTableView({
+  table,
+  style,
+  preview,
+}: {
+  table: RichTable;
+  style?: StyleProp<TextStyle> | undefined;
+  preview: boolean;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const typography = useTypography();
+  const minWidths = useMemo(() => richTableColumnMinWidths(table), [table]);
+  const { rows, hiddenRows } = richTablePreview(table, preview);
+  const flat = StyleSheet.flatten(style) ?? {};
+  // Cells sit one step below the stem size (school tables are
+  // denser than prose), clamped so alternatives/previews stay
+  // legible and a display style never blows the table up.
+  const cellFontSize = Math.min(
+    16,
+    Math.max(13, (typeof flat.fontSize === "number" ? flat.fontSize : typography.body) - 1),
+  );
+  const cellStyle: TextStyle = {
+    color: flat.color ?? theme.colors.onSurface,
+    fontSize: cellFontSize,
+    lineHeight: cellFontSize * 1.35,
+    ...(flat.fontFamily ? { fontFamily: flat.fontFamily } : null),
+  };
+  const headerName = (column: number) =>
+    stripInlineFormatting(table.header[column] ?? "").trim() ||
+    t("common.tableColumn", { number: column + 1 });
+  const summary = t("common.tableSummary", {
+    columns: table.header.length,
+    rows: table.rows.length,
+  });
+  const headerLabel = [
+    summary,
+    table.header.map((_, column) => headerName(column)).join(", "),
+  ].join(". ");
+  const rowLabel = (row: string[], rowIndex: number) =>
+    [
+      t("common.tableRow", { number: rowIndex + 1 }),
+      row
+        .map((cell, column) => {
+          const value = stripInlineFormatting(cell).trim();
+          return value ? `${headerName(column)}: ${value}` : null;
+        })
+        .filter(Boolean)
+        .join("; "),
+    ]
+      .filter(Boolean)
+      .join(": ");
+
+  const renderRow = (cells: string[], rowIndex: number, header: boolean) => (
+    <View
+      key={header ? "header" : rowIndex}
+      accessible
+      accessibilityRole={header ? "header" : "text"}
+      accessibilityLabel={header ? headerLabel : rowLabel(cells, rowIndex)}
+      style={{
+        flexDirection: "row",
+        alignItems: "stretch",
+        backgroundColor: header
+          ? theme.colors.surfaceVariant
+          : rowIndex % 2 === 1
+            ? theme.colors.surfaceContainerLow
+            : "transparent",
+        borderBottomWidth: header || rowIndex < rows.length - 1 || hiddenRows > 0 ? 1 : 0,
+        borderBottomColor: header ? theme.colors.outline : theme.colors.outlineVariant,
+      }}
+    >
+      {cells.map((cell, column) => {
+        const alignment = richTableCellAlignment(table, column, cell, header);
+        return (
+          <View
+            key={column}
+            // The row label above is the spoken form; visual cells
+            // (incl. math subtrees) stay out of the a11y tree.
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={{
+              flex: 1,
+              minWidth: minWidths[column] ?? 64,
+              justifyContent: "center",
+              paddingHorizontal: theme.spacing.sm,
+              paddingVertical: theme.spacing.sm - 2,
+              borderRightWidth: column < cells.length - 1 ? 1 : 0,
+              borderRightColor: theme.colors.outlineVariant,
+            }}
+          >
+            <MathText
+              text={cell}
+              textAlign={alignment}
+              style={header ? [cellStyle, { fontWeight: "700" as const }] : cellStyle}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  return (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: theme.colors.outline,
+        borderRadius: theme.shape.medium,
+        overflow: "hidden",
+        backgroundColor: theme.colors.surface,
+      }}
+    >
+      <ScrollView
+        horizontal
+        nestedScrollEnabled
+        // Preview cards (carousel/folded text) must not trap the
+        // parent swipe; the opened question scrolls the table.
+        scrollEnabled={!preview}
+        testID={RICH_TABLE_SCROLL_TEST_ID}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ flexGrow: 1 }}
+      >
+        <View style={{ flex: 1 }}>
+          {renderRow(table.header, -1, true)}
+          {rows.map((row, rowIndex) => renderRow(row, rowIndex, false))}
+          {hiddenRows > 0 ? (
+            <Text
+              style={{
+                color: theme.colors.onSurfaceMuted,
+                fontSize: typography.caption,
+                lineHeight: typography.caption * typography.lineHeightMultiplier,
+                textAlign: "center",
+                paddingVertical: theme.spacing.sm - 2,
+              }}
+            >
+              {t("common.tableMoreRows", { count: hiddenRows })}
+            </Text>
+          ) : null}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
 /**
  * Memoized: flashcard rows/carousel cards re-render for unrelated
  * state (typing, busy, grading) and RichText re-parsed rich/math
@@ -754,7 +927,7 @@ export const RichText = memo(function RichText({
   const imageMaxHeight = richTextImageMaxHeight(numberOfLines, maxImageHeight);
   const segments = useMemo(() => limitPreviewImages(parseRichText(text), preview), [text, preview]);
   const imageCount = segments.filter((segment) => segment.kind === "image").length;
-  const hasImages = imageCount > 0;
+  const hasBlocks = segments.some((segment) => segment.kind !== "text");
   // Height budget per text, not per image (COTUCA audit 2026-12-26):
   // one alternative can stack 4 figure crops; capping each at the
   // full maxHeight made 600dp+ alternatives and giant layers.
@@ -763,7 +936,7 @@ export const RichText = memo(function RichText({
       ? imageMaxHeight
       : Math.max(80, Math.floor((imageMaxHeight * 1.5) / imageCount));
 
-  if (!hasImages) {
+  if (!hasBlocks) {
     return (
       <MathText
         text={text}
@@ -787,6 +960,8 @@ export const RichText = memo(function RichText({
             declaredHeight={segment.height}
             tapToExpand={imageTapToExpand && !preview}
           />
+        ) : segment.kind === "table" ? (
+          <RichTableView key={index} table={segment} style={style} preview={preview} />
         ) : segment.text.trim().length > 0 ? (
           <MathText
             key={index}
