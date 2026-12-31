@@ -30,22 +30,37 @@ export interface PackRowRefreshResult {
   refreshed: number;
   /** Installed pack version the refresh ran against (0 = none). */
   packVersion: number;
+  /** False when the refresh failed: watermark must not advance. */
+  ok: boolean;
 }
 
-export async function refreshSavedRowsFromInstalledPacks(): Promise<PackRowRefreshResult> {
+const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Refresh only from packs newer than `sinceVersion` (the
+ * persisted watermark): re-decoding every installed pack on
+ * every check was the Home lag (Gabriel, 2026-12-31). Decoding
+ * is sliced with yields so even the first heal never freezes
+ * the UI thread / island animation.
+ */
+export async function refreshSavedRowsFromInstalledPacks(
+  sinceVersion = 0,
+): Promise<PackRowRefreshResult> {
   const active = loadActiveContentPacks();
-  if (!active) return { refreshed: 0, packVersion: 0 };
+  if (!active) return { refreshed: 0, packVersion: 0, ok: true };
   try {
     const packRows: SeedCandidate[] = [];
     for (const pack of active.packs) {
+      if (pack.version <= sinceVersion) continue;
       for (const chunkText of await loadContentPackChunkTexts(pack)) {
         packRows.push(...decodeQuestionSeedPart(chunkText));
+        await yieldToUi();
       }
     }
-    if (packRows.length === 0) return { refreshed: 0, packVersion: active.version };
+    if (packRows.length === 0) return { refreshed: 0, packVersion: active.version, ok: true };
     const saved = await listQuestions({ includeQualityFlagged: true });
     const updates = planPackRowRefresh(saved, packRows as PackRowCandidate[]);
-    if (updates.length === 0) return { refreshed: 0, packVersion: active.version };
+    if (updates.length === 0) return { refreshed: 0, packVersion: active.version, ok: true };
 
     // Subject corrections ride along (CEFET 2026 Q39–44 were
     // Ciências, are Geografia): resolve the pack row's subject
@@ -60,6 +75,7 @@ export async function refreshSavedRowsFromInstalledPacks(): Promise<PackRowRefre
 
     let refreshed = 0;
     for (const update of updates) {
+      if (refreshed > 0 && refreshed % 25 === 0) await yieldToUi();
       const existing = savedById.get(update.questionId);
       const seed = seedByRef.get(update.ref);
       if (!existing || !seed) continue;
@@ -89,9 +105,9 @@ export async function refreshSavedRowsFromInstalledPacks(): Promise<PackRowRefre
       );
       refreshed += 1;
     }
-    return { refreshed, packVersion: active.version };
+    return { refreshed, packVersion: active.version, ok: true };
   } catch (error) {
     logBestEffortFailure("pack_row_refresh_failed", error);
-    return { refreshed: 0, packVersion: active.version };
+    return { refreshed: 0, packVersion: active.version, ok: false };
   }
 }

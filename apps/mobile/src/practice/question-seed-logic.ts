@@ -789,19 +789,30 @@ export async function loadQuestionSeedCandidatesByRef(
   }
   const store = await import("./content-pack-store").catch(() => null);
   const loadContentPackChunkText = store?.loadContentPackChunkText;
-  const packRefs = refs.filter((ref) => ref.packVersion !== undefined);
-  const packChunks = new Map<string, string[] | null>();
-  for (const ref of packRefs) {
-    if (wanted.has(ref.externalId)) continue;
+  // QA 2026-12-31: pack refs used to rescan the whole chunk
+  // per ref (60-90 refs x 660 lines of regex+JSON.parse on the
+  // JS thread when opening a CEFET/IFSC booklet). Group by
+  // chunk, one pass, yields like the embedded branch.
+  const packRefsByChunk = new Map<string, { packVersion: number; chunkIndex: number; ids: Set<string> }>();
+  for (const ref of refs) {
+    if (ref.packVersion === undefined || wanted.has(ref.externalId)) continue;
     const key = `${ref.packVersion}:${ref.chunkIndex}`;
-    if (!packChunks.has(key)) {
-      const text = loadContentPackChunkText
-        ? await loadContentPackChunkText(ref.packVersion!, ref.chunkIndex)
-        : null;
-      packChunks.set(key, text ? decodeSeedPartLines(text) : null);
-    }
-    const lines = packChunks.get(key);
-    if (!lines) continue;
+    const group = packRefsByChunk.get(key) ?? {
+      packVersion: ref.packVersion,
+      chunkIndex: ref.chunkIndex,
+      ids: new Set<string>(),
+    };
+    group.ids.add(ref.externalId);
+    packRefsByChunk.set(key, group);
+  }
+  for (const group of packRefsByChunk.values()) {
+    const text = loadContentPackChunkText
+      ? await loadContentPackChunkText(group.packVersion, group.chunkIndex)
+      : null;
+    if (!text) continue;
+    await yieldToUi();
+    const lines = decodeSeedPartLines(text);
+    let scanned = 0;
     for (const line of lines) {
       if (!line) continue;
       const idMatch = line.match(/^\[\s*\d+\s*,\s*("(?:\\.|[^"\\])*")/);
@@ -812,11 +823,15 @@ export async function loadQuestionSeedCandidatesByRef(
       } catch {
         continue;
       }
-      if (externalId !== ref.externalId) continue;
+      if (!group.ids.has(externalId) || wanted.has(externalId)) continue;
       const candidate = parseSeedLine(line);
-      if (candidate && candidate.externalId === externalId) wanted.set(externalId, candidate);
-      break;
+      if (candidate && candidate.externalId === externalId) {
+        wanted.set(externalId, candidate);
+      }
+      scanned += 1;
+      if (scanned % 25 === 0) await yieldToUi();
     }
+    await yieldToUi();
   }
   const refsByChunk = new Map<number, Set<string>>();
   for (const ref of refs) {

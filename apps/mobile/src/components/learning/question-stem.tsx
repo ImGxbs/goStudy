@@ -7,7 +7,7 @@
  * keyed by the base text), so a simulado range never re-folds
  * between questions. Short bases never fold.
  */
-import { memo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
@@ -39,7 +39,11 @@ export const QuestionStemCard = memo(function QuestionStemCard({
   const { t } = useTranslation();
   const theme = useTheme();
   const typography = useTypography();
-  const paragraphs = splitStemParagraphs(prompt);
+  // Lag fix (Gabriel, 2026-12-31): the exam timer re-renders
+  // the session every second; re-splitting the stem and handing
+  // RichText fresh style objects defeated its memo and re-parsed
+  // rich/math text per tick.
+  const paragraphs = useMemo(() => splitStemParagraphs(prompt), [prompt]);
   const foldable = shouldFoldBaseText(paragraphs);
   const groupKey = foldable ? baseTextGroupKey(paragraphs) : "";
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -53,18 +57,24 @@ export const QuestionStemCard = memo(function QuestionStemCard({
       setExpandedKey(groupKey);
     }
   };
-  const baseStyle = {
-    color: theme.colors.onSurface,
-    fontSize: typography.questionBaseText,
-    lineHeight: typography.questionBaseText * typography.readingLineHeightMultiplier,
-    fontWeight: "400" as const,
-  };
-  const stemStyle = {
-    color: theme.colors.onSurface,
-    fontSize: typography.questionStem,
-    lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
-    fontWeight: "400" as const,
-  };
+  const baseStyle = useMemo(
+    () => ({
+      color: theme.colors.onSurface,
+      fontSize: typography.questionBaseText,
+      lineHeight: typography.questionBaseText * typography.readingLineHeightMultiplier,
+      fontWeight: "400" as const,
+    }),
+    [theme.colors.onSurface, typography],
+  );
+  const stemStyle = useMemo(
+    () => ({
+      color: theme.colors.onSurface,
+      fontSize: typography.questionStem,
+      lineHeight: typography.questionStem * typography.readingLineHeightMultiplier,
+      fontWeight: "400" as const,
+    }),
+    [theme.colors.onSurface, typography],
+  );
   let baseRendered = false;
   let separatorRendered = false;
   return (

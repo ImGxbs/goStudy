@@ -95,7 +95,35 @@ function loadSeedSlotCandidates(): SeedSlotCandidate[] {
   return candidates;
 }
 
-export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamCatalogEntry[]> {
+/**
+ * Catalog cache (lag fix, Gabriel 2026-12-31): the section
+ * effect depends on `data`, whose identity changes on every
+ * attempt save — rebuilding meant re-parsing every pack index
+ * (CEFET v1–v5 + IFSC ≈ 3.7k slots) and re-filtering the seed
+ * index on the JS thread. Keyed by installed content version +
+ * saved-question count; a pack install/clear changes the
+ * version, materializing a booklet changes the count.
+ */
+let catalogCache: { key: string; catalog: PastExamCatalogEntry[] } | null = null;
+
+export async function loadPastExamCatalog(
+  data: PracticeData,
+  options: { force?: boolean } = {},
+): Promise<PastExamCatalogEntry[]> {
+  // QA 2026-12-31: count+version alone served pre-heal local
+  // rows after a pack refresh changed content in place. The
+  // key carries a cheap revision hash of official rows
+  // (id+updatedAt), so any content change rebuilds.
+  let revision = 0;
+  for (const question of data.questions) {
+    if (question.provenanceTier !== "official") continue;
+    const stamp = `${question.id}:${question.updatedAt ?? ""}`;
+    for (let i = 0; i < stamp.length; i += 1) {
+      revision = (revision * 31 + stamp.charCodeAt(i)) | 0;
+    }
+  }
+  const cacheKey = `${loadActiveContentPacks()?.version ?? 0}:${data.questions.length}:${revision}`;
+  if (!options.force && catalogCache?.key === cacheKey) return catalogCache.catalog;
   // The tab must be light even after bank/fill decoded the seed:
   // drop that retention before building the catalog.
   releaseSeedFillMemory();
@@ -160,7 +188,9 @@ export async function loadPastExamCatalog(data: PracticeData): Promise<PastExamC
     ...packCandidates,
     ...seedVisible,
   ];
-  return buildPastExamCatalog(candidates, { boardFormats });
+  const catalog = buildPastExamCatalog(candidates, { boardFormats });
+  catalogCache = { key: cacheKey, catalog };
+  return catalog;
 }
 
 export interface PreparedPastExam {
@@ -190,9 +220,10 @@ export async function preparePastExam(
   if (!options.freshRetry) {
     const activeVersions = (loadActiveContentPacks()?.packs ?? []).map((pack) => pack.version);
     if (stalePastExamPackVersions(entry, activeVersions).length > 0) {
-      const freshCatalog = await loadPastExamCatalog({
-        questions: [],
-      } as unknown as PracticeData);
+      const freshCatalog = await loadPastExamCatalog(
+        { questions: [] } as unknown as PracticeData,
+        { force: true },
+      );
       const freshEntry = resolveFreshPastExamEntry(entry, freshCatalog);
       if (freshEntry && freshEntry.available >= 5) {
         return preparePastExam(freshEntry, { freshRetry: true });
@@ -315,9 +346,10 @@ export async function preparePastExam(
   // must rebuild the catalog against the bank as it is NOW and
   // open the same booklet from there, never die on the tap.
   if (ordered.length < 5 && !options.freshRetry) {
-    const freshCatalog = await loadPastExamCatalog({
-      questions: [],
-    } as unknown as PracticeData);
+    const freshCatalog = await loadPastExamCatalog(
+      { questions: [] } as unknown as PracticeData,
+      { force: true },
+    );
     const freshEntry = resolveFreshPastExamEntry(entry, freshCatalog);
     if (freshEntry && freshEntry.available >= 5) {
       return preparePastExam(freshEntry, { freshRetry: true });

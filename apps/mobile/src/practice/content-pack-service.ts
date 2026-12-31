@@ -44,6 +44,8 @@ import {
   contentPackStagingDirectory,
   loadActiveContentPacks,
   loadAppUpdateState,
+  loadContentPackPeekState,
+  saveContentPackPeekState,
   saveActiveContentPacks,
   saveAppUpdateState,
 } from "./content-pack-store";
@@ -108,6 +110,7 @@ function packFiles(pack: ContentPackDescriptor): ContentPackFile[] {
 let clearing = false;
 let lastCheckedAt: string | null = null;
 let running: Promise<ContentPackSnapshot> | null = null;
+let peeking: Promise<ContentPackOffer | null> | null = null;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -281,10 +284,28 @@ export async function dismissAppUpdate(version: string): Promise<void> {
  * service pulls the learning graph, which must stay out of this
  * module's static imports — _layout loads it at cold start).
  */
-async function refreshSavedPackRows(): Promise<void> {
+async function refreshSavedPackRows(force = false): Promise<void> {
   try {
+    const active = loadActiveContentPacks();
+    if (!active) return;
+    const { lastRefreshedPackVersion } = loadContentPackPeekState();
+    // Lag fix (Gabriel, 2026-12-31): once a pack version has
+    // healed the saved rows, never re-decode/re-compare for it
+    // again. A newer pack re-runs over only its own rows.
+    // Manual check forces at least the newest pack, so a
+    // transient failure (or a watermark advanced by an older
+    // build) can always be healed by tapping Verificar.
+    if (!force && lastRefreshedPackVersion >= active.version) return;
+    const since = force
+      ? Math.min(lastRefreshedPackVersion, active.version - 1)
+      : lastRefreshedPackVersion;
     const { refreshSavedRowsFromInstalledPacks } = await import("./pack-row-refresh-service");
-    await refreshSavedRowsFromInstalledPacks();
+    const result = await refreshSavedRowsFromInstalledPacks(since);
+    // QA 2026-12-31: a failed refresh must not advance the
+    // watermark, or the heal would never retry.
+    if (result.ok) {
+      await saveContentPackPeekState({ lastRefreshedPackVersion: active.version });
+    }
   } catch (error) {
     logBestEffortFailure("pack_row_refresh_failed", error);
   }
@@ -312,6 +333,7 @@ async function runCheck(
     const manifest: ContentManifest | null = parseContentManifest(await response.json());
     if (!manifest) throw new Error("content manifest invalid");
     lastCheckedAt = new Date().toISOString();
+    await saveContentPackPeekState({ lastPeekAt: lastCheckedAt });
     if (compareVersions(manifest.minAppVersion, currentAppVersion()) > 0) {
       status = "needs-newer-app";
       await checkAppUpdate(manual);
@@ -326,7 +348,7 @@ async function runCheck(
       // Fix A (2026-12-31): heal saved rows materialized from a
       // defective older pack even when the corrected pack is
       // already installed (it arrived before this code did).
-      await refreshSavedPackRows();
+      await refreshSavedPackRows(manual);
       status = "up-to-date";
       await checkAppUpdate(manual);
       return loadContentPackSnapshot();
@@ -385,7 +407,10 @@ export function checkContentPacksNow(
   onProgress?: (downloadedBytes: number, totalBytes: number) => void,
 ): Promise<ContentPackSnapshot> {
   if (clearing) return Promise.resolve(loadContentPackSnapshot());
-  running ??= runCheck(true, onProgress).finally(() => {
+  running ??= (async () => {
+    if (peeking) await peeking.catch(() => null);
+    return runCheck(true, onProgress);
+  })().finally(() => {
     running = null;
   });
   return running;
@@ -403,8 +428,28 @@ export function cancelContentPackDownload(): void {
  * on Home entry. Offline/no update: no offer, total silence.
  * Already up to date still heals saved rows (fix A).
  */
-export async function peekContentPacks(): Promise<ContentPackOffer | null> {
+export function peekContentPacks(): Promise<ContentPackOffer | null> {
+  // QA 2026-12-31: one peek at a time; clear/manual wait it out
+  // so a peek cannot resurrect peek-state after a clear or run
+  // a second refresh beside the manual check.
+  peeking ??= peekContentPacksInner().finally(() => {
+    peeking = null;
+  });
+  return peeking;
+}
+
+async function peekContentPacksInner(): Promise<ContentPackOffer | null> {
   if (clearing || running) return pendingOffer;
+  // Persistent 6h throttle (lag fix, Gabriel 2026-12-31): the
+  // sheet peeks on every Home focus; the manifest fetch +
+  // up-to-date row refresh must not repeat per focus or per
+  // app restart. Manual "Verificar atualizações" bypasses via
+  // checkContentPacksNow. A pending offer already found stays.
+  const { lastPeekAt } = loadContentPackPeekState();
+  const lastPeekMs = lastPeekAt ? Date.parse(lastPeekAt) : Number.NaN;
+  if (Number.isFinite(lastPeekMs) && Date.now() - lastPeekMs < AUTO_CHECK_MIN_INTERVAL_MS) {
+    return pendingOffer;
+  }
   try {
     const [network, fillBlocked] = await Promise.all([
       getPackNetworkState(),
@@ -420,6 +465,7 @@ export async function peekContentPacks(): Promise<ContentPackOffer | null> {
     const manifest: ContentManifest | null = parseContentManifest(await response.json());
     if (!manifest) throw new Error("content manifest invalid");
     lastCheckedAt = new Date().toISOString();
+    await saveContentPackPeekState({ lastPeekAt: lastCheckedAt });
     await checkAppUpdate(false);
     if (compareVersions(manifest.minAppVersion, currentAppVersion()) > 0) {
       status = "needs-newer-app";
@@ -467,9 +513,11 @@ export async function peekContentPacks(): Promise<ContentPackOffer | null> {
  */
 export async function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
   if (clearing) return loadContentPackSnapshot();
+  const persistedPeekAt = loadContentPackPeekState().lastPeekAt;
+  const effectiveLastCheckedAt = lastCheckedAt ?? persistedPeekAt;
   if (
-    lastCheckedAt &&
-    Date.now() - Date.parse(lastCheckedAt) < AUTO_CHECK_MIN_INTERVAL_MS &&
+    effectiveLastCheckedAt &&
+    Date.now() - Date.parse(effectiveLastCheckedAt) < AUTO_CHECK_MIN_INTERVAL_MS &&
     status !== "waiting-wifi"
   ) {
     return loadContentPackSnapshot();
@@ -493,6 +541,7 @@ export async function clearInstalledContentPacks(): Promise<{
 }> {
   clearing = true;
   try {
+    if (peeking) await peeking.catch(() => null);
     if (running) await running.catch(() => undefined);
     const result = clearInstalledContentPacksStorage();
     releaseQuestionSeedMemory();

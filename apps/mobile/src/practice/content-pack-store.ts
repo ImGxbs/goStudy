@@ -183,7 +183,10 @@ export interface ContentPackClearStorageResult {
 export function clearInstalledContentPacksStorage(): ContentPackClearStorageResult {
   const before = contentPackStorageUsage();
   const dir = packsDirectory();
-  for (const name of ["active.json", "active.json.tmp"]) {
+  // peek-state.json goes too: after a clear + reinstall of the
+  // same pack version, preserved touched rows may still hold
+  // defective content, so the refresh watermark must reset.
+  for (const name of ["active.json", "active.json.tmp", "peek-state.json"]) {
     const file = new File(dir, name);
     if (file.exists) file.delete();
   }
@@ -287,6 +290,56 @@ export async function loadContentPackCounts(
   } catch (error) {
     logBestEffortFailure("content_pack_counts_read_failed", error);
     return null;
+  }
+}
+
+/* Peek / row-refresh bookkeeping (lag fix, Gabriel 2026-12-31) --- */
+/**
+ * Persistent throttle + refresh watermark. The offer sheet peeks
+ * on every Home focus; without this the manifest fetch AND the
+ * saved-row refresh (decode every installed pack, compare every
+ * saved question, synchronously) ran on every return to Home —
+ * severe lag that grew with each pack. lastPeekAt throttles the
+ * automatic peek to 6h across restarts (manual check bypasses);
+ * lastRefreshedPackVersion makes the row refresh run once per
+ * pack version, only over packs newer than the watermark.
+ */
+export interface ContentPackPeekState {
+  lastPeekAt: string | null;
+  lastRefreshedPackVersion: number;
+}
+
+const EMPTY_PEEK_STATE: ContentPackPeekState = {
+  lastPeekAt: null,
+  lastRefreshedPackVersion: 0,
+};
+
+export function loadContentPackPeekState(): ContentPackPeekState {
+  try {
+    const file = new File(packsDirectory(), "peek-state.json");
+    if (!file.exists) return EMPTY_PEEK_STATE;
+    const raw = JSON.parse(file.textSync()) as Partial<ContentPackPeekState>;
+    return {
+      lastPeekAt: typeof raw.lastPeekAt === "string" ? raw.lastPeekAt : null,
+      lastRefreshedPackVersion:
+        typeof raw.lastRefreshedPackVersion === "number" &&
+        Number.isFinite(raw.lastRefreshedPackVersion)
+          ? Math.max(0, Math.floor(raw.lastRefreshedPackVersion))
+          : 0,
+    };
+  } catch {
+    return EMPTY_PEEK_STATE;
+  }
+}
+
+export async function saveContentPackPeekState(
+  patch: Partial<ContentPackPeekState>,
+): Promise<void> {
+  try {
+    const next = { ...loadContentPackPeekState(), ...patch };
+    await new File(packsDirectory(), "peek-state.json").write(JSON.stringify(next));
+  } catch (error) {
+    logBestEffortFailure("content_pack_peek_state_write_failed", error);
   }
 }
 

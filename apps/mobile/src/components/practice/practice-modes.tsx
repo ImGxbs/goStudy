@@ -2295,12 +2295,17 @@ function SessionView({
     // Let the first question paint before background figure work
     // competes for JS/network/memory with rendering + seed warmup.
     const timer = setTimeout(() => {
+      // Lag fix (Gabriel, 2026-12-31): prefetching up to 40
+      // figures (download + base64 decode + write each) during
+      // the exam competed with rendering/answering. Only the
+      // opening stretch; later figures load on demand when
+      // their question opens, as designed.
       void prefetchQuestionImages(
-        session.questions.flatMap((q) => [
+        session.questions.slice(0, 12).flatMap((q) => [
           q.prompt,
-          q.explanation,
           ...(q.type === "multiple_choice" ? q.payload.options : []),
         ]),
+        { limit: 12 },
       );
     }, 1500);
     return () => clearTimeout(timer);
@@ -2917,6 +2922,25 @@ function SessionView({
     annulledIndexes,
   });
   const displayNumber = (at: number) => String(session.pastExam?.originalNumbers[at] ?? at + 1);
+  // Lag fix (Gabriel, 2026-12-31): the countdown ticks state
+  // every second and re-renders this whole session; a fresh
+  // stem element (new meta/children JSX) defeated
+  // QuestionStemCard's memo, re-parsing rich/math text per
+  // tick inside exams. Stable per question.
+  const stemSubject = subjectName(question.subjectId);
+  const stemTopic = topicName(question.topicId);
+  const stemElement = useMemo(
+    () => (
+      <QuestionStemCard
+        key={STEM_ITEM_KEY}
+        prompt={question.prompt}
+        meta={<QuestionChips question={question} subject={stemSubject} topic={stemTopic} />}
+      >
+        <QuestionReadAloud question={question} />
+      </QuestionStemCard>
+    ),
+    [question, stemSubject, stemTopic],
+  );
 
   if (ladderPlan && !ladderDone) {
     return (
@@ -3042,19 +3066,7 @@ function SessionView({
             direction={swapDirection}
             heavy={questionHeavy}
             items={[
-              <QuestionStemCard
-                key={STEM_ITEM_KEY}
-                prompt={question.prompt}
-                meta={
-                  <QuestionChips
-                    question={question}
-                    subject={subjectName(question.subjectId)}
-                    topic={topicName(question.topicId)}
-                  />
-                }
-              >
-                <QuestionReadAloud question={question} />
-              </QuestionStemCard>,
+              stemElement,
               <View key={ANSWERS_ITEM_KEY} style={[styles.actions, { marginTop: 5 }]}>
                 <AnswerInput
                   question={question}
