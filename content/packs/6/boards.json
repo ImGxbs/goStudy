@@ -1,0 +1,175 @@
+{
+  "boards": [
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2017-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2017-2s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2018-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2018-2s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2019-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2019-2s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2020-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2022-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2022-2s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2023-1s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2023-2s",
+      "expected": 20,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2024-1s",
+      "expected": 24,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2024-1s-itajai",
+      "expected": 24,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2024-2s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2025-1s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2025-2s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2026-1s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2026-2s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSC",
+      "groupKey": "ifsc-2027-1s",
+      "expected": 28,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 8,
+      "licenseAttribution": "IFSC · Exame de Classificação, caderno e gabarito oficiais, citada a fonte"
+    }
+  ]
+}

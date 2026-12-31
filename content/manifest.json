@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": 5,
-  "generatedAt": "2026-12-31T20:04:50.194Z",
-  "totalQuestions": 28035,
+  "version": 6,
+  "generatedAt": "2026-12-31T22:55:04.786Z",
+  "totalQuestions": 28458,
   "minAppVersion": "1.4.0",
   "packs": [
     {
@@ -14607,6 +14607,100 @@
           "externalId": "official:cefetmg-2026-q050-155d9c92",
           "promptHash": "1fm86dn2eh",
           "bucket": "0,0,cefetmg,historia,,1"
+        }
+      ]
+    },
+    {
+      "version": 6,
+      "rows": 436,
+      "countableRows": 426,
+      "chunks": [
+        {
+          "path": "packs/6/chunk-0.txt",
+          "sha256": "3a01033e3aa7f7db0d0149477c97e961145565ab7111289d1b98dd056f83e302",
+          "bytes": 284948
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/6/past-exams.jsonl",
+        "sha256": "4a23993e3653ccecd57c3379596d4e0824815764f52b3f062dd657353ea59129",
+        "bytes": 97366
+      },
+      "counts": {
+        "path": "packs/6/counts.json",
+        "sha256": "bae338ba342b998aa3416cc736c3983f5cc4d6a9fda3433368361ff046c66b8b",
+        "bytes": 12086
+      },
+      "boards": {
+        "path": "packs/6/boards.json",
+        "sha256": "6b7b78052c62e9cbc82d6c5d6be1748217b17596a6157d704a6c607ef7704798",
+        "bytes": 5367
+      },
+      "tombstones": [
+        {
+          "externalId": "expanded:ifsc-2022-2s-q010",
+          "promptHash": "0luceu500b",
+          "bucket": "0,0,ifsc,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q012",
+          "promptHash": "0wwoj011xb",
+          "bucket": "0,0,ifsc,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q013",
+          "promptHash": "1g93mfd1uj",
+          "bucket": "0,0,ifsc,matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q014",
+          "promptHash": "1nk5v2009i",
+          "bucket": "0,0,ifsc,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q015",
+          "promptHash": "05u2xt30u1",
+          "bucket": "0,0,ifsc,portugues,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q016",
+          "promptHash": "0xvazp00ve",
+          "bucket": "0,0,ifsc,matematica+portugues,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q017",
+          "promptHash": "0inb99p09n",
+          "bucket": "0,0,ifsc,matematica+portugues,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2022-2s-q018",
+          "promptHash": "0xcituz22d",
+          "bucket": "0,0,ifsc,portugues+matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2023-1s-q011",
+          "promptHash": "0cyr0t81ou",
+          "bucket": "0,0,ifsc,matematica+fisica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2023-1s-q013",
+          "promptHash": "0g36cjy0k4",
+          "bucket": "0,0,ifsc,matematica+portugues,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2023-1s-q015",
+          "promptHash": "0snfdd0046",
+          "bucket": "0,0,ifsc,matematica+portugues,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2023-1s-q017",
+          "promptHash": "083wxub1o1",
+          "bucket": "0,0,ifsc,matematica,,1"
+        },
+        {
+          "externalId": "expanded:ifsc-2023-1s-q018",
+          "promptHash": "0pxuisj0pd",
+          "bucket": "0,0,ifsc,matematica,,1"
         }
       ]
     }
