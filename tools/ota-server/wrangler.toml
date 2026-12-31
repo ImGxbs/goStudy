@@ -1,0 +1,14 @@
+# goStudy OTA manifest Worker — Cloudflare free tier.
+# Deploy: see docs/OTA-UPDATES.md (phone-first guide).
+# After deploy, put the workers.dev URL into
+# apps/mobile/app.json -> expo.updates.url (…/manifest).
+name = "gostudy-ota"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+UPDATES_BASE_URL = "https://raw.githubusercontent.com/ImGxbs/goStudy/main/updates"
+
+# Deployed 2026-12-30 via Cloudflare API:
+# https://gostudy-ota.gabrielxsanches.workers.dev/manifest

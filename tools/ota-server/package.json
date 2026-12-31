@@ -1,0 +1,5 @@
+{
+  "name": "gostudy-ota-server",
+  "private": true,
+  "type": "module"
+}

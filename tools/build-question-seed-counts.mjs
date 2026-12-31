@@ -137,7 +137,9 @@ function validSeedTuple(tuple) {
   if (tuple[2] !== 0 && tuple[2] !== 1) return false;
   if (typeof tuple[3] !== "string" || !tuple[3].trim() || tuple[3].length > 10_000) return false;
   if (![0, 1, 2].includes(tuple[4])) return false;
-  if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(tuple[7])) return false;
+  // License indices mirror SEED_LICENSES (append-only; 12 =
+  // CEFET-MG didactic reproduction, registered 2026-12-30).
+  if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(tuple[7])) return false;
   if (tuple[19] !== undefined && tuple[19] !== null && tuple[19] !== "annulled") return false;
   const annulled = tuple[19] === "annulled";
   if (tuple[2] === 0) {

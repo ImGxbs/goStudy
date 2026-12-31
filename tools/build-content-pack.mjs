@@ -6,7 +6,14 @@
  * Usage:
  *   node tools/build-content-pack.mjs --init
  *   node tools/build-content-pack.mjs --rows rows.jsonl [--rows more.jsonl]
- *        [--tombstones ids.txt] [--version N] [--min-app 1.3.1]
+ *        [--tombstones ids.txt] [--boards boards.json]
+ *        [--version N] [--min-app 1.3.1] [--replace]
+ *
+ * --boards carries board format metadata (expected slots,
+ * duration, first number, board order, license attribution)
+ * so a new board arrives whole without an app code branch.
+ * --replace rebuilds the current version in place; only for a
+ * pack that has not been published yet.
  *
  * Rows are seed tuples, one JSON array per line — the exact
  * format of apps/mobile/src/practice/question-seed/chunk-*.ts
@@ -17,6 +24,7 @@
  *   content/packs/<version>/chunk-<i>.txt   gzip+base64 tuples
  *   content/packs/<version>/past-exams.jsonl
  *   content/packs/<version>/counts.json
+ *   content/packs/<version>/boards.json   (with --boards)
  *   content/manifest.json                   updated, hashes pinned
  *
  * After generating: run the past-exams gate + content-pack tests,
@@ -119,7 +127,13 @@ function validSeedTuple(tuple) {
   if (tuple[2] !== 0 && tuple[2] !== 1) return false;
   if (typeof tuple[3] !== "string" || !tuple[3].trim() || tuple[3].length > 10_000) return false;
   if (![0, 1, 2].includes(tuple[4])) return false;
-  if (!Number.isInteger(tuple[7]) || tuple[7] < 0 || tuple[7] > 11) return false;
+  // License indices mirror SEED_LICENSES (append-only). Index
+  // 12 (CEFET-MG, 2026-12-30) only decodes in builds after
+  // 0.4: a pack targeting installed 0.4 must keep license
+  // <= 11 or the app rejects the whole pack (decoded rows
+  // !== declared rows); use 12 only with a minAppVersion
+  // naming a build that registers it.
+  if (!Number.isInteger(tuple[7]) || tuple[7] < 0 || tuple[7] > 12) return false;
   if (tuple[19] !== undefined && tuple[19] !== null && tuple[19] !== "annulled") return false;
   const annulled = tuple[19] === "annulled";
   if (tuple[2] === 0) {
@@ -262,6 +276,52 @@ function writeManifest(manifest) {
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+/** Mirror of parseContentPackBoards (content-pack-logic.ts). */
+function validBoards(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!Array.isArray(value.boards) || value.boards.length === 0 || value.boards.length > 200)
+    return false;
+  const seen = new Set();
+  for (const entry of value.boards) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const {
+      bancaNome,
+      groupKey,
+      yearFrom,
+      yearTo,
+      expected,
+      durationMinutes,
+      firstNumber,
+      boardOrder,
+      licenseAttribution,
+    } = entry;
+    if (typeof bancaNome !== "string" || !bancaNome.trim() || bancaNome.length > 80) return false;
+    if (groupKey != null && (typeof groupKey !== "string" || !/^[a-z0-9-]+$/.test(groupKey)))
+      return false;
+    for (const year of [yearFrom, yearTo]) {
+      if (year != null && (!Number.isInteger(year) || year < 1900 || year > 2100)) return false;
+    }
+    if (yearFrom != null && yearTo != null && yearFrom > yearTo) return false;
+    if (!Number.isInteger(expected) || expected < 1 || expected > 300) return false;
+    if (
+      durationMinutes !== null &&
+      (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440)
+    )
+      return false;
+    if (!Number.isInteger(firstNumber) || firstNumber < 1 || firstNumber > 300) return false;
+    if (boardOrder != null && (!Number.isInteger(boardOrder) || boardOrder < 0)) return false;
+    if (
+      licenseAttribution != null &&
+      (typeof licenseAttribution !== "string" || licenseAttribution.length > 300)
+    )
+      return false;
+    const key = `${bancaNome}|${groupKey ?? ""}|${yearFrom ?? ""}|${yearTo ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
 const args = process.argv.slice(2);
 const optionValues = (name) =>
   args.flatMap((arg, index) => (arg === name && args[index + 1] ? [args[index + 1]] : []));
@@ -286,10 +346,28 @@ const manifest = readManifest();
 if (!manifest) throw new Error("content/manifest.json missing — run with --init first");
 const rowFiles = optionValues("--rows");
 if (rowFiles.length === 0) throw new Error("--rows <tuples.jsonl> is required");
+const replace = args.includes("--replace");
 const version = Number(option("--version") ?? manifest.version + 1);
-if (!Number.isInteger(version) || version <= manifest.version) {
-  throw new Error(`--version must be > current ${manifest.version}`);
+if (
+  !Number.isInteger(version) ||
+  version < 1 ||
+  (replace ? version !== manifest.version : version <= manifest.version)
+) {
+  throw new Error(
+    replace
+      ? `--replace rebuilds current version ${manifest.version} (unpublished packs only)`
+      : `--version must be > current ${manifest.version}`,
+  );
 }
+// Rebuilding an unpublished pack: existing-row checks and the
+// bank total start from the manifest without that pack.
+const basePacks = replace
+  ? manifest.packs.filter((pack) => pack.version !== version)
+  : manifest.packs;
+const replacedPack = replace ? manifest.packs.find((pack) => pack.version === version) : null;
+const baseTotal = replacedPack
+  ? manifest.totalQuestions - replacedPack.rows + replacedPack.tombstones.length
+  : manifest.totalQuestions;
 
 const tombstoneIds = optionValues("--tombstones").flatMap((path) =>
   readFileSync(path, "utf8")
@@ -310,7 +388,20 @@ for (const path of rowFiles) {
 }
 if (rows.length === 0 && tombstoneIds.length === 0) throw new Error("nothing to pack");
 
-const existing = loadExistingRows(manifest);
+const boardsPath = option("--boards");
+let boardsData = null;
+if (boardsPath) {
+  boardsData = JSON.parse(readFileSync(boardsPath, "utf8"));
+  if (!validBoards(boardsData)) throw new Error(`${boardsPath}: invalid board metadata`);
+  const rowBancas = new Set(rows.map((tuple) => tuple[9]).filter(Boolean));
+  for (const entry of boardsData.boards) {
+    if (!rowBancas.has(entry.bancaNome)) {
+      throw new Error(`${boardsPath}: board ${entry.bancaNome} has no rows in this pack`);
+    }
+  }
+}
+
+const existing = loadExistingRows({ packs: basePacks });
 const seenIds = new Set();
 for (const tuple of rows) {
   if (seenIds.has(tuple[1])) throw new Error(`duplicate externalId in pack: ${tuple[1]}`);
@@ -387,6 +478,39 @@ rows.forEach((tuple, rowIndex) => {
     );
   }
 });
+if (boardsData) {
+  // Every past-exam group in the pack that matches a format
+  // must fit inside it; overflow means metadata or rows lie.
+  const groupCounts = new Map();
+  for (const line of pastExamLines) {
+    const slot = JSON.parse(line);
+    const groupKey = slot.externalId
+      .replace(/^(expanded|official):/, "")
+      .replace(/-q0*\d+[a-z]?(?:-.*)?$/i, "");
+    const key = `${slot.bancaNome}|${groupKey}|${slot.year}`;
+    groupCounts.set(key, (groupCounts.get(key) ?? 0) + 1);
+  }
+  for (const [key, count] of groupCounts) {
+    const [bancaNome, groupKey, yearText] = key.split("|");
+    const year = Number(yearText) || null;
+    const matches = boardsData.boards.filter(
+      (entry) =>
+        entry.bancaNome === bancaNome &&
+        (entry.groupKey
+          ? entry.groupKey === groupKey
+          : (entry.yearFrom == null || (year !== null && year >= entry.yearFrom)) &&
+            (entry.yearTo == null || (year !== null && year <= entry.yearTo))),
+    );
+    const format = matches.sort(
+      (a, b) => Number(Boolean(b.groupKey)) - Number(Boolean(a.groupKey)),
+    )[0];
+    if (format && count > format.expected) {
+      throw new Error(
+        `board metadata: ${groupKey} has ${count} slots > expected ${format.expected}`,
+      );
+    }
+  }
+}
 let pastExamsIndex = null;
 if (pastExamLines.length > 0) {
   const text = `${pastExamLines.join("\n")}\n`;
@@ -445,10 +569,21 @@ const counts = {
   bytes: Buffer.byteLength(countsText, "utf8"),
 };
 
+let boards = null;
+if (boardsData) {
+  const text = `${JSON.stringify(boardsData, null, 2)}\n`;
+  writeFileSync(join(packDir, "boards.json"), text);
+  boards = {
+    path: `packs/${version}/boards.json`,
+    sha256: sha256(text),
+    bytes: Buffer.byteLength(text, "utf8"),
+  };
+}
+
 const replaced = rows.filter((tuple) => existing.byId.has(tuple[1])).length;
 // Replacements net out: the tombstone subtracts the old row,
 // the new row adds back. Net change is rows - tombstones.
-const totalQuestions = manifest.totalQuestions - tombstones.length + rows.length;
+const totalQuestions = baseTotal - tombstones.length + rows.length;
 const pack = {
   version,
   rows: rows.length,
@@ -456,6 +591,7 @@ const pack = {
   chunks: chunkFiles,
   pastExamsIndex,
   counts,
+  boards,
   tombstones,
 };
 writeManifest({
@@ -464,7 +600,7 @@ writeManifest({
   generatedAt: new Date().toISOString(),
   totalQuestions,
   minAppVersion: option("--min-app") ?? manifest.minAppVersion ?? "1.3.1",
-  packs: [...manifest.packs, pack],
+  packs: [...basePacks, pack],
 });
 console.log(
   `pack v${version}: ${rows.length} rows (${countableRows} countable, ${replaced} replacements, ` +
