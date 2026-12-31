@@ -61,9 +61,15 @@ import kotlin.math.roundToInt
  * before the hardware traversal.
  *
  * The capture is shared per window root, throttled and adaptively
- * downscaled — large drawer shells capture at lower scale and a
- * slower interval because their backdrop (the dimmed app content
- * behind the sheet) is static while the sheet is open. Sheets
+ * downscaled. Large drawer shells freeze the backdrop in screen
+ * coordinates (Gabriel 2026-12-31, drawer trail): one full-width
+ * capture at 0.25 scale on open, sampled by sub-rect as the sheet
+ * slides over it, recaptured once it settles. While the sheet is
+ * moving (entrance, drag, spring, exit) it renders the cheap
+ * material — tint + blur of the frozen snapshot, no AGSL
+ * refraction/dispersion chain — and the full lens returns on
+ * settle. Recapturing a moving sheet every 350ms was the trail:
+ * the refracted backdrop lagged, clipped and jumped. Sheets
  * MUST live in the app window (GlassSheetHostProvider portal):
  * in an RN Modal window the capture saw only the dim layer over
  * the erased background, a uniform bitmap whose refraction is
@@ -82,6 +88,12 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   private var topCornerRadiusDp: Float? = null
   private var bottomCornerRadiusDp: Float? = null
   internal var attachedRoot: View? = null
+  // Drawer motion tracking (coordinator-owned): last bounds in the
+  // root and when movement last exceeded the threshold. A large
+  // surface whose bounds keep changing is animating/dragging.
+  internal var lastBoundsInRoot: Rect? = null
+  internal var movingUntilMs = 0L
+  internal var largeSurface = false
   private var tintColor: Int = Color.argb(150, 2, 6, 18)
   private var dark = true
   private var refraction = 1f
@@ -266,12 +278,22 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     // The stroke remains the only rim where the shader cannot run
     // (Android 12 blur tier, software canvas, degraded capture).
     var shaderOwnsRim = false
+    // Cheap material while a large sheet moves: tint + blur of the
+    // frozen backdrop, no AGSL lens. The tint is painted OVER the
+    // blurred snapshot (the lens shader normally mixes it in), and
+    // the stroke rim returns because the shader is not running.
+    val cheapMaterial = BackdropCaptureCoordinator.isCheapMaterial(this)
     if (snapshot != null && !BackdropCaptureCoordinator.isDegraded(rootView)) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
-        drawBackdropWithRenderNode(canvas, snapshot, topRadiusPx, bottomRadiusPx)
-        shaderOwnsRim = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        drawBackdropWithRenderNode(canvas, snapshot, topRadiusPx, bottomRadiusPx, cheapMaterial)
+        shaderOwnsRim =
+          !cheapMaterial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
       } else {
         drawBackdropBitmap(canvas, snapshot)
+      }
+      if (cheapMaterial) {
+        fallbackPaint.color = tintColor
+        canvas.drawPath(clipPath, fallbackPaint)
       }
     }
 
@@ -317,6 +339,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     snapshot: BackdropCaptureCoordinator.Snapshot,
     topRadiusPx: Float,
     bottomRadiusPx: Float,
+    cheapMaterial: Boolean,
   ) {
     val margin = dp(BACKDROP_MARGIN_DP).roundToInt()
     val nodeWidth = width + margin * 2
@@ -348,10 +371,14 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       // Shader uniforms include current geometry, so refresh the
       // effect on API 33+; blur-only API 31-32 only needs prop edits.
       node.setRenderEffect(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          liquidGlassEffect(nodeWidth, nodeHeight, margin.toFloat(), topRadiusPx, bottomRadiusPx)
-        } else {
+        if (cheapMaterial || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+          // Moving sheet (or Android 12 tier): blur only. The AGSL
+          // refraction/dispersion chain over a near-full-screen
+          // surface is the expensive part and is unreadable in
+          // motion anyway; tint + rim are painted by onDraw.
           blurEffect()
+        } else {
+          liquidGlassEffect(nodeWidth, nodeHeight, margin.toFloat(), topRadiusPx, bottomRadiusPx)
         },
       )
       effectDirty = false
@@ -549,6 +576,12 @@ internal object BackdropCaptureCoordinator {
     var expensiveFrames = 0
     var degraded = false
     var retryScheduled = false
+    // Frozen drawer backdrop: captured while moving (veil still
+    // fading / sheet not at rest), so one recapture is owed when
+    // the sheet settles. Set on movement, cleared by a settled
+    // capture.
+    var frozenRecaptureOwed = false
+    var settleWakeupScheduled = false
   }
 
   private val views: MutableSet<GoStudyLiquidGlassView> =
@@ -585,6 +618,10 @@ internal object BackdropCaptureCoordinator {
 
   fun isDegraded(root: View?): Boolean = root?.let { states[it]?.degraded } ?: false
 
+  /** Large sheet in motion renders tint + blur, no AGSL lens. */
+  fun isCheapMaterial(view: GoStudyLiquidGlassView): Boolean =
+    view.largeSurface && SystemClock.uptimeMillis() < view.movingUntilMs
+
   fun captureIfNeeded(root: View?) {
     if (root == null || capturing) return
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -607,44 +644,112 @@ internal object BackdropCaptureCoordinator {
       root.resources.displayMetrics,
     ).roundToInt()
 
+    val now = SystemClock.uptimeMillis()
+    val rootArea = max(1f, root.width.toFloat() * root.height)
     var union: Rect? = null
+    var anyLarge = false
+    var anyLargeMoving = false
+    var movingUntilMs = 0L
     for (view in active) {
       val bounds = view.boundsInRoot(root) ?: continue
+      val areaFraction = (bounds.width().toFloat() * bounds.height()) / rootArea
+      view.largeSurface = areaFraction > 0.35f
+      if (view.largeSurface) {
+        anyLarge = true
+        val previous = view.lastBoundsInRoot
+        val moved = previous == null ||
+          kotlin.math.abs(bounds.left - previous.left) >= MOTION_THRESHOLD_PX ||
+          kotlin.math.abs(bounds.top - previous.top) >= MOTION_THRESHOLD_PX ||
+          kotlin.math.abs(bounds.width() - previous.width()) >= MOTION_THRESHOLD_PX ||
+          kotlin.math.abs(bounds.height() - previous.height()) >= MOTION_THRESHOLD_PX
+        if (moved) {
+          // Entrance, drag, spring or exit: freeze the backdrop
+          // and owe one recapture when the sheet settles.
+          view.movingUntilMs = now + SETTLE_MS
+          state.frozenRecaptureOwed = true
+          if (!state.settleWakeupScheduled) {
+            state.settleWakeupScheduled = true
+            root.postDelayed(
+              {
+                state.settleWakeupScheduled = false
+                root.invalidate()
+              },
+              SETTLE_MS + 16L,
+            )
+          }
+        }
+        if (now < view.movingUntilMs) {
+          anyLargeMoving = true
+          movingUntilMs = max(movingUntilMs, view.movingUntilMs)
+        }
+      }
+      view.lastBoundsInRoot = Rect(bounds)
       bounds.inset(-marginPx, -marginPx)
       if (union == null) union = Rect(bounds) else union.union(bounds)
     }
-    val requested = union ?: return
-    if (!requested.intersect(0, 0, root.width, root.height) || requested.isEmpty) return
+    val largeSurface = anyLarge
 
-    // A drawer shell covers most of the window and its backdrop
-    // (dimmed app content) is static while it is open, so large
-    // unions capture rarely and at lower scale; small floating
-    // controls keep frame-rate capture so content refracts live
-    // while scrolling beneath them.
-    val areaFraction =
-      (requested.width().toFloat() * requested.height()) /
-        max(1f, root.width.toFloat() * root.height)
-    val largeSurface = areaFraction > 0.35f
-
-    val now = SystemClock.uptimeMillis()
-    val minIntervalMs = when {
-      largeSurface -> 350L
-      state.captureCostEmaMs > 10.0 -> 33L
-      else -> 16L
+    // Frozen drawer backdrop (A): while a large sheet is present
+    // the capture is one full-width, full-height strip in screen
+    // coordinates at 0.25 scale. The sheet samples the sub-rect
+    // under its current position as it slides — the backdrop
+    // stays fixed in the world, so there is no trail, clipping or
+    // jump. Small floating controls keep frame-rate capture of
+    // their union so content refracts live while scrolling
+    // beneath them (island unchanged when no sheet is open).
+    val requested = if (largeSurface) {
+      Rect(0, 0, root.width, root.height)
+    } else {
+      val rect = union ?: return
+      if (!rect.intersect(0, 0, root.width, root.height) || rect.isEmpty) return
+      rect
     }
-    val elapsed = now - state.lastCaptureAtMs
-    if (state.lastCaptureAtMs != 0L && elapsed < minIntervalMs) {
-      if (!state.retryScheduled) {
-        state.retryScheduled = true
-        root.postDelayed(
-          {
-            state.retryScheduled = false
-            root.invalidate()
-          },
-          minIntervalMs - elapsed,
-        )
+
+    if (largeSurface) {
+      val coversStrip = state.bitmap != null && !state.bitmap!!.isRecycled &&
+        state.captureRect == requested && state.captureScale == FROZEN_SCALE
+      val settledRecapture = !anyLargeMoving && state.frozenRecaptureOwed
+      // Content behind a settled sheet can still change (timers,
+      // media): refresh the frozen backdrop at most every 2s, and
+      // only when a preDraw actually happens.
+      val staleRefresh = !anyLargeMoving &&
+        state.lastCaptureAtMs != 0L && now - state.lastCaptureAtMs >= SETTLED_REFRESH_MS
+      if (coversStrip && !settledRecapture && !staleRefresh) {
+        // Wake up when movement expires so the settled recapture
+        // and full lens return even if nothing else invalidates.
+        // (A wakeup scheduled at movement start can fire before
+        // the final movingUntil; this reschedules the remainder.)
+        if (anyLargeMoving && !state.settleWakeupScheduled) {
+          state.settleWakeupScheduled = true
+          root.postDelayed(
+            {
+              state.settleWakeupScheduled = false
+              root.invalidate()
+            },
+            (movingUntilMs - now).coerceAtLeast(0L) + 16L,
+          )
+        }
+        return
       }
-      return
+    } else {
+      val minIntervalMs = when {
+        state.captureCostEmaMs > 10.0 -> 33L
+        else -> 16L
+      }
+      val elapsed = now - state.lastCaptureAtMs
+      if (state.lastCaptureAtMs != 0L && elapsed < minIntervalMs) {
+        if (!state.retryScheduled) {
+          state.retryScheduled = true
+          root.postDelayed(
+            {
+              state.retryScheduled = false
+              root.invalidate()
+            },
+            minIntervalMs - elapsed,
+          )
+        }
+        return
+      }
     }
 
     var scale = when {
@@ -652,7 +757,7 @@ internal object BackdropCaptureCoordinator {
       state.captureCostEmaMs > 8.0 -> 0.35f
       else -> 0.5f
     }
-    if (largeSurface) scale = min(scale, 0.25f)
+    if (largeSurface) scale = FROZEN_SCALE
     val bitmapWidth = max(1, ceil(requested.width() * scale).toInt())
     val bitmapHeight = max(1, ceil(requested.height() * scale).toInt())
     val target = obtainBitmap(state, bitmapWidth, bitmapHeight)
@@ -680,6 +785,7 @@ internal object BackdropCaptureCoordinator {
       state.captureScale = scale
       state.version += 1
       state.lastCaptureAtMs = now
+      if (!anyLargeMoving) state.frozenRecaptureOwed = false
     } catch (_: RuntimeException) {
       // A backdrop failure must never take navigation down with it.
       state.degraded = true
@@ -712,6 +818,13 @@ internal object BackdropCaptureCoordinator {
       state.expensiveFrames = 0
     }
   }
+
+  private const val FROZEN_SCALE = 0.25f
+  private const val MOTION_THRESHOLD_PX = 2
+  // Bounds unchanged for this long = settled: recapture once and
+  // restore the full AGSL lens.
+  private const val SETTLE_MS = 140L
+  private const val SETTLED_REFRESH_MS = 2_000L
 
   private fun obtainBitmap(state: RootState, width: Int, height: Int): Bitmap {
     val existing = state.bitmap
