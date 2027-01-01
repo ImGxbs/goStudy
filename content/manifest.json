@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "version": 8,
-  "generatedAt": "2027-01-01T06:22:01.044Z",
+  "version": 9,
+  "generatedAt": "2027-01-01T07:15:25.985Z",
   "totalQuestions": 29604,
   "minAppVersion": "1.4.0",
   "packs": [
@@ -16005,6 +16005,3335 @@
         "bytes": 2768
       },
       "tombstones": []
+    },
+    {
+      "version": 9,
+      "rows": 660,
+      "countableRows": 654,
+      "chunks": [
+        {
+          "path": "packs/9/chunk-0.txt",
+          "sha256": "11b7e5c2037f359e287f8c852bcd17f56afa1d4c9f857cdee9cd9f939a67b2bf",
+          "bytes": 318184
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/9/past-exams.jsonl",
+        "sha256": "952d0b5153abc286d4d77d41e0ff2615c3b50a9492a44390938e3626a23f55a3",
+        "bytes": 157194
+      },
+      "counts": {
+        "path": "packs/9/counts.json",
+        "sha256": "683846770e1d41a5ff8baad023c79be5179216f61ee329555fcf8550dcd6ebae",
+        "bytes": 18581
+      },
+      "boards": {
+        "path": "packs/9/boards.json",
+        "sha256": "0623964d734e1f30a7f0777a7d1e32f33d3316c1e63fa0fdce430719c345eb0b",
+        "bytes": 1161
+      },
+      "tombstones": [
+        {
+          "externalId": "official:cefetmg-2014-q001-88ef511c",
+          "promptHash": "1b2td1g2wy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q002-91bcb8e8",
+          "promptHash": "0surcj80bq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q003-0a5a00de",
+          "promptHash": "0einuyy0qk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q004-4395b335",
+          "promptHash": "1xcfnch1hn",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q005-0a3c8cd0",
+          "promptHash": "0fpw7ly2o8",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q006-60137966",
+          "promptHash": "1qc8bu801a",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q007-64b8e628",
+          "promptHash": "0l46inb231",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q008-174b277f",
+          "promptHash": "1qz4jdi1uk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q009-90b7475b",
+          "promptHash": "1yco19e2d0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q010-7450fc4a",
+          "promptHash": "11dl9192vr",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q011-074d5988",
+          "promptHash": "0f5xxv20lk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q012-88579278",
+          "promptHash": "0jo66jq1ig",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q013-dc77476c",
+          "promptHash": "1t0dsoy214",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q014-361e7d62",
+          "promptHash": "1fva2jx06f",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q015-aa14e656",
+          "promptHash": "1bokifz04l",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q016-fcd9d0b5",
+          "promptHash": "1i9tthx1g3",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q017-523e38bf",
+          "promptHash": "08jsgld16r",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q018-3f5ec500",
+          "promptHash": "17hwsby00k",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q019-33de4987",
+          "promptHash": "118r5fb0t9",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q020-0908b3aa",
+          "promptHash": "1vgfe0i308",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q021-0995444d",
+          "promptHash": "1xxf6yq308",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q022-1a440816",
+          "promptHash": "07ko1u20ds",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q023-e2851a19",
+          "promptHash": "0lbwukv045",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q024-0c74b7c0",
+          "promptHash": "02rci5d2mn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q025-9d3c2f03",
+          "promptHash": "1n3cm5l0jn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q026-7616045e",
+          "promptHash": "1qrjd6t1sz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q027-af7438a6",
+          "promptHash": "1ybs1o808i",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q028-f7b1b384",
+          "promptHash": "0azlo7s13m",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q029-3ac9ae5c",
+          "promptHash": "0xf4jo223w",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q030-5202f5b7",
+          "promptHash": "1nxglbx1jv",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q031-49f111c0",
+          "promptHash": "15ajldh2yb",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q032-411c66a0",
+          "promptHash": "1x8x0wy2q0",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q033-30434e2c",
+          "promptHash": "12c0twr2s5",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q034-ae2b6c39",
+          "promptHash": "0o1pfy32q5",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q035-5627d3fa",
+          "promptHash": "1acv9yj1ol",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q036-6f2e91a2",
+          "promptHash": "00c5jnp2ur",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q037-424652bd",
+          "promptHash": "0wg355004m",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q038-f7dd7393",
+          "promptHash": "0adj4bu0i8",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q039-8e666907",
+          "promptHash": "1skxkum038",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q040-8eadee89",
+          "promptHash": "1okln291g7",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q041-3ba65a54",
+          "promptHash": "0bnidwx0bj",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q042-257c57e6",
+          "promptHash": "0oeh32w2qi",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q043-5465832d",
+          "promptHash": "0r9akyi080",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q044-95dfba85",
+          "promptHash": "1wn271729d",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q045-4db829bb",
+          "promptHash": "1cnwgq41fm",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q046-fbbbb7a3",
+          "promptHash": "0nkv9bx0sf",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q047-c1e24040",
+          "promptHash": "1d0sxhk09m",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q048-47b04f7b",
+          "promptHash": "1w6o43s0em",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q049-cd1b7a9d",
+          "promptHash": "1u57pbm1r4",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q050-063fd632",
+          "promptHash": "0sydhjh08z",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q051-a19826b2",
+          "promptHash": "1mc3qxv2sd",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q052-d5a6e2af",
+          "promptHash": "1a8psbc1x6",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q053-16d8e741",
+          "promptHash": "0zt2krg2b6",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q054-82008d46",
+          "promptHash": "1s8ngpj29p",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q055-7cb652eb",
+          "promptHash": "0aepxf92r3",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q056-5d8ed1b8",
+          "promptHash": "1rp2joj0n1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q057-27735969",
+          "promptHash": "0g8iran0ep",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q058-9fb51378",
+          "promptHash": "1q59du72n1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q059-283422d5",
+          "promptHash": "1kwjcur1hx",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2014-q060-ffde357d",
+          "promptHash": "1toaoc90h3",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q001-eb881881",
+          "promptHash": "0s581ca2rc",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q002-16a90c35",
+          "promptHash": "069qjop033",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q003-a5f107be",
+          "promptHash": "1wjl15j0ax",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q004-05c78377",
+          "promptHash": "1a4rfoj161",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q005-29f920e0",
+          "promptHash": "0pgbaeq0hg",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q006-bdd31250",
+          "promptHash": "0mmcx0002u",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q007-68020ddd",
+          "promptHash": "0ak0jv01lm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q008-a89747ae",
+          "promptHash": "1wiztxh07j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q009-9e437d33",
+          "promptHash": "0ejwnuk10u",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q010-757a58c8",
+          "promptHash": "05fm2x02wm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q011-4770b55f",
+          "promptHash": "0a2b33r2ox",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q012-0449fd39",
+          "promptHash": "0xz9wir1e9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q013-eaa94a18",
+          "promptHash": "1guv1p02y2",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q014-4c0969ff",
+          "promptHash": "12rf27e1io",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q015-755603d2",
+          "promptHash": "1l223702wy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q016-047c59dd",
+          "promptHash": "0snz5eu1ic",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q017-b7682f76",
+          "promptHash": "0p8cpwq16g",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q018-94096003",
+          "promptHash": "1hyxkj60jg",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q019-35268e9e",
+          "promptHash": "0xqkual2rr",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q020-f110e595",
+          "promptHash": "0tk8vt923f",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q021-a6bd8723",
+          "promptHash": "15sfbc224g",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q022-71b90f92",
+          "promptHash": "00p5t0t2iz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q023-606ee7f3",
+          "promptHash": "1gnblc6030",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q024-476fff0c",
+          "promptHash": "0wywll62ug",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q025-429cd95a",
+          "promptHash": "1heulmo0vy",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q026-c79dc778",
+          "promptHash": "0ehta4i0x8",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q027-8c2d1354",
+          "promptHash": "1fcqcmn20h",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q028-0e51677b",
+          "promptHash": "144w6lg1pm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q029-f71ff000",
+          "promptHash": "1nxle252vb",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q030-d01a36c7",
+          "promptHash": "1ejzdws2pi",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q031-29f25fed",
+          "promptHash": "0fhoruu084",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q032-e39cf2e2",
+          "promptHash": "1i4xftu0hg",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q033-fa05d31b",
+          "promptHash": "1h2d8i22tg",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q034-478693a7",
+          "promptHash": "1w85x3s0yq",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q035-755f5916",
+          "promptHash": "159anb62y0",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q036-cf730bae",
+          "promptHash": "1x0q7qk2ni",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q037-0acb13e4",
+          "promptHash": "1r015dy0rw",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q038-982ac2df",
+          "promptHash": "1fabnzl27b",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q039-70eb5b7f",
+          "promptHash": "1wa2du92hv",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q040-02aafe6a",
+          "promptHash": "088ms8s2wi",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q041-2ed80c28",
+          "promptHash": "0ooz4l10t7",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q042-af3f9afb",
+          "promptHash": "0e4oah421m",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q043-7170e5a3",
+          "promptHash": "12q0s7y0j8",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q044-38184e8b",
+          "promptHash": "0milfaa1qc",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q045-9aa289e1",
+          "promptHash": "1fi6a8f0d9",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q046-56db7a37",
+          "promptHash": "06uuvhm1x4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q047-b82e3cda",
+          "promptHash": "0qzp07618s",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q048-54f69f2e",
+          "promptHash": "0r1tfz72h1",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q049-5145170a",
+          "promptHash": "1ga4vkq27g",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q050-cf2388d0",
+          "promptHash": "04gkyzq1v8",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q051-a3d1a4ac",
+          "promptHash": "176pzcz149",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q052-dca40765",
+          "promptHash": "0nhm2kc2ja",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q053-86de3e13",
+          "promptHash": "0ywgo8e1nc",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q054-02cb10bf",
+          "promptHash": "039g5ks2tu",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q055-26be079b",
+          "promptHash": "14o2l2k2vq",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q056-6b8c75db",
+          "promptHash": "03cael22c0",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q057-cd44316c",
+          "promptHash": "0ipeqdx047",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q058-175a5bd9",
+          "promptHash": "06pou5t2jn",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q059-18d55be5",
+          "promptHash": "0tw11tx2rv",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2015-q060-fcbb1318",
+          "promptHash": "0lgsac813q",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q001-74374160",
+          "promptHash": "1lhtal40nu",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q002-a70de6ed",
+          "promptHash": "08ww6z6268",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q003-83f28b0e",
+          "promptHash": "1nz3wk71ep",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q004-4d69d3e5",
+          "promptHash": "1vvnf9m190",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q005-73cc897a",
+          "promptHash": "1ik8ogw1aq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q006-9484b1bd",
+          "promptHash": "17hlz7u2js",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q007-82b564bb",
+          "promptHash": "16w9flj345",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q008-2ff12ace",
+          "promptHash": "1ycw9u10tr",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q009-82d45bbf",
+          "promptHash": "1tk9zl802u",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q010-a0f6c099",
+          "promptHash": "1amrbvh197",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q011-4e1ab384",
+          "promptHash": "1gda8qk0i6",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q012-8b6ef907",
+          "promptHash": "0owjp2i1aw",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q013-48fcd38f",
+          "promptHash": "0z16na534f",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q014-cd5889e4",
+          "promptHash": "1dyvlnb23p",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2016-q015-da9afcbb",
+          "promptHash": "04e645f0g9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q016-bfde9e92",
+          "promptHash": "0hhjbz117z",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q017-21de6366",
+          "promptHash": "128exvu2ew",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q018-bf5e5de6",
+          "promptHash": "1ne7mn90dn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q019-77e664e3",
+          "promptHash": "13beb6011m",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q020-3dd3d9f1",
+          "promptHash": "1lb7z762ew",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q021-dad7f2f3",
+          "promptHash": "1mxvigr1c5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q022-bf85cdb6",
+          "promptHash": "1vuagzi0q4",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q023-8df053e0",
+          "promptHash": "1dra2le19c",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q024-40233db8",
+          "promptHash": "0ypeaas1x2",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q025-4cc60d9a",
+          "promptHash": "0n247fd2xj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q026-75796f5e",
+          "promptHash": "0ra59l534f",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q027-c59f6053",
+          "promptHash": "0r2qv3l2pb",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q028-496a66a1",
+          "promptHash": "06ohwn109v",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q029-53a59981",
+          "promptHash": "141gaql0bf",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q030-b8dcbbd4",
+          "promptHash": "1c6a9mm124",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q031-6082cf73",
+          "promptHash": "1nf6h6g0eq",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q032-4399fb93",
+          "promptHash": "0sucu3e2l0",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q033-3d6876f0",
+          "promptHash": "1gbhzao022",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q034-fc6a555d",
+          "promptHash": "15k7avw0j6",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q035-e8d044ee",
+          "promptHash": "0ihi0jg1tq",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q036-16cb930f",
+          "promptHash": "11gncq30xx",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q037-f64d2e7d",
+          "promptHash": "10938zk21i",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q038-4b2330c7",
+          "promptHash": "1bd5uh930r",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q039-2cceb692",
+          "promptHash": "0u2jxcs06m",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q040-ced4beef",
+          "promptHash": "1vucce40xa",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q041-5fef3972",
+          "promptHash": "02cselb0rx",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q042-18cea4d4",
+          "promptHash": "1yo1q0n09p",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q043-0acb0ea5",
+          "promptHash": "0k4ag0s16i",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q044-c3225c29",
+          "promptHash": "107vhmt0fn",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q045-f86ccaba",
+          "promptHash": "1li6g7o0sa",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q046-45617586",
+          "promptHash": "0y4cucj2vx",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q047-235d26ab",
+          "promptHash": "1a65i3g2dm",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q048-32cee5fd",
+          "promptHash": "150nw081lu",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q049-fb926cc9",
+          "promptHash": "0edj6q517v",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q050-f7680e5d",
+          "promptHash": "1hc207v1d9",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q051-8aace274",
+          "promptHash": "0edwn4f1b5",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q052-76301ad1",
+          "promptHash": "1uazl162o4",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q053-b8fa35bc",
+          "promptHash": "0wjt8go25i",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q054-c3b21f12",
+          "promptHash": "073qmus0oa",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q055-1217a7df",
+          "promptHash": "17dtetz2z1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q056-0a1ea3a4",
+          "promptHash": "02uhjwx19r",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q057-2b592854",
+          "promptHash": "17o06072tp",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q058-4b6da7af",
+          "promptHash": "1g1u6cy1j8",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q059-391bc038",
+          "promptHash": "0fvqa0p29z",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2016-q060-27318735",
+          "promptHash": "0se9w7q1es",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q001-cb7a9d38",
+          "promptHash": "1iu0mcq21k",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q002-74e09375",
+          "promptHash": "0uwn1yh26r",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q003-6ed9ce76",
+          "promptHash": "1fplbez2q9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q004-d3255a7d",
+          "promptHash": "063k3ma23c",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q005-9cc91d90",
+          "promptHash": "15s6pd11kn",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q006-fd14c97d",
+          "promptHash": "0ivih9u1o4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q007-ffda95dd",
+          "promptHash": "13mwahm138",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q008-ce5d95c4",
+          "promptHash": "1712xte1q8",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q009-af3e9662",
+          "promptHash": "10u841e1u0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q010-35e75571",
+          "promptHash": "0fx5x900kq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q011-856a4339",
+          "promptHash": "09kz1rf2gx",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q012-8963f129",
+          "promptHash": "0npvk44142",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q013-621855fa",
+          "promptHash": "06wolcu2ls",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q014-432c66fe",
+          "promptHash": "11we17p20z",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q015-ca2234dc",
+          "promptHash": "0ctjr2q2tg",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q016-0c32ee7f",
+          "promptHash": "1orsj8r1wd",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q017-03d37c90",
+          "promptHash": "06dlsu60vk",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q018-e5864310",
+          "promptHash": "1fgcmfe0oc",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q019-e01772e3",
+          "promptHash": "19wy1xu1y0",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q020-b4bdec7f",
+          "promptHash": "0ezkxqp0xf",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q021-821b34d5",
+          "promptHash": "151n0js1om",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q022-095a91e1",
+          "promptHash": "0d1fmho1ym",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q023-ab17eb23",
+          "promptHash": "1f5q33y2sc",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q024-c3e8b685",
+          "promptHash": "1myxtwe17o",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q025-2d5ea12d",
+          "promptHash": "1igvkcl16r",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q026-f6a60ff1",
+          "promptHash": "097u2y81ua",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q027-410862d2",
+          "promptHash": "0c7tagt1cj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q028-75d5ea86",
+          "promptHash": "16e2az016a",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q029-ebfa62a2",
+          "promptHash": "1k4zv1f2e9",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q030-9182858c",
+          "promptHash": "1yttc7t16n",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q031-56b9b37a",
+          "promptHash": "0mq7kv535n",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q032-2cd9df47",
+          "promptHash": "0loz7jx35b",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q033-cf850c20",
+          "promptHash": "02wkuy70ot",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2017-q034-46eec218",
+          "promptHash": "17ekerr1up",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q035-5b1abf19",
+          "promptHash": "1t58mqk0zi",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q036-65bb6a73",
+          "promptHash": "1ymay1r16x",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q037-3b92db7a",
+          "promptHash": "1ab3kmi2g4",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q038-dad1756d",
+          "promptHash": "0qtd7ik01q",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q039-4b5d0cc6",
+          "promptHash": "0ppm93q0w8",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q040-6b417c6a",
+          "promptHash": "1vm4l9o0u2",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q041-16875f9b",
+          "promptHash": "006u5ou150",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q042-88820d88",
+          "promptHash": "0fm6jl60jo",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q043-d7276ed5",
+          "promptHash": "1ftzpw22ew",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q044-c7729565",
+          "promptHash": "0uwgju20wg",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q045-ec7eb4f3",
+          "promptHash": "09dzgmx2y3",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q046-bc85e252",
+          "promptHash": "1byuqtx0nv",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q047-80fb08df",
+          "promptHash": "0du1m7m084",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q048-b16d4e42",
+          "promptHash": "18xjni028q",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q049-159e76c0",
+          "promptHash": "0v04kio05q",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q050-7f69fe79",
+          "promptHash": "128dl6p2kr",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q051-f9aab7e2",
+          "promptHash": "1kittmd0f7",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q052-89d4be76",
+          "promptHash": "11mpj0r2sx",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q053-c7515ed1",
+          "promptHash": "0dmk2ut2dn",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q054-cc6dd6f3",
+          "promptHash": "03lbt7q05o",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q055-cc44df3a",
+          "promptHash": "0kpzynz1e1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q056-a578407f",
+          "promptHash": "1e1cr4y1hw",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q057-c8c7254a",
+          "promptHash": "1cslfb30hd",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q058-8b01f93e",
+          "promptHash": "0tzzi0i2yw",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q059-ed4c95f4",
+          "promptHash": "0im1sf1073",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2017-q060-9a0d284c",
+          "promptHash": "0x3m0no326",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q001-5e037064",
+          "promptHash": "1tjhlx20m0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q002-f06b2c46",
+          "promptHash": "0qv32i6064",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q003-871189d8",
+          "promptHash": "0x84y6k1uy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q004-764254b9",
+          "promptHash": "19bfzgd2u3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q005-d87c8d90",
+          "promptHash": "0s8beyp09n",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q006-74b228db",
+          "promptHash": "1swh1vi09g",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q007-9e7efb87",
+          "promptHash": "06lzzna318",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q008-5d7ea61d",
+          "promptHash": "1bbv6wl2tn",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q009-fa325131",
+          "promptHash": "0vyplcs1tu",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q010-e14c604a",
+          "promptHash": "1xpnwls0eq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q011-db669144",
+          "promptHash": "1jb8xvl2pv",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q012-d32ff5e2",
+          "promptHash": "0asvto80wy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q013-785d83b1",
+          "promptHash": "1dobgl41le",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q014-6cd7e6b5",
+          "promptHash": "1s575yj2xp",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q015-690432ee",
+          "promptHash": "0g83vw127j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q016-b3fb079d",
+          "promptHash": "0kwjeg0076",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q017-2e1e2235",
+          "promptHash": "1c8ownu1r0",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q018-a079554c",
+          "promptHash": "0i61r5c26e",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2018-q019-38ce5c08",
+          "promptHash": "0jdsace1l4",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q020-83678ea3",
+          "promptHash": "108kh8b269",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q021-aff95586",
+          "promptHash": "1ooh0ki08s",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q022-24f5f518",
+          "promptHash": "1iwcau71hh",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q023-0b37d8d8",
+          "promptHash": "07ocohi0rs",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q024-073d0e52",
+          "promptHash": "1sb7py52jr",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q025-0bb26954",
+          "promptHash": "1l8zejc28y",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q026-bb530371",
+          "promptHash": "08lo24i0hs",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q027-f46922ff",
+          "promptHash": "0krzkic2f2",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q028-c155fd6c",
+          "promptHash": "0ond3yq1wo",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q029-4ba983ab",
+          "promptHash": "0kz8vcn0tt",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q030-c3e126d4",
+          "promptHash": "1koehir16p",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q031-0a0cedfb",
+          "promptHash": "19wjsh3241",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q032-f6bd26ee",
+          "promptHash": "0a19o2t0cr",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q033-acbe6034",
+          "promptHash": "0yto88125b",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q034-76cab97a",
+          "promptHash": "1mno3w21fg",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q035-d96d5759",
+          "promptHash": "0qccn8e0wc",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q036-174661a0",
+          "promptHash": "0gy2wf21c4",
+          "bucket": "0,0,cefetmg,biologia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q037-987ef06a",
+          "promptHash": "0w3avn61x0",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q038-7473f7b7",
+          "promptHash": "1da49rp10j",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q039-1a34bb3d",
+          "promptHash": "0qjup741gy",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q040-7f58f9ab",
+          "promptHash": "1xzicwn00d",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q041-2476b3d5",
+          "promptHash": "1nvecrx037",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q042-9a59f725",
+          "promptHash": "02hjs7m0e4",
+          "bucket": "0,0,cefetmg,quimica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q043-1a2ea7bd",
+          "promptHash": "03iy4nj231",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q044-43ccbe6e",
+          "promptHash": "11fhscl2y7",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q045-a6f541be",
+          "promptHash": "02zaca21mg",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2018-q046-3e0e7245",
+          "promptHash": "0u9bk0v1jx",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q047-bb626325",
+          "promptHash": "0tgd8yq1uc",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q048-16747a9c",
+          "promptHash": "09wkzqm15k",
+          "bucket": "0,0,cefetmg,fisica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q049-11f0540d",
+          "promptHash": "1dlzwnt1iv",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q050-4a894b30",
+          "promptHash": "0ws31k01kq",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q051-6954d531",
+          "promptHash": "0e52uly0sc",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q052-0ba42972",
+          "promptHash": "0q0w37p0ff",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q053-9811d36d",
+          "promptHash": "1xj84601d6",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q054-61e30feb",
+          "promptHash": "04zf9bq26g",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q055-4ff628b4",
+          "promptHash": "06nn2072s1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q056-b4577d98",
+          "promptHash": "0ly8g392x7",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q057-fadbfbb7",
+          "promptHash": "05g8q2f0l9",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q058-af8828b2",
+          "promptHash": "0akmy7z1uh",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q059-eeb82d2f",
+          "promptHash": "156n2rv0gp",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2018-q060-110af5f6",
+          "promptHash": "0qj6odc1m6",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q001-681575d0",
+          "promptHash": "1jgxbj333h",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q002-4e306787",
+          "promptHash": "024vcut0e3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q003-a2697e66",
+          "promptHash": "1wumcpd1wj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q004-902785fe",
+          "promptHash": "13jxlg40oy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q005-e040a5d2",
+          "promptHash": "02h93o81ee",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q006-2bffce52",
+          "promptHash": "1akifvf1gl",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q007-531f6abd",
+          "promptHash": "0je7spg1jm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q008-11b21cdd",
+          "promptHash": "0z3rlw40km",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q009-074ec260",
+          "promptHash": "1kzhpup1rj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q010-ce76095b",
+          "promptHash": "1tlktjw2l6",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q011-d23621e9",
+          "promptHash": "0axsep22n0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q012-f07172a0",
+          "promptHash": "18p7x2m0ww",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q013-a7e13890",
+          "promptHash": "0gx8j3l1wj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q014-b3282417",
+          "promptHash": "1fxgzft1zz",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q015-de8b4ff6",
+          "promptHash": "1c0o1z727t",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q016-cb415579",
+          "promptHash": "1qhh0uj26h",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q017-782ddd6f",
+          "promptHash": "0cawsdv06x",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q018-9369f32c",
+          "promptHash": "1dlhlq30ut",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q019-76dbe419",
+          "promptHash": "0i2s3to2mi",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q020-8b93630d",
+          "promptHash": "1ppvw6u1ek",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q021-7bafcfef",
+          "promptHash": "0t43h852dz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q022-7ef13785",
+          "promptHash": "0o3uie72jp",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q023-7119c94f",
+          "promptHash": "0suod3p31f",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q024-1eba9ffb",
+          "promptHash": "06ih1aw2ue",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q025-999b044a",
+          "promptHash": "18j3vts1ja",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q026-42881093",
+          "promptHash": "160pway1dg",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q027-f71474b9",
+          "promptHash": "1mnscao0uy",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q028-66ea131e",
+          "promptHash": "1vyriqc28u",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q029-3241ca50",
+          "promptHash": "19c3bf906r",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q030-78eacab0",
+          "promptHash": "0uuv6o424m",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q031-c2b98a2a",
+          "promptHash": "1m473qi31k",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2019-q032-9d464880",
+          "promptHash": "0imzrus1j2",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q033-79d98cca",
+          "promptHash": "1m7uupx10r",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q034-c05259f5",
+          "promptHash": "0pnu1qs2la",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q035-ec0f46c0",
+          "promptHash": "1a86lrf0p1",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q036-c76f3802",
+          "promptHash": "1etrwz222w",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q037-0ae59b62",
+          "promptHash": "15oubzj1c1",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q038-108ba4d6",
+          "promptHash": "0v20xh91pj",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q039-b304cc77",
+          "promptHash": "0h1593c14m",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q040-d23d32a3",
+          "promptHash": "1s4pjqs2n2",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q041-adff5ebd",
+          "promptHash": "12pe9c002a",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q042-587ebef9",
+          "promptHash": "1i9v0sh0z3",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q043-7936497e",
+          "promptHash": "0aze55708l",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q044-d34b6689",
+          "promptHash": "0ydjm051nv",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q045-cde6696e",
+          "promptHash": "1amn4n1353",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q046-ce4f3f89",
+          "promptHash": "1rikbtc1u6",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q047-c04929cf",
+          "promptHash": "0917x5o0vq",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q048-ad6b2c85",
+          "promptHash": "1n4wg5727p",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q049-bcf654be",
+          "promptHash": "08ru3x12dj",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q050-dfab2b86",
+          "promptHash": "0ab20z101n",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q051-43798a5b",
+          "promptHash": "1t5na250sv",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q052-ddd78973",
+          "promptHash": "1ppi3uf1tp",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q053-d96687d1",
+          "promptHash": "030rh780aq",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q054-6ba35e99",
+          "promptHash": "0jss0bs1cq",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q055-b4cc1d17",
+          "promptHash": "0opkt5n0xd",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q056-d2587fe9",
+          "promptHash": "0o5uaae0a4",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q057-3392d3c8",
+          "promptHash": "1iyaams1ti",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q058-bb3a2b6a",
+          "promptHash": "1e5vu4u1x0",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q059-bfcdd6fe",
+          "promptHash": "18bxw0h0wv",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2019-q060-56511456",
+          "promptHash": "17sc6an231",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q001-1041696e",
+          "promptHash": "1fvxfez1a9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q002-9d01490a",
+          "promptHash": "17p4ucp0xz",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q003-918b2a17",
+          "promptHash": "0wqwvg71k1",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q004-9d31936a",
+          "promptHash": "0i8hzta0oc",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q005-ba86a587",
+          "promptHash": "16vt1bl2v7",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q006-805907c2",
+          "promptHash": "0njj13t24b",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q007-822c0702",
+          "promptHash": "1p7egw62rw",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q008-eb246f2b",
+          "promptHash": "0sfcycv14t",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q009-07730d66",
+          "promptHash": "07bjm9m1s0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q010-4bd251b5",
+          "promptHash": "1hjznri2z4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q011-d6071dc3",
+          "promptHash": "18lm6nb0b1",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q012-292240d9",
+          "promptHash": "0bkmp6z17h",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q013-c76a66d1",
+          "promptHash": "1xv407n0nd",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q014-dc804b64",
+          "promptHash": "0upkpr91dj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q015-c4d42f16",
+          "promptHash": "05xdmxv0c1",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q016-31ff9955",
+          "promptHash": "1je9unz119",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q017-4026c589",
+          "promptHash": "0gxyzrj0at",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q018-eb756b72",
+          "promptHash": "0ix0blp1ib",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q019-8da01188",
+          "promptHash": "12tcn8t0dj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q020-3f384db8",
+          "promptHash": "0jbmele2ok",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q021-43bb0c8f",
+          "promptHash": "12i92se07k",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q022-a602490f",
+          "promptHash": "1ibczr825q",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q023-22cb8192",
+          "promptHash": "1pgtr8b0vx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q024-901811c0",
+          "promptHash": "0js4qtx1yj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q025-442193de",
+          "promptHash": "1ljmmus17q",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q026-5ed11235",
+          "promptHash": "19rqmm00lq",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q027-b56a29f4",
+          "promptHash": "1mzk46n0jt",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q028-beee15f1",
+          "promptHash": "0p1ahyr08l",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q029-280a5c24",
+          "promptHash": "1bl18uz0rt",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q030-de12dda1",
+          "promptHash": "0l2uz481bi",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q031-1a69a8b5",
+          "promptHash": "0chd7oh0d3",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q032-fe9ac087",
+          "promptHash": "1di9z1i1v4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q033-7e2992c3",
+          "promptHash": "1qerndm24k",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q034-3318b1c2",
+          "promptHash": "1lg3toa1ic",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q035-ac0b88e8",
+          "promptHash": "0xw6mep197",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q036-e9577dfd",
+          "promptHash": "03h4mrh217",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q037-4aa8373e",
+          "promptHash": "1atista2vg",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q038-90d94ca7",
+          "promptHash": "16gxctf2yp",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q039-0bf93801",
+          "promptHash": "0xnj9vh0v7",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q040-1b94639b",
+          "promptHash": "17cck9i0mc",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q041-2cbf062f",
+          "promptHash": "0ezego82w6",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q042-43235201",
+          "promptHash": "0g22soa0do",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q043-49629afc",
+          "promptHash": "1j467cp2s7",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q044-a4cc690b",
+          "promptHash": "130r7f51pr",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q045-7426102e",
+          "promptHash": "1aijhwe2b4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q046-ceafe1a9",
+          "promptHash": "1xw2p632o1",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q047-83073f1b",
+          "promptHash": "0y3m0ra0us",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q048-f23c7142",
+          "promptHash": "1wrvlkv22d",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q049-6e6ae5e7",
+          "promptHash": "0g4zuwu0gg",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q050-502ffd4c",
+          "promptHash": "05k4kzx18f",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q051-50346006",
+          "promptHash": "1kfz30d123",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q052-248f6835",
+          "promptHash": "0vcfe980ha",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q053-c9276488",
+          "promptHash": "0i6docj2vh",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q054-694dc2f2",
+          "promptHash": "0xrpwil1zv",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q055-7975baf1",
+          "promptHash": "0vg0fyg1d2",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q056-b43b8a2c",
+          "promptHash": "1xfb6p20b4",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q057-e7505e39",
+          "promptHash": "132w0yw0t2",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q058-0c812a3f",
+          "promptHash": "028j2yf2s1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q059-8ffeb08b",
+          "promptHash": "15tnhjd1vb",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2020-q060-2d2ee782",
+          "promptHash": "1x7djj50mv",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q001-aa2b3b5b",
+          "promptHash": "0efbb8a03w",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q002-8eeb3f9c",
+          "promptHash": "18orrzx2x7",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q003-b4b49fe8",
+          "promptHash": "16ud9g128j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q004-0f078b57",
+          "promptHash": "0lv5xzh2tf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q005-ce4f7a68",
+          "promptHash": "09wgpq51sb",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q006-a01f7b1c",
+          "promptHash": "0bew4071l1",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q007-c5d2b9d2",
+          "promptHash": "1evot9d1q3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q008-7ea27d37",
+          "promptHash": "0aorxrk1ty",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q009-8133095d",
+          "promptHash": "0h1ywgp0kn",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q010-dd9a471b",
+          "promptHash": "1vkk26s2iu",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q011-802aa3e7",
+          "promptHash": "1r8xv8q1qk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q012-28df8578",
+          "promptHash": "17d2mmd21v",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q013-308f099c",
+          "promptHash": "0qfuxai294",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q014-eee38627",
+          "promptHash": "13wlpa81ma",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q015-29a66c22",
+          "promptHash": "1qg4pve31g",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q016-12021609",
+          "promptHash": "11liwhs0ia",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q017-616a2992",
+          "promptHash": "1pmx9dh00r",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q018-a60c8d27",
+          "promptHash": "1fwd3cy1kk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q019-fc6e6a9a",
+          "promptHash": "0dwcbe01xm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q020-37699c34",
+          "promptHash": "05y81ec0n6",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q021-8f32d813",
+          "promptHash": "1mugny628s",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q022-b318b89b",
+          "promptHash": "046brrt1qn",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q023-28536e39",
+          "promptHash": "0q5ybxt327",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q024-a23076d5",
+          "promptHash": "1gmn9hh0dr",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q025-8d0a08bb",
+          "promptHash": "1gogi3t2br",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q026-7af0d13e",
+          "promptHash": "15xwit50i7",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q027-ebb3dbb1",
+          "promptHash": "13q8ct81s6",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q028-2a1d2a02",
+          "promptHash": "0dgih3p067",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q029-9d197b95",
+          "promptHash": "1ablvgk28i",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q030-133b0b65",
+          "promptHash": "1xzxoag1qm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q031-00ea4527",
+          "promptHash": "1jhdutz33p",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q032-44413312",
+          "promptHash": "0j2zq332pt",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q033-34d449d5",
+          "promptHash": "1qajqqh0tj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q034-51f89745",
+          "promptHash": "050jzwp1rf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q035-8d199053",
+          "promptHash": "1iuc1cg13a",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q036-a9044de2",
+          "promptHash": "0adhicu1s0",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q037-b29ccdf8",
+          "promptHash": "07d3qit2ef",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q038-4f60df14",
+          "promptHash": "1a40kll2kf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q039-d1e58f64",
+          "promptHash": "152ng650kv",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2022-q040-cfbbdb70",
+          "promptHash": "1ktrsw00mi",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q001-e85bd996",
+          "promptHash": "08328my0a4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q002-95346ba5",
+          "promptHash": "0hgrc9r1tp",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q003-fc87d007",
+          "promptHash": "09z3zzl0a3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q004-ae63241c",
+          "promptHash": "03lcxc609g",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q005-7fe622bd",
+          "promptHash": "0r0jxic2ty",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q006-9c4a7315",
+          "promptHash": "0mh8rxo2oi",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q007-5ddab68b",
+          "promptHash": "18e2dyy2yw",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q008-9312da3c",
+          "promptHash": "0u57xm52sr",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q009-846fb354",
+          "promptHash": "16dcfjf23l",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q010-554a47d4",
+          "promptHash": "1putps91az",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q011-fd788fff",
+          "promptHash": "1izzeup1wf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q012-fb9d9fed",
+          "promptHash": "0u9g7op24j",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q013-76154679",
+          "promptHash": "1xuoajz0p9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q014-b32730eb",
+          "promptHash": "1buze6a1a4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q015-6ec0a52d",
+          "promptHash": "12rtj3y08w",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q016-b0188c54",
+          "promptHash": "0q4j1a825e",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q017-d0575690",
+          "promptHash": "060li2622k",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q018-c028fc84",
+          "promptHash": "0tqk1aa0zs",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q019-d7d59717",
+          "promptHash": "1feyuz92b3",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q020-2b6a4cb6",
+          "promptHash": "1gd5qnc2ca",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q021-fb4e3b60",
+          "promptHash": "05etu7q34w",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q022-480a9604",
+          "promptHash": "048b53h1sv",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q023-0545f4d6",
+          "promptHash": "0ns2f7q1dc",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q024-7dbe18df",
+          "promptHash": "1bi09h81be",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q025-77c27084",
+          "promptHash": "1jyeyut1nv",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q026-a6fd5e54",
+          "promptHash": "14qdzyg2ti",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q027-bcc616c9",
+          "promptHash": "0lx6jhm31w",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q028-7b3d298e",
+          "promptHash": "083u76k1oa",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q029-61c3699a",
+          "promptHash": "0y2almr15t",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q030-77e4ca47",
+          "promptHash": "0a30jwt1o3",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q031-6ff01d5e",
+          "promptHash": "0ml0d2n0yx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q032-fbd9c742",
+          "promptHash": "0qxqc911aj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q033-8ed61ba1",
+          "promptHash": "1nbsknl0rj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q034-ca760564",
+          "promptHash": "100kte926n",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q035-5ddeaf30",
+          "promptHash": "1bmrlrc09u",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q036-10c6bafa",
+          "promptHash": "1hiv52k202",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q037-93c06826",
+          "promptHash": "179vj3b1y1",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q038-bb871257",
+          "promptHash": "0q18buo0he",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q039-f4c745a2",
+          "promptHash": "1p31kv303l",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2023-q040-ab5afe2c",
+          "promptHash": "08fi0pz1h5",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q001-ac45bced",
+          "promptHash": "0izy3zf2q5",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q002-d0698669",
+          "promptHash": "0cyn4q50bf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q003-3e63c2f1",
+          "promptHash": "07pceik0ve",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q004-cbc606cd",
+          "promptHash": "082gh4e0m8",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q005-1bdf1e7e",
+          "promptHash": "1dbqzmi12g",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q006-82ac4448",
+          "promptHash": "0aeirkt1gb",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q007-694bf269",
+          "promptHash": "0m8m99n1n5",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q008-269f325e",
+          "promptHash": "0t12bvp0tv",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q009-fb0c234b",
+          "promptHash": "1otjiy435i",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q010-de79e0fe",
+          "promptHash": "0n9gl9c0sm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q011-b5e5ac60",
+          "promptHash": "09h8mxn0wp",
+          "bucket": null
+        },
+        {
+          "externalId": "official:cefetmg-2024-q012-9f79272c",
+          "promptHash": "0z2qg0h1vj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q013-314f8e3c",
+          "promptHash": "17nby2r2x9",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q014-2eaf9fc1",
+          "promptHash": "0j48ti11x7",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q015-f671030b",
+          "promptHash": "1vfqh9p0cj",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q016-958a2f6c",
+          "promptHash": "1o25idx0xz",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q017-c58b14a2",
+          "promptHash": "0ctoa2l1er",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q018-b597c306",
+          "promptHash": "0qmmhye04s",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q019-4d980896",
+          "promptHash": "09nqe152u7",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q020-7a9e8533",
+          "promptHash": "1585y7r1jx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q021-6bc676f9",
+          "promptHash": "1wzq67j249",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q022-c7066350",
+          "promptHash": "10b82us06u",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q023-ce40282b",
+          "promptHash": "0o80c2t0i7",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q024-30e5ced8",
+          "promptHash": "1ti7k2h08j",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q025-4aa5bdaa",
+          "promptHash": "1276f9t2dz",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q026-ef6e03f3",
+          "promptHash": "0iti5qi27w",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q027-2e9322e8",
+          "promptHash": "04bp3cw1hu",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q028-ab8b2980",
+          "promptHash": "0gqc8bd09f",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q029-b0638648",
+          "promptHash": "1ary9x433u",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q030-af380046",
+          "promptHash": "0y9wy2c2vu",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q031-e98b00b4",
+          "promptHash": "118zuda0js",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q032-b9bdf04d",
+          "promptHash": "0zfwwty0k4",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q033-d179ee77",
+          "promptHash": "1iiqeor2ex",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q034-734d1be0",
+          "promptHash": "0zzx4v4336",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q035-31f007f0",
+          "promptHash": "0hx8zcj00p",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q036-79e00583",
+          "promptHash": "1c1lfvg0fy",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q037-9371783b",
+          "promptHash": "12wu2pi0e4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q038-6d762d24",
+          "promptHash": "0x5rdd40n2",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q039-fd09c461",
+          "promptHash": "0fy9mw30yt",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q040-74f36c69",
+          "promptHash": "0w4u7os2ma",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q041-5c5f130d",
+          "promptHash": "1aqjcqm0cw",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q042-55a819ae",
+          "promptHash": "19n6b0h0ob",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q043-20be80be",
+          "promptHash": "1hpcc6y110",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q044-c9ffda44",
+          "promptHash": "0he315m0lc",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q045-24122f1a",
+          "promptHash": "0vdzdpp2iv",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q046-f6c33ecd",
+          "promptHash": "1yr5gx7339",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q047-7fdeae79",
+          "promptHash": "1qs1n2c2hu",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q048-6a15c004",
+          "promptHash": "1kasc2o0vy",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q049-1e676711",
+          "promptHash": "0qvr72o0t6",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q050-6d17f064",
+          "promptHash": "1orv7y90b3",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q051-d3fb7c1f",
+          "promptHash": "1eji5ru258",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q052-dac4ab8f",
+          "promptHash": "0npk0xq1bg",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q053-688a1043",
+          "promptHash": "1p6c9i22xs",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q054-be613ab6",
+          "promptHash": "0zrfk2b081",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q055-8b303ef9",
+          "promptHash": "14jnxxg0q2",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q056-7a6cc962",
+          "promptHash": "1q1fjqy354",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q057-0306e70e",
+          "promptHash": "0c7r7jv151",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q058-cadcb71c",
+          "promptHash": "1i4v20g31q",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q059-4289585c",
+          "promptHash": "0vqd27y0fc",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2024-q060-8d3b997a",
+          "promptHash": "073q5m6158",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q001-8049c0e9",
+          "promptHash": "0dl69bj1xh",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q002-55c368db",
+          "promptHash": "1nqfvk80xy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q003-e0003032",
+          "promptHash": "0nbwmkl32r",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q004-6973075f",
+          "promptHash": "1ogbfeg0uq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q005-7605a885",
+          "promptHash": "0kdatly1b4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q006-de1073a8",
+          "promptHash": "0hjctb62ag",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q007-fd75a16f",
+          "promptHash": "1n2n7vq1y4",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q008-7490a126",
+          "promptHash": "0fhzfvh1rv",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q009-17dc1bd8",
+          "promptHash": "06top3a0yw",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q010-7f160e5b",
+          "promptHash": "1bnsjka1lo",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q011-95ee944b",
+          "promptHash": "1n37jio0rq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q012-d04c1e0b",
+          "promptHash": "0u5hkl31i5",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q013-8c206489",
+          "promptHash": "1jhtolt2er",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q014-dfe147ac",
+          "promptHash": "0hvq5us0uy",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q015-3250909a",
+          "promptHash": "1871kmw0na",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q016-cfa13f78",
+          "promptHash": "14a2ucc0za",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q017-fa34f968",
+          "promptHash": "06k94f62zg",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q018-3fcc8f87",
+          "promptHash": "0sefvol0pn",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q019-46c5863e",
+          "promptHash": "1gqglex027",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q020-58769bbd",
+          "promptHash": "0amzym01pe",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q021-4bacbfb6",
+          "promptHash": "1y1ptc81dm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q022-d9052f48",
+          "promptHash": "0pihsjj109",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q023-f9e57841",
+          "promptHash": "046gpub30p",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q024-3cb13f3b",
+          "promptHash": "1rpq4vw1xm",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q025-b46055d2",
+          "promptHash": "1lhove80na",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q026-6a1e5b17",
+          "promptHash": "10k93z20vw",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q027-032f1290",
+          "promptHash": "00z6eze04o",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q028-208085ee",
+          "promptHash": "1a68qi42li",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q029-9349acf9",
+          "promptHash": "15w6u1z1wx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q030-b6ac1941",
+          "promptHash": "1d3tynj329",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q031-ee3ecca4",
+          "promptHash": "0cmp5cv11p",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q032-939d8afe",
+          "promptHash": "0w3muuv021",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q033-de7cde96",
+          "promptHash": "1cargpv0rt",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q034-9af4d5c9",
+          "promptHash": "0q1fti02la",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q035-7cbc2dea",
+          "promptHash": "0i6jtws23y",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q036-58ae32e6",
+          "promptHash": "1hqv6351ib",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q037-a9bb2698",
+          "promptHash": "0lx8hvp2bz",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q038-ed109721",
+          "promptHash": "0agxawh26v",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q039-0a8e78ea",
+          "promptHash": "1ott9xe2sk",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q040-ec7d64de",
+          "promptHash": "11wp49i2cs",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q041-f97e2c22",
+          "promptHash": "15p07df1jh",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q042-645f2690",
+          "promptHash": "09mabj42fy",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q043-0e6c9267",
+          "promptHash": "1k8w65h0hf",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q044-42016085",
+          "promptHash": "06ne8nv279",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q045-eebd75ad",
+          "promptHash": "0n7na5h2jv",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q046-725e760a",
+          "promptHash": "1wra7x30f1",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q047-24caf32c",
+          "promptHash": "0sn8r7d1br",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q048-dc2b85d2",
+          "promptHash": "1dq6sxh2o7",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q049-1817c0c5",
+          "promptHash": "0xwf8c52yz",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2025-q050-33adfcdc",
+          "promptHash": "1nf9nfh11n",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q001-e2cce3be",
+          "promptHash": "0gv1i411rf",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q002-294e5969",
+          "promptHash": "18mh5vf0et",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q003-b824f297",
+          "promptHash": "1xz3z5x0rb",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q004-e9368c12",
+          "promptHash": "064mre231c",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q005-2340aef2",
+          "promptHash": "1gyw6qc2jq",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q006-647e89c8",
+          "promptHash": "14ut6r01tm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q007-cc429bf2",
+          "promptHash": "0b50wvi1jk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q008-fd2f290d",
+          "promptHash": "19qvtig2gm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q009-6f0b2ae3",
+          "promptHash": "15pl7xy0yo",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q010-49c99258",
+          "promptHash": "18ei4l505f",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q011-7f3e3eb0",
+          "promptHash": "1fzjkrw0xm",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q012-5624cc93",
+          "promptHash": "058ci120zo",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q013-433781a5",
+          "promptHash": "1sb7jnd2qb",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q014-9ce5f3b6",
+          "promptHash": "0kdo0f62vk",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q015-cd02e9ec",
+          "promptHash": "0yxev641a6",
+          "bucket": "0,0,cefetmg,portugues,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q016-e32fc5c7",
+          "promptHash": "0zeko161zo",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q017-c7ca697e",
+          "promptHash": "016x60p0pj",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q018-62906ab7",
+          "promptHash": "1eftead0pr",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q019-75798bf5",
+          "promptHash": "18yknbo2i6",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q020-ed838d1c",
+          "promptHash": "0r53r8f2dd",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q021-d9eba617",
+          "promptHash": "123xnsn2ox",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q022-13e39f5a",
+          "promptHash": "0i45m501ha",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q023-31a2b2b9",
+          "promptHash": "169y45k02a",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q024-67093e65",
+          "promptHash": "0qlgsdj0u1",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q025-b662bf61",
+          "promptHash": "1bkfucv2dx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q026-70e98aa8",
+          "promptHash": "06kkzqj0ll",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q027-e113e07c",
+          "promptHash": "04inq8k2wa",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q028-45e50db9",
+          "promptHash": "1d6vsqd2an",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q029-c1ea3186",
+          "promptHash": "1nwmg9f0gx",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q030-3a3c9ac5",
+          "promptHash": "0iwlwtg06e",
+          "bucket": "0,0,cefetmg,matematica,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q031-f5234ec0",
+          "promptHash": "1utig7k2ga",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q032-2f5756c8",
+          "promptHash": "0myyaco1me",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q033-f5cf0c65",
+          "promptHash": "0cwro182jm",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q034-783e4482",
+          "promptHash": "0h9posy1k8",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q035-5f3fc009",
+          "promptHash": "0ua3up22w4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q036-3377af89",
+          "promptHash": "0lngaca134",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q037-16f9171f",
+          "promptHash": "1ilhf7h1sj",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q038-50b5ac9b",
+          "promptHash": "06l7h3y0r4",
+          "bucket": "0,0,cefetmg,ciencias,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q039-e562ec52",
+          "promptHash": "02wkvf50o3",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q040-ec760f9d",
+          "promptHash": "0alp35i1ts",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q041-62050f1f",
+          "promptHash": "06lphcw2e2",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q042-76f6b06c",
+          "promptHash": "1khi3n20w0",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q043-39f0bc1b",
+          "promptHash": "1xifnsb0yl",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q044-4bece9c1",
+          "promptHash": "1yulwj002m",
+          "bucket": "0,0,cefetmg,geografia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q045-0695639f",
+          "promptHash": "0ucxivd1tz",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q046-052494a0",
+          "promptHash": "0ppw9ui338",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q047-e84b9c7d",
+          "promptHash": "103t0u61zo",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q048-c37c8f6b",
+          "promptHash": "06ddexn22d",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q049-11e1c64c",
+          "promptHash": "10joweh18j",
+          "bucket": "0,0,cefetmg,historia,,1"
+        },
+        {
+          "externalId": "official:cefetmg-2026-q050-155d9c92",
+          "promptHash": "1fm86dn2eh",
+          "bucket": "0,0,cefetmg,historia,,1"
+        }
+      ]
     }
   ]
 }

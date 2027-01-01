@@ -1,0 +1,43 @@
+{
+  "boards": [
+    {
+      "bancaNome": "CEFET-MG",
+      "yearFrom": 2005,
+      "yearTo": 2020,
+      "expected": 60,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 9,
+      "licenseAttribution": "CEFET-MG · reprodução apenas para fins didáticos, citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-MG",
+      "yearFrom": 2022,
+      "yearTo": 2023,
+      "expected": 40,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 9,
+      "licenseAttribution": "CEFET-MG · reprodução apenas para fins didáticos, citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-MG",
+      "groupKey": "cefetmg-2024",
+      "expected": 60,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 9,
+      "licenseAttribution": "CEFET-MG · reprodução apenas para fins didáticos, citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-MG",
+      "yearFrom": 2025,
+      "yearTo": 2026,
+      "expected": 50,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 9,
+      "licenseAttribution": "CEFET-MG · reprodução apenas para fins didáticos, citada a fonte"
+    }
+  ]
+}
