@@ -33,11 +33,11 @@ PEACH_SOFT = (255, 214, 178)
 VARIANTS = {
     "repo-banner.png": {
         "tagline": ["Estude sem montar nada.", "O app monta o seu dia."],
-        "pills": ["offline-first", "29.604 questões", "432 provas completas"],
+        "pills": ["offline-first", "29.904 questões", "442 provas completas"],
     },
     "repo-banner.en.png": {
         "tagline": ["Study without assembling anything.", "The app builds your day."],
-        "pills": ["offline-first", "29,604 questions", "432 complete exams"],
+        "pills": ["offline-first", "29,904 questions", "442 complete exams"],
     },
 }
 

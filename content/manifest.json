@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": 10,
-  "generatedAt": "2027-01-01T12:53:02.797Z",
-  "totalQuestions": 29604,
+  "version": 11,
+  "generatedAt": "2027-01-01T13:38:04.411Z",
+  "totalQuestions": 29904,
   "minAppVersion": "1.4.0",
   "packs": [
     {
@@ -25563,6 +25563,34 @@
           "bucket": "0,0,etec,ciencias+quimica,,1"
         }
       ]
+    },
+    {
+      "version": 11,
+      "rows": 300,
+      "countableRows": 292,
+      "chunks": [
+        {
+          "path": "packs/11/chunk-0.txt",
+          "sha256": "8919b0f37b931815b4cd47dadcb7dbf6d770850bb8a8767e52a5f6a80bc54f52",
+          "bytes": 184160
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/11/past-exams.jsonl",
+        "sha256": "f0ef0b92c9651e1ca5f8b2f3b6a516f9da1a10fa3eab7052d9fc67ed8a95f7f2",
+        "bytes": 70192
+      },
+      "counts": {
+        "path": "packs/11/counts.json",
+        "sha256": "b3673bcf9663004d39e50d257de8dd7d05c96b60eeaba3ee1637b0951813dcbe",
+        "bytes": 8282
+      },
+      "boards": {
+        "path": "packs/11/boards.json",
+        "sha256": "8832ff2b73c2e329403431368f880ed793ce3d03daacde08fd6c7288239c57a1",
+        "bytes": 3079
+      },
+      "tombstones": []
     }
   ]
 }

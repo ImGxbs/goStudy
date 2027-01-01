@@ -1,0 +1,94 @@
+{
+  "boards": [
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2022a",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2022b",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2023a",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2023b",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2024a",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2024b",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2025a",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2025b",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2026",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFSP",
+      "groupKey": "ifsp-2027",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 11,
+      "licenseAttribution": "IFSP · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    }
+  ]
+}
