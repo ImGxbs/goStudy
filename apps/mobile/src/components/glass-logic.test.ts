@@ -166,7 +166,7 @@ describe("native glass single-border regression (APK 0.3 double border)", () => 
   it("native stroke yields to the AGSL shader rim on API 33+", () => {
     expect(kotlin).toContain("var shaderOwnsRim = false");
     expect(kotlin).toContain(
-      "shaderOwnsRim = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU",
+      "shaderOwnsRim = covered != null && !blurOnly &&",
     );
     expect(kotlin).toContain("if (!shaderOwnsRim) {");
   });
@@ -294,6 +294,23 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     // Drawer radius is top-only in clip, rim and shader SDF.
     expect(kotlin).toContain("radiusTop");
     expect(kotlin).toContain("p.y < 0.0 ? radiusTop : radiusBottom");
+  });
+});
+
+describe("One UI frosted blur A+B (2027-01-01)", () => {
+  it("frosted is blur-only (no AGSL) with 12dp radius and 0.15 frozen scale", () => {
+    const kotlin = readFileSync(
+      join(
+        process.cwd(),
+        "modules/liquid-glass/android/src/main/java/app/gostudy/liquidglass/GoStudyLiquidGlassView.kt",
+      ),
+      "utf8",
+    );
+    expect(kotlin).toContain("internal fun isFrosted(): Boolean = refraction == 0f");
+    expect(kotlin).toContain("val blurOnly = cheapMaterial || isFrosted()");
+    expect(kotlin).toContain("FROZEN_FROSTED_SCALE = 0.15f");
+    const surface = readFileSync(join(process.cwd(), "src/components/glass-surface.tsx"), "utf8");
+    expect(surface).toContain("blurRadius={effects.frostedBlur ? 12 : glassBlurRadius}");
   });
 });
 

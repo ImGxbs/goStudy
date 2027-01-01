@@ -472,7 +472,7 @@ export function GlassSurface({
             // One UI 9.0 frosted: backdrop blur only — refraction
             // 0 and a hairline rim, never the Liquid Glass lens.
             refraction={effects.frostedBlur ? 0 : glassRefraction}
-            blurRadius={effects.frostedBlur ? Math.max(glassBlurRadius, 20) : glassBlurRadius}
+            blurRadius={effects.frostedBlur ? 12 : glassBlurRadius}
             rimWidth={effects.frostedBlur ? 0.5 : glassRimWidth}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}

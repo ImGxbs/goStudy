@@ -100,6 +100,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   private var blurRadiusDp = 5f
   private var rimWidthDp: Float? = null
   private var effectDirty = true
+  private var lastBlurOnly: Boolean? = null
 
   // Any avoids loading API 31/33 types on older Android versions.
   private var renderNode: Any? = null
@@ -174,6 +175,9 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   internal fun isDark(): Boolean = dark
+
+  /** One UI frosted material: blur only, never the AGSL lens. */
+  internal fun isFrosted(): Boolean = refraction == 0f
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
@@ -283,22 +287,34 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     // blurred snapshot (the lens shader normally mixes it in), and
     // the stroke rim returns because the shader is not running.
     val cheapMaterial = BackdropCaptureCoordinator.isCheapMaterial(this)
+    // A: frosted (refraction 0) is blur-only at rest too — paying
+    // the AGSL lens chain for no lens was the One UI drawer cost.
+    val blurOnly = cheapMaterial || isFrosted()
     if (snapshot != null && !BackdropCaptureCoordinator.isDegraded(rootView)) {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
-        drawBackdropWithRenderNode(canvas, snapshot, topRadiusPx, bottomRadiusPx, cheapMaterial)
-        shaderOwnsRim =
-          !cheapMaterial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+      val covered = if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated
+      ) {
+        drawBackdropWithRenderNode(canvas, snapshot, topRadiusPx, bottomRadiusPx, blurOnly)
       } else {
         drawBackdropBitmap(canvas, snapshot)
       }
-      if (cheapMaterial) {
+      shaderOwnsRim = covered != null && !blurOnly &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+      if (blurOnly && covered != null) {
+        // Tint over only where backdrop actually drew: elsewhere
+        // the initial tint is already the fallback (no double).
+        val save = canvas.save()
+        canvas.clipPath(clipPath)
+        canvas.clipRect(covered)
         fallbackPaint.color = tintColor
-        canvas.drawPath(clipPath, fallbackPaint)
+        canvas.drawRect(covered, fallbackPaint)
+        canvas.restoreToCount(save)
       }
     }
 
     if (!shaderOwnsRim) {
-      rimPaint.strokeWidth = max(1f, dp(1f))
+      rimPaint.strokeWidth = max(1f, dp(rimWidthDp ?: 1f))
       rimPaint.color = if (dark) Color.argb(96, 255, 255, 255) else Color.argb(140, 255, 255, 255)
       val inset = rimPaint.strokeWidth / 2f
       val rimPath = Path()
@@ -313,11 +329,14 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     }
   }
 
-  private fun drawBackdropBitmap(canvas: Canvas, snapshot: BackdropCaptureCoordinator.Snapshot) {
+  private fun drawBackdropBitmap(
+    canvas: Canvas,
+    snapshot: BackdropCaptureCoordinator.Snapshot,
+  ): RectF? {
     val margin = dp(BACKDROP_MARGIN_DP).roundToInt()
-    val desired = desiredBackdropRect(margin) ?: return
+    val desired = desiredBackdropRect(margin) ?: return null
     val intersection = Rect(desired)
-    if (!intersection.intersect(snapshot.rect)) return
+    if (!intersection.intersect(snapshot.rect)) return null
     val source = sourceRect(snapshot, intersection)
     val destination = RectF(
       (intersection.left - desired.left - margin).toFloat(),
@@ -328,9 +347,8 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     val save = canvas.save()
     canvas.clipPath(clipPath)
     canvas.drawBitmap(snapshot.bitmap, source, destination, bitmapPaint)
-    fallbackPaint.color = tintColor
-    canvas.drawPath(clipPath, fallbackPaint)
     canvas.restoreToCount(save)
+    return destination
   }
 
   @RequiresApi(Build.VERSION_CODES.S)
@@ -339,8 +357,8 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     snapshot: BackdropCaptureCoordinator.Snapshot,
     topRadiusPx: Float,
     bottomRadiusPx: Float,
-    cheapMaterial: Boolean,
-  ) {
+    blurOnly: Boolean,
+  ): RectF? {
     val margin = dp(BACKDROP_MARGIN_DP).roundToInt()
     val nodeWidth = width + margin * 2
     val nodeHeight = height + margin * 2
@@ -349,9 +367,9 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     }
     node.setPosition(0, 0, nodeWidth, nodeHeight)
 
-    val desired = desiredBackdropRect(margin) ?: return
+    val desired = desiredBackdropRect(margin) ?: return null
     val intersection = Rect(desired)
-    if (!intersection.intersect(snapshot.rect)) return
+    if (!intersection.intersect(snapshot.rect)) return null
     val source = sourceRect(snapshot, intersection)
     val destination = RectF(
       (intersection.left - desired.left).toFloat(),
@@ -367,11 +385,13 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       node.endRecording()
     }
 
-    if (effectDirty || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (effectDirty || blurOnly != lastBlurOnly ||
+        (!blurOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+      ) {
       // Shader uniforms include current geometry, so refresh the
       // effect on API 33+; blur-only API 31-32 only needs prop edits.
       node.setRenderEffect(
-        if (cheapMaterial || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        if (blurOnly || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
           // Moving sheet (or Android 12 tier): blur only. The AGSL
           // refraction/dispersion chain over a near-full-screen
           // surface is the expensive part and is unreadable in
@@ -382,6 +402,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
         },
       )
       effectDirty = false
+      lastBlurOnly = blurOnly
     }
 
     val save = canvas.save()
@@ -389,6 +410,12 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     canvas.translate(-margin.toFloat(), -margin.toFloat())
     canvas.drawRenderNode(node)
     canvas.restoreToCount(save)
+    return RectF(
+      destination.left - margin,
+      destination.top - margin,
+      destination.right - margin,
+      destination.bottom - margin,
+    )
   }
 
   @RequiresApi(Build.VERSION_CODES.S)
@@ -648,6 +675,8 @@ internal object BackdropCaptureCoordinator {
     val rootArea = max(1f, root.width.toFloat() * root.height)
     var union: Rect? = null
     var anyLarge = false
+    var anyLargeFrosted = false
+    var anyLargeLens = false
     var anyLargeMoving = false
     var movingUntilMs = 0L
     for (view in active) {
@@ -656,6 +685,7 @@ internal object BackdropCaptureCoordinator {
       view.largeSurface = areaFraction > 0.35f
       if (view.largeSurface) {
         anyLarge = true
+        if (view.isFrosted()) anyLargeFrosted = true else anyLargeLens = true
         val previous = view.lastBoundsInRoot
         val moved = previous == null ||
           kotlin.math.abs(bounds.left - previous.left) >= MOTION_THRESHOLD_PX ||
@@ -705,9 +735,12 @@ internal object BackdropCaptureCoordinator {
       rect
     }
 
+    // B: frosted-only drawer snapshots at 0.15 — blur hides the
+    // lower resolution; lens drawers keep 0.25 for refraction.
+    val frozenScale = if (anyLargeFrosted && !anyLargeLens) FROZEN_FROSTED_SCALE else FROZEN_SCALE
     if (largeSurface) {
       val coversStrip = state.bitmap != null && !state.bitmap!!.isRecycled &&
-        state.captureRect == requested && state.captureScale == FROZEN_SCALE
+        state.captureRect == requested && state.captureScale == frozenScale
       val settledRecapture = !anyLargeMoving && state.frozenRecaptureOwed
       // Content behind a settled sheet can still change (timers,
       // media): refresh the frozen backdrop at most every 2s, and
@@ -757,7 +790,7 @@ internal object BackdropCaptureCoordinator {
       state.captureCostEmaMs > 8.0 -> 0.35f
       else -> 0.5f
     }
-    if (largeSurface) scale = FROZEN_SCALE
+    if (largeSurface) scale = frozenScale
     val bitmapWidth = max(1, ceil(requested.width() * scale).toInt())
     val bitmapHeight = max(1, ceil(requested.height() * scale).toInt())
     val target = obtainBitmap(state, bitmapWidth, bitmapHeight)
@@ -820,6 +853,7 @@ internal object BackdropCaptureCoordinator {
   }
 
   private const val FROZEN_SCALE = 0.25f
+  private const val FROZEN_FROSTED_SCALE = 0.15f
   private const val MOTION_THRESHOLD_PX = 2
   // Bounds unchanged for this long = settled: recapture once and
   // restore the full AGSL lens.
