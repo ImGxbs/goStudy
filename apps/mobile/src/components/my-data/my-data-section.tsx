@@ -10,10 +10,16 @@
  * Cancel first (inside ClearLocalBankSection).
  *
  * Every previous action keeps a home: cache categories +
- * Wi-Fi (Cache), offline pack + content pack + OTA (Cache →
+ * Wi-Fi (Cache), offline pack + content pack (Cache →
  * Questões offline/Banco), backup (Backup), FSRS + YouTube
  * (Aprendizagem), diagnostics + widget + low-end (Aparelho).
  * Real counts/sizes only — segment math in my-data-logic.
+ *
+ * "Verificar correções" (OTA) lives on this main screen beside
+ * "Verificar atualizações" (Gabriel, 2027-01-01): buried inside
+ * Cache → Banco → bottom of the offline card, he never found it
+ * and the update sheet could not be forced. The detail copy in
+ * ContentPackCard stays as context there.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Pressable, StyleSheet, View } from "react-native";
@@ -40,6 +46,12 @@ import {
 } from "../../services/data-saver-service";
 import { formatCacheSize } from "../../services/device-profile-logic";
 import { logBestEffortFailure } from "../../services/diagnostics-service";
+import {
+  checkOtaNow,
+  loadOtaSnapshot,
+  subscribeOta,
+  type OtaSnapshot,
+} from "../../services/ota-update-service";
 import { useUiStore } from "../../store/ui-store";
 import { useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
@@ -69,6 +81,7 @@ import {
 const HERO_EMPHASIS = "hero" as const;
 const CLEAR_ALL_TEST_ID = "my-data-clear-all-cache";
 const CHECK_TEST_ID = "my-data-check-updates";
+const OTA_CHECK_TEST_ID = "my-data-check-ota";
 const BACK_TEST_ID = "my-data-back";
 const WIFI_TEST_ID = "my-data-wifi-adjust";
 const RISK_TEST_ID = "my-data-risk-zone";
@@ -95,6 +108,8 @@ export function MyDataSection() {
   const [inventory, setInventory] = useState<CacheCategory[]>([]);
   const [backupEnabled, setBackupEnabled] = useState<boolean | null>(null);
   const [checking, setChecking] = useState(false);
+  const [ota, setOta] = useState<OtaSnapshot>(() => loadOtaSnapshot());
+  const [otaChecking, setOtaChecking] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
   const [riskOpen, setRiskOpen] = useState(false);
   const [clearedOnce, setClearedOnce] = useState(false);
@@ -135,10 +150,14 @@ export function MyDataSection() {
       if (mounted.current) setContent(loadContentPackSnapshot());
     });
     const unsubscribeOffline = subscribeOfflinePack(refreshOffline);
+    const unsubscribeOta = subscribeOta(() => {
+      if (mounted.current) setOta(loadOtaSnapshot());
+    });
     return () => {
       mounted.current = false;
       unsubscribeContent();
       unsubscribeOffline();
+      unsubscribeOta();
     };
   }, [refreshAll, refreshOffline]);
 
@@ -202,6 +221,37 @@ export function MyDataSection() {
         refreshAll();
       });
   };
+
+  const runOtaCheck = () => {
+    setOtaChecking(true);
+    void checkOtaNow()
+      .catch((error) => logBestEffortFailure("my_data_ota_check_failed", error))
+      .finally(() => {
+        if (mounted.current) {
+          setOtaChecking(false);
+          setOta(loadOtaSnapshot());
+        }
+      });
+  };
+
+  const otaStatusKey =
+    ota.pendingUpdateId && ota.pendingUpdateId !== ota.dismissedUpdateId
+      ? "contentPack.otaReady"
+      : ota.status === "checking"
+        ? "contentPack.otaChecking"
+        : ota.status === "downloading"
+          ? "contentPack.otaDownloading"
+          : ota.status === "up-to-date"
+            ? "contentPack.otaUpToDate"
+            : ota.status === "waiting-wifi"
+              ? "contentPack.otaWaitingWifi"
+              : ota.status === "not-configured"
+                ? "contentPack.otaNotConfigured"
+                : ota.status === "unavailable"
+                  ? "contentPack.otaUnavailable"
+                  : ota.status === "error"
+                    ? "contentPack.otaError"
+                    : null;
 
   const clearAllCache = () => {
     const clearable = inventory.filter((category) => category.clearable && category.bytes > 0);
@@ -331,7 +381,12 @@ export function MyDataSection() {
         });
 
   const hero = (cacheDetail: boolean) => (
-    <GradientSurface area={theme.areas.ai} decorativeIcon="database-outline" vivid emphasis={HERO_EMPHASIS}>
+    <GradientSurface
+      area={theme.areas.ai}
+      decorativeIcon="database-outline"
+      vivid
+      emphasis={HERO_EMPHASIS}
+    >
       <View style={styles.hero}>
         <Text style={styles.eyebrow}>{t("myData.storage")}</Text>
         <View style={styles.heroRow}>
@@ -404,14 +459,30 @@ export function MyDataSection() {
             onPress={clearAllCache}
           />
         ) : (
-          <AppButton
-            label={isFactory ? t("myData.downloadPack") : t("contentPack.check")}
-            icon={isFactory ? "download" : "refresh"}
-            variant="cta"
-            busy={checking}
-            testID={CHECK_TEST_ID}
-            onPress={runCheck}
-          />
+          <>
+            <AppButton
+              label={isFactory ? t("myData.downloadPack") : t("contentPack.check")}
+              icon={isFactory ? "download" : "refresh"}
+              variant="cta"
+              busy={checking}
+              testID={CHECK_TEST_ID}
+              onPress={runCheck}
+            />
+            <AppButton
+              label={t("contentPack.otaCheck")}
+              icon="refresh"
+              variant="tonal"
+              busy={otaChecking}
+              testID={OTA_CHECK_TEST_ID}
+              accessibilityHint={t("contentPack.otaTitle")}
+              onPress={runOtaCheck}
+            />
+            {otaStatusKey ? (
+              <Text style={styles.heroState} accessibilityLiveRegion="polite">
+                {t(otaStatusKey)}
+              </Text>
+            ) : null}
+          </>
         )}
         {!cacheDetail && content.status === "error" ? (
           <Text style={styles.heroState} accessibilityLiveRegion="polite">

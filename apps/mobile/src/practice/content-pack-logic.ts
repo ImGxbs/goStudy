@@ -513,3 +513,70 @@ export function parseLatestAppRelease(
   }
   return best;
 }
+
+/* Peek throttle + pending offer (sheet A discovery) -------------- */
+
+/** Newer pack seen by a peek, not yet downloaded. */
+export interface ContentPackOffer {
+  version: number;
+  totalQuestions: number;
+  /** Rows the missing packs carry. */
+  rows: number;
+  /** Bytes to download (all files of missing packs). */
+  bytes: number;
+}
+
+/**
+ * In-session peek throttle. The manifest is one small JSON and
+ * the saved-row refresh is watermark-gated, so a cold launch
+ * always peeks (Gabriel, 2027-01-01: the 6h persistent throttle
+ * hid a new bank — and the update sheet — across restarts);
+ * repeat Home focuses inside the session stay throttled.
+ */
+export const CONTENT_PEEK_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+export function contentPeekDecision(input: {
+  lastPeekAtMs: number | null;
+  nowMs: number;
+  /** First peek of this process: never throttled. */
+  coldLaunch: boolean;
+}): "run" | "throttled" {
+  if (input.coldLaunch) return "run";
+  if (
+    input.lastPeekAtMs !== null &&
+    Number.isFinite(input.lastPeekAtMs) &&
+    input.nowMs - input.lastPeekAtMs < CONTENT_PEEK_MIN_INTERVAL_MS
+  ) {
+    return "throttled";
+  }
+  return "run";
+}
+
+/** Validate a persisted pending offer; anything malformed is none. */
+export function parseContentPackOffer(raw: unknown): ContentPackOffer | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  const int = (value: unknown) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+  const version = int(record.version);
+  const totalQuestions = int(record.totalQuestions);
+  const rows = int(record.rows);
+  const bytes = int(record.bytes);
+  if (version === null || version < 1 || totalQuestions === null || totalQuestions < 1) {
+    return null;
+  }
+  if (rows === null || bytes === null) return null;
+  return { version, totalQuestions, rows, bytes };
+}
+
+/**
+ * Revalidate a persisted offer on hydrate: a bank installed by
+ * any path (manual check, sheet download, clear + reinstall)
+ * must never be re-offered from stale persisted state.
+ */
+export function resolvePendingContentOffer(
+  offer: ContentPackOffer | null,
+  installedVersion: number,
+): ContentPackOffer | null {
+  return offer !== null && offer.version > installedVersion ? offer : null;
+}

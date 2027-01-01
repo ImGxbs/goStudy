@@ -18,9 +18,11 @@ import { Directory, File, Paths } from "expo-file-system";
 import { logBestEffortFailure } from "../services/diagnostics-service";
 import {
   parseContentManifest,
+  parseContentPackOffer,
   type ActiveContentPacks,
   type AppUpdateInfo,
   type ContentPackDescriptor,
+  type ContentPackOffer,
 } from "./content-pack-logic";
 import type { PrecomputedSeedCounts } from "./seed-count-logic";
 
@@ -299,19 +301,25 @@ export async function loadContentPackCounts(
  * on every Home focus; without this the manifest fetch AND the
  * saved-row refresh (decode every installed pack, compare every
  * saved question, synchronously) ran on every return to Home —
- * severe lag that grew with each pack. lastPeekAt throttles the
- * automatic peek to 6h across restarts (manual check bypasses);
+ * severe lag that grew with each pack. lastPeekAt throttles
+ * repeat peeks inside a session to 6h — a cold launch always
+ * peeks the cheap manifest (2027-01-01), manual check bypasses;
+ * pendingOffer persists the discovered pack across restarts;
  * lastRefreshedPackVersion makes the row refresh run once per
  * pack version, only over packs newer than the watermark.
  */
 export interface ContentPackPeekState {
   lastPeekAt: string | null;
   lastRefreshedPackVersion: number;
+  /** Discovered-but-not-downloaded pack; persisted so the offer
+   * sheet survives a restart (revalidated on hydrate). */
+  pendingOffer: ContentPackOffer | null;
 }
 
 const EMPTY_PEEK_STATE: ContentPackPeekState = {
   lastPeekAt: null,
   lastRefreshedPackVersion: 0,
+  pendingOffer: null,
 };
 
 export function loadContentPackPeekState(): ContentPackPeekState {
@@ -326,6 +334,7 @@ export function loadContentPackPeekState(): ContentPackPeekState {
         Number.isFinite(raw.lastRefreshedPackVersion)
           ? Math.max(0, Math.floor(raw.lastRefreshedPackVersion))
           : 0,
+      pendingOffer: parseContentPackOffer(raw.pendingOffer),
     };
   } catch {
     return EMPTY_PEEK_STATE;

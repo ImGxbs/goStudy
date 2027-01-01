@@ -3,15 +3,19 @@ import { describe, expect, it } from "vitest";
 import type { Question } from "@study-platform/core";
 
 import {
+  CONTENT_PEEK_MIN_INTERVAL_MS,
   compareVersions,
+  contentPeekDecision,
   mergeSeedCandidates,
   mergeSeedCountBuckets,
   missingPacks,
   parseContentManifest,
   parseContentPackBoards,
+  parseContentPackOffer,
   parseContentPackPastExamIndex,
   parseLatestAppRelease,
   releaseVersionFromAppVersion,
+  resolvePendingContentOffer,
   type ContentManifest,
 } from "./content-pack-logic";
 import { buildPastExamCatalog, pastExamTimeLimitSeconds } from "./past-exams-logic";
@@ -259,5 +263,49 @@ describe("app update prompt", () => {
     expect(parseLatestAppRelease(releases, "0.3.1")?.version).toBe("0.4.0");
     expect(parseLatestAppRelease(releases, "0.4.0")).toBeNull();
     expect(parseLatestAppRelease("nope", "1.3.1")).toBeNull();
+  });
+});
+
+describe("content peek cold launch + persisted offer", () => {
+  const now = 1_800_000_000_000;
+
+  it("cold launch peeks even inside the 6h window", () => {
+    expect(contentPeekDecision({ lastPeekAtMs: now - 60_000, nowMs: now, coldLaunch: true })).toBe(
+      "run",
+    );
+    expect(contentPeekDecision({ lastPeekAtMs: now, nowMs: now, coldLaunch: true })).toBe("run");
+  });
+
+  it("repeat focuses in the same session stay throttled for 6h", () => {
+    expect(contentPeekDecision({ lastPeekAtMs: now - 60_000, nowMs: now, coldLaunch: false })).toBe(
+      "throttled",
+    );
+    expect(
+      contentPeekDecision({
+        lastPeekAtMs: now - CONTENT_PEEK_MIN_INTERVAL_MS,
+        nowMs: now,
+        coldLaunch: false,
+      }),
+    ).toBe("run");
+    expect(contentPeekDecision({ lastPeekAtMs: null, nowMs: now, coldLaunch: false })).toBe("run");
+    expect(contentPeekDecision({ lastPeekAtMs: Number.NaN, nowMs: now, coldLaunch: false })).toBe(
+      "run",
+    );
+  });
+
+  it("persisted offer parses strictly and never re-offers installed", () => {
+    const offer = { version: 7, totalQuestions: 29_349, rows: 1_140, bytes: 5_000_000 };
+    expect(parseContentPackOffer(offer)).toEqual(offer);
+    expect(parseContentPackOffer(null)).toBeNull();
+    expect(parseContentPackOffer({ ...offer, version: 0 })).toBeNull();
+    expect(parseContentPackOffer({ ...offer, rows: -1 })).toBeNull();
+    expect(parseContentPackOffer({ ...offer, bytes: 1.5 })).toBeNull();
+    expect(parseContentPackOffer({ version: 7 })).toBeNull();
+    // Hydrate revalidation: newer than installed offers, equal or
+    // older (installed by manual check/sheet) never re-offers.
+    expect(resolvePendingContentOffer(offer, 6)).toEqual(offer);
+    expect(resolvePendingContentOffer(offer, 7)).toBeNull();
+    expect(resolvePendingContentOffer(offer, 8)).toBeNull();
+    expect(resolvePendingContentOffer(null, 0)).toBeNull();
   });
 });

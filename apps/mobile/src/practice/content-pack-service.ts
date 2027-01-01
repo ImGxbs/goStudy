@@ -26,17 +26,22 @@ import {
   CONTENT_PACK_BASE_URL,
   CONTENT_PACK_MANIFEST_URL,
   compareVersions,
+  contentPeekDecision,
   missingPacks,
   parseContentManifest,
   parseContentPackBoards,
   parseLatestAppRelease,
   releaseVersionFromAppVersion,
+  resolvePendingContentOffer,
   type ActiveContentPacks,
   type AppUpdateInfo,
   type ContentManifest,
   type ContentPackDescriptor,
   type ContentPackFile,
+  type ContentPackOffer,
 } from "./content-pack-logic";
+
+export type { ContentPackOffer };
 import {
   clearInstalledContentPacksStorage,
   contentPackDirectory,
@@ -76,25 +81,38 @@ export interface ContentPackSnapshot {
   appVersion: string;
 }
 
-const AUTO_CHECK_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const APP_UPDATE_CHECK_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 30_000;
 
 let status: ContentPackStatus = "idle";
-/** Newer pack seen by a peek, not yet downloaded (offer sheet A). */
+/** Newer pack seen by a peek, not yet downloaded (offer sheet A).
+ * Persisted in peek-state.json so a restart still offers it. */
 let pendingOffer: ContentPackOffer | null = null;
+let pendingOfferHydrated = false;
+/** Cold-launch discovery: first peek of the process always runs. */
+let peekedThisLaunch = false;
 let downloadAbort: AbortController | null = null;
 
-export interface ContentPackOffer {
-  version: number;
-  totalQuestions: number;
-  /** Rows the missing packs carry. */
-  rows: number;
-  /** Bytes to download (all files of missing packs). */
-  bytes: number;
+function installedVersion(): number {
+  return loadActiveContentPacks()?.version ?? 0;
+}
+
+/** Set + persist the pending offer (null once installed/gone). */
+function setPendingOffer(offer: ContentPackOffer | null): void {
+  pendingOffer = offer;
+  pendingOfferHydrated = true;
+  void saveContentPackPeekState({ pendingOffer: offer });
 }
 
 export function loadContentPackOffer(): ContentPackOffer | null {
+  if (!pendingOfferHydrated) {
+    pendingOfferHydrated = true;
+    pendingOffer = loadContentPackPeekState().pendingOffer;
+  }
+  // Revalidate on every read: a bank installed by another path
+  // (manual check, sheet download) ends the offer, persisted too.
+  const resolved = resolvePendingContentOffer(pendingOffer, installedVersion());
+  if (resolved !== pendingOffer) setPendingOffer(resolved);
   return pendingOffer;
 }
 
@@ -336,6 +354,7 @@ async function runCheck(
     await saveContentPackPeekState({ lastPeekAt: lastCheckedAt });
     if (compareVersions(manifest.minAppVersion, currentAppVersion()) > 0) {
       status = "needs-newer-app";
+      setPendingOffer(null);
       await checkAppUpdate(manual);
       return loadContentPackSnapshot();
     }
@@ -349,6 +368,7 @@ async function runCheck(
       // defective older pack even when the corrected pack is
       // already installed (it arrived before this code did).
       await refreshSavedPackRows(manual);
+      setPendingOffer(null);
       status = "up-to-date";
       await checkAppUpdate(manual);
       return loadContentPackSnapshot();
@@ -372,7 +392,7 @@ async function runCheck(
     } finally {
       downloadAbort = null;
     }
-    pendingOffer = null;
+    setPendingOffer(null);
     const next: ActiveContentPacks = {
       version: manifest.version,
       totalQuestions: manifest.totalQuestions,
@@ -439,37 +459,42 @@ export function peekContentPacks(): Promise<ContentPackOffer | null> {
 }
 
 async function peekContentPacksInner(): Promise<ContentPackOffer | null> {
-  if (clearing || running) return pendingOffer;
-  // Persistent 6h throttle (lag fix, Gabriel 2026-12-31): the
-  // sheet peeks on every Home focus; the manifest fetch +
-  // up-to-date row refresh must not repeat per focus or per
-  // app restart. Manual "Verificar atualizações" bypasses via
-  // checkContentPacksNow. A pending offer already found stays.
+  if (clearing || running) return loadContentPackOffer();
+  // Cold launch always peeks (Gabriel, 2027-01-01): the manifest
+  // is one small JSON and the saved-row refresh is watermark-
+  // gated, so discovery must not wait out a 6h window across
+  // restarts. Repeat focuses in the same session stay throttled;
+  // a pending offer already found (or persisted) stays.
   const { lastPeekAt } = loadContentPackPeekState();
-  const lastPeekMs = lastPeekAt ? Date.parse(lastPeekAt) : Number.NaN;
-  if (Number.isFinite(lastPeekMs) && Date.now() - lastPeekMs < AUTO_CHECK_MIN_INTERVAL_MS) {
-    return pendingOffer;
-  }
+  const decision = contentPeekDecision({
+    lastPeekAtMs: lastPeekAt ? Date.parse(lastPeekAt) : null,
+    nowMs: Date.now(),
+    coldLaunch: !peekedThisLaunch,
+  });
+  if (decision === "throttled") return loadContentPackOffer();
   try {
     const [network, fillBlocked] = await Promise.all([
       getPackNetworkState(),
       isNetworkFillBlocked(),
     ]);
     if (!network.unmetered || fillBlocked) {
+      // Waiting for Wi-Fi does not consume cold-launch discovery:
+      // the next foreground on Wi-Fi still peeks immediately.
       status = "waiting-wifi";
       notify();
-      return null;
+      return loadContentPackOffer();
     }
     const response = await fetchWithTimeout(CONTENT_PACK_MANIFEST_URL, "application/json");
     if (!response.ok) throw new Error(`content manifest ${response.status}`);
     const manifest: ContentManifest | null = parseContentManifest(await response.json());
     if (!manifest) throw new Error("content manifest invalid");
+    peekedThisLaunch = true;
     lastCheckedAt = new Date().toISOString();
     await saveContentPackPeekState({ lastPeekAt: lastCheckedAt });
     await checkAppUpdate(false);
     if (compareVersions(manifest.minAppVersion, currentAppVersion()) > 0) {
       status = "needs-newer-app";
-      pendingOffer = null;
+      setPendingOffer(null);
       notify();
       return null;
     }
@@ -479,13 +504,13 @@ async function peekContentPacksInner(): Promise<ContentPackOffer | null> {
       (active?.packs ?? []).map((pack) => pack.version),
     );
     if (missing.length === 0) {
-      pendingOffer = null;
+      setPendingOffer(null);
       await refreshSavedPackRows();
       status = "up-to-date";
       notify();
       return null;
     }
-    pendingOffer = {
+    setPendingOffer({
       version: manifest.version,
       totalQuestions: manifest.totalQuestions,
       rows: missing.reduce((sum, pack) => sum + pack.rows, 0),
@@ -493,15 +518,19 @@ async function peekContentPacksInner(): Promise<ContentPackOffer | null> {
         (sum, pack) => sum + packFiles(pack).reduce((fileSum, file) => fileSum + file.bytes, 0),
         0,
       ),
-    };
+    });
     status = "idle";
     notify();
     return pendingOffer;
   } catch (error) {
     logBestEffortFailure("content_pack_peek_failed", error);
     status = "error";
+    // A failed peek stamps no throttle and re-arms cold-launch
+    // discovery (same as OTA), so a captive portal at launch
+    // cannot hide a new bank for the session.
+    peekedThisLaunch = false;
     notify();
-    return null;
+    return loadContentPackOffer();
   }
 }
 
@@ -513,15 +542,8 @@ async function peekContentPacksInner(): Promise<ContentPackOffer | null> {
  */
 export async function maybeAutoCheckContentPacks(): Promise<ContentPackSnapshot> {
   if (clearing) return loadContentPackSnapshot();
-  const persistedPeekAt = loadContentPackPeekState().lastPeekAt;
-  const effectiveLastCheckedAt = lastCheckedAt ?? persistedPeekAt;
-  if (
-    effectiveLastCheckedAt &&
-    Date.now() - Date.parse(effectiveLastCheckedAt) < AUTO_CHECK_MIN_INTERVAL_MS &&
-    status !== "waiting-wifi"
-  ) {
-    return loadContentPackSnapshot();
-  }
+  // Throttle + cold-launch exception live in the peek itself, so
+  // this foreground pass can never suppress cold-launch discovery.
   await peekContentPacks();
   return loadContentPackSnapshot();
 }
@@ -545,7 +567,11 @@ export async function clearInstalledContentPacks(): Promise<{
     if (running) await running.catch(() => undefined);
     const result = clearInstalledContentPacksStorage();
     releaseQuestionSeedMemory();
+    // Memory only: storage clear already deleted peek-state.json
+    // (persisted offer + watermark); recreating it here would
+    // resurrect bookkeeping the clear just removed.
     pendingOffer = null;
+    pendingOfferHydrated = true;
     status = "idle";
     notify();
     return result;

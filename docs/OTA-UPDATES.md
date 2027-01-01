@@ -11,12 +11,14 @@ nativo muda, o patch nem é oferecido ao aparelho.
 
 - O APK 0.4.1 traz o `expo-updates` com a URL do Worker e o
   certificado de assinatura embutidos.
-- Na abertura (throttle de 6h, **só Wi-Fi/Ethernet**, economia
-  de dados respeitada) o app pergunta ao Worker se há patch.
-  Baixa em segundo plano e aplica **na próxima abertura** —
-  nunca reinicia no meio do estudo. Aviso dispensável em
-  Praticar → Offline → Correções do app, com botão manual
-  "Verificar correções" (toque explícito pode usar dados móveis).
+- Na abertura o app pergunta ao Worker se há patch (peek a cada
+  abertura fria; repetições na sessão com throttle de 15 min,
+  **só Wi-Fi/Ethernet**, economia de dados respeitada) e a folha
+  de atualização oferece baixar. Aplica **na próxima abertura** —
+  nunca reinicia no meio do estudo. Botão manual "Verificar
+  correções" visível em Configurações → Meus dados, ao lado de
+  "Verificar atualizações" (toque explícito pode usar dados
+  móveis e baixa na hora); cópia também no fim do card Offline.
 - O Worker (`tools/ota-server/`, Cloudflare gratuito) não guarda
   segredo nenhum: ele lê o manifesto **assinado** e os bundles
   do GitHub público (`updates/`) e responde no protocolo do

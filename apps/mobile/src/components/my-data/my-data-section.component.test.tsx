@@ -106,6 +106,29 @@ jest.mock("../../services/diagnostics-service", () => ({
   logBestEffortFailure: jest.fn(),
 }));
 
+const mockCheckOtaNow = jest.fn(async () => ({
+  status: "up-to-date",
+  availableUpdateId: null,
+  pendingUpdateId: null,
+  dismissedUpdateId: null,
+  currentUpdateId: null,
+  runtimeVersion: null,
+  isEmbeddedLaunch: true,
+}));
+jest.mock("../../services/ota-update-service", () => ({
+  checkOtaNow: () => mockCheckOtaNow(),
+  loadOtaSnapshot: jest.fn(() => ({
+    status: "idle",
+    availableUpdateId: null,
+    pendingUpdateId: null,
+    dismissedUpdateId: null,
+    currentUpdateId: null,
+    runtimeVersion: null,
+    isEmbeddedLaunch: true,
+  })),
+  subscribeOta: jest.fn(() => () => undefined),
+}));
+
 async function renderSection() {
   const result = await renderWithProviders(
     <GlassSheetHostProvider>
@@ -151,6 +174,21 @@ describe("MyDataSection (A+B)", () => {
     expect(screen.queryByTestId("clear-local-bank")).toBeNull();
     await user.press(screen.getByTestId("my-data-risk-zone"));
     expect(screen.getByTestId("clear-local-bank")).toBeTruthy();
+  });
+
+  it("Verificar correções is visible on the main screen and checks OTA", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await renderSection();
+
+    // No Cache/Banco detour: the button sits in the hero beside
+    // Verificar atualizações (Gabriel, 2027-01-01).
+    expect(screen.getByTestId("my-data-check-updates")).toBeTruthy();
+    const otaButton = screen.getByTestId("my-data-check-ota");
+    expect(otaButton).toBeTruthy();
+    expect(screen.getByText("Verificar correções")).toBeTruthy();
+
+    await user.press(otaButton);
+    expect(mockCheckOtaNow).toHaveBeenCalledTimes(1);
   });
 
   it("cache detail lists segments largest first and keeps Wi-Fi adjust", async () => {
