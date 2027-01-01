@@ -21,8 +21,10 @@ import { formatPercent } from "@study-platform/i18n";
 import { BACK_PRIORITY } from "../../navigation/back-registry";
 import { useBackHandler } from "../../navigation/use-back-handler";
 import {
+  filterPastExamsByLevel,
   formatPastExamDuration,
   groupPastExamBoards,
+  pastExamLevels,
   pastExamTimeLimitSeconds,
   searchPastExams,
   type PastExamBoard,
@@ -108,6 +110,7 @@ export function PastExamsSection({
   const [search, setSearch] = useState("");
   const [boardSearch, setBoardSearch] = useState("");
   const [boardFilter, setBoardFilter] = useState<string>(FILTER_COMPLETE);
+  const [levelFilter, setLevelFilter] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [startFailed, setStartFailed] = useState(false);
@@ -258,6 +261,7 @@ export function PastExamsSection({
   ) => {
     setBoardSearch("");
     setBoardFilter(board.completeCount > 0 ? FILTER_COMPLETE : FILTER_ALL);
+    setLevelFilter(null);
     setVisible(PAGE_SIZE);
     setScreen({ kind: "board", name: board.name, from });
   };
@@ -663,7 +667,11 @@ export function PastExamsSection({
     const entries = board?.entries ?? [];
     const years = [...new Set(entries.map((entry) => entry.year).filter(Boolean))] as number[];
     years.sort((a, b) => b - a);
-    const filtered = searchPastExams(entries, boardSearch).filter((entry) => {
+    const levels = pastExamLevels(entries);
+    const filtered = filterPastExamsByLevel(
+      searchPastExams(entries, boardSearch),
+      levels.length > 1 ? levelFilter : null,
+    ).filter((entry) => {
       if (boardFilter === FILTER_COMPLETE) return entry.complete;
       if (boardFilter === FILTER_ALL) return true;
       return entry.year === Number(boardFilter);
@@ -704,6 +712,39 @@ export function PastExamsSection({
           placeholder={t("practice.pastExams.searchYear")}
           icon="magnify"
         />
+        {levels.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View
+              style={local.chipScroll}
+              accessibilityRole="radiogroup"
+              accessibilityLabel={t("practice.pastExams.filterLevel")}
+            >
+              <Chip
+                label={t("practice.pastExams.filterAllLevels")}
+                selected={levelFilter === null}
+                accessibilityRole="radio"
+                position={{ index: 1, total: levels.length + 1 }}
+                onPress={() => {
+                  setLevelFilter(null);
+                  setVisible(PAGE_SIZE);
+                }}
+              />
+              {levels.map((level, index) => (
+                <Chip
+                  key={level}
+                  label={t("practice.pastExams.level", { level })}
+                  selected={levelFilter === level}
+                  accessibilityRole="radio"
+                  position={{ index: index + 2, total: levels.length + 1 }}
+                  onPress={() => {
+                    setLevelFilter(level);
+                    setVisible(PAGE_SIZE);
+                  }}
+                />
+              ))}
+            </View>
+          </ScrollView>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={local.chipScroll} accessibilityRole="radiogroup">
             <Chip
@@ -895,11 +936,11 @@ export function PastExamsSection({
                   void (async () => {
                     if (onResume && (await onResume())) return;
                     {
-                    const board =
-                      completeBoards.find(
-                        (candidate) => candidate.name === resumeEntry.bancaNome,
-                      ) ??
-                      otherBoards.find((candidate) => candidate.name === resumeEntry.bancaNome);
+                      const board =
+                        completeBoards.find(
+                          (candidate) => candidate.name === resumeEntry.bancaNome,
+                        ) ??
+                        otherBoards.find((candidate) => candidate.name === resumeEntry.bancaNome);
                       if (board) openBoard(board, board.allComplete ? "entry" : "other");
                     }
                   })();

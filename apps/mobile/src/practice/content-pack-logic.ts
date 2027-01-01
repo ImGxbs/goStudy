@@ -405,6 +405,7 @@ export function parseContentPackBoards(text: string): PastExamBoardFormat[] | nu
       firstNumber,
       boardOrder,
       licenseAttribution,
+      level,
     } = entry;
     if (typeof bancaNome !== "string" || !bancaNome.trim() || bancaNome.length > 80) return null;
     if (groupKey != null && (typeof groupKey !== "string" || !/^[a-z0-9-]+$/.test(groupKey)))
@@ -440,6 +441,8 @@ export function parseContentPackBoards(text: string): PastExamBoardFormat[] | nu
       (typeof licenseAttribution !== "string" || licenseAttribution.length > 300)
     )
       return null;
+    if (level != null && (typeof level !== "string" || !level.trim() || level.length > 40))
+      return null;
     const key = `${bancaNome}|${groupKey ?? ""}|${yearFrom ?? ""}|${yearTo ?? ""}`;
     if (seen.has(key)) return null;
     seen.add(key);
@@ -453,6 +456,7 @@ export function parseContentPackBoards(text: string): PastExamBoardFormat[] | nu
       firstNumber: firstNumber as number,
       boardOrder: Number.isInteger(boardOrder) ? (boardOrder as number) : null,
       licenseAttribution: typeof licenseAttribution === "string" ? licenseAttribution : null,
+      level: typeof level === "string" ? level.trim() : null,
     });
   }
   return formats;

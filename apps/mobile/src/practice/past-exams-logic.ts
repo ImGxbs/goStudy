@@ -58,6 +58,8 @@ export interface PastExamEntry<T> {
   licenseAttribution: string | null;
   /** Complete-board display order from pack metadata, if any. */
   boardOrder: number | null;
+  /** Exam level/group within the board (OBMEP Nível 1/2/3), if any. */
+  level: string | null;
 }
 
 /**
@@ -80,6 +82,36 @@ export interface PastExamBoardFormat {
   firstNumber: number;
   boardOrder?: number | null;
   licenseAttribution?: string | null;
+  /** Level/group label, e.g. `1` for OBMEP Nível 1. */
+  level?: string | null;
+}
+
+/**
+ * Level/group of a booklet (Gabriel, 2026-12-31): pack
+ * metadata wins; otherwise derive from the group key token
+ * (`obmep-2025-n1`, `…-nivel2`, `…-level-3`). Boards without
+ * levels return null and never grow a level filter.
+ */
+export function pastExamLevel(groupKey: string, metadataLevel?: string | null): string | null {
+  const fromMetadata = metadataLevel?.trim();
+  if (fromMetadata) return fromMetadata;
+  const match = groupKey.toLowerCase().match(/(?:^|-)(?:n|nivel|level)-?(\d{1,2})(?:-|$)/);
+  return match ? match[1]! : null;
+}
+
+/** Distinct levels present, numeric order; empty when none. */
+export function pastExamLevels<T>(entries: readonly PastExamEntry<T>[]): string[] {
+  return [...new Set(entries.map((entry) => entry.level).filter((l): l is string => !!l))].sort(
+    (a, b) => a.localeCompare(b, undefined, { numeric: true }),
+  );
+}
+
+/** Level filter: null (Todos) keeps every booklet. */
+export function filterPastExamsByLevel<T>(
+  entries: readonly PastExamEntry<T>[],
+  level: string | null,
+): PastExamEntry<T>[] {
+  return level === null ? [...entries] : entries.filter((entry) => entry.level === level);
 }
 
 function packFormat(
@@ -175,6 +207,8 @@ function humanizeEdition(groupKey: string, bancaNome: string, year: number | nul
     if (token === "primeira") return "1ª";
     if (token === "segunda") return "2ª";
     if (token === "fase") return "fase";
+    const nivel = token.match(/^(?:n|nivel|level)(\d{1,2})$/);
+    if (nivel) return `Nível ${nivel[1]}`;
     const ssa = token.match(/^ssa([123])$/);
     if (ssa) return `SSA ${ssa[1]}`;
     const etapa = token.match(/^etapa([123])$/);
@@ -440,6 +474,7 @@ export function buildPastExamCatalog<T>(
       sourceUrl: group.sourceUrl,
       licenseAttribution: fromPack?.licenseAttribution ?? null,
       boardOrder: fromPack?.boardOrder ?? null,
+      level: pastExamLevel(groupKey, fromPack?.level),
     });
   }
   return entries.sort(
@@ -629,7 +664,9 @@ export function searchPastExams<T>(
   if (tokens.length === 0) return sorted;
   return sorted.filter((entry) => {
     const words = normalizePastExamSearch(
-      `${entry.title} ${entry.bancaNome} ${entry.editionLabel} ${entry.year ?? ""}`,
+      `${entry.title} ${entry.bancaNome} ${entry.editionLabel} ${entry.year ?? ""} ${
+        entry.level ? `nivel ${entry.level} n${entry.level}` : ""
+      }`,
     ).split(" ");
     // Numeric tokens match a whole word ("dia 2" must not match
     // the 2 inside 2024); text tokens may be a word prefix.

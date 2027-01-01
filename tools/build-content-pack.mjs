@@ -294,6 +294,7 @@ function validBoards(value) {
       firstNumber,
       boardOrder,
       licenseAttribution,
+      level,
     } = entry;
     if (typeof bancaNome !== "string" || !bancaNome.trim() || bancaNome.length > 80) return false;
     if (groupKey != null && (typeof groupKey !== "string" || !/^[a-z0-9-]+$/.test(groupKey)))
@@ -314,6 +315,8 @@ function validBoards(value) {
       licenseAttribution != null &&
       (typeof licenseAttribution !== "string" || licenseAttribution.length > 300)
     )
+      return false;
+    if (level != null && (typeof level !== "string" || !level.trim() || level.length > 40))
       return false;
     const key = `${bancaNome}|${groupKey ?? ""}|${yearFrom ?? ""}|${yearTo ?? ""}`;
     if (seen.has(key)) return false;

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildPastExamCatalog,
+  filterPastExamsByLevel,
   isolateBatchFailures,
+  pastExamLevel,
+  pastExamLevels,
   parsePastExamRef,
   pastExamRefFromExplanation,
   pastExamTimeLimitSeconds,
@@ -977,5 +980,44 @@ describe("stale catalog after clear local bank (Gabriel, 2026-12-31)", () => {
 
   it("no fresh entry resolves to null instead of opening the stale one", () => {
     expect(resolveFreshPastExamEntry(booklet(3, 50), [])).toBeNull();
+  });
+});
+
+describe("level filter (OBMEP, 2026-12-31)", () => {
+  const rows = (group: string, year: number) =>
+    Array.from({ length: 20 }, (_, i) => candidate(`official:${group}-q${i + 1}`, "OBMEP", year));
+  const formats = ["1", "2", "3"].map((level) => ({
+    bancaNome: "OBMEP",
+    groupKey: `obmep-2025-n${level}`,
+    expected: 20,
+    durationMinutes: 150,
+    firstNumber: 1,
+    boardOrder: 9,
+  }));
+
+  it("derives level from groupKey, metadata wins, no level stays null", () => {
+    expect(pastExamLevel("obmep-2025-n1")).toBe("1");
+    expect(pastExamLevel("banca-2025-nivel2")).toBe("2");
+    expect(pastExamLevel("banca-2025-level-3")).toBe("3");
+    expect(pastExamLevel("obmep-2025-n1", "A")).toBe("A");
+    expect(pastExamLevel("etec-2024-1")).toBeNull();
+    expect(pastExamLevel("ifsc-2024-1s-itajai")).toBeNull();
+  });
+
+  it("catalog carries level, chips list 1/2/3, filter keeps one level", () => {
+    const catalog = buildPastExamCatalog(
+      [
+        ...rows("obmep-2025-n1", 2025),
+        ...rows("obmep-2025-n2", 2025),
+        ...rows("obmep-2025-n3", 2025),
+      ],
+      { boardFormats: formats },
+    );
+    expect(catalog).toHaveLength(3);
+    expect(catalog.every((entry) => entry.complete)).toBe(true);
+    expect(pastExamLevels(catalog)).toEqual(["1", "2", "3"]);
+    expect(filterPastExamsByLevel(catalog, null)).toHaveLength(3);
+    expect(filterPastExamsByLevel(catalog, "2").map((e) => e.id)).toEqual(["obmep-2025-n2"]);
+    expect(catalog.find((e) => e.level === "1")?.title).toContain("Nível 1");
   });
 });
