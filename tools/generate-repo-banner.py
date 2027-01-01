@@ -2,7 +2,7 @@
 """Generate the repository identity banners (README hero + social preview).
 
 Brand tokens from DESIGN.md: noite #0B0714, g rosa->violeta, S laranja->rosa,
-Noto Sans embedded from the app assets. Numbers are real 0.3.1 figures and
+Noto Sans embedded from the app assets. Numbers are real 0.4.2 figures and
 must be updated here at each milestone, then re-run:
 
     python3 tools/generate-repo-banner.py
@@ -33,11 +33,11 @@ PEACH_SOFT = (255, 214, 178)
 VARIANTS = {
     "repo-banner.png": {
         "tagline": ["Estude sem montar nada.", "O app monta o seu dia."],
-        "pills": ["offline-first", "27.627 questões", "335 provas completas"],
+        "pills": ["offline-first", "29.349 questões", "423 provas completas"],
     },
     "repo-banner.en.png": {
         "tagline": ["Study without assembling anything.", "The app builds your day."],
-        "pills": ["offline-first", "27,627 questions", "335 complete exams"],
+        "pills": ["offline-first", "29,349 questions", "423 complete exams"],
     },
 }
 
