@@ -1,0 +1,49 @@
+{
+  "boards": [
+    {
+      "bancaNome": "CEFET-RJ",
+      "groupKey": "cefetrj-2023",
+      "expected": 40,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 12,
+      "licenseAttribution": "CEFET-RJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais (Selecon), citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-RJ",
+      "groupKey": "cefetrj-2024",
+      "expected": 30,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 12,
+      "licenseAttribution": "CEFET-RJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais (Selecon), citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-RJ",
+      "groupKey": "cefetrj-2025",
+      "expected": 30,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 12,
+      "licenseAttribution": "CEFET-RJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais (Selecon), citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-RJ",
+      "groupKey": "cefetrj-2026",
+      "expected": 30,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 12,
+      "licenseAttribution": "CEFET-RJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais (Selecon), citada a fonte"
+    },
+    {
+      "bancaNome": "CEFET-RJ",
+      "groupKey": "cefetrj-2027",
+      "expected": 30,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 12,
+      "licenseAttribution": "CEFET-RJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais (Selecon), citada a fonte"
+    }
+  ]
+}

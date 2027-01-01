@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": 11,
-  "generatedAt": "2027-01-01T13:38:04.411Z",
-  "totalQuestions": 29904,
+  "version": 12,
+  "generatedAt": "2027-01-01T15:24:46.868Z",
+  "totalQuestions": 30064,
   "minAppVersion": "1.4.0",
   "packs": [
     {
@@ -25589,6 +25589,34 @@
         "path": "packs/11/boards.json",
         "sha256": "8832ff2b73c2e329403431368f880ed793ce3d03daacde08fd6c7288239c57a1",
         "bytes": 3079
+      },
+      "tombstones": []
+    },
+    {
+      "version": 12,
+      "rows": 160,
+      "countableRows": 159,
+      "chunks": [
+        {
+          "path": "packs/12/chunk-0.txt",
+          "sha256": "8e423af786fad2914ea86fd676728b4c75f68c768164ed8530ef42a30feeacdc",
+          "bytes": 85620
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/12/past-exams.jsonl",
+        "sha256": "68e6bb0c91b3cb6efc71b8a031dc55067b77546641e24191010934bf483a5bdc",
+        "bytes": 38449
+      },
+      "counts": {
+        "path": "packs/12/counts.json",
+        "sha256": "33c30c74c186776615f9e5423e30284ea0b168c38a61f414c3ec9c2f2caf60f7",
+        "bytes": 4642
+      },
+      "boards": {
+        "path": "packs/12/boards.json",
+        "sha256": "0d5fbbe5d0eaf2148000d4183b5f202fdd5487a84e3340595b90e7a2d714224a",
+        "bytes": 1651
       },
       "tombstones": []
     }
