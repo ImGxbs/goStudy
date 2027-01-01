@@ -186,7 +186,7 @@ export const FeatureCard = memo(function FeatureCard({
   const content = row ? (
     <GlassSurface style={styles.rowSurface}>
       {theme.effects.gradientEnabled ? (
-        // Print / One UI pastel / Liquid Glass tinted tile.
+        // Print / Liquid Glass tinted tile.
         <LinearGradient
           colors={lowEnd ? [area.container, area.container] : [area.gradient[0], area.gradient[1]]}
           start={{ x: 0, y: 0 }}
@@ -195,6 +195,11 @@ export const FeatureCard = memo(function FeatureCard({
         >
           <Icon name={icon} size={21} color={area.onContainer} />
         </LinearGradient>
+      ) : theme.components.cardStyle === "neutral" ? (
+        // One UI 9.0: saturated Settings tile, white glyph.
+        <View style={[styles.rowTile, { backgroundColor: area.accent }]}>
+          <Icon name={icon} size={21} color={theme.colors.onFilledButton} />
+        </View>
       ) : (
         // Material 3 / minimalist: no vivid tile — tonal wash
         // badge + accent glyph, same geometry (slice 4).
@@ -223,8 +228,21 @@ export const FeatureCard = memo(function FeatureCard({
     <GlassSurface style={styles.compactSurface}>
       <View style={styles.content}>
         <View style={styles.compactTop}>
-          <View style={styles.compactBadge}>
-            <Icon name={icon} size={20} color={area.accent} />
+          <View
+            style={[
+              styles.compactBadge,
+              theme.components.cardStyle === "neutral"
+                ? { backgroundColor: area.accent, borderWidth: 0 }
+                : null,
+            ]}
+          >
+            <Icon
+              name={icon}
+              size={20}
+              color={
+                theme.components.cardStyle === "neutral" ? theme.colors.onFilledButton : area.accent
+              }
+            />
           </View>
           {meta ? <Text style={[styles.meta, styles.compactMeta]}>{meta}</Text> : null}
         </View>

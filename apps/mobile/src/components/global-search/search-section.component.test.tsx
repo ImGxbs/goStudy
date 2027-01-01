@@ -14,6 +14,8 @@ import {
 import { sectionStateStore } from "../../store/section-state-logic";
 import { useUiStore } from "../../store/ui-store";
 import { renderWithProviders } from "../../test-utils/render";
+import { ThemeProvider } from "../../theme-context";
+import { Screen } from "../screen";
 import { GlobalSearchSection } from "./search-section";
 
 const mockNavigate = jest.fn();
@@ -181,7 +183,7 @@ const current = {
 beforeEach(() => {
   jest.clearAllMocks();
   sectionStateStore.clear();
-  useUiStore.setState({ questionChrome: null });
+  useUiStore.setState({ questionChrome: null, themeId: "initial-dark" });
   (loadSearchRecents as jest.Mock).mockResolvedValue(["ENEM"]);
   (saveSearchRecents as jest.Mock).mockResolvedValue(undefined);
   (globalSearch as jest.Mock).mockImplementation(async (query: string) =>
@@ -325,5 +327,39 @@ describe("GlobalSearchSection (C+)", () => {
     expect(screen.getByText("Tente:")).toBeTruthy();
     await user.press(screen.getByTestId("search-clear"));
     expect(screen.getByTestId("search-field").props.value).toBe("");
+  });
+
+  it("One UI 9.0 floats the same field at the bottom and drops the summary bar", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    useUiStore.getState().setThemeId("one-ui-dark");
+    await renderWithProviders(
+      <ThemeProvider>
+        <Screen title="Buscar" transitionKey="search:one-ui">
+          <GlobalSearchSection
+            current={current}
+            onOpenSubject={jest.fn()}
+            onOpenLesson={jest.fn()}
+          />
+        </Screen>
+      </ThemeProvider>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(50);
+    });
+
+    // One field only, hosted by Screen above the island; the
+    // pinned summary chrome stays out of the floating slot.
+    expect(screen.getAllByTestId("search-field")).toHaveLength(1);
+    expect(screen.getByTestId("search-hero")).toBeTruthy();
+    expect(useUiStore.getState().questionChrome).toBeNull();
+
+    await user.type(screen.getByTestId("search-field"), "funcao");
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(globalSearch).toHaveBeenCalledWith("funcao", 10, 0);
+    expect(screen.getByText(/149 resultados para/)).toBeTruthy();
+    expect(screen.getByTestId("search-clear")).toBeTruthy();
+    expect(useUiStore.getState().questionChrome).toBeNull();
   });
 });

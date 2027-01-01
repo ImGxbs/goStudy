@@ -33,16 +33,19 @@ describe("authentic themes: no print leak (slice 4)", () => {
     }
   });
 
-  it("One UI primary button is its blue filled pill, never pink-violet", () => {
+  it("One UI 9.0 primary button is Samsung blue, never pink-violet/Google blue", () => {
     for (const theme of [oneUiDarkTheme, oneUiLightTheme]) {
-      expect(theme.colors.filledButton).toBe("#0B57D0");
+      // Filled = light Samsung blue in both appearances (white
+      // label AA); the Google blue #0B57D0 is gone.
+      expect(theme.colors.filledButton).toBe("#0072DE");
       expect(theme.colors.filledButton).not.toBe(goStudyBrand.gGradient[0]);
       expect(theme.colors.filledButton).not.toBe(goStudyBrand.gGradient[1]);
       expect(theme.effects.brandGradientEnabled).toBe(false);
-      // One UI keeps its own calm pastel area gradients.
-      expect(theme.effects.gradientEnabled).toBe(true);
-      expect(theme.components.cardStyle).toBe("pastel");
+      // Neutral focus blocks: no area gradient in this theme.
+      expect(theme.effects.gradientEnabled).toBe(false);
+      expect(theme.components.cardStyle).toBe("neutral");
     }
+    expect(oneUiDarkTheme.colors.primary).toBe("#0381FE");
   });
 
   it("Material has no gradient tiles: flat tonal areas, gradientEnabled off", () => {
@@ -168,15 +171,16 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
     }
   });
 
-  it("One UI surfaces are Samsung-authentic: black/#171717 dark, #F6F6F6/white light", () => {
+  it("One UI 9.0 surfaces: black/#171717 dark, #F2F2F7/white light", () => {
     expect(oneUiDarkTheme.colors.background).toBe("#000000");
     expect(oneUiDarkTheme.colors.surface).toBe("#171717");
-    expect(oneUiLightTheme.colors.background).toBe("#F6F6F6");
+    expect(oneUiLightTheme.colors.background).toBe("#F2F2F7");
     expect(oneUiLightTheme.colors.surface).toBe("#FFFFFF");
     for (const theme of [oneUiDarkTheme, oneUiLightTheme]) {
-      expect(theme.components.dynamicColor).toBe("one-ui");
+      // Static Samsung blue as sketched, not wallpaper dynamic.
+      expect(theme.components.dynamicColor).toBe("none");
       expect(theme.components.switchStyle).toBe("one-ui");
-      expect(theme.shape.card).toBe(30);
+      expect(theme.shape.card).toBe(26);
       expect(theme.effects.cornerCurve).toBe("continuous");
       expect(theme.typography.fontFamily).toBe("System");
     }

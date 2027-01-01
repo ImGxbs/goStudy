@@ -484,8 +484,10 @@ export function ElasticSlider({
         <Animated.View style={{ transform: [{ scaleX: stretch }] }}>
           <View
             style={{
-              height: 10,
-              borderRadius: 5,
+              // One UI 9.0 thick slider track (token); legacy 10
+              // elsewhere.
+              height: theme.components.sliderTrackHeight || 10,
+              borderRadius: (theme.components.sliderTrackHeight || 10) / 2,
               overflow: "hidden",
               backgroundColor: theme.colors.surfaceContainerHighest,
             }}
@@ -505,10 +507,14 @@ export function ElasticSlider({
             pointerEvents="none"
             style={{
               position: "absolute",
-              top: -9,
-              width: 28,
-              height: 28,
-              borderRadius: 14,
+              top:
+                -(
+                  (theme.components.sliderThumbSize || 28) -
+                  (theme.components.sliderTrackHeight || 10)
+                ) / 2,
+              width: theme.components.sliderThumbSize || 28,
+              height: theme.components.sliderThumbSize || 28,
+              borderRadius: (theme.components.sliderThumbSize || 28) / 2,
               // Apple transient exception: only while being
               // manipulated may an in-content thumb take on glass;
               // at rest it is a standard filled thumb. The track
@@ -518,17 +524,22 @@ export function ElasticSlider({
                   ? theme.dark
                     ? "rgba(255,255,255,0.82)"
                     : "rgba(255,255,255,0.92)"
-                  : theme.colors.primary,
-              borderWidth: 3,
+                  : theme.components.sliderTrackHeight > 0
+                    ? // One UI 9.0 circular white thumb on the blue fill.
+                      "#FFFFFF"
+                    : theme.colors.primary,
+              borderWidth: theme.components.sliderTrackHeight > 0 ? 1 : 3,
               borderColor:
                 dragging && theme.effects.translucent
                   ? theme.colors.specular
-                  : theme.colors.background,
+                  : theme.components.sliderTrackHeight > 0
+                    ? theme.colors.outlineVariant
+                    : theme.colors.background,
               transform: [
                 {
                   translateX: animated.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [0, Math.max(0, width - 28)],
+                    outputRange: [0, Math.max(0, width - (theme.components.sliderThumbSize || 28))],
                   }),
                 },
                 { scale: dragging && !still ? 1.14 : 1 },

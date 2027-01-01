@@ -2,12 +2,13 @@
  * Pilot B3: chip + segmented selection continuity keeps the
  * accessibility contract — role/state change on touch, not at
  * animation end — and renders settled on mount in every voice
- * exercised here (goStudy chips, Material segmented).
+ * exercised here (goStudy chips, Material/One UI segmented).
  */
 import { useState } from "react";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import { useUiStore } from "../store/ui-store";
+import { ThemeProvider } from "../theme-context";
 import { renderWithProviders } from "../test-utils/render";
 import { Chip } from "./chip";
 import { Segmented } from "./segmented";
@@ -81,6 +82,47 @@ describe("Segmented (Material) selection continuity", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("radio", { name: "90 dias" }));
     expect(screen.getByRole("radio", { name: "90 dias" }).props.accessibilityState).toMatchObject({
+      selected: true,
+      checked: true,
+    });
+    expect(screen.getByRole("radio", { name: "30 dias" }).props.accessibilityState).toMatchObject({
+      selected: false,
+      checked: false,
+    });
+  });
+});
+
+describe("Segmented (One UI 9.0) selection continuity", () => {
+  it("mounts settled and moves checked state on touch without a check slot", async () => {
+    useUiStore.getState().setThemeId("one-ui-dark");
+    function Harness() {
+      const [value, setValue] = useState<"7" | "30" | "90">("30");
+      return (
+        <Segmented
+          accessibilityLabel="Período"
+          value={value}
+          onChange={setValue}
+          options={[
+            { value: "7", label: "7 dias" },
+            { value: "30", label: "30 dias" },
+            { value: "90", label: "90 dias" },
+          ]}
+        />
+      );
+    }
+    await renderWithProviders(
+      <ThemeProvider>
+        <Harness />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("radio", { name: "30 dias" }).props.accessibilityState).toMatchObject({
+      selected: true,
+      checked: true,
+    });
+
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("radio", { name: "7 dias" }));
+    expect(screen.getByRole("radio", { name: "7 dias" }).props.accessibilityState).toMatchObject({
       selected: true,
       checked: true,
     });

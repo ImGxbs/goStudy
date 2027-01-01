@@ -29,6 +29,26 @@ function printFamilyForWeight(weight: unknown): string {
   return PRINT_FONT.bold;
 }
 
+/**
+ * Clamp a literal fontWeight to the theme's cap (One UI 9.0:
+ * 700 — the print 800 hierarchy never renders there). "bold"
+ * counts as 700 and stays; numeric strings above the cap land
+ * on it. Returns undefined when nothing needs clamping.
+ */
+export function cappedFontWeight(
+  styleFontWeight: unknown,
+  maxFontWeight: number,
+): string | undefined {
+  const numeric =
+    styleFontWeight === "bold"
+      ? 700
+      : styleFontWeight === "normal" || styleFontWeight == null
+        ? 400
+        : Number(styleFontWeight);
+  if (Number.isNaN(numeric) || numeric <= maxFontWeight) return undefined;
+  return String(maxFontWeight);
+}
+
 export interface ResolvedTextFont {
   /** Undefined = platform system face; fontWeight then applies. */
   fontFamily: string | undefined;

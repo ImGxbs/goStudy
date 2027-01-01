@@ -578,7 +578,9 @@ function SheetOverlay({
   // text read through — boost it back to near-opaque there. iOS
   // keeps the token: system GlassView provides the real material.
   const noBackdropBlur =
-    theme.effects.translucent && Platform.OS !== "ios" && (!isNativeLiquidGlassAvailable || lowEnd);
+    (theme.effects.translucent || theme.effects.frostedBlur) &&
+    Platform.OS !== "ios" &&
+    (!isNativeLiquidGlassAvailable || lowEnd);
   const backgroundColor = noBackdropBlur
     ? withAlpha(theme.colors.sheetSurface, 0.92)
     : theme.colors.sheetSurface;

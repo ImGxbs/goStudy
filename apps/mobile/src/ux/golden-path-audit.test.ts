@@ -66,9 +66,12 @@ describe("M11 golden-path invariants", () => {
       "minHeight: theme.components.islandMinHeight",
     );
     expect(read("src/components/section-header.tsx")).toContain("minHeight: 48");
-    // MD3 segmented container is 40dp visual + 4+4 hitSlop = 48.
-    expect(read("src/components/segmented.tsx")).toContain("minHeight: 40");
-    expect(read("src/components/segmented.tsx")).toContain("hitSlop={{ top: 4, bottom: 4 }}");
+    // MD3 segmented container is 40dp visual + 4+4 hitSlop = 48;
+    // One UI 9.0 segment is 52dp visual, no hitSlop needed.
+    expect(read("src/components/segmented.tsx")).toContain("minHeight: oneUi ? 52 : 40");
+    expect(read("src/components/segmented.tsx")).toContain(
+      "hitSlop={{ top: oneUi ? 0 : 4, bottom: oneUi ? 0 : 4 }}",
+    );
   });
 
   it("golden-path surfaces carry roles, labels and live regions", () => {

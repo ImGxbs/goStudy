@@ -94,10 +94,17 @@ export function TextField({
         ? multiline
           ? theme.shape.extraLargeIncreased
           : theme.components.textFieldRadius
-        : theme.components.cardStyle === "tonal"
-          ? theme.shape.extraSmall
-          : theme.shape.large,
+        : theme.components.textFieldStyle === "borderless"
+          ? // One UI 9.0: pill search field, large-radius form field.
+            multiline
+            ? theme.shape.large
+            : theme.shape.full
+          : theme.components.cardStyle === "tonal"
+            ? theme.shape.extraSmall
+            : theme.shape.large,
       borderCurve: theme.effects.cornerCurve,
+      // Borderless at rest; focus/error draw the ring below so
+      // the boundary is never carried by fill color alone.
       borderWidth: theme.components.expressive ? 2 : 1,
       // outline, not outlineVariant: the variant measured
       // 1.2-1.8:1 against the card (field boundary invisible in
@@ -107,7 +114,7 @@ export function TextField({
         ? theme.colors.error
         : focused
           ? theme.colors.primary
-          : theme.components.expressive
+          : theme.components.expressive || theme.components.textFieldStyle === "borderless"
             ? "transparent"
             : theme.effects.translucent
               ? theme.colors.glassBorder

@@ -14,7 +14,7 @@ describe("Material 3 Expressive (Google criteria)", () => {
       expect(theme.components.expressive, theme.id).toBe(theme.id.startsWith("material-"));
     }
     expect(initialDarkTheme.shape.card).toBe(20);
-    expect(oneUiDarkTheme.shape.card).toBe(30);
+    expect(oneUiDarkTheme.shape.card).toBe(26);
   });
   it("15 baseline + 15 emphasized type roles, one weight step up, no 800", () => {
     for (const theme of [materialDarkTheme, materialLightTheme]) {

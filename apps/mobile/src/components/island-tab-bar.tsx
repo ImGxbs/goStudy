@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "./app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -1174,6 +1174,22 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
     }
   }, [theme.id, theme.effects.translucent, lowEnd, syncRest, values]);
 
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // One UI 9.0 island: ~82% of the window, centered. At large
+  // font scales it widens back toward the margins so the four
+  // labels never clip (font 200% gate); other themes keep the
+  // margin geometry byte-identical.
+  const islandFraction = theme.components.islandWidthFraction;
+  const islandInset =
+    islandFraction > 0
+      ? Math.max(
+          theme.components.screenMargin,
+          Math.min(
+            (windowWidth * (1 - islandFraction)) / 2,
+            windowWidth * (fontScale > 1.3 ? 0.04 : 1),
+          ),
+        )
+      : theme.components.islandMargin;
   const activeRoute = state.routes[state.index]?.name ?? "index";
   const tintColor =
     phase === "tabs"
@@ -1210,8 +1226,8 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
         // capsule (shape.island 999 + circular curve) so top/bottom
         // radii always match. Width, margin and rest position are
         // the approved geometry in both states; only height moves.
-        left: theme.components.islandMargin,
-        right: theme.components.islandMargin,
+        left: islandInset,
+        right: islandInset,
         bottom: islandBottom,
         // Floor guard for the first frame before measurement syncs;
         // both resting heights already sit at or above it.

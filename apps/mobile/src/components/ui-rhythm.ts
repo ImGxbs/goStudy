@@ -54,15 +54,27 @@ export const TABULAR_NUMBERS: Pick<TextStyle, "fontVariant"> = {
 
 export interface TypeRoles {
   /** Hero title (print 46-50px = 21dp at default scale), 800. */
-  hero: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
+  hero: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "600" | "700" | "800" };
   /** SectionHeader title: print 40px = 18/800 at default scale. */
-  section: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
+  section: {
+    fontSize: number;
+    lineHeight: number;
+    fontWeight: "400" | "500" | "600" | "700" | "800";
+  };
   /** Compact card / list-row title: print 37px = 17/700. */
-  cardTitle: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
+  cardTitle: {
+    fontSize: number;
+    lineHeight: number;
+    fontWeight: "400" | "500" | "600" | "700" | "800";
+  };
   /** Meta / caption line: print 29-30px = 13/600. */
   meta: { fontSize: number; lineHeight: number; fontWeight: "600" };
   /** Big stat number: print 52px = 23, extra-bold, tabular. */
-  statValue: { fontSize: number; lineHeight: number; fontWeight: "400" | "500" | "700" | "800" };
+  statValue: {
+    fontSize: number;
+    lineHeight: number;
+    fontWeight: "400" | "500" | "600" | "700" | "800";
+  };
 }
 
 /**

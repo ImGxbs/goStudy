@@ -77,7 +77,12 @@ export function Segmented<T extends string>({
   const foundIndex = uniqueOptions.findIndex((option) => option.value === value);
   const selectedFound = foundIndex >= 0;
   const selectedIndex = Math.max(0, foundIndex);
-  const motion = resolveSegmentedMotion({ reducedMotion: reduced, lowEnd });
+  const oneUi = theme.components.segmentedStyle === "one-ui";
+  const motion = resolveSegmentedMotion({
+    reducedMotion: reduced,
+    lowEnd,
+    voice: oneUi ? "one-ui" : "material",
+  });
   const motionRef = useRef(motion);
   motionRef.current = motion;
   const themeRef = useRef(theme);
@@ -174,26 +179,37 @@ export function Segmented<T extends string>({
     // Chips variant: the inner radiogroup row carries the gap;
     // the scroll container must not double the vertical padding.
     segmentedRow: { flexDirection: "row", paddingVertical: theme.spacing.xs },
-    segmented: {
-      flexDirection: "row",
-      borderWidth: 1,
-      borderColor: theme.colors.outline,
-      borderRadius: theme.shape.full,
-      overflow: "hidden",
-    },
+    segmented: oneUi
+      ? {
+          // Samsung segmented: grouped neutral track, the sliding
+          // capsule inset by the track padding, no outline.
+          flexDirection: "row",
+          borderWidth: 0,
+          backgroundColor: theme.colors.surfaceVariant,
+          borderRadius: theme.shape.full,
+          overflow: "hidden",
+        }
+      : {
+          flexDirection: "row",
+          borderWidth: 1,
+          borderColor: theme.colors.outline,
+          borderRadius: theme.shape.full,
+          overflow: "hidden",
+        },
   });
-  if (theme.components.segmentedStyle === "segmented") {
+  if (theme.components.segmentedStyle === "segmented" || oneUi) {
     const clamp = { extrapolate: "clamp" as const };
     const indices = uniqueOptions.map((_, index) => index);
     const thumbStyle = (index: number) => {
       const layout = layouts[uniqueOptions[index]?.value ?? ""];
       return {
         position: "absolute" as const,
-        top: 0,
-        bottom: 0,
-        left: layout?.x ?? 0,
-        width: layout?.width ?? 0,
-        backgroundColor: theme.colors.secondaryContainer,
+        top: oneUi ? 4 : 0,
+        bottom: oneUi ? 4 : 0,
+        left: (layout?.x ?? 0) + (oneUi ? 2 : 0),
+        width: Math.max(0, (layout?.width ?? 0) - (oneUi ? 4 : 0)),
+        borderRadius: oneUi ? theme.shape.full : 0,
+        backgroundColor: oneUi ? theme.colors.islandSelected : theme.colors.secondaryContainer,
       };
     };
     let thumbs: ReactNode = null;
@@ -231,18 +247,22 @@ export function Segmented<T extends string>({
         // content reads: one progress, no desync possible.
         const left =
           uniqueOptions.length === 1
-            ? (layouts[uniqueOptions[0]?.value ?? ""]?.x ?? 0)
+            ? (layouts[uniqueOptions[0]?.value ?? ""]?.x ?? 0) + (oneUi ? 2 : 0)
             : position.interpolate({
                 inputRange: indices,
-                outputRange: uniqueOptions.map((option) => layouts[option.value]?.x ?? 0),
+                outputRange: uniqueOptions.map(
+                  (option) => (layouts[option.value]?.x ?? 0) + (oneUi ? 2 : 0),
+                ),
                 ...clamp,
               });
         const width =
           uniqueOptions.length === 1
-            ? (layouts[uniqueOptions[0]?.value ?? ""]?.width ?? 0)
+            ? Math.max(0, (layouts[uniqueOptions[0]?.value ?? ""]?.width ?? 0) - (oneUi ? 4 : 0))
             : position.interpolate({
                 inputRange: indices,
-                outputRange: uniqueOptions.map((option) => layouts[option.value]?.width ?? 0),
+                outputRange: uniqueOptions.map((option) =>
+                  Math.max(0, (layouts[option.value]?.width ?? 0) - (oneUi ? 4 : 0)),
+                ),
                 ...clamp,
               });
         thumbs = (
@@ -252,12 +272,15 @@ export function Segmented<T extends string>({
             importantForAccessibility="no-hide-descendants"
             style={{
               position: "absolute",
-              top: 0,
-              bottom: 0,
+              top: oneUi ? 4 : 0,
+              bottom: oneUi ? 4 : 0,
               left,
               width,
-              backgroundColor: theme.colors.secondaryContainer,
-              transform: [{ scaleX: lowEnd ? 1 : 1.015 }],
+              borderRadius: oneUi ? theme.shape.full : 0,
+              backgroundColor: oneUi
+                ? theme.colors.islandSelected
+                : theme.colors.secondaryContainer,
+              transform: [{ scaleX: lowEnd || oneUi ? 1 : 1.015 }],
             }}
           />
         );
@@ -286,6 +309,7 @@ export function Segmented<T extends string>({
               frozenWidth={measured ? layouts[option.value]?.width : undefined}
               reduced={reduced}
               lowEnd={lowEnd}
+              oneUi={oneUi}
               onPress={() => onChange(option.value)}
               onLayout={(x, width) => recordLayout(option.value, x, width)}
             />
@@ -328,6 +352,7 @@ function Segment<T extends string>({
   frozenWidth,
   reduced,
   lowEnd,
+  oneUi,
   onPress,
   onLayout,
 }: {
@@ -343,6 +368,8 @@ function Segment<T extends string>({
   frozenWidth: number | undefined;
   reduced: boolean;
   lowEnd: boolean;
+  /** Samsung segmented: neutral capsule, no check slot. */
+  oneUi: boolean;
   onPress: () => void;
   onLayout: (x: number, width: number) => void;
 }) {
@@ -353,19 +380,25 @@ function Segment<T extends string>({
   const [pressed, setPressed] = useState(false);
   const clamp = { extrapolate: "clamp" as const };
   const slotFull = checkSlotWidth(18);
-  const fgUnselected = area ? area.onContainer : theme.colors.onSurface;
-  const fgSelected = theme.colors.onSecondaryContainer;
+  const fgUnselected = oneUi
+    ? theme.colors.onSurfaceMuted
+    : area
+      ? area.onContainer
+      : theme.colors.onSurface;
+  const fgSelected = oneUi ? theme.colors.onIslandSelected : theme.colors.onSecondaryContainer;
   // Dynamic PlatformColor stops cannot interpolate on the JS
   // driver; they swap when the thumb passes the midpoint, under
   // the fade-through dip, with the 500 -> 700 weight.
   const dynamicTextColor = typeof fgUnselected !== "string" || typeof fgSelected !== "string";
   const amountRanges = segmentAmountRanges(index, 1);
-  const checkOpacity = position.interpolate({ ...amountRanges, ...clamp });
-  const iconOpacity = position.interpolate({
-    inputRange: amountRanges.inputRange,
-    outputRange: [1, 0, 1],
-    ...clamp,
-  });
+  const checkOpacity = oneUi ? 0 : position.interpolate({ ...amountRanges, ...clamp });
+  const iconOpacity = oneUi
+    ? 1
+    : position.interpolate({
+        inputRange: amountRanges.inputRange,
+        outputRange: [1, 0, 1],
+        ...clamp,
+      });
   const checkScale =
     reduced || lowEnd
       ? 1
@@ -377,17 +410,24 @@ function Segment<T extends string>({
   // Slot width is the segment amount at final width. Reduced
   // motion takes the final width immediately (crossfade only);
   // measuring holds every slot at final width for the freeze.
-  const slotWidth = measuring
-    ? slotFull
-    : option.icon
+  const slotWidth = oneUi
+    ? option.icon
       ? slotFull
-      : reduced
-        ? selected
-          ? slotFull
-          : 0
-        : position.interpolate({ ...segmentAmountRanges(index, slotFull), ...clamp });
-  const slotMarginRight =
-    measuring || option.icon || reduced
+      : 0
+    : measuring
+      ? slotFull
+      : option.icon
+        ? slotFull
+        : reduced
+          ? selected
+            ? slotFull
+            : 0
+          : position.interpolate({ ...segmentAmountRanges(index, slotFull), ...clamp });
+  const slotMarginRight = oneUi
+    ? option.icon
+      ? -theme.spacing.xs
+      : 0
+    : measuring || option.icon || reduced
       ? selected || measuring || option.icon
         ? -theme.spacing.xs
         : 0
@@ -423,9 +463,10 @@ function Segment<T extends string>({
   const glyphColor = nearest ? fgSelected : fgUnselected;
   const styles = StyleSheet.create({
     segment: {
-      // MD3 segmented button container height 40dp; the 48dp
+      // MD3 segmented button container height 40dp; Samsung
+      // capsule segment 44dp inside the padded track. The 48dp
       // touch target is restored with hitSlop on the Pressable.
-      minHeight: 40,
+      minHeight: oneUi ? 52 : 40,
       width: frozenWidth,
       flexDirection: "row",
       alignItems: "center",
@@ -433,7 +474,7 @@ function Segment<T extends string>({
       paddingHorizontal: theme.spacing.md,
       paddingVertical: theme.spacing.xs,
       backgroundColor: "transparent",
-      borderLeftWidth: first ? 0 : 1,
+      borderLeftWidth: first || oneUi ? 0 : 1,
       borderLeftColor: theme.colors.outline,
     },
     stateLayer: {
@@ -452,7 +493,7 @@ function Segment<T extends string>({
   });
   return (
     <Pressable
-      hitSlop={{ top: 4, bottom: 4 }}
+      hitSlop={{ top: oneUi ? 0 : 4, bottom: oneUi ? 0 : 4 }}
       android_ripple={
         theme.components.stateLayer ? { color: theme.colors.statePressed } : undefined
       }

@@ -101,7 +101,21 @@ export function applyDynamicColors(
  * geometry and hierarchy — only the material solidifies.
  */
 export function applyReduceTransparency(theme: Theme, reduceTransparency: boolean): Theme {
-  if (!reduceTransparency || !theme.effects.translucent) return theme;
+  if (!reduceTransparency) return theme;
+  // One UI 9.0 frosted: island/sheet become opaque neutral
+  // surfaces, no blur — same geometry, solid material.
+  if (theme.effects.frostedBlur) {
+    return {
+      ...theme,
+      colors: {
+        ...theme.colors,
+        islandSurface: theme.colors.surfaceElevated,
+        sheetSurface: theme.colors.surface,
+      },
+      effects: { ...theme.effects, frostedBlur: false, blurIntensity: 0 },
+    };
+  }
+  if (!theme.effects.translucent) return theme;
   const solid = theme.dark ? "#101828" : "#F4F7FB";
   const solidHigh = theme.dark ? "#1B2740" : "#FFFFFF";
   return {

@@ -66,7 +66,7 @@ const PRINT_SWATCHES: SwatchOption[] = [
     id: "one-ui-dark",
     labelKey: "settings.themeOneUi",
     descriptionKey: "settings.themeOneUiDarkDesc",
-    gradient: ["#0B57D0", "#7FB8FF"],
+    gradient: ["#0381FE", "#4A4A4F"],
   },
 ];
 
@@ -86,7 +86,7 @@ export function ThemePicker({
       id: SYSTEM_THEME_ID,
       labelKey: "settings.themeSystem",
       descriptionKey: "settings.themeSystemDesc",
-      gradient: systemDark ? ["#0B57D0", "#7FB8FF"] : ["#7FB8FF", "#DCEBFF"],
+      gradient: systemDark ? ["#0381FE", "#4A4A4F"] : ["#0072DE", "#E3E3EA"],
     },
     ...themes
       .filter((theme) => !printIds.has(theme.id))

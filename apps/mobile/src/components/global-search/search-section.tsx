@@ -62,9 +62,12 @@ import { AppButton } from "../app-button";
 import { CardRow } from "../hub";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
+import { FUNCTIONAL_GLASS } from "../glass-logic";
+import { GlassSurface } from "../glass-surface";
 import { GlassIconTile, GradientSurface } from "../gradient-surface";
 import { HeroCard } from "../hero-card";
 import { Icon, type IconName } from "../icon";
+import { useScreenBottomBar } from "../screen";
 import { useOwnedQuestionChrome } from "../use-owned-question-chrome";
 import {
   mergeSearchPage,
@@ -266,8 +269,11 @@ export function GlobalSearchSection({
 
   // Pinned bar above the island (setup B pattern), focus-owned
   // + pathname-scoped so it never leaks to another tab/section.
+  const bottomSearch = theme.components.bottomSearch;
   const chrome = useMemo<QuestionChrome | null>(() => {
-    if (!counts) return null;
+    // One UI 9.0: the bottom search field owns the floating slot
+    // above the island; the pinned summary bar would collide.
+    if (!counts || bottomSearch) return null;
     const summaryTitle =
       filter !== null && filter !== "all"
         ? `${t(TYPE_LABEL_KEYS[filter])} · ${counts[filter]}`
@@ -311,8 +317,43 @@ export function GlobalSearchSection({
         },
       },
     };
-  }, [barAction, clearSearch, counts, filter, hasQuery, query, results, setFilter, t, total]);
+  }, [
+    barAction,
+    bottomSearch,
+    clearSearch,
+    counts,
+    filter,
+    hasQuery,
+    query,
+    results,
+    setFilter,
+    t,
+    total,
+  ]);
   useOwnedQuestionChrome(chrome);
+
+  // One UI 9.0 bottom search: the field floats above the island
+  // (Screen bottom-bar host) instead of heading the list. The
+  // node is memoized on its inputs so registration never loops;
+  // typing recreates it once per keystroke and reconciles in
+  // place (focus and cursor survive).
+  const bottomField = useMemo(
+    () =>
+      bottomSearch ? (
+        <BottomSearchField
+          value={query}
+          busy={busy}
+          placeholder={t("refinement2d.searchPlaceholder")}
+          accessibilityLabel={t("refinement2d.searchTitle")}
+          clearLabel={t("refinement2d.searchClearField")}
+          onChangeText={setQuery}
+          onClear={clearSearch}
+          onSubmit={() => rememberTerm(query)}
+        />
+      ) : null,
+    [bottomSearch, busy, clearSearch, query, rememberTerm, setQuery, t],
+  );
+  useScreenBottomBar(bottomField, bottomSearch);
 
   const durationLabel = (lesson: Lesson): string | null => {
     const parts = durationParts(lesson.durationSeconds);
@@ -723,38 +764,42 @@ export function GlobalSearchSection({
 
   return (
     <View style={styles.stack}>
-      {/* Hero field: focused on open, live search, clear ×. */}
-      <View style={styles.field}>
-        <Icon name="magnify" size={22} color={theme.colors.onSurfaceMuted} />
-        <TextInput
-          ref={inputRef}
-          testID={FIELD_TEST_ID}
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("refinement2d.searchPlaceholder")}
-          placeholderTextColor={theme.colors.onSurfaceMuted}
-          accessibilityLabel={t("refinement2d.searchTitle")}
-          returnKeyType="search"
-          autoFocus
-          autoCorrect={false}
-          autoCapitalize="none"
-          onFocus={notifyKeyboardChromeFocus}
-          onSubmitEditing={() => rememberTerm(query)}
-          style={styles.input}
-        />
-        {busy ? <ActivityIndicator size="small" color={theme.colors.primary} /> : null}
-        {query.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("refinement2d.searchClearField")}
-            testID={CLEAR_TEST_ID}
-            onPress={clearSearch}
-            style={styles.clearButton}
-          >
-            <Icon name="close" size={20} color={theme.colors.onSurface} />
-          </Pressable>
-        ) : null}
-      </View>
+      {/* Hero field: focused on open, live search, clear ×. In
+          One UI 9.0 it floats at the bottom instead (registered
+          above), so the list starts with the caption/results. */}
+      {bottomSearch ? null : (
+        <View style={styles.field}>
+          <Icon name="magnify" size={22} color={theme.colors.onSurfaceMuted} />
+          <TextInput
+            ref={inputRef}
+            testID={FIELD_TEST_ID}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("refinement2d.searchPlaceholder")}
+            placeholderTextColor={theme.colors.onSurfaceMuted}
+            accessibilityLabel={t("refinement2d.searchTitle")}
+            returnKeyType="search"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            onFocus={notifyKeyboardChromeFocus}
+            onSubmitEditing={() => rememberTerm(query)}
+            style={styles.input}
+          />
+          {busy ? <ActivityIndicator size="small" color={theme.colors.primary} /> : null}
+          {query.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("refinement2d.searchClearField")}
+              testID={CLEAR_TEST_ID}
+              onPress={clearSearch}
+              style={styles.clearButton}
+            >
+              <Icon name="close" size={20} color={theme.colors.onSurface} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
         <Icon name="lock-outline" size={14} color={theme.colors.onSurfaceMuted} />
         <Text style={[styles.caption, { flex: 1 }]} accessibilityLiveRegion="polite">
@@ -983,5 +1028,96 @@ function TypeCard({
         </GradientSurface>
       </Animated.View>
     </Pressable>
+  );
+}
+
+/**
+ * One UI 9.0 bottom search field: borderless frosted pill floating
+ * above the island (Screen bottom-bar host), focused on open,
+ * live search, clear x. Same testIDs/labels as the hero field so
+ * TalkBack and tests see one search field in every theme.
+ */
+function BottomSearchField({
+  value,
+  busy,
+  placeholder,
+  accessibilityLabel,
+  clearLabel,
+  onChangeText,
+  onClear,
+  onSubmit,
+}: {
+  value: string;
+  busy: boolean;
+  placeholder: string;
+  accessibilityLabel: string;
+  clearLabel: string;
+  onChangeText: (text: string) => void;
+  onClear: () => void;
+  onSubmit: () => void;
+}) {
+  const theme = useTheme();
+  const typography = useTypography();
+  return (
+    <GlassSurface
+      material={FUNCTIONAL_GLASS}
+      nativeLiquidGlass
+      style={{
+        minHeight: 60,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.spacing.sm,
+        paddingLeft: theme.spacing.md,
+        paddingRight: theme.spacing.xs,
+        borderRadius: theme.shape.full,
+        borderCurve: theme.effects.cornerCurve,
+        borderWidth: 0,
+        backgroundColor: theme.colors.islandSurface,
+        overflow: "hidden",
+      }}
+    >
+      <Icon name="magnify" size={22} color={theme.colors.onSurfaceMuted} />
+      <TextInput
+        testID={FIELD_TEST_ID}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.colors.onSurfaceMuted}
+        accessibilityLabel={accessibilityLabel}
+        returnKeyType="search"
+        autoFocus
+        autoCorrect={false}
+        autoCapitalize="none"
+        onFocus={notifyKeyboardChromeFocus}
+        onSubmitEditing={onSubmit}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 48,
+          color: theme.colors.onSurface,
+          fontFamily: typography.fontFamily,
+          fontSize: typography.body + 1,
+          paddingVertical: theme.spacing.sm,
+        }}
+      />
+      {busy ? <ActivityIndicator size="small" color={theme.colors.primary} /> : null}
+      {value.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={clearLabel}
+          testID={CLEAR_TEST_ID}
+          onPress={onClear}
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: theme.shape.full,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name="close" size={20} color={theme.colors.onSurface} />
+        </Pressable>
+      ) : null}
+    </GlassSurface>
   );
 }

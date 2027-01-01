@@ -208,12 +208,15 @@ export interface SegmentedMotion {
 export function resolveSegmentedMotion(options: {
   reducedMotion: boolean;
   lowEnd: boolean;
+  /** Samsung segmented rides the One UI path curve, no spring. */
+  voice?: "material" | "one-ui";
 }): SegmentedMotion {
+  const oneUi = options.voice === "one-ui";
   if (options.reducedMotion) {
     return {
       kind: "timing",
       durationMs: 80,
-      curve: "emphasized",
+      curve: oneUi ? "oneUi" : "emphasized",
       thumbCrossfade: true,
       reduced: true,
       lowEnd: options.lowEnd,
@@ -225,10 +228,22 @@ export function resolveSegmentedMotion(options: {
     return {
       kind: "timing",
       durationMs: 140,
-      curve: "emphasized",
+      curve: oneUi ? "oneUi" : "emphasized",
       thumbCrossfade: false,
       reduced: false,
       lowEnd: true,
+    };
+  }
+  if (oneUi) {
+    // One UI 9.0 capsule slide: 260ms on the Samsung path curve,
+    // interruptible from the current position like the thumb.
+    return {
+      kind: "timing",
+      durationMs: 260,
+      curve: "oneUi",
+      thumbCrossfade: false,
+      reduced: false,
+      lowEnd: false,
     };
   }
   return {

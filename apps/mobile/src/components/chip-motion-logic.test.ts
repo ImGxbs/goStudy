@@ -204,6 +204,26 @@ describe("segmented motion", () => {
     expect(resolveSegmentedMotion({ reducedMotion: true, lowEnd: true }).durationMs).toBe(80);
   });
 
+  it("One UI 9.0 capsule: 260ms timing on the Samsung curve, tiers preserved", () => {
+    expect(resolveSegmentedMotion({ ...full, voice: "one-ui" })).toMatchObject({
+      kind: "timing",
+      durationMs: 260,
+      curve: "oneUi",
+      thumbCrossfade: false,
+    });
+    expect(resolveSegmentedMotion({ ...lowEnd, voice: "one-ui" })).toMatchObject({
+      kind: "timing",
+      durationMs: 140,
+      curve: "oneUi",
+    });
+    expect(resolveSegmentedMotion({ ...reduced, voice: "one-ui" })).toMatchObject({
+      kind: "timing",
+      durationMs: 80,
+      curve: "oneUi",
+      thumbCrossfade: true,
+    });
+  });
+
   it("segment amount is a pure function of thumb position", () => {
     expect(segmentAmountAt(1, 1)).toBe(1);
     expect(segmentAmountAt(1.5, 1)).toBe(0.5);

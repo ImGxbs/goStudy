@@ -30,6 +30,7 @@ import {
   isFunctionalGlassLayer,
   shouldUseNativeBlur,
   shouldUseNativeLiquidGlass,
+  withAlpha,
   type GlassMaterialLayer,
 } from "./glass-logic";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
@@ -272,6 +273,7 @@ export function GlassSurface({
   const useBlur = shouldUseNativeBlur({
     optIn: nativeBlur && functional,
     translucent: effects.translucent,
+    frostedBlur: effects.frostedBlur,
     blurIntensity: effects.blurIntensity,
     hasTarget: blurTarget !== null,
     platform: Platform.OS,
@@ -320,9 +322,18 @@ export function GlassSurface({
           borderBottomColor: theme.dark ? "rgba(0,0,0,0.35)" : "rgba(16,36,62,0.18)",
         }
       : null;
+  // Frosted without blur (low-end): the translucent tint alone
+  // would leave sharp content behind the labels, so the same
+  // tint solidifies near-opaque. Expo Go keeps the sketched
+  // translucency (no blur there either, but full hardware).
+  const flatFallback = StyleSheet.flatten(style);
+  const solidifiedStyle =
+    effects.frostedBlur && lowEnd && typeof flatFallback?.backgroundColor === "string"
+      ? { ...flatFallback, backgroundColor: withAlpha(flatFallback.backgroundColor, 0.97) }
+      : style;
   const fallback = (
     <View
-      style={glassRim ? [style, glassRim] : style}
+      style={glassRim ? [solidifiedStyle, glassRim] : solidifiedStyle}
       onLayout={onLayout}
       accessibilityRole={accessibilityRole}
       pointerEvents={pointerEvents}
@@ -364,6 +375,7 @@ export function GlassSurface({
   const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
     optIn: nativeLiquidGlass && functional,
     translucent: effects.translucent,
+    frostedBlur: effects.frostedBlur,
     platform: Platform.OS,
     platformVersion: Platform.Version,
     lowEnd,
@@ -457,9 +469,11 @@ export function GlassSurface({
             }
             tintColor={tint}
             dark={theme.dark}
-            refraction={glassRefraction}
-            blurRadius={glassBlurRadius}
-            rimWidth={glassRimWidth}
+            // One UI 9.0 frosted: backdrop blur only — refraction
+            // 0 and a hairline rim, never the Liquid Glass lens.
+            refraction={effects.frostedBlur ? 0 : glassRefraction}
+            blurRadius={effects.frostedBlur ? Math.max(glassBlurRadius, 20) : glassBlurRadius}
+            rimWidth={effects.frostedBlur ? 0.5 : glassRimWidth}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />

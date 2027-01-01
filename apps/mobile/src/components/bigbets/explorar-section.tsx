@@ -240,7 +240,17 @@ function Slider({
         }}
         style={styles.sliderTrackWrap}
       >
-        <View style={[styles.sliderTrack, { backgroundColor: theme.colors.surfaceVariant }]}>
+        <View
+          style={[
+            styles.sliderTrack,
+            {
+              backgroundColor: theme.colors.surfaceVariant,
+              // One UI 9.0 thick track (token); legacy 6 elsewhere.
+              height: theme.components.sliderTrackHeight || 6,
+              borderRadius: (theme.components.sliderTrackHeight || 6) / 2,
+            },
+          ]}
+        >
           <View
             style={[
               styles.sliderFill,
@@ -253,8 +263,17 @@ function Slider({
             styles.sliderThumb,
             {
               left: `${ratio * 100}%`,
-              backgroundColor: theme.colors.primary,
-              borderColor: theme.colors.onPrimary,
+              // One UI 9.0 circular white thumb; legacy primary.
+              backgroundColor:
+                theme.components.sliderTrackHeight > 0 ? "#FFFFFF" : theme.colors.primary,
+              borderColor:
+                theme.components.sliderTrackHeight > 0
+                  ? theme.colors.outlineVariant
+                  : theme.colors.onPrimary,
+              width: theme.components.sliderThumbSize || 26,
+              height: theme.components.sliderThumbSize || 26,
+              marginLeft: -(theme.components.sliderThumbSize || 26) / 2,
+              borderRadius: (theme.components.sliderThumbSize || 26) / 2,
             },
           ]}
         />

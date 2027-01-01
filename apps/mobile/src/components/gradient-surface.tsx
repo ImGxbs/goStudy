@@ -261,6 +261,11 @@ export function GradientSurface({
     );
   }
   if (!effects.gradientEnabled) {
+    // One UI 9.0 neutral focus block: opaque neutral surface
+    // (area.container is the neutral token there), no gradient,
+    // no decoration; color lives in the icon tile/accent only.
+    // The area context still carries onContainer/onContainerMuted,
+    // which are the neutral ink/muted pair in this theme.
     return (
       <View style={[styles.surface, style]}>
         <AreaSurfaceContext.Provider value={area}>
@@ -299,6 +304,9 @@ export function GlassIconTile({
   iconSize?: number;
 }) {
   const theme = useTheme();
+  // One UI 9.0: saturated Settings-style tile, white glyph — the
+  // one place area color survives on a neutral focus block.
+  const neutralTile = theme.components.cardStyle === "neutral" && area !== undefined;
   const tileStyle: ViewStyle = {
     width: size,
     height: size,
@@ -307,13 +315,17 @@ export function GlassIconTile({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: area?.glassSurface ?? theme.colors.glassSurface,
-    borderWidth: theme.effects.glassBorderWidth,
+    backgroundColor: neutralTile ? area.accent : (area?.glassSurface ?? theme.colors.glassSurface),
+    borderWidth: neutralTile ? 0 : theme.effects.glassBorderWidth,
     borderColor: area?.glassBorder ?? theme.colors.glassBorder,
     overflow: "hidden",
   };
   const glyph = (
-    <Icon name={icon} size={iconSize} color={area?.onContainer ?? theme.colors.onGlass} />
+    <Icon
+      name={icon}
+      size={iconSize}
+      color={neutralTile ? "#FFFFFF" : (area?.onContainer ?? theme.colors.onGlass)}
+    />
   );
   if (theme.effects.translucent) {
     return (

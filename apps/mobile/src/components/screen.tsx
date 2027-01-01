@@ -113,6 +113,26 @@ export interface ScreenScrollApi {
 
 const ScreenScrollContext = createContext<ScreenScrollApi | null>(null);
 
+/**
+ * Bottom-bar host (One UI 9.0 bottom search): a section registers
+ * ONE memoized node (stable element identity — re-registering a
+ * fresh element every render would loop Screen -> section ->
+ * register). The shell floats it above the island, exactly where
+ * the Responder pill sits, and reserves scroll padding for it.
+ */
+const ScreenBottomBarContext = createContext<{
+  register: (node: ReactNode | null) => void;
+} | null>(null);
+
+export function useScreenBottomBar(node: ReactNode | null, enabled: boolean) {
+  const host = useContext(ScreenBottomBarContext);
+  useEffect(() => {
+    if (!host || !enabled || node === null) return undefined;
+    host.register(node);
+    return () => host.register(null);
+  }, [host, node, enabled]);
+}
+
 /** Anchor measurement for children of Screen (null outside a shell). */
 export function useScreenScroll(): ScreenScrollApi | null {
   return useContext(ScreenScrollContext);
@@ -462,6 +482,15 @@ export function Screen({
     () => resolveScrollOverlayVoice(theme.id, { reducedMotion, lowEnd }),
     [theme.id, reducedMotion, lowEnd],
   );
+  // One UI 9.0 expandable app bar: the large title scrolls away
+  // (viewing area) and a compact frosted bar fades in. Low-end
+  // keeps the plain large title (no per-scroll interpolation).
+  const collapsingTitle = theme.components.collapsingTitle && !lowEnd && !hideHeader;
+  const [bottomBar, setBottomBar] = useState<ReactNode | null>(null);
+  const bottomBarHost = useMemo(
+    () => ({ register: (node: ReactNode | null) => setBottomBar(node) }),
+    [],
+  );
   const hasReturnPill = returnPill !== null;
   const stickyShowAfterY = stickyHeader?.showAfterY;
   const hasScrollOverlays = hasReturnPill || stickyHeader !== null;
@@ -749,7 +778,7 @@ export function Screen({
                 ? Math.max(76, theme.components.responderHeight + 24)
                 : theme.components.responderHeight) +
               32
-            : islandBottom + islandHeight + 32,
+            : islandBottom + islandHeight + 32 + (bottomBar ? 72 : 0),
         },
         surface: { gap: 12 },
         eyebrow: {
@@ -1012,6 +1041,33 @@ export function Screen({
           overflow: "hidden" as const,
           ...shadowStyle(theme, theme.elevation.level3),
         },
+        // One UI 9.0 collapsed app bar: compact frosted capsule,
+        // no solid bar; the large title owns the resting state.
+        collapsedBarPosition: {
+          position: "absolute",
+          top: insets.top + theme.spacing.sm,
+          left: theme.components.screenMargin,
+          right: theme.components.screenMargin,
+        },
+        collapsedBar: {
+          minHeight: 52,
+          justifyContent: "center",
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.sm,
+          borderRadius: theme.shape.island,
+          borderCurve: theme.effects.cornerCurve,
+          backgroundColor: theme.colors.islandSurface,
+          borderWidth: theme.components.navigationBorderWidth,
+          borderColor: theme.colors.islandBorder,
+          overflow: "hidden" as const,
+          ...shadowStyle(theme, theme.elevation.level3),
+        },
+        collapsedTitle: {
+          color: theme.colors.onSurface,
+          fontSize: typography.body + 1,
+          lineHeight: (typography.body + 1) * 1.2,
+          fontWeight: "700",
+        },
       }),
     [
       theme,
@@ -1023,6 +1079,7 @@ export function Screen({
       footer,
       islandBottom,
       islandHeight,
+      bottomBar,
     ],
   );
   // Shared by the shell ScrollView and a child virtualized list
@@ -1037,6 +1094,9 @@ export function Screen({
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const scrollY = event.nativeEvent.contentOffset.y;
     scrollYRef.current = scrollY;
+    // Child-list mode has no Animated.event; feed the collapsed
+    // bar interpolation from the plain handler there.
+    if (childScroll && collapsingTitle) scrollYAnim.setValue(scrollY);
     updateOverlays(scrollY);
     // Ignore scroll events fired by the restore itself while
     // a restore for this section is still pending. Hubs and
@@ -1074,7 +1134,7 @@ export function Screen({
       }),
     [scrollYAnim],
   );
-  const onScroll = hasScrollOverlays ? animatedHandleScroll : handleScroll;
+  const onScroll = hasScrollOverlays || collapsingTitle ? animatedHandleScroll : handleScroll;
   const handleContentSizeChange = (_width: number, height: number) => {
     contentHeightRef.current = height;
     restoreScroll(height);
@@ -1177,64 +1237,124 @@ export function Screen({
             bottom padding. iOS has no adjustResize, so it gets
             "padding". Scroll-to-focused (TextField) covers the
             rest on both platforms. */}
-        <KeyboardAvoidingView
-          style={styles.fill}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          {childScroll ? (
-            <Animated.View
-              ref={(node) => {
-                surfaceRef.current = node as unknown as MeasurableNode | null;
-              }}
-              style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
-            >
-              <EntranceCascadeProvider suppressed={suppressCascade}>
-                <ScreenScrollContext.Provider value={scrollApi}>
-                  <ScreenListChromeContext.Provider value={listChrome}>
-                    <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
-                  </ScreenListChromeContext.Provider>
-                </ScreenScrollContext.Provider>
-              </EntranceCascadeProvider>
-            </Animated.View>
-          ) : (
-            <Animated.ScrollView
-              ref={scrollRef}
-              style={styles.scroll}
-              contentContainerStyle={styles.content}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              // D4: 16 only while sticky/pill interpolate from the
-              // offset (subject lessons today); every other screen
-              // keeps 64. The JS listener body is gate-guarded, so
-              // the cost is the call, not re-renders.
-              scrollEventThrottle={hasScrollOverlays ? 16 : 64}
-              onLayout={handleLayout}
-              onScroll={onScroll}
-              onContentSizeChange={handleContentSizeChange}
-            >
+        <ScreenBottomBarContext.Provider value={bottomBarHost}>
+          <KeyboardAvoidingView
+            style={styles.fill}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          >
+            {childScroll ? (
               <Animated.View
                 ref={(node) => {
                   surfaceRef.current = node as unknown as MeasurableNode | null;
                 }}
-                style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+                style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
               >
-                {headerNode}
                 <EntranceCascadeProvider suppressed={suppressCascade}>
                   <ScreenScrollContext.Provider value={scrollApi}>
-                    {/* Emphasis budget (theory item 1): one vivid
+                    <ScreenListChromeContext.Provider value={listChrome}>
+                      <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
+                    </ScreenListChromeContext.Provider>
+                  </ScreenScrollContext.Provider>
+                </EntranceCascadeProvider>
+              </Animated.View>
+            ) : (
+              <Animated.ScrollView
+                ref={scrollRef}
+                style={styles.scroll}
+                contentContainerStyle={styles.content}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                // D4: 16 only while sticky/pill interpolate from the
+                // offset (subject lessons today); every other screen
+                // keeps 64. The JS listener body is gate-guarded, so
+                // the cost is the call, not re-renders.
+                scrollEventThrottle={hasScrollOverlays || collapsingTitle ? 16 : 64}
+                onLayout={handleLayout}
+                onScroll={onScroll}
+                onContentSizeChange={handleContentSizeChange}
+              >
+                <Animated.View
+                  ref={(node) => {
+                    surfaceRef.current = node as unknown as MeasurableNode | null;
+                  }}
+                  style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+                >
+                  {headerNode}
+                  <EntranceCascadeProvider suppressed={suppressCascade}>
+                    <ScreenScrollContext.Provider value={scrollApi}>
+                      {/* Emphasis budget (theory item 1): one vivid
                         gradient hero per screen surface; section
                         swaps remount children, so claims follow the
                         visible section. Island stays outside — its
                         transparency is intended, never budgeted. */}
-                    <EmphasisBudgetProvider>
-                      <View style={styles.surface}>{children}</View>
-                    </EmphasisBudgetProvider>
-                  </ScreenScrollContext.Provider>
-                </EntranceCascadeProvider>
-              </Animated.View>
-            </Animated.ScrollView>
-          )}
-        </KeyboardAvoidingView>
+                      <EmphasisBudgetProvider>
+                        <View style={styles.surface}>{children}</View>
+                      </EmphasisBudgetProvider>
+                    </ScreenScrollContext.Provider>
+                  </EntranceCascadeProvider>
+                </Animated.View>
+              </Animated.ScrollView>
+            )}
+          </KeyboardAvoidingView>
+        </ScreenBottomBarContext.Provider>
+        {collapsingTitle ? (
+          // Collapsed app bar: duplicated visual context (the
+          // large title is already in the accessibility tree), so
+          // it stays out of TalkBack and never takes touch.
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.collapsedBarPosition,
+              {
+                opacity: scrollYAnim.interpolate({
+                  inputRange: [48, 96],
+                  outputRange: [0, 1],
+                  extrapolate: "clamp",
+                }),
+                transform: [
+                  {
+                    translateY: reducedMotion
+                      ? 0
+                      : scrollYAnim.interpolate({
+                          inputRange: [48, 96],
+                          outputRange: [-8, 0],
+                          extrapolate: "clamp",
+                        }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <GlassSurface
+              material={FUNCTIONAL_GLASS}
+              nativeBlur
+              nativeLiquidGlass
+              style={styles.collapsedBar}
+              pointerEvents="none"
+            >
+              <Text style={styles.collapsedTitle} numberOfLines={1}>
+                {title}
+              </Text>
+            </GlassSurface>
+          </Animated.View>
+        ) : null}
+        {bottomBar && !footer ? (
+          // One UI 9.0 bottom search: floats above the island in
+          // the Responder slot; with the keyboard up the window
+          // shrinks (adjustResize) and it rides above the keys.
+          <Animated.View
+            style={[
+              styles.footerPosition,
+              {
+                bottom: keyboardHeight > 0 ? 12 : Animated.add(islandBottom + 12, islandHeightAnim),
+              },
+            ]}
+          >
+            {bottomBar}
+          </Animated.View>
+        ) : null}
         {stickyHeader && stickyMounted ? (
           // D4: duplicated visual context (the module name is
           // already readable in the list header), so the sticky

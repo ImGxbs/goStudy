@@ -18,7 +18,7 @@
 import { StyleSheet, Text as RNText, type TextProps } from "react-native";
 
 import { useTheme } from "../theme-context";
-import { PRINT_FONT, resolveTextFont } from "./app-text-logic";
+import { PRINT_FONT, cappedFontWeight, resolveTextFont } from "./app-text-logic";
 
 export { PRINT_FONT };
 
@@ -26,6 +26,13 @@ export function Text({ style, ...props }: TextProps) {
   const theme = useTheme();
   const flat = StyleSheet.flatten(style) ?? {};
   const resolved = resolveTextFont(theme.typography.fontFamily, flat.fontFamily, flat.fontWeight);
+  // One UI 9.0 weight cap (700): literal 800s land on 700 here,
+  // once, instead of branching at ~300 call sites. The print
+  // theme cap is 800, so its weights pass through untouched.
+  const capped =
+    resolved.fontWeight === undefined
+      ? cappedFontWeight(flat.fontWeight, theme.typography.maxFontWeight)
+      : undefined;
   return (
     <RNText
       {...props}
@@ -37,7 +44,11 @@ export function Text({ style, ...props }: TextProps) {
           // authentic theme; fontWeight only when the print file
           // carries the weight itself.
           fontFamily: resolved.fontFamily,
-          ...(resolved.fontWeight !== undefined ? { fontWeight: resolved.fontWeight } : null),
+          ...(resolved.fontWeight !== undefined
+            ? { fontWeight: resolved.fontWeight }
+            : capped !== undefined
+              ? { fontWeight: capped as "700" }
+              : null),
         },
       ]}
     />

@@ -339,7 +339,8 @@ describe("Stage 10 themes", () => {
       if (
         !theme.id.startsWith("material-") &&
         !theme.id.startsWith("liquid-glass") &&
-        !theme.id.startsWith("minimalist-")
+        !theme.id.startsWith("minimalist-") &&
+        !theme.id.startsWith("one-ui-")
       ) {
         expect(theme.motion).toEqual(initialDarkTheme.motion);
       }
@@ -566,12 +567,12 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
     }
   });
 
-  it("One UI is squircle + soft shadow + pastel; minimalist is flat hairline", () => {
-    expect(oneUiDark.shape.card).toBeGreaterThanOrEqual(30);
+  it("One UI 9.0 is squircle + soft shadow + neutral blocks; minimalist is flat", () => {
+    expect(oneUiDark.shape.card).toBe(26);
     expect(oneUiDark.effects.cornerCurve).toBe("continuous");
     expect(oneUiDark.effects.shadowRadius).toBeGreaterThanOrEqual(18);
-    expect(oneUiDark.components.cardStyle).toBe("pastel");
-    expect(oneUiDark.colors.filledButton).toBe("#0B57D0");
+    expect(oneUiDark.components.cardStyle).toBe("neutral");
+    expect(oneUiDark.colors.filledButton).toBe("#0072DE");
     expect(oneUiLightTheme.colors.surfaceContainerLow).toBe("#FFFFFF");
     expect(oneUiLightTheme.colors.background).not.toBe("#FFFFFF");
 
@@ -683,7 +684,8 @@ describe("theme authenticity (Gabriel: glass must be transparent, Material must 
       expect(theme.colors.background, theme.id).not.toBe(goStudyBrand.background);
     }
     expect(oneUiDark.colors.success).toBe("#7BD88F");
-    expect(oneUiDark.colors.islandSelected).toBe("#0B57D0");
+    // One UI 9.0 neutral capsule, never blue.
+    expect(oneUiDark.colors.islandSelected).toBe("#4A4A4F");
     expect(initialDarkTheme.subjectPalette).not.toEqual(pinnedPalette);
   });
 

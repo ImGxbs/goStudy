@@ -146,11 +146,15 @@ export const ListRow = memo(function ListRow({
           borderColor: badgeTint?.borderColor ?? "transparent",
           backgroundColor: selected
             ? theme.colors.chipSelectedSurface
-            : area && !surfaceArea && theme.effects.gradientEnabled
-              ? area.container
-              : // Material/minimalist: tonal wash, never a vivid
-                // saturated container tile (slice 4).
-                (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
+            : area && !surfaceArea && theme.components.cardStyle === "neutral"
+              ? // One UI 9.0 Settings tile: saturated area color,
+                // white glyph; the row surface stays neutral.
+                area.accent
+              : area && !surfaceArea && theme.effects.gradientEnabled
+                ? area.container
+                : // Material/minimalist: tonal wash, never a vivid
+                  // saturated container tile (slice 4).
+                  (badgeTint?.backgroundColor ?? theme.colors.surfaceContainerHighest),
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
@@ -204,9 +208,11 @@ export const ListRow = memo(function ListRow({
                 selected
                   ? theme.colors.onChipSelectedSurface
                   : area && !surfaceArea
-                    ? theme.effects.gradientEnabled
-                      ? area.onContainer
-                      : area.accent
+                    ? theme.components.cardStyle === "neutral"
+                      ? "#FFFFFF"
+                      : theme.effects.gradientEnabled
+                        ? area.onContainer
+                        : area.accent
                     : theme.colors.onSurfaceVariant
               }
             />
@@ -345,7 +351,14 @@ function ThemeSwitch({
   const travel = switchThumbTravel(style, switchHandleOff, switchHandleOn);
   const trackOff =
     style === "material" ? theme.colors.surfaceContainerHighest : theme.colors.surfaceVariant;
-  const trackOn = style === "ios" ? "#34C759" : theme.colors.filledButton;
+  const trackOn =
+    style === "ios"
+      ? "#34C759"
+      : style === "one-ui"
+        ? // Samsung switch blue (#0381FE dark / #0068CC light text
+          // shade reads as the same blue on the track).
+          theme.colors.primary
+        : theme.colors.filledButton;
   const thumbOff = style === "material" ? theme.colors.outline : "#FFFFFF";
   const thumbOn = style === "material" ? theme.colors.onFilledButton : "#FFFFFF";
 
@@ -548,6 +561,38 @@ export function NavGroup({ children }: { children: ReactNode }) {
   // Identity prints: each navigation row is its own dark card with
   // breathing room, not one grouped surface with hairlines.
   const expressive = theme.components.expressive;
+  // One UI 9.0 grouped list (Samsung Settings): ONE neutral
+  // surface, rows separated by hairlines inset past the badge.
+  if (theme.components.groupedList) {
+    return (
+      <GlassSurface
+        style={{
+          borderRadius: theme.shape.card,
+          borderCurve: theme.effects.cornerCurve,
+          borderWidth: 0,
+          backgroundColor: theme.colors.surfaceContainerLow,
+          paddingHorizontal: 16,
+          overflow: "hidden",
+        }}
+      >
+        {items.map((child, index) => (
+          <View key={child.key}>
+            {index > 0 ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  height: 1,
+                  marginLeft: 57,
+                  backgroundColor: theme.colors.divider,
+                }}
+              />
+            ) : null}
+            {child}
+          </View>
+        ))}
+      </GlassSurface>
+    );
+  }
   return (
     <View style={{ gap: expressive ? 2 : 12 }}>
       {items.map((child, index) => (

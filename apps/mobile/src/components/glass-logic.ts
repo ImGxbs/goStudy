@@ -38,6 +38,8 @@ export interface NativeBlurInput {
   optIn: boolean;
   /** Theme is translucent (Liquid Glass). */
   translucent: boolean;
+  /** Theme is One UI 9.0 frosted (blur, no refraction/specular). */
+  frostedBlur?: boolean;
   /** Theme blur intensity token; 0 disables native blur. */
   blurIntensity: number;
   /** A sibling ambient BlurTargetView is mounted for this screen. */
@@ -53,7 +55,7 @@ export interface NativeBlurInput {
 
 export function shouldUseNativeBlur(input: NativeBlurInput): boolean {
   if (!input.optIn || input.failed || input.lowEnd) return false;
-  if (!input.translucent || input.blurIntensity <= 0) return false;
+  if ((!input.translucent && !input.frostedBlur) || input.blurIntensity <= 0) return false;
   if (!input.hasTarget) return false;
   if (input.platform === "android") {
     return typeof input.platformVersion === "number" && input.platformVersion >= 31;
@@ -65,6 +67,11 @@ export interface NativeLiquidGlassInput {
   /** Only the island and Responder opt in; cards never do. */
   optIn: boolean;
   translucent: boolean;
+  /**
+   * One UI 9.0 frosted: same backdrop capture + blur, refraction
+   * forced to 0 by the caller — frosted, never a lens.
+   */
+  frostedBlur?: boolean;
   platform: string;
   platformVersion: number | string;
   lowEnd?: boolean;
@@ -79,7 +86,8 @@ export interface NativeLiquidGlassInput {
  * the translucent fallback. Low-end mode never pays capture cost.
  */
 export function shouldUseNativeLiquidGlass(input: NativeLiquidGlassInput): boolean {
-  if (!input.optIn || !input.translucent || input.lowEnd || input.failed) return false;
+  if (!input.optIn || (!input.translucent && !input.frostedBlur) || input.lowEnd || input.failed)
+    return false;
   if (!input.nativeAvailable || input.platform !== "android") return false;
   return typeof input.platformVersion === "number" && input.platformVersion >= 31;
 }

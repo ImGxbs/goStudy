@@ -133,7 +133,7 @@ export type MaterialTypeRole =
 export interface TypeStyleToken {
   fontSize: number;
   lineHeight: number;
-  fontWeight: "400" | "500" | "700";
+  fontWeight: "400" | "500" | "600" | "700";
   letterSpacing: number;
 }
 export type MaterialTypeScale = Record<MaterialTypeRole, TypeStyleToken>;
@@ -166,6 +166,13 @@ export interface TypographyTokens {
   letterSpacingBody: number;
   letterSpacingLabel: number;
   lineHeightMultiplier: number;
+  /**
+   * Heaviest weight this theme speaks in. One UI 9.0 caps at 700
+   * (600/700 hierarchy, never the print 800); the text component
+   * clamps heavier literal weights to this cap so ~300 call sites
+   * do not each need a theme branch. Default 800 = unchanged.
+   */
+  maxFontWeight: number;
   /** M3 Expressive: 15 baseline + 15 emphasized roles. Other themes
       receive a derived scale; only Material carries official values. */
   scale: MaterialTypeScale;
@@ -502,6 +509,16 @@ export interface EffectTokens {
   blurTint: BlurTintToken;
   /** Surfaces are translucent rgba and content shows through. */
   translucent: boolean;
+  /**
+   * Samsung One UI 9.0 frosted material: the floating layer
+   * (island, sheet, sticky/collapsed bar, bottom search) is
+   * translucent with a strong backdrop blur and NO refraction,
+   * specular rim or ambient color — frosted, not Liquid Glass.
+   * Content surfaces stay opaque neutral. Native blur reuses the
+   * backdrop-capture module with refraction 0; Expo Go keeps the
+   * translucent tint, low-end/reduce-transparency solidify it.
+   */
+  frostedBlur: boolean;
   /** Area cards render a gradient (false = flat tonal / flat). */
   gradientEnabled: boolean;
   /**
@@ -539,13 +556,21 @@ export interface EffectTokens {
 export type DynamicColorMode = "none" | "material-you" | "one-ui" | "ios-system";
 
 export interface ComponentTokens {
-  cardStyle: "gradient" | "pastel" | "glass" | "tonal" | "flat";
+  /**
+   * "neutral" = One UI 9.0 focus blocks: opaque neutral surface,
+   * no area gradient; color lives only in the icon tile/accent.
+   */
+  cardStyle: "gradient" | "pastel" | "glass" | "tonal" | "flat" | "neutral";
   /** Active indicator covers the whole segment (icon + label)
       in every theme; "pill" is legacy and unused. */
   navigationIndicator: "segment" | "pill";
   navigationBorderWidth: number;
-  /** MD3 single-choice segmented button vs. free chips. */
-  segmentedStyle: "chips" | "segmented";
+  /**
+   * MD3 single-choice segmented button vs. free chips vs. the
+   * Samsung segmented control (grouped track, sliding neutral
+   * capsule, never blue, no check slot).
+   */
+  segmentedStyle: "chips" | "segmented" | "one-ui";
   chipStyle: "filled" | "outlined" | "glass";
   /**
    * Dynamic system color source (applied in the mobile layer via
@@ -601,6 +626,30 @@ export interface ComponentTokens {
   iconButtonSize: number;
   iconButtonSquareRadius: number;
   iconButtonPressedRadius: number;
+  /**
+   * Island width as a fraction of the window (One UI 9.0: ~0.82,
+   * measured on Gabriel's S24+ Gallery). 0 = legacy margin
+   * geometry (islandMargin on both sides), unchanged elsewhere.
+   * Large font scales widen back toward the margins so tab
+   * labels never clip.
+   */
+  islandWidthFraction: number;
+  /** NavGroup rows share ONE grouped surface with hairline
+      dividers (Samsung Settings style) instead of loose cards. */
+  groupedList: boolean;
+  /** Large title collapses into a compact frosted bar on scroll
+      (expandable app bar); no solid bar at rest. */
+  collapsingTitle: boolean;
+  /** Global search field floats at the bottom, above the island
+      (One UI 8.5/9.0 bottom search), instead of heading the list. */
+  bottomSearch: boolean;
+  /** Borderless filled field (One UI search/form); focus/error
+      still draw a ring so the boundary is never color-only. */
+  textFieldStyle: "bordered" | "borderless";
+  /** Thick 9.0 slider track; 0 = each slider's legacy height. */
+  sliderTrackHeight: number;
+  /** Circular slider thumb size; 0 = legacy thumb. */
+  sliderThumbSize: number;
 }
 
 export interface AreaTokens {
@@ -806,6 +855,7 @@ function completeElevation(seed: ElevationSeed): ElevationTokens {
 }
 
 type NewTypographyKeys =
+  | "maxFontWeight"
   | "headline"
   | "questionStem"
   | "questionAlternative"
@@ -828,28 +878,35 @@ function derivedTypeScale(seed: TypographySeed): MaterialTypeScale {
     fontWeight: weight,
     letterSpacing: 0,
   });
+  // A capped theme (One UI 9.0, maxFontWeight 700) speaks in
+  // 600/700: display/headline/title roles carry the bold weight
+  // and labels the semibold, instead of the M3 400/500 derivation.
+  const capped = (seed.maxFontWeight ?? 800) <= 700;
+  const strong: TypeStyleToken["fontWeight"] = capped ? "700" : "400";
+  const label: TypeStyleToken["fontWeight"] = capped ? "600" : "500";
   return {
-    displayLarge: style(seed.display, "400"),
-    displayMedium: style(seed.display, "400"),
-    displaySmall: style(seed.display, "400"),
-    headlineLarge: style(seed.title, "400"),
-    headlineMedium: style(seed.headline ?? seed.title, "400"),
-    headlineSmall: style(seed.heading, "400"),
-    titleLarge: style(seed.heading, "400"),
-    titleMedium: style(seed.body, "500"),
-    titleSmall: style(seed.label, "500"),
+    displayLarge: style(seed.display, strong),
+    displayMedium: style(seed.display, strong),
+    displaySmall: style(seed.display, strong),
+    headlineLarge: style(seed.title, strong),
+    headlineMedium: style(seed.headline ?? seed.title, strong),
+    headlineSmall: style(seed.heading, strong),
+    titleLarge: style(seed.heading, strong),
+    titleMedium: style(seed.body, capped ? "600" : "500"),
+    titleSmall: style(seed.label, label),
     bodyLarge: style(seed.body, "400"),
     bodyMedium: style(seed.label, "400"),
     bodySmall: style(seed.caption, "400"),
-    labelLarge: style(seed.label, "500"),
-    labelMedium: style(seed.caption, "500"),
-    labelSmall: style(Math.max(11, seed.caption - 1), "500"),
+    labelLarge: style(seed.label, label),
+    labelMedium: style(seed.caption, label),
+    labelSmall: style(Math.max(11, seed.caption - 1), label),
   };
 }
 function completeTypography(seed: TypographySeed): TypographyTokens {
   const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
   const stem = clamp(seed.body + 1, 16, 18);
   return {
+    maxFontWeight: 800,
     headline: seed.title,
     // Reading scale derives from the theme's own body size, so a
     // theme with body 15 still reads at 16 and body 17 caps at 18.
@@ -872,6 +929,7 @@ type NewEffectKeys =
   | "blurIntensity"
   | "blurTint"
   | "translucent"
+  | "frostedBlur"
   | "gradientEnabled"
   | "brandGradientEnabled"
   | "ambientColors"
@@ -891,6 +949,7 @@ function completeEffects(seed: EffectSeed, dark: boolean): EffectTokens {
     blurIntensity: 0,
     blurTint: dark ? "dark" : "light",
     translucent: false,
+    frostedBlur: false,
     gradientEnabled: true,
     brandGradientEnabled: false,
     ambientColors: [],
@@ -950,6 +1009,13 @@ function completeComponents(seed?: Partial<ComponentTokens>): ComponentTokens {
     iconButtonSize: 48,
     iconButtonSquareRadius: 12,
     iconButtonPressedRadius: 8,
+    islandWidthFraction: 0,
+    groupedList: false,
+    collapsingTitle: false,
+    bottomSearch: false,
+    textFieldStyle: "bordered",
+    sliderTrackHeight: 0,
+    sliderThumbSize: 0,
     ...seed,
   };
 }
@@ -1623,93 +1689,160 @@ function makeTheme(seed: ThemeSeed): Theme {
   };
 }
 
-/** Samsung One UI, dark: calm gray surfaces, soft blue, huge rounding. */
+/**
+ * One UI 9.0 motion voice: Samsung's own basic path interpolator
+ * cubic-bezier(0.22, 0.25, 0, 1) carries selection, card and
+ * entrance (the shared defaults borrow M3 emphasized/decelerate
+ * there); the sheet already rides the One UI curve. Durations and
+ * springs stay the shared, device-judged values — 9.0 changes the
+ * curve voice, not the tempo.
+ */
+const oneUiMotion: MotionTokens = {
+  ...initialDarkTheme.motion,
+  intent: {
+    ...initialDarkTheme.motion.intent,
+    selection: { ...initialDarkTheme.motion.intent.selection, curve: "oneUi" },
+    card: { ...initialDarkTheme.motion.intent.card, curve: "oneUi" },
+    entrance: { ...initialDarkTheme.motion.intent.entrance, curve: "oneUi" },
+  },
+};
+
+/** Shared One UI 9.0 geometry/components (dark + light pair). */
+const oneUiComponents: Partial<ComponentTokens> = {
+  // Neutral focus blocks: no area gradient in this theme only;
+  // color lives in the icon tile and accent (Gabriel, sketches).
+  cardStyle: "neutral",
+  segmentedStyle: "one-ui",
+  // Static Samsung blue, as sketched: the wallpaper dynamic accent
+  // would repaint the approved #0381FE/#0072DE (and the neutral
+  // capsule must never take a wallpaper color).
+  dynamicColor: "none",
+  navigationBorderWidth: 0,
+  buttonHeight: 52,
+  buttonPaddingHorizontal: 24,
+  buttonLabelSize: 16,
+  buttonLabelWeight: "700",
+  chipHeight: 40,
+  chipPaddingHorizontal: 16,
+  chipLabelWeight: "600",
+  // Island ~82% of the window width, small bottom margin, no
+  // hard border; 4 tabs + labels inside the neutral capsule.
+  islandMargin: 20,
+  islandWidthFraction: 0.82,
+  islandMinHeight: 64,
+  islandPadding: 6,
+  tabMinHeight: 52,
+  screenMargin: 20,
+  cardPadding: 20,
+  switchStyle: "one-ui",
+  groupedList: true,
+  collapsingTitle: true,
+  bottomSearch: true,
+  textFieldStyle: "borderless",
+  // Thick 9.0 sliders with a circular thumb; thin progress.
+  sliderTrackHeight: 14,
+  sliderThumbSize: 28,
+  progressTrackHeight: 5,
+  textFieldRadius: 28,
+  listInnerRadius: 26,
+  listOuterRadius: 26,
+};
+
+const oneUiShape: ShapeSeed = {
+  extraSmall: 10,
+  small: 14,
+  medium: 22,
+  large: 30,
+  extraLarge: 38,
+  full: 999,
+  card: 26,
+  hero: 30,
+  chip: 999,
+  button: 999,
+  island: 999,
+  tile: 14,
+};
+
+const oneUiTypography: Partial<TypographyTokens> = {
+  display: 30,
+  title: 24,
+  heading: 18,
+  headline: 22,
+  body: 16,
+  label: 14,
+  caption: 12,
+  letterSpacingDisplay: -0.4,
+  letterSpacingTitle: -0.2,
+  // 600/700 hierarchy; the print 800 never renders in this theme.
+  maxFontWeight: 700,
+};
+
+/**
+ * Samsung One UI 9.0, dark (Gabriel approved the 14 sketch boards,
+ * 2027-01-01): true-black viewing area, neutral #171717 focus
+ * blocks, grouped Settings-style lists, Samsung blue #0381FE,
+ * neutral selection capsule (island + segmented, never blue) and
+ * a translucent frosted island/sheet with strong backdrop blur
+ * and no refraction. Filled/chip-selected use the light Samsung
+ * blue #0072DE because white on #0381FE measures 3.77:1 (fails
+ * AA); white on #0072DE is 4.71:1. The island tint alpha 0.86
+ * keeps muted tab labels AA even over a white card scrolling
+ * behind it (worst case, contrast-matrix tested).
+ */
 export const oneUiDarkTheme = makeTheme({
   id: "one-ui-dark",
   nameKey: "settings.themeOneUiDark",
   descriptionKey: "settings.themeOneUiDarkDesc",
   dark: true,
-  typography: {
-    display: 34,
-    title: 26,
-    heading: 18,
-    headline: 24,
-    letterSpacingDisplay: -0.4,
-    letterSpacingTitle: -0.2,
-  },
-  // One UI squircle geometry: very large continuous corners.
-  shape: {
-    extraSmall: 10,
-    small: 14,
-    medium: 22,
-    large: 30,
-    extraLarge: 38,
-    full: 999,
-    card: 30,
-    hero: 38,
-    chip: 999,
-    button: 999,
-    island: 999,
-    tile: 20,
-  },
+  motion: oneUiMotion,
+  typography: oneUiTypography,
+  shape: oneUiShape,
   elevation: { level0: 0, level1: 0, level2: 1, level3: 3, level4: 5, level5: 8 },
   effects: {
-    decorativeIconOpacity: 0.08,
-    decorativeShapeOpacity: 0.05,
-    glassBorderWidth: 1,
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 0,
+    // Strong frosted blur as sketched; degrade paths (low-end,
+    // reduce transparency, Expo Go) solidify/translucify instead.
+    blurIntensity: 70,
+    blurTint: "dark",
+    frostedBlur: true,
+    gradientEnabled: false,
+    cardBorderWidth: 0,
+    specularWidth: 0,
     cornerCurve: "continuous",
     shadowOpacity: 0.3,
     shadowRadius: 18,
     shadowOffsetY: 6,
   },
-  components: {
-    cardStyle: "pastel",
-    dynamicColor: "one-ui",
-    buttonHeight: 52,
-    buttonPaddingHorizontal: 24,
-    buttonLabelSize: 16,
-    buttonLabelWeight: "700",
-    chipHeight: 40,
-    chipPaddingHorizontal: 16,
-    islandMargin: 20,
-    islandMinHeight: 64,
-    islandPadding: 6,
-    tabMinHeight: 52,
-    screenMargin: 24,
-    cardPadding: 20,
-    switchStyle: "one-ui",
-  },
+  components: oneUiComponents,
   colors: {
-    // One UI dark: true-black viewing area (OLED), #171717 focus
-    // blocks, Samsung blue accent family. Filled pill stays the
-    // deeper #0B57D0 so its white label keeps AA (the brighter
-    // switch blue #3E91FF measures ~3.2:1 under white text).
     background: "#000000",
     surface: "#171717",
     surfaceElevated: "#212121",
     onSurface: "#FAFAFA",
     onSurfaceMuted: "#B5B5B5",
-    primary: "#7FB8FF",
-    onPrimary: "#001E3C",
-    primaryContainer: "#173A5E",
+    primary: "#0381FE",
+    onPrimary: "#001429",
+    primaryContainer: "#0A2E52",
     onPrimaryContainer: "#D6EAF8",
     secondary: "#A8C7FA",
     onSecondary: "#0A2A52",
-    secondaryContainer: "#243A56",
-    onSecondaryContainer: "#D6EAF8",
+    secondaryContainer: "#262626",
+    onSecondaryContainer: "#FAFAFA",
     ...darkSemantic,
     surfaceVariant: "#262626",
     onSurfaceVariant: "#E3E3E6",
     outline: "#7A7A80",
     divider: "#2B2B2B",
-    glassSurface,
-    glassBorder,
+    glassSurface: "rgba(255,255,255,0.14)",
+    glassBorder: "rgba(255,255,255,0.16)",
     onGlass: "#FFFFFF",
     ctaSurface: "#FFFFFF",
     onCtaSurface: "#111318",
-    islandSurface: "#1C1C1C",
-    islandBorder: "#2B2B2B",
-    islandSelected: "#0B57D0",
+    islandSurface: "rgba(28,28,28,0.86)",
+    islandBorder: "rgba(255,255,255,0.08)",
+    islandSelected: "#4A4A4F",
     onIslandSelected: "#FFFFFF",
     badgeSurface: "rgba(0,0,0,0.25)",
     onBadgeSurface: "#FFFFFF",
@@ -1721,114 +1854,102 @@ export const oneUiDarkTheme = makeTheme({
     surfaceContainerHigh: "#262626",
     surfaceContainerHighest: "#2E2E2E",
     outlineVariant: "#2B2B2B",
-    filledButton: "#0B57D0",
+    filledButton: "#0072DE",
     onFilledButton: "#FFFFFF",
-    chipSelectedSurface: "#0B57D0",
+    tonalButton: "#262626",
+    onTonalButton: "#FAFAFA",
+    outlinedButtonSurface: "#1C1C1C",
+    onOutlinedButton: "#FAFAFA",
+    outlinedButtonBorder: "#7A7A80",
+    chipSurface: "#262626",
+    onChipSurface: "#FAFAFA",
+    chipBorder: "#7A7A80",
+    chipSelectedSurface: "#0072DE",
     onChipSelectedSurface: "#FFFFFF",
+    sheetSurface: "rgba(23,23,23,0.88)",
   },
   areas: makeAreas(
     {
-      home: [["#1B4F72", "#123A56"], "#AED6F1"],
-      study: [["#145A32", "#0E4225"], "#A9DFBF"],
-      practice: [["#922B5A", "#6E1F45"], "#F5B7D0"],
-      planning: [["#935116", "#6E3B0F"], "#FAD7A0"],
-      settings: [["#117A65", "#0B5345"], "#A3E4D7"],
-      ai: [["#5B2C6F", "#43204F"], "#D2B4DE"],
+      home: [["#1C1C1C", "#171717"], "#0381FE"],
+      study: [["#1C1C1C", "#171717"], "#2E9E5B"],
+      practice: [["#1C1C1C", "#171717"], "#F04438"],
+      planning: [["#1C1C1C", "#171717"], "#E8590C"],
+      settings: [["#1C1C1C", "#171717"], "#00A3A3"],
+      ai: [["#1C1C1C", "#171717"], "#BF5AF2"],
     },
-    "#FFFFFF",
-    "#EAF2F8",
-    glassSurface,
-    glassBorder,
-    "#FFFFFF",
+    "#FAFAFA",
+    "#B5B5B5",
+    "rgba(255,255,255,0.14)",
+    "rgba(255,255,255,0.16)",
+    "#FAFAFA",
   ),
 });
 
-/** Samsung One UI, light: soft gray canvas, white cards, calm blue. */
+/**
+ * Samsung One UI 9.0, light: soft gray viewing area (#F2F2F7),
+ * white interaction cards/grouped lists, Samsung blue #0072DE on
+ * filled/chip/accent surfaces. The primary TEXT token is the
+ * deeper shade #0068CC: #0072DE text on the gray canvas measures
+ * 4.22:1 (fails AA), #0068CC measures 4.89:1 there and 5.45:1 on
+ * white cards. Neutral capsule #E3E3EA with ink label; frosted
+ * island/sheet alphas keep ink + muted AA over black content
+ * scrolling behind (worst case, contrast-matrix tested).
+ */
 export const oneUiLightTheme = makeTheme({
   id: "one-ui-light",
   nameKey: "settings.themeOneUiLight",
   descriptionKey: "settings.themeOneUiLightDesc",
   dark: false,
-  typography: {
-    display: 34,
-    title: 26,
-    heading: 18,
-    headline: 24,
-    letterSpacingDisplay: -0.4,
-    letterSpacingTitle: -0.2,
-  },
-  shape: {
-    extraSmall: 10,
-    small: 14,
-    medium: 22,
-    large: 30,
-    extraLarge: 38,
-    full: 999,
-    card: 30,
-    hero: 38,
-    chip: 999,
-    button: 999,
-    island: 999,
-    tile: 20,
-  },
+  motion: oneUiMotion,
+  typography: oneUiTypography,
+  shape: oneUiShape,
   elevation: { level0: 0, level1: 1, level2: 2, level3: 4, level4: 6, level5: 8 },
   effects: {
-    decorativeIconOpacity: 0.1,
-    decorativeShapeOpacity: 0.14,
-    glassBorderWidth: 1,
+    decorativeIconOpacity: 0,
+    decorativeShapeOpacity: 0,
+    glassBorderWidth: 0,
+    blurIntensity: 70,
+    blurTint: "light",
+    frostedBlur: true,
+    gradientEnabled: false,
+    cardBorderWidth: 0,
+    specularWidth: 0,
     cornerCurve: "continuous",
     shadowOpacity: 0.1,
     shadowRadius: 18,
     shadowOffsetY: 6,
   },
-  components: {
-    cardStyle: "pastel",
-    dynamicColor: "one-ui",
-    buttonHeight: 52,
-    buttonPaddingHorizontal: 24,
-    buttonLabelSize: 16,
-    buttonLabelWeight: "700",
-    chipHeight: 40,
-    chipPaddingHorizontal: 16,
-    islandMargin: 20,
-    islandMinHeight: 64,
-    islandPadding: 6,
-    tabMinHeight: 52,
-    screenMargin: 24,
-    cardPadding: 20,
-    switchStyle: "one-ui",
-  },
+  components: oneUiComponents,
   colors: {
-    background: "#F6F6F6",
+    background: "#F2F2F7",
     surface: "#FFFFFF",
     surfaceElevated: "#FFFFFF",
     onSurface: "#111114",
     onSurfaceMuted: "#4A4A52",
-    primary: "#0B57D0",
+    primary: "#0068CC",
     onPrimary: "#FFFFFF",
     primaryContainer: "#D6EAF8",
     onPrimaryContainer: "#0A2A52",
     secondary: "#33546E",
     onSecondary: "#FFFFFF",
-    secondaryContainer: "#DCE9F2",
-    onSecondaryContainer: "#173A5E",
+    secondaryContainer: "#E9E9EF",
+    onSecondaryContainer: "#111114",
     ...lightSemantic,
     surfaceVariant: "#E9E9EF",
     onSurfaceVariant: "#333338",
     outline: "#6E6E76",
-    divider: "#E3E3E3",
+    divider: "#E3E3EA",
     glassSurface: "rgba(255,255,255,0.55)",
-    glassBorder: "rgba(17,36,62,0.18)",
-    onGlass: "#10243E",
+    glassBorder: "rgba(17,17,20,0.10)",
+    onGlass: "#111114",
     ctaSurface: "#111318",
     onCtaSurface: "#FFFFFF",
-    islandSurface: "#FFFFFF",
-    islandBorder: "#E3E3E3",
-    islandSelected: "#0B57D0",
-    onIslandSelected: "#FFFFFF",
+    islandSurface: "rgba(255,255,255,0.86)",
+    islandBorder: "rgba(17,17,20,0.06)",
+    islandSelected: "#E3E3EA",
+    onIslandSelected: "#111114",
     badgeSurface: "rgba(255,255,255,0.88)",
-    onBadgeSurface: "#10243E",
-    // One UI light: soft gray viewing area, white interaction cards.
+    onBadgeSurface: "#111114",
     surfaceDim: "#E9E9EF",
     surfaceBright: "#FFFFFF",
     surfaceContainerLowest: "#FFFFFF",
@@ -1836,30 +1957,35 @@ export const oneUiLightTheme = makeTheme({
     surfaceContainer: "#F7F7FA",
     surfaceContainerHigh: "#EFEFF4",
     surfaceContainerHighest: "#E9E9EF",
-    outlineVariant: "#E3E3E3",
-    filledButton: "#0B57D0",
+    outlineVariant: "#E3E3EA",
+    filledButton: "#0072DE",
     onFilledButton: "#FFFFFF",
+    tonalButton: "#E9E9EF",
+    onTonalButton: "#111114",
     outlinedButtonSurface: "#FFFFFF",
-    // Was #DDDDE3 (1.35:1 on white — invisible boundary in
-    // daylight); outline reads on both canvas and card.
+    onOutlinedButton: "#111114",
     outlinedButtonBorder: "#6E6E76",
-    chipSelectedSurface: "#0B57D0",
+    chipSurface: "#FFFFFF",
+    onChipSurface: "#111114",
+    chipBorder: "#6E6E76",
+    chipSelectedSurface: "#0072DE",
     onChipSelectedSurface: "#FFFFFF",
+    sheetSurface: "rgba(255,255,255,0.90)",
   },
   areas: makeAreas(
     {
-      home: [["#D6EAF8", "#BDD9F2"], "#1B4F72"],
-      study: [["#D5F5E3", "#B7EAD0"], "#145A32"],
-      practice: [["#FADBD8", "#F5C6C0"], "#922B5A"],
-      planning: [["#FDEBD0", "#FAD9A8"], "#935116"],
-      settings: [["#D1F2EB", "#B0E7DB"], "#117A65"],
-      ai: [["#E8DAEF", "#D8BFE6"], "#5B2C6F"],
+      home: [["#FFFFFF", "#FFFFFF"], "#0068CC"],
+      study: [["#FFFFFF", "#FFFFFF"], "#0B7A43"],
+      practice: [["#FFFFFF", "#FFFFFF"], "#C81E1E"],
+      planning: [["#FFFFFF", "#FFFFFF"], "#B54708"],
+      settings: [["#FFFFFF", "#FFFFFF"], "#027A7A"],
+      ai: [["#FFFFFF", "#FFFFFF"], "#6941C6"],
     },
-    "#10243E",
-    "#33475E",
+    "#111114",
+    "#4A4A52",
     "rgba(255,255,255,0.55)",
-    "rgba(17,36,62,0.18)",
-    "#10243E",
+    "rgba(17,17,20,0.10)",
+    "#111114",
   ),
 });
 
@@ -3314,10 +3440,14 @@ export const ANDROID_DYNAMIC_ROLES_EXACT: { dark: DynamicRoleMap; light: Dynamic
 
 /**
  * One UI dynamic accent: Samsung's Color Palette (One UI 4+)
- * derives from the same Android dynamic palettes. Only the accent
- * family follows the wallpaper; One UI neutrals (black/white
- * focus blocks) stay Samsung-authentic. Filled surfaces use tone
- * 40 in both appearances so the white label keeps AA.
+ * derives from the same Android dynamic palettes. The One UI 9.0
+ * themes ship static Samsung blue (dynamicColor "none", as
+ * sketched), so this map is currently unused; it stays correct
+ * if the palette is ever re-enabled: only the accent family
+ * follows the wallpaper, neutrals stay Samsung-authentic, and
+ * the island selection capsule is NEVER in the map (9.0 neutral
+ * capsule, never blue/wallpaper). Filled surfaces use tone 40 in
+ * both appearances so the white label keeps AA.
  */
 export const ONE_UI_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMap } = {
   dark: {
@@ -3325,7 +3455,6 @@ export const ONE_UI_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMap
     primaryContainer: "@android:color/system_accent1_700",
     onPrimaryContainer: "@android:color/system_accent1_100",
     filledButton: "@android:color/system_accent1_600",
-    islandSelected: "@android:color/system_accent1_600",
     chipSelectedSurface: "@android:color/system_accent1_600",
   },
   light: {
@@ -3333,7 +3462,6 @@ export const ONE_UI_DYNAMIC_ROLES: { dark: DynamicRoleMap; light: DynamicRoleMap
     primaryContainer: "@android:color/system_accent1_100",
     onPrimaryContainer: "@android:color/system_accent1_900",
     filledButton: "@android:color/system_accent1_600",
-    islandSelected: "@android:color/system_accent1_600",
     chipSelectedSurface: "@android:color/system_accent1_600",
   },
 };

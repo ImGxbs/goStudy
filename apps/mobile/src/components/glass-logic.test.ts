@@ -45,6 +45,13 @@ describe("shouldUseNativeBlur (Liquid Glass crash regression)", () => {
     expect(shouldUseNativeBlur({ ...safe, lowEnd: false })).toBe(true);
   });
 
+  it("One UI 9.0 frosted blur opts in without translucency, low-end still off", () => {
+    const frosted = { ...safe, translucent: false, frostedBlur: true, blurIntensity: 70 };
+    expect(shouldUseNativeBlur(frosted)).toBe(true);
+    expect(shouldUseNativeBlur({ ...frosted, lowEnd: true })).toBe(false);
+    expect(shouldUseNativeBlur({ ...frosted, optIn: false })).toBe(false);
+  });
+
   it("stays off in non-translucent themes and after a failure latch", () => {
     expect(shouldUseNativeBlur({ ...safe, translucent: false })).toBe(false);
     expect(shouldUseNativeBlur({ ...safe, blurIntensity: 0 })).toBe(false);
@@ -76,6 +83,14 @@ describe("shouldUseNativeLiquidGlass (floating functional layer)", () => {
     expect(shouldUseNativeLiquidGlass({ ...nativeGlass, translucent: false })).toBe(false);
     expect(shouldUseNativeLiquidGlass({ ...nativeGlass, failed: true })).toBe(false);
     expect(shouldUseNativeLiquidGlass({ ...nativeGlass, platform: "ios" })).toBe(false);
+  });
+
+  it("One UI 9.0 frosted reuses backdrop capture (refraction forced 0 by caller)", () => {
+    const frosted = { ...nativeGlass, translucent: false, frostedBlur: true };
+    expect(shouldUseNativeLiquidGlass(frosted)).toBe(true);
+    expect(shouldUseNativeLiquidGlass({ ...frosted, lowEnd: true })).toBe(false);
+    // Expo Go: no native module, translucent tint fallback.
+    expect(shouldUseNativeLiquidGlass({ ...frosted, nativeAvailable: false })).toBe(false);
   });
 });
 
@@ -162,7 +177,9 @@ describe("native glass single-border regression (APK 0.3 double border)", () => 
     expect(glassSurface).toContain("borderTopWidth: 0,");
     expect(glassSurface).toContain("borderBottomWidth: 0,");
     // Fallback still carries style + glassRim for native failure.
-    expect(glassSurface).toContain("style={glassRim ? [style, glassRim] : style}");
+    expect(glassSurface).toContain(
+      "style={glassRim ? [solidifiedStyle, glassRim] : solidifiedStyle}",
+    );
   });
 
   it("Responder drops its RN border in native mode only", () => {
@@ -208,14 +225,18 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     expect(glassSurface).toContain("!callerBorderWidth");
   });
 
-  it("scrolling header controls are content; sticky/FAB/return are functional", () => {
+  it("scrolling header controls are content; floating chrome is functional", () => {
     expect(screen).not.toContain("styles.backButton} intensityScale");
     expect(screen).not.toContain("styles.headerAction} intensityScale");
-    expect(screen.match(/material={FUNCTIONAL_GLASS}/g)?.length).toBe(3);
-    // FAB + return pill take the native lens like the island; the
-    // sticky bar keeps ambient blur (a top bar + bottom island
-    // union would capture nearly the whole screen every frame).
-    expect(screen.match(/nativeLiquidGlass style=/g)?.length).toBe(2);
+    // Collapsed One UI title, sticky bar, return pill, summary bar,
+    // secondary/tertiary footer pills and FAB. All are floating
+    // functional chrome; scrolling header controls stay content.
+    expect(screen.match(/material={FUNCTIONAL_GLASS}/g)?.length).toBe(7);
+    // Every floating surface except the sticky bar opts into the
+    // native backdrop path (Liquid Glass lens or One UI frosted
+    // blur). The sticky bar keeps ambient blur so a top bar plus
+    // bottom island do not capture nearly the whole screen.
+    expect(screen.match(/nativeLiquidGlass/g)?.length).toBe(6);
   });
 
   it("drawers share one regular-glass shell; sheet buttons take glass styles", () => {

@@ -75,7 +75,7 @@ function themeOptions(systemDark: boolean): ThemeOption[] {
       id: SYSTEM_THEME_ID,
       nameKey: "settings.themeSystem",
       descriptionKey: "settings.themeSystemDesc",
-      gradient: systemDark ? ["#0B57D0", "#7FB8FF"] : ["#7FB8FF", "#DCEBFF"],
+      gradient: systemDark ? ["#0381FE", "#4A4A4F"] : ["#0072DE", "#E3E3EA"],
     },
   ];
 }

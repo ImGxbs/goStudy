@@ -47,16 +47,11 @@ describe("dynamic system colors", () => {
     expect(applyDynamicColors(oneUiDarkTheme, "android", 29)).toBe(oneUiDarkTheme);
   });
 
-  it("One UI follows the Samsung palette accent but keeps its neutrals", () => {
-    const themed = applyDynamicColors(oneUiDarkTheme, "android", 34);
-    expect(themed.colors.filledButton).toEqual({
-      platformColor: [
-        "@android:color/system_accent1_600",
-        { fallback: oneUiDarkTheme.colors.filledButton },
-      ],
-    });
-    expect(themed.colors.background).toBe("#000000");
-    expect(themed.colors.surface).toBe("#171717");
+  it("One UI 9.0 keeps static Samsung blue (no wallpaper repaint)", () => {
+    expect(applyDynamicColors(oneUiDarkTheme, "android", 34)).toBe(oneUiDarkTheme);
+    expect(oneUiDarkTheme.colors.primary).toBe("#0381FE");
+    expect(oneUiDarkTheme.colors.background).toBe("#000000");
+    expect(oneUiDarkTheme.colors.surface).toBe("#171717");
   });
 
   it("Liquid Glass follows iOS system colors only on iOS", () => {
@@ -86,6 +81,16 @@ describe("reduce transparency", () => {
     expect(solid.effects.ambientColors).toEqual([]);
     expect(solid.colors.islandSurface).not.toContain("rgba");
     expect(solid.colors.surface).not.toContain("rgba");
+  });
+
+  it("solidifies One UI 9.0 frosted island/sheet and disables blur", () => {
+    const solid = applyReduceTransparency(oneUiDarkTheme, true);
+    expect(solid.effects.frostedBlur).toBe(false);
+    expect(solid.effects.blurIntensity).toBe(0);
+    expect(solid.colors.islandSurface).not.toContain("rgba");
+    expect(solid.colors.sheetSurface).not.toContain("rgba");
+    // Geometry/hierarchy untouched.
+    expect(solid.components.islandWidthFraction).toBe(0.82);
   });
 
   it("is a no-op when off or the theme is already opaque", () => {
