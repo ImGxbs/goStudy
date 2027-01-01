@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": 7,
-  "generatedAt": "2027-01-01T02:02:57.611Z",
-  "totalQuestions": 29349,
+  "version": 8,
+  "generatedAt": "2027-01-01T06:22:01.044Z",
+  "totalQuestions": 29604,
   "minAppVersion": "1.4.0",
   "packs": [
     {
@@ -15977,6 +15977,34 @@
           "bucket": "0,0,obmep,matematica,,1"
         }
       ]
+    },
+    {
+      "version": 8,
+      "rows": 255,
+      "countableRows": 252,
+      "chunks": [
+        {
+          "path": "packs/8/chunk-0.txt",
+          "sha256": "4aeedad227ac52b5e7b025f3bea83f6dfc40e210a6c5b73025b049cb73f2cf0f",
+          "bytes": 121796
+        }
+      ],
+      "pastExamsIndex": {
+        "path": "packs/8/past-exams.jsonl",
+        "sha256": "237053bb8f546adbfb3477e8f7457c7857124aae4c542326653961f7e5172619",
+        "bytes": 57112
+      },
+      "counts": {
+        "path": "packs/8/counts.json",
+        "sha256": "0c5601a6b80d2ba6198c820d0b454090565fb1fabf5a682d83aae5116642127c",
+        "bytes": 7162
+      },
+      "boards": {
+        "path": "packs/8/boards.json",
+        "sha256": "20031d33710f307620ebb7fa11f31cbc0aafa252a90e68eadf57b46c37702f3c",
+        "bytes": 2768
+      },
+      "tombstones": []
     }
   ]
 }

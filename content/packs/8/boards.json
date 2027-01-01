@@ -1,0 +1,85 @@
+{
+  "boards": [
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2017",
+      "expected": 25,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2018",
+      "expected": 25,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2019",
+      "expected": 25,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2020",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2021a",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2021b",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2022",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2023",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    },
+    {
+      "bancaNome": "IFRJ",
+      "groupKey": "ifrj-2024",
+      "expected": 30,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 10,
+      "licenseAttribution": "IFRJ · Processo Seletivo para cursos técnicos integrados, caderno e gabarito oficiais, citada a fonte"
+    }
+  ]
+}
