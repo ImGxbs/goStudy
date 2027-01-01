@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name">goStudy</string>
+  <string name="expo_runtime_version" translatable="false">file:fingerprint</string>
+  <string name="expo_system_ui_user_interface_style" translatable="false">automatic</string>
+</resources>

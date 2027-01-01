@@ -20,9 +20,11 @@ describe("otaAutoCheckDecision", () => {
   it("runs on Wi-Fi when configured and not throttled", () => {
     expect(otaAutoCheckDecision(base)).toBe("run");
   });
-  it("never runs in Expo Go or when disabled", () => {
-    expect(otaAutoCheckDecision({ ...base, isExpoGo: true })).toBe("unavailable");
-    expect(otaAutoCheckDecision({ ...base, enabled: false })).toBe("unavailable");
+  it("never runs in Expo Go or when disabled, and says which", () => {
+    expect(otaAutoCheckDecision({ ...base, isExpoGo: true })).toBe("unavailable-expo-go");
+    // 0.4.1 defect: release APK with ENABLED=false was labeled
+    // Expo Go. Disabled natively is its own status.
+    expect(otaAutoCheckDecision({ ...base, enabled: false })).toBe("unavailable-disabled");
   });
   it("waits for the real workers.dev URL", () => {
     expect(
@@ -52,7 +54,9 @@ describe("otaAutoCheckDecision", () => {
     expect(otaAutoCheckDecision({ ...base, unmetered: false, coldLaunch: true })).toBe(
       "waiting-wifi",
     );
-    expect(otaAutoCheckDecision({ ...base, isExpoGo: true, coldLaunch: true })).toBe("unavailable");
+    expect(otaAutoCheckDecision({ ...base, isExpoGo: true, coldLaunch: true })).toBe(
+      "unavailable-expo-go",
+    );
   });
 });
 

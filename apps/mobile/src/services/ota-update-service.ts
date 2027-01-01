@@ -19,6 +19,7 @@ import { logBestEffortFailure } from "./diagnostics-service";
 import {
   isOtaUrlConfigured,
   otaAutoCheckDecision,
+  otaUnavailableStatus,
   resolveAvailableUpdateId,
   type OtaStatus,
 } from "./ota-update-logic";
@@ -196,8 +197,12 @@ export function fetchOtaUpdate(): Promise<OtaSnapshot> {
 }
 
 async function fetchOtaUpdateInner(): Promise<OtaSnapshot> {
-  if (isExpoGo() || !Updates.isEnabled) {
-    status = "unavailable";
+  const unavailable = otaUnavailableStatus({
+    isExpoGo: isExpoGo(),
+    enabled: Updates.isEnabled,
+  });
+  if (unavailable) {
+    status = unavailable;
     notify();
     return loadOtaSnapshot();
   }
@@ -266,8 +271,12 @@ export async function maybeAutoCheckOta(): Promise<OtaSnapshot> {
 
 /** Explicit tap in the Offline card: may use mobile data. */
 export async function checkOtaNow(): Promise<OtaSnapshot> {
-  if (isExpoGo() || !Updates.isEnabled) {
-    status = "unavailable";
+  const unavailable = otaUnavailableStatus({
+    isExpoGo: isExpoGo(),
+    enabled: Updates.isEnabled,
+  });
+  if (unavailable) {
+    status = unavailable;
     notify();
     return loadOtaSnapshot();
   }

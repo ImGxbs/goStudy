@@ -12,7 +12,11 @@ export type OtaStatus =
   | "ready-next-launch"
   | "waiting-wifi"
   | "not-configured"
-  | "unavailable"
+  // Expo Go has no expo-updates at all; a release build with
+  // updates disabled natively is a different defect (0.4.1
+  // shipped ENABLED=false) and must not be labeled Expo Go.
+  | "unavailable-expo-go"
+  | "unavailable-disabled"
   | "error";
 
 /**
@@ -24,6 +28,16 @@ export type OtaStatus =
  */
 export const OTA_AUTO_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000;
 export const OTA_URL_PLACEHOLDER = "TROCAR-PELO-SEU-SUBDOMINIO";
+
+/** Why OTA cannot run here, or null when it can. */
+export function otaUnavailableStatus(input: {
+  isExpoGo: boolean;
+  enabled: boolean;
+}): "unavailable-expo-go" | "unavailable-disabled" | null {
+  if (input.isExpoGo) return "unavailable-expo-go";
+  if (!input.enabled) return "unavailable-disabled";
+  return null;
+}
 
 export function isOtaUrlConfigured(url: string | null | undefined): boolean {
   return (
@@ -52,7 +66,8 @@ export interface OtaAutoCheckInput {
  * explicit-tap path and may use mobile data.
  */
 export function otaAutoCheckDecision(input: OtaAutoCheckInput): OtaStatus | "run" {
-  if (input.isExpoGo || !input.enabled) return "unavailable";
+  const unavailable = otaUnavailableStatus(input);
+  if (unavailable) return unavailable;
   if (!isOtaUrlConfigured(input.url)) return "not-configured";
   // Stricter than ordinary fills, like content packs: automatic
   // patch downloads only on Wi-Fi/Ethernet, toggle or not.

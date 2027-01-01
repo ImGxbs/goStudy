@@ -101,11 +101,13 @@ export function ContentPackCard() {
             ? "contentPack.otaWaitingWifi"
             : ota.status === "not-configured"
               ? "contentPack.otaNotConfigured"
-              : ota.status === "unavailable"
-                ? "contentPack.otaUnavailable"
-                : ota.status === "error"
-                  ? "contentPack.otaError"
-                  : null;
+              : ota.status === "unavailable-expo-go"
+                ? "contentPack.otaUnavailableExpoGo"
+                : ota.status === "unavailable-disabled"
+                  ? "contentPack.otaUnavailableDisabled"
+                  : ota.status === "error"
+                    ? "contentPack.otaError"
+                    : null;
 
   const styles = StyleSheet.create({
     group: { gap: theme.spacing.sm },

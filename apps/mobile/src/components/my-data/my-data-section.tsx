@@ -247,11 +247,13 @@ export function MyDataSection() {
               ? "contentPack.otaWaitingWifi"
               : ota.status === "not-configured"
                 ? "contentPack.otaNotConfigured"
-                : ota.status === "unavailable"
-                  ? "contentPack.otaUnavailable"
-                  : ota.status === "error"
-                    ? "contentPack.otaError"
-                    : null;
+                : ota.status === "unavailable-expo-go"
+                  ? "contentPack.otaUnavailableExpoGo"
+                  : ota.status === "unavailable-disabled"
+                    ? "contentPack.otaUnavailableDisabled"
+                    : ota.status === "error"
+                      ? "contentPack.otaError"
+                      : null;
 
   const clearAllCache = () => {
     const clearable = inventory.filter((category) => category.clearable && category.bytes > 0);

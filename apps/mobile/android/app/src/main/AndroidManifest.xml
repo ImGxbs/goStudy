@@ -1,0 +1,41 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW"/>
+      <category android:name="android.intent.category.BROWSABLE"/>
+      <data android:scheme="https"/>
+    </intent>
+  </queries>
+  <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:enableOnBackInvokedCallback="false" android:fullBackupContent="@xml/secure_store_backup_rules" android:dataExtractionRules="@xml/secure_store_data_extraction_rules">
+    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_icon_color"/>
+    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notification_icon"/>
+    <meta-data android:name="expo.modules.notifications.default_notification_color" android:resource="@color/notification_icon_color"/>
+    <meta-data android:name="expo.modules.notifications.default_notification_icon" android:resource="@drawable/notification_icon"/>
+    <meta-data android:name="expo.modules.updates.CODE_SIGNING_CERTIFICATE" android:value="-----BEGIN CERTIFICATE-----&#xD;&#xA;MIIC0TCCAbmgAwIBAgIJDNFw5XRsWwOrMA0GCSqGSIb3DQEBCwUAMBIxEDAOBgNV&#xD;&#xA;BAMTB2dvU3R1ZHkwHhcNMjYxMjMwMjIwMjQzWhcNMzYxMjMwMjIwMjQzWjASMRAw&#xD;&#xA;DgYDVQQDEwdnb1N0dWR5MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA&#xD;&#xA;reeIAgPYMoSEpJ3rWupn19opeOvLqc9TcZRUGVxc6lrfzWy6ToEa0SqVs0Z8vb/U&#xD;&#xA;9HazwWM05zzPEETGYm/aUBqE41EzIXzWvQ4LbL4T65Veo24j+lt1i2b3EseoanwV&#xD;&#xA;s73m3+CmYd7dMkgrINdwJn6bhYwkTzUtdppxN888Cpzl9VnQE3cMf8IPXzYFhCwH&#xD;&#xA;vFlMoY3SJJ2BYPJhd1XqlGVNewY4Otrzq8ljxuvOT55Umu+A6uggrwQG8bPYADtg&#xD;&#xA;DAtFEZD90hjdQ0MpWgoQbzwnOpHPvDqicZ8nlE9IX/gJ3daWmPAIGc89i82QlQKV&#xD;&#xA;tgX5sVH+C1hbUPhA3pS3rQIDAQABoyowKDAOBgNVHQ8BAf8EBAMCB4AwFgYDVR0l&#xD;&#xA;AQH/BAwwCgYIKwYBBQUHAwMwDQYJKoZIhvcNAQELBQADggEBAIe7ksrjp6Psn/B7&#xD;&#xA;pRO+j0w7CImmhgRTtJOURoeKyCAzJlmAI69sXjPvxYlTRVQH02/tu4puc41gK0Zq&#xD;&#xA;Scc0HZz4Z5Ob18/ItrqKJ20Im83Z7FP5b8SwNZrkJ7Jc2pJWJWcqy1fOoUUa6SFC&#xD;&#xA;y27UNoIM3DXS0akB3GcvmNAPbX1SxE+B0kEKF1pqVef3XUdxM/ry8uxWHgoJLRsG&#xD;&#xA;/dBhpjjW0/1yr4T5zdCll62kK06OxnuF8150+F5OO7+5HeuC/HwKz9keL/dZBQwt&#xD;&#xA;qqeqfViQX/gPZwmqlotsrvkYjy6/AS1WYR57mAtqkn0sFczuLYyQxDs+9/uClsRD&#xD;&#xA;BAJuj2w=&#xD;&#xA;-----END CERTIFICATE-----&#xD;&#xA;"/>
+    <meta-data android:name="expo.modules.updates.CODE_SIGNING_METADATA" android:value="{&quot;keyid&quot;:&quot;main&quot;,&quot;alg&quot;:&quot;rsa-v1_5-sha256&quot;}"/>
+    <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
+    <meta-data android:name="expo.modules.updates.ENABLE_BSDIFF_PATCH_SUPPORT" android:value="true"/>
+    <meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="@string/expo_runtime_version"/>
+    <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="NEVER"/>
+    <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
+    <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://gostudy-ota.gabrielxsanches.workers.dev/manifest"/>
+    <activity android:name=".MainActivity" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|assetsPaths" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.App.SplashScreen" android:exported="true" android:screenOrientation="portrait">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="gostudy"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
