@@ -1,0 +1,23 @@
+{
+  "boards": [
+    {
+      "bancaNome": "ETEC",
+      "yearFrom": 2013,
+      "yearTo": 2027,
+      "expected": 50,
+      "durationMinutes": 240,
+      "firstNumber": 1,
+      "boardOrder": 0,
+      "licenseAttribution": "ETEC · Centro Paula Souza · reprodução apenas para fins didáticos, citada a fonte"
+    },
+    {
+      "bancaNome": "ETEC",
+      "groupKey": "etec-2023-1",
+      "expected": 40,
+      "durationMinutes": 180,
+      "firstNumber": 1,
+      "boardOrder": 0,
+      "licenseAttribution": "ETEC · Centro Paula Souza · reprodução apenas para fins didáticos, citada a fonte"
+    }
+  ]
+}
