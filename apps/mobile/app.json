@@ -8,7 +8,7 @@
       },
       "minSdkVersion": 29,
       "package": "app.gostudy",
-      "versionCode": 7,
+      "versionCode": 8,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -66,7 +66,7 @@
       "backgroundColor": "#0B0714"
     },
     "userInterfaceStyle": "automatic",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "app.gostudy",

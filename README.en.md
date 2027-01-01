@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="assets/badges/version.svg" alt="version 0.4.1">
+  <img src="assets/badges/version.svg" alt="version 0.4.2">
   <img src="assets/badges/android.svg" alt="Android APK">
   <img src="assets/badges/data.svg" alt="data on device">
   <img src="assets/badges/account.svg" alt="no account">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4.1/gostudy-0.4.1.apk"><img src="assets/badges/download-apk.svg" alt="Download the APK 0.4.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4.2/gostudy-0.4.2.apk"><img src="assets/badges/download-apk.svg" alt="Download the APK 0.4.2"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">all releases</a>
 </p>
 
@@ -42,7 +42,7 @@ Personal, offline-first, local-first study platform. Android first (installable 
 
 ## Status
 
-Version **0.4.1** published as an emergency pre-release (APK `gostudy-0.4.1.apk`, Android, versionName 1.4.1): CEFET-MG figures loading in every edition, complete seal and 180-minute timer coming from the content pack, new Meus dados screen with clear-local-bank keeping progress, real table rendering, and OTA updates so future fixes arrive without a new APK. Merged bank holds 28,035 questions (CEFET-MG pack) and 335 complete past exams in the embedded bank. Stages 0–10 and refinements implemented and approved on device; development continues on Expo Go between milestones, with an APK only at an approved milestone. Stage 12 (Windows, Tauri) is not started. Detailed history lives in [docs/](docs/README.en.md).
+Version **0.4.2** published as an emergency pre-release (APK `gostudy-0.4.2.apk`, Android, versionName 1.4.2): CEFET-MG figures loading in every edition, complete seal and 180-minute timer coming from the content pack, new Meus dados screen with clear-local-bank keeping progress, real table rendering, and OTA updates so future fixes arrive without a new APK. Merged bank holds 29,349 questions (CEFET-MG pack) and 335 complete past exams in the embedded bank. Stages 0–10 and refinements implemented and approved on device; development continues on Expo Go between milestones, with an APK only at an approved milestone. Stage 12 (Windows, Tauri) is not started. Detailed history lives in [docs/](docs/README.en.md).
 
 ## Run
 

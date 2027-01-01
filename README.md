@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="assets/badges/versao.svg" alt="versão 0.4.1">
+  <img src="assets/badges/versao.svg" alt="versão 0.4.2">
   <img src="assets/badges/android.svg" alt="Android APK">
   <img src="assets/badges/dados.svg" alt="dados no aparelho">
   <img src="assets/badges/conta.svg" alt="nenhuma conta">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4.1/gostudy-0.4.1.apk"><img src="assets/badges/baixar-apk.svg" alt="Baixar o APK 0.4.1"></a>
+  <a href="https://github.com/ImGxbs/goStudy/releases/download/v0.4.2/gostudy-0.4.2.apk"><img src="assets/badges/baixar-apk.svg" alt="Baixar o APK 0.4.2"></a>
   &nbsp;·&nbsp; <a href="https://github.com/ImGxbs/goStudy/releases">todas as releases</a>
 </p>
 
@@ -42,7 +42,7 @@ Plataforma de estudos pessoal, offline-first e local-first. Android primeiro (AP
 
 ## Estado
 
-Versão **0.4.1** publicada como pré-release emergencial (APK `gostudy-0.4.1.apk`, Android, versionName 1.4.1): figuras da CEFET-MG carregando em todas as edições, selo de completa e timer de 180 min vindos do pacote de conteúdo, nova tela Meus dados com Limpar banco local mantendo o progresso, tabelas renderizadas de verdade e atualizações OTA para correções futuras sem novo APK. Banco mesclado com 28.035 questões (pacote CEFET-MG) e 335 provas anteriores completas no banco embutido. Etapas 0–10 e refinamentos implementados e aprovados no aparelho; o desenvolvimento segue no Expo Go entre marcos, com APK só em marco aprovado. A Etapa 12 (Windows, Tauri) não começou. O histórico detalhado está em [docs/](docs/README.md).
+Versão **0.4.2** publicada como pré-release emergencial (APK `gostudy-0.4.2.apk`, Android, versionName 1.4.2): figuras da CEFET-MG carregando em todas as edições, selo de completa e timer de 180 min vindos do pacote de conteúdo, nova tela Meus dados com Limpar banco local mantendo o progresso, tabelas renderizadas de verdade e atualizações OTA para correções futuras sem novo APK. Banco mesclado com 29.349 questões (pacote CEFET-MG) e 335 provas anteriores completas no banco embutido. Etapas 0–10 e refinamentos implementados e aprovados no aparelho; o desenvolvimento segue no Expo Go entre marcos, com APK só em marco aprovado. A Etapa 12 (Windows, Tauri) não começou. O histórico detalhado está em [docs/](docs/README.md).
 
 ## Como rodar
 
