@@ -16,7 +16,12 @@ import * as Updates from "expo-updates";
 
 import { getPackNetworkState } from "./data-saver-service";
 import { logBestEffortFailure } from "./diagnostics-service";
-import { isOtaUrlConfigured, otaAutoCheckDecision, type OtaStatus } from "./ota-update-logic";
+import {
+  isOtaUrlConfigured,
+  otaAutoCheckDecision,
+  resolveAvailableUpdateId,
+  type OtaStatus,
+} from "./ota-update-logic";
 
 export interface OtaSnapshot {
   status: OtaStatus;
@@ -34,11 +39,37 @@ interface OtaState {
   lastCheckedAtMs: number | null;
   pendingUpdateId: string | null;
   dismissedUpdateId: string | null;
+  /** Discovered patch not yet downloaded; persisted so the
+   * offer survives a restart inside the throttle window. */
+  availableUpdateId: string | null;
 }
+
+const EMPTY_STATE: OtaState = {
+  lastCheckedAtMs: null,
+  pendingUpdateId: null,
+  dismissedUpdateId: null,
+  availableUpdateId: null,
+};
 
 let status: OtaStatus = "idle";
 let availableUpdateId: string | null = null;
-let running: Promise<OtaSnapshot> | null = null;
+/** Cold-launch discovery: first peek of the process always runs. */
+let peekedThisLaunch = false;
+/**
+ * QA 2026-12-31: peek, Baixar agora fetch and manual check
+ * share one serial queue — check+fetch never run concurrently
+ * in expo-updates, state writes never interleave, and a manual
+ * tap during an automatic peek still downloads afterwards
+ * instead of joining the peek and losing the download.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+let peekQueued: Promise<OtaSnapshot> | null = null;
+
+function enqueue(op: () => Promise<OtaSnapshot>): Promise<OtaSnapshot> {
+  const run = queue.then(op, op);
+  queue = run.catch(() => undefined);
+  return run;
+}
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -59,16 +90,16 @@ function stateFile(): File {
 function loadState(): OtaState {
   try {
     const file = stateFile();
-    if (!file.exists)
-      return { lastCheckedAtMs: null, pendingUpdateId: null, dismissedUpdateId: null };
+    if (!file.exists) return EMPTY_STATE;
     const raw = JSON.parse(file.textSync()) as Partial<OtaState>;
     return {
       lastCheckedAtMs: typeof raw.lastCheckedAtMs === "number" ? raw.lastCheckedAtMs : null,
       pendingUpdateId: typeof raw.pendingUpdateId === "string" ? raw.pendingUpdateId : null,
       dismissedUpdateId: typeof raw.dismissedUpdateId === "string" ? raw.dismissedUpdateId : null,
+      availableUpdateId: typeof raw.availableUpdateId === "string" ? raw.availableUpdateId : null,
     };
   } catch {
-    return { lastCheckedAtMs: null, pendingUpdateId: null, dismissedUpdateId: null };
+    return EMPTY_STATE;
   }
 }
 
@@ -93,7 +124,11 @@ export function loadOtaSnapshot(): OtaSnapshot {
   const state = loadState();
   return {
     status,
-    availableUpdateId,
+    availableUpdateId: resolveAvailableUpdateId({
+      persistedId: availableUpdateId ?? state.availableUpdateId,
+      currentUpdateId: Updates.updateId,
+      pendingUpdateId: state.pendingUpdateId,
+    }),
     pendingUpdateId: state.pendingUpdateId,
     dismissedUpdateId: state.dismissedUpdateId,
     currentUpdateId: Updates.updateId,
@@ -114,7 +149,7 @@ export function dismissOtaNotice(): void {
  * they remove a broken patch, never offer a choice.
  */
 async function runPeek(): Promise<OtaSnapshot> {
-  const state = loadState();
+  peekedThisLaunch = true;
   try {
     status = "checking";
     notify();
@@ -122,22 +157,33 @@ async function runPeek(): Promise<OtaSnapshot> {
     saveState({ ...loadState(), lastCheckedAtMs: Date.now() });
     if (check.isRollBackToEmbedded) {
       await Updates.fetchUpdateAsync();
-      saveState({ ...loadState(), pendingUpdateId: "rollback-embedded", dismissedUpdateId: null });
+      saveState({
+        ...loadState(),
+        pendingUpdateId: "rollback-embedded",
+        dismissedUpdateId: null,
+        availableUpdateId: null,
+      });
       availableUpdateId = null;
       status = "ready-next-launch";
       return loadOtaSnapshot();
     }
     if (!check.isAvailable) {
       availableUpdateId = null;
+      saveState({ ...loadState(), availableUpdateId: null });
       status = "up-to-date";
       return loadOtaSnapshot();
     }
     availableUpdateId = (check.manifest as { id?: string } | undefined)?.id ?? "available";
+    saveState({ ...loadState(), availableUpdateId });
     status = "idle";
   } catch (error) {
     logBestEffortFailure("ota_peek_failed", error);
     status = "error";
-    saveState({ ...state, lastCheckedAtMs: Date.now() });
+    // QA 2026-12-31: a failed peek stamps no throttle and
+    // re-arms cold-launch discovery, so a captive portal at
+    // launch cannot hide a patch for the throttle window.
+    // No state write here: it would clobber concurrent writes.
+    peekedThisLaunch = false;
   } finally {
     notify();
   }
@@ -145,7 +191,11 @@ async function runPeek(): Promise<OtaSnapshot> {
 }
 
 /** Download the peeked patch; applies on next launch. */
-export async function fetchOtaUpdate(): Promise<OtaSnapshot> {
+export function fetchOtaUpdate(): Promise<OtaSnapshot> {
+  return enqueue(fetchOtaUpdateInner);
+}
+
+async function fetchOtaUpdateInner(): Promise<OtaSnapshot> {
   if (isExpoGo() || !Updates.isEnabled) {
     status = "unavailable";
     notify();
@@ -160,11 +210,13 @@ export async function fetchOtaUpdate(): Promise<OtaSnapshot> {
         ...loadState(),
         pendingUpdateId: fetched.manifest?.id ?? availableUpdateId ?? "new",
         dismissedUpdateId: null,
+        availableUpdateId: null,
       });
       availableUpdateId = null;
       status = "ready-next-launch";
     } else {
       availableUpdateId = null;
+      saveState({ ...loadState(), availableUpdateId: null });
       status = "up-to-date";
     }
   } catch (error) {
@@ -179,21 +231,16 @@ export async function fetchOtaUpdate(): Promise<OtaSnapshot> {
 async function runCheck(): Promise<OtaSnapshot> {
   const peeked = await runPeek();
   if (!peeked.availableUpdateId) return peeked;
-  return fetchOtaUpdate();
-}
-
-function startCheck(): Promise<OtaSnapshot> {
-  if (!running) {
-    running = runCheck().finally(() => {
-      running = null;
-    });
-  }
-  return running;
+  return fetchOtaUpdateInner();
 }
 
 /** Automatic pass on launch/foreground: throttled, Wi-Fi only. */
 export async function maybeAutoCheckOta(): Promise<OtaSnapshot> {
+  // QA minor: join an in-flight peek instead of clobbering its
+  // status with an idle/waiting-wifi decision snapshot.
+  if (peekQueued) return peekQueued;
   const network = await getPackNetworkState().catch(() => null);
+  if (peekQueued) return peekQueued;
   const decision = otaAutoCheckDecision({
     enabled: Updates.isEnabled,
     isExpoGo: isExpoGo(),
@@ -202,6 +249,7 @@ export async function maybeAutoCheckOta(): Promise<OtaSnapshot> {
     wifiOnlyFills: network?.wifiOnlyFills ?? true,
     lastCheckedAtMs: loadState().lastCheckedAtMs,
     nowMs: Date.now(),
+    coldLaunch: !peekedThisLaunch,
   });
   if (decision !== "run") {
     status = decision;
@@ -210,12 +258,10 @@ export async function maybeAutoCheckOta(): Promise<OtaSnapshot> {
   }
   // Offer sheet A: automatic pass only peeks; the download
   // waits for Baixar agora on Home entry.
-  if (!running) {
-    running = runPeek().finally(() => {
-      running = null;
-    });
-  }
-  return running;
+  peekQueued ??= enqueue(runPeek).finally(() => {
+    peekQueued = null;
+  });
+  return peekQueued;
 }
 
 /** Explicit tap in the Offline card: may use mobile data. */
@@ -230,5 +276,5 @@ export async function checkOtaNow(): Promise<OtaSnapshot> {
     notify();
     return loadOtaSnapshot();
   }
-  return startCheck();
+  return enqueue(runCheck);
 }

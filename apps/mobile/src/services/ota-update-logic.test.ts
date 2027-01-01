@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { isOtaUrlConfigured, otaAutoCheckDecision } from "./ota-update-logic";
+import {
+  isOtaUrlConfigured,
+  otaAutoCheckDecision,
+  resolveAvailableUpdateId,
+} from "./ota-update-logic";
 
 const base = {
   enabled: true,
@@ -29,11 +33,56 @@ describe("otaAutoCheckDecision", () => {
     ).toBe("not-configured");
     expect(isOtaUrlConfigured(null)).toBe(false);
   });
-  it("waits for Wi-Fi and throttles to 6h", () => {
+  it("waits for Wi-Fi and throttles to 15min within a session", () => {
     expect(otaAutoCheckDecision({ ...base, unmetered: false })).toBe("waiting-wifi");
     expect(otaAutoCheckDecision({ ...base, lastCheckedAtMs: base.nowMs - 60_000 })).toBe("idle");
+    expect(otaAutoCheckDecision({ ...base, lastCheckedAtMs: base.nowMs - 16 * 60 * 1000 })).toBe(
+      "run",
+    );
+  });
+  it("cold launch always discovers, even inside the throttle (urgent patch)", () => {
     expect(
-      otaAutoCheckDecision({ ...base, lastCheckedAtMs: base.nowMs - 7 * 60 * 60 * 1000 }),
+      otaAutoCheckDecision({
+        ...base,
+        lastCheckedAtMs: base.nowMs - 60_000,
+        coldLaunch: true,
+      }),
     ).toBe("run");
+    // Cold launch never spends mobile data or runs in Expo Go.
+    expect(otaAutoCheckDecision({ ...base, unmetered: false, coldLaunch: true })).toBe(
+      "waiting-wifi",
+    );
+    expect(otaAutoCheckDecision({ ...base, isExpoGo: true, coldLaunch: true })).toBe("unavailable");
+  });
+});
+
+describe("resolveAvailableUpdateId (persisted discovery)", () => {
+  it("keeps a discovered patch across restarts", () => {
+    expect(
+      resolveAvailableUpdateId({
+        persistedId: "ota-2",
+        currentUpdateId: "ota-1",
+        pendingUpdateId: null,
+      }),
+    ).toBe("ota-2");
+  });
+  it("never re-offers the running or already-downloaded patch", () => {
+    expect(
+      resolveAvailableUpdateId({
+        persistedId: "ota-2",
+        currentUpdateId: "ota-2",
+        pendingUpdateId: null,
+      }),
+    ).toBeNull();
+    expect(
+      resolveAvailableUpdateId({
+        persistedId: "ota-2",
+        currentUpdateId: "ota-1",
+        pendingUpdateId: "ota-2",
+      }),
+    ).toBeNull();
+    expect(
+      resolveAvailableUpdateId({ persistedId: null, currentUpdateId: null, pendingUpdateId: null }),
+    ).toBeNull();
   });
 });

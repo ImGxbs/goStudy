@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   cancelUpdateOfferDownload,
+  acknowledgeUpdateOfferDone,
   downloadUpdateOffer,
   loadUpdateOfferSnapshot,
   peekUpdateOffer,
@@ -268,7 +269,10 @@ export function UpdateOffer() {
                 <AppButton
                   label={t("updateOffer.doneAction")}
                   variant="cta"
-                  onPress={() => setSheetClosed(true)}
+                  onPress={() => {
+                    setSheetClosed(true);
+                    acknowledgeUpdateOfferDone();
+                  }}
                 />
               </View>
             </View>

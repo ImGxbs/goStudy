@@ -15,7 +15,14 @@ export type OtaStatus =
   | "unavailable"
   | "error";
 
-export const OTA_AUTO_CHECK_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/**
+ * Manifest peek is one small signed JSON — cheap. The expensive
+ * decode was content packs (still 6h-throttled there). A 6h OTA
+ * throttle hid an urgent lag patch from the sheet (Gabriel,
+ * 2026-12-31): discovery now runs on every cold launch and at
+ * most every 15min after that within a session.
+ */
+export const OTA_AUTO_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000;
 export const OTA_URL_PLACEHOLDER = "TROCAR-PELO-SEU-SUBDOMINIO";
 
 export function isOtaUrlConfigured(url: string | null | undefined): boolean {
@@ -33,12 +40,15 @@ export interface OtaAutoCheckInput {
   wifiOnlyFills: boolean;
   lastCheckedAtMs: number | null;
   nowMs: number;
+  /** First peek of this process: always discover, throttle or not. */
+  coldLaunch?: boolean;
 }
 
 /**
  * Automatic checks never spend mobile data on a patch: like
  * content packs they run on Wi-Fi/Ethernet only, respect the
- * data-saver toggle, and throttle to 6h. Manual check is the
+ * data-saver toggle, and throttle to 15min (cold launch always
+ * peeks). Manual check is the
  * explicit-tap path and may use mobile data.
  */
 export function otaAutoCheckDecision(input: OtaAutoCheckInput): OtaStatus | "run" {
@@ -49,10 +59,28 @@ export function otaAutoCheckDecision(input: OtaAutoCheckInput): OtaStatus | "run
   void input.wifiOnlyFills;
   if (!input.unmetered) return "waiting-wifi";
   if (
+    !input.coldLaunch &&
     input.lastCheckedAtMs !== null &&
     input.nowMs - input.lastCheckedAtMs < OTA_AUTO_CHECK_MIN_INTERVAL_MS
   ) {
     return "idle";
   }
   return "run";
+}
+
+/**
+ * A discovered-but-not-downloaded patch persists across restarts
+ * (offer sheet must survive the throttle window), but never
+ * re-offers the patch already running or already downloaded
+ * for next launch.
+ */
+export function resolveAvailableUpdateId(input: {
+  persistedId: string | null;
+  currentUpdateId: string | null;
+  pendingUpdateId: string | null;
+}): string | null {
+  const id = input.persistedId;
+  if (!id || id === "available") return id;
+  if (id === input.currentUpdateId || id === input.pendingUpdateId) return null;
+  return id;
 }

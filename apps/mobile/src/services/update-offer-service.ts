@@ -10,6 +10,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { Linking } from "react-native";
 
+import { compareVersions } from "../practice/content-pack-logic";
 import {
   cancelContentPackDownload,
   checkContentPacksNow,
@@ -21,7 +22,7 @@ import { logBestEffortFailure } from "./diagnostics-service";
 import { fetchOtaUpdate, loadOtaSnapshot, maybeAutoCheckOta } from "./ota-update-service";
 import {
   EMPTY_OFFER_STATE,
-  offerHasUpdate,
+  mergePersistedOffer,
   parseOfferState,
   refuseOffer,
   snoozeOffer,
@@ -51,6 +52,8 @@ let progress: number | null = null;
 let downloadedBytes = 0;
 let totalBytes = 0;
 let cancelRequested = false;
+/** Bumped when a download starts; peeks from before it are stale. */
+let downloadGeneration = 0;
 let peeking: Promise<UpdateOfferSnapshot> | null = null;
 const listeners = new Set<() => void>();
 
@@ -87,10 +90,69 @@ function saveState(state: UpdateOfferState): void {
   }
 }
 
+/**
+ * QA 2026-12-31 (M1): a persisted offer is re-validated before
+ * it can render — a patch downloaded via the manual check, a
+ * bank installed by another path, or a newer APK already
+ * installed must not be re-offered from stale state while the
+ * peek is still resolving.
+ */
+function sanitizeOffer(candidate: UpdateOffer | null): UpdateOffer | null {
+  if (!candidate) return null;
+  const ota = loadOtaSnapshot();
+  const snapshot = loadContentPackSnapshot();
+  const clean: UpdateOffer = {
+    ...candidate,
+    bankVersion:
+      candidate.bankVersion !== null && candidate.bankVersion > snapshot.version
+        ? candidate.bankVersion
+        : null,
+    bankRows:
+      candidate.bankVersion !== null && candidate.bankVersion > snapshot.version
+        ? candidate.bankRows
+        : 0,
+    bankBytes:
+      candidate.bankVersion !== null && candidate.bankVersion > snapshot.version
+        ? candidate.bankBytes
+        : 0,
+    otaUpdateId: candidate.otaUpdateId === ota.availableUpdateId ? candidate.otaUpdateId : null,
+    // QA B1: persisted appUpdate is never revalidated against
+    // the installed version, so require strictly newer too —
+    // installing the offered APK must end the offer.
+    appVersion:
+      candidate.appVersion !== null &&
+      candidate.appVersion === snapshot.appUpdate?.version &&
+      compareVersions(candidate.appVersion, snapshot.appVersion) > 0
+        ? candidate.appVersion
+        : null,
+    appUrl:
+      candidate.appVersion !== null &&
+      candidate.appVersion === snapshot.appUpdate?.version &&
+      compareVersions(candidate.appVersion, snapshot.appVersion) > 0
+        ? candidate.appUrl
+        : null,
+  };
+  return clean.bankVersion !== null || clean.otaUpdateId !== null || clean.appVersion !== null
+    ? clean
+    : null;
+}
+
+/** Hydrate the in-memory offer from the persisted discovery. */
+function currentOffer(): UpdateOffer | null {
+  offer = sanitizeOffer(offer ?? loadState().offer);
+  return offer;
+}
+
 export function loadUpdateOfferSnapshot(onHome = true): UpdateOfferSnapshot {
+  const current = currentOffer();
   return {
-    offer,
-    decision: updateOfferDecision({ offer, state: loadState(), nowMs: Date.now(), onHome }),
+    offer: current,
+    decision: updateOfferDecision({
+      offer: current,
+      state: loadState(),
+      nowMs: Date.now(),
+      onHome,
+    }),
     phase,
     progress,
     downloadedBytes,
@@ -103,6 +165,7 @@ export function loadUpdateOfferSnapshot(onHome = true): UpdateOfferSnapshot {
  * peek, silent offline. Never downloads.
  */
 export function peekUpdateOffer(): Promise<UpdateOfferSnapshot> {
+  const generationAtStart = downloadGeneration;
   peeking ??= (async () => {
     try {
       const [bank] = await Promise.all([
@@ -119,11 +182,28 @@ export function peekUpdateOffer(): Promise<UpdateOfferSnapshot> {
         appVersion: appUpdate?.version ?? null,
         appUrl: appUpdate?.url ?? null,
       };
-      offer = offerHasUpdate(next) ? next : null;
+      // QA 2026-12-31 (M2): a peek resolving after Baixar
+      // agora started/finished must not resurrect the offer
+      // or erase the done confirmation.
+      if (phase === "downloading" || generationAtStart !== downloadGeneration) {
+        return loadUpdateOfferSnapshot();
+      }
+      offer = sanitizeOffer(
+        mergePersistedOffer({
+          fresh: next,
+          persisted: loadState().offer,
+          installedBankVersion: loadContentPackSnapshot().version,
+        }),
+      );
+      // Persist the discovery: a restart inside a throttle
+      // window must still show the sheet/card (2026-12-31).
+      saveState({ ...loadState(), offer });
+      // QA B2: done is acknowledged on the sheet; a later peek
+      // (started after the download) may offer the next update.
       if (phase === "done" || phase === "error" || phase === "cancelled") phase = "idle";
     } catch (error) {
       logBestEffortFailure("update_offer_peek_failed", error);
-      offer = null;
+      offer = currentOffer();
     } finally {
       notify();
     }
@@ -136,8 +216,9 @@ export function peekUpdateOffer(): Promise<UpdateOfferSnapshot> {
 
 /** Baixar agora: bank pack (progress + cancel), then OTA, then APK page. */
 export async function downloadUpdateOffer(): Promise<UpdateOfferSnapshot> {
-  if (!offer || phase === "downloading") return loadUpdateOfferSnapshot();
-  const current = offer;
+  const current = currentOffer();
+  if (!current || phase === "downloading") return loadUpdateOfferSnapshot();
+  downloadGeneration += 1;
   cancelRequested = false;
   phase = "downloading";
   progress = current.bankVersion !== null ? 0 : null;
@@ -185,12 +266,19 @@ export function cancelUpdateOfferDownload(): void {
 
 /** Depois: sheet returns tomorrow; waiting card stays. */
 export function snoozeUpdateOffer(): void {
-  saveState(snoozeOffer(Date.now()));
+  saveState(snoozeOffer(Date.now(), currentOffer()));
   notify();
 }
 
 /** Recusar esta: only the next version re-offers the sheet. */
 export function refuseUpdateOffer(): void {
-  if (offer) saveState(refuseOffer(offer));
+  const current = currentOffer();
+  if (current) saveState(refuseOffer(current));
+  notify();
+}
+
+/** Done sheet acknowledged: phase returns to idle for good. */
+export function acknowledgeUpdateOfferDone(): void {
+  if (phase === "done") phase = "idle";
   notify();
 }
