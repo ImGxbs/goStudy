@@ -15,8 +15,9 @@
  *   is identical in all three, and Reduce Transparency = Opaco
  *   with the ambient intact;
  * - lens budget: at most 3 live refraction lenses (island,
- *   primary action, sheet OR top bar); excess surfaces degrade to
- *   cheap blur-only / tint+rim, never a fourth lens;
+ *   primary action, top bar); while a sheet holds a slot only
+ *   sheet + primary may refract (fix B); excess surfaces degrade
+ *   to cheap blur-only / tint+rim, never a fourth lens;
  * - concentric corner radius + proportional shader bevel;
  * - AA scrim floor: tint alpha never drops below the floor that
  *   keeps labels AA over the worst backdrop (white/yellow/cyan
@@ -301,20 +302,45 @@ export interface LensEntry {
 
 /**
  * Which registered surfaces may run the live refraction lens.
- * Island and primary always win; a sheet evicts the top bar
- * (sheet OR top bar, never both); everything past the budget
- * degrades to cheap blur-only / tint+rim.
+ * Without a sheet, island and primary win and the top bar may
+ * take the third lens. While a sheet holds a budget slot (fix B):
+ * only sheets and the primary action (Responder above the
+ * island, deliberately kept) may refract — island, top bar and
+ * extras are totally out, so no surface behind the veil can
+ * dispute the capture or flash white while the sheet morphs,
+ * scrolls internally (cheap, but still holding its slot) or
+ * returns. Stacked sheets: the newest sheet (top of the stack)
+ * and one primary are guaranteed slots first — plain priority +
+ * registration order let older sheets fill the budget and evict
+ * the sheet actually on top; remaining slots go to the next
+ * newest sheets, then extra primaries. Everything past the
+ * budget degrades to cheap blur-only / tint+rim.
  */
 export function resolveLensBudget(
   entries: readonly LensEntry[],
   max: number = MAX_LIVE_LENSES,
 ): ReadonlySet<string> {
-  const hasSheet = entries.some((entry) => entry.role === "sheet");
-  const eligible = entries.filter((entry) => !(hasSheet && entry.role === "topbar"));
-  const sorted = [...eligible].sort(
-    (a, b) => LENS_PRIORITY[a.role] - LENS_PRIORITY[b.role] || a.seq - b.seq,
+  const budget = Math.max(0, max);
+  const sheets = entries.filter((entry) => entry.role === "sheet");
+  if (sheets.length === 0) {
+    const sorted = [...entries].sort(
+      (a, b) => LENS_PRIORITY[a.role] - LENS_PRIORITY[b.role] || a.seq - b.seq,
+    );
+    return new Set(sorted.slice(0, budget).map((entry) => entry.id));
+  }
+  // Newest sheet first; seq ties keep the later registration.
+  const sheetsNewestFirst = sheets
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => b.entry.seq - a.entry.seq || b.index - a.index)
+    .map(({ entry }) => entry);
+  const primaries = entries
+    .filter((entry) => entry.role === "primary")
+    .sort((a, b) => a.seq - b.seq);
+  const guaranteed = [sheetsNewestFirst[0], primaries[0]].filter(
+    (entry): entry is LensEntry => entry !== undefined,
   );
-  return new Set(sorted.slice(0, Math.max(0, max)).map((entry) => entry.id));
+  const fill = [...sheetsNewestFirst.slice(1), ...primaries.slice(1)];
+  return new Set([...guaranteed, ...fill].slice(0, budget).map((entry) => entry.id));
 }
 
 /* ------------------------------------------------------------------ */

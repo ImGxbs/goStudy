@@ -181,14 +181,18 @@ describe("glass intensity (glass only, ambient untouched)", () => {
   });
 });
 
-describe("lens budget (max 3 live, sheet XOR top bar)", () => {
+describe("lens budget (max 3 live; sheet evicts island/top bar)", () => {
   const entry = (id: string, role: LensEntry["role"], seq: number): LensEntry => ({
     id,
     role,
     seq,
   });
 
-  it("island + primary + sheet win; top bar and extras degrade", () => {
+  it("fix B: while a sheet holds a slot only sheet + primary refract", () => {
+    // Island, top bar and extras are totally out behind the
+    // veil — even the island's usual top priority — so nothing
+    // disputes the capture against the morphing/scrolling/
+    // returning expanded sheet (white flash / flicker).
     const allowed = resolveLensBudget([
       entry("fab", "other", 0),
       entry("top", "topbar", 1),
@@ -196,7 +200,48 @@ describe("lens budget (max 3 live, sheet XOR top bar)", () => {
       entry("responder", "primary", 3),
       entry("island", "island", 4),
     ]);
-    expect([...allowed].sort()).toEqual(["island", "responder", "sheet"]);
+    expect([...allowed].sort()).toEqual(["responder", "sheet"]);
+  });
+
+  it("fix B: stacked sheets + primary still respect the cap", () => {
+    const allowed = resolveLensBudget([
+      entry("island", "island", 0),
+      entry("sheet-a", "sheet", 1),
+      entry("sheet-b", "sheet", 2),
+      entry("responder", "primary", 3),
+    ]);
+    expect(allowed.has("island")).toBe(false);
+    expect(allowed.size).toBe(3);
+  });
+
+  it("stacked sheets guarantee the newest sheet + one primary", () => {
+    // Registration order alone let the two older sheets and the
+    // primary fill the budget, evicting the sheet on top.
+    const allowed = resolveLensBudget([
+      entry("island", "island", 0),
+      entry("sheet-a", "sheet", 1),
+      entry("sheet-b", "sheet", 2),
+      entry("sheet-c", "sheet", 3),
+      entry("responder", "primary", 4),
+    ]);
+    expect([...allowed].sort()).toEqual(["responder", "sheet-b", "sheet-c"]);
+  });
+
+  it("newest sheet + primary survive a tight budget; extra primaries yield to sheets", () => {
+    const entries = [
+      entry("sheet-a", "sheet", 1),
+      entry("sheet-b", "sheet", 2),
+      entry("sheet-c", "sheet", 3),
+      entry("responder", "primary", 4),
+      entry("fab-primary", "primary", 5),
+    ];
+    // max 2: exactly the guaranteed pair.
+    expect([...resolveLensBudget(entries, 2)].sort()).toEqual(["responder", "sheet-c"]);
+    // max 1: the top sheet wins over the primary.
+    expect([...resolveLensBudget(entries, 1)]).toEqual(["sheet-c"]);
+    // Default budget: next-newest sheet takes the third slot,
+    // not the second primary.
+    expect([...resolveLensBudget(entries)].sort()).toEqual(["responder", "sheet-b", "sheet-c"]);
   });
 
   it("without a sheet the top bar may take the third lens", () => {

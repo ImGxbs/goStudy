@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -49,7 +51,10 @@ import {
   morphSpringSettleMs,
   sanitizeSheetOrigin,
   sheetCheapMaterialActive,
+  sheetExpandedActive,
+  sheetInternalScrollActive,
   sheetMorphTransform,
+  SHEET_INTERNAL_SCROLL_QUIET_MS,
   SHEET_MORPH_CONTENT_FADE,
   SHEET_MORPH_REST_DISPLACEMENT,
   SHEET_MORPH_REST_SPEED,
@@ -124,6 +129,31 @@ export type { SheetOriginRect };
  * morphs on timing. Without an origin the Pilot A rise is
  * unchanged — origin wiring is per call site, starting with the
  * past-exam details card and the question-bank filter sheet.
+ *
+ * Morph fix A+B+C (Gabriel's Praticar → CEFET-RJ video: island
+ * white flash, island flicker while scrolling inside the
+ * expanded sheet, whole window shrinking into blue-grey on
+ * close). The morph scales the whole shell (ScrollView + glass
+ * capture inside), and the native capture reads the transformed
+ * window, so any other live lens disputes it:
+ * A — the return recaptures the origin rect at close start
+ *     (`recaptureOrigin`): background touch-scroll is already
+ *     locked by the veil, but momentum fling, layout shifts and
+ *     keyboard resize move the origin element after capture, and
+ *     returning to the stale rect shrank the sheet into empty
+ *     blue-grey. A recapture that finds the element gone falls
+ *     back to the plain exit instead of morphing to a ghost.
+ * B — every mounted sheet holds its lens-budget slot from first
+ *     frame through exit (GlassSurface holdLensBudget +
+ *     resolveLensBudget eviction): island/top bar/extras are
+ *     totally out while it is open, morphing (partial sheets
+ *     included), scrolling or returning; only the sheet and the
+ *     Responder (primary) may refract. Island presence is
+ *     acquired in a layout effect, so it is already
+ *     dematerialized/cheap on the first painted frame.
+ * C — cheap material also covers internal scroll of the
+ *     expanded sheet: refraction only when settled AND the
+ *     scroll has stopped (quiet window covers momentum).
  */
 
 type SheetRegistry = {
@@ -206,21 +236,33 @@ export function captureSheetOrigin(node: unknown): Promise<SheetOriginRect | nul
 
 /**
  * Origin state for one sheet: `await capture(node)` on the press
- * that opens it, then pass `origin` to GlassSheet. The rect is
- * kept through the exit so the return morph lands on the same
- * element; the next open recaptures (the element may have moved).
+ * that opens it, then pass `origin` + `recapture` to GlassSheet.
+ * The node is kept so the return morph can recapture the rect at
+ * close start (fix A): momentum scroll behind the veil, layout
+ * shifts and keyboard resize move the element after the opening
+ * capture, and returning to that stale rect shrank the whole
+ * window into blue-grey (Gabriel's CEFET-RJ video). Locking the
+ * background scroll instead would not cover layout/keyboard
+ * moves — and touch-scroll is already locked by the veil — so
+ * recapture is the correct minimal fix. `recapture` only
+ * measures; it never writes state, so closing cannot re-render
+ * the caller or flip the frozen morph tree shape.
  */
 export function useSheetOrigin(): {
   origin: SheetOriginRect | null;
   capture: (node: unknown) => Promise<SheetOriginRect | null>;
+  recapture: () => Promise<SheetOriginRect | null>;
 } {
   const [origin, setOrigin] = useState<SheetOriginRect | null>(null);
-  const capture = async (node: unknown) => {
+  const nodeRef = useRef<unknown>(null);
+  const capture = useCallback(async (node: unknown) => {
+    nodeRef.current = node;
     const rect = await captureSheetOrigin(node);
     setOrigin(rect);
     return rect;
-  };
-  return { origin, capture };
+  }, []);
+  const recapture = useCallback(() => captureSheetOrigin(nodeRef.current), []);
+  return { origin, capture, recapture };
 }
 
 export function GlassSheet({
@@ -231,6 +273,7 @@ export function GlassSheet({
   bodyDraggable,
   scrollOffsetRef,
   origin,
+  recaptureOrigin,
   children,
 }: {
   visible: boolean;
@@ -244,6 +287,13 @@ export function GlassSheet({
    * reduced motion (crossfade only).
    */
   origin?: SheetOriginRect | null | undefined;
+  /**
+   * Fix A: re-measure the origin element at close start
+   * (useSheetOrigin().recapture), so the return lands where the
+   * element is NOW, not where it was when captured. Without it
+   * the opening rect is reused, as before.
+   */
+  recaptureOrigin?: (() => Promise<SheetOriginRect | null>) | undefined;
   /**
    * The sheet content has no internal scroll, so the whole body
    * drags the sheet closed (past-exam details). Mutually
@@ -297,7 +347,11 @@ export function GlassSheet({
     enterCurve: sheetMotionForPresence.enterCurve,
     exitCurve: sheetMotionForPresence.exitCurve,
   };
-  useEffect(() => {
+  // Layout effect, not passive (fix B): presence must land
+  // before the first painted frame of the morph, or the island
+  // paints one frame materialized with a live lens disputing
+  // the transformed sheet capture — the white flash.
+  useLayoutEffect(() => {
     if (!visible) return undefined;
     return acquireSheetPresence({
       ...presenceTimingRef.current,
@@ -341,6 +395,7 @@ export function GlassSheet({
       bodyDraggable={bodyDraggable}
       scrollOffsetRef={scrollOffsetRef}
       origin={origin}
+      recaptureOrigin={recaptureOrigin}
       retainRef={retainRef}
       requestCloseRef={requestCloseRef}
       onExited={() => {
@@ -383,6 +438,7 @@ function SheetOverlay({
   bodyDraggable,
   scrollOffsetRef,
   origin,
+  recaptureOrigin,
   retainRef,
   requestCloseRef,
   onExited,
@@ -395,6 +451,7 @@ function SheetOverlay({
   bodyDraggable?: boolean | undefined;
   scrollOffsetRef?: { readonly current: number } | undefined;
   origin?: SheetOriginRect | null | undefined;
+  recaptureOrigin?: (() => Promise<SheetOriginRect | null>) | undefined;
   retainRef: { current: boolean };
   requestCloseRef: { current: ((vy: number) => void) | null };
   onExited: () => void;
@@ -429,6 +486,22 @@ function SheetOverlay({
     setSettledState(next);
   };
   const [dragging, setDragging] = useState(false);
+  // Fix C: internal scroll of an expanded sheet is a gesture —
+  // cheap material while it moves, refraction only settled +
+  // stopped. Activity comes from touch-move capture (immediate)
+  // and scrollOffsetRef polling (momentum-accurate stop); the
+  // quiet window in sheet-morph-logic decides "stopped".
+  const [internalScrolling, setInternalScrolling] = useState(false);
+  const internalScrollingRef = useRef(false);
+  const lastScrollActivityRef = useRef(0);
+  const lastScrollOffsetRef = useRef<number | null>(null);
+  const sheetTouchingRef = useRef(false);
+  const sheetTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Expanded latch: once expanded, internal-scroll tracking
+  // (fix C) stays on until unmount, even if a keyboard resize
+  // briefly un-expands it. The lens-budget hold (fix B) no
+  // longer depends on this latch — every mounted sheet holds.
+  const expandedLatchedRef = useRef(false);
   const heightRef = useRef(0);
   const progressValueRef = useRef(0);
   const currentRawRef = useRef(0);
@@ -482,16 +555,72 @@ function SheetOverlay({
       active: frozenOrigin !== null && frozenMotion.morphMode !== "none",
     };
   });
-  const sanitizedOrigin = frozenMorph.origin;
+  // Fix A: the RETURN rect is not frozen. It starts as the
+  // opening rect and is recaptured at close start (below), so
+  // the return lands where the element is now. Updating it
+  // while settled cannot jump: at progress 1 the morph
+  // transform is identity whatever the rect. A recapture that
+  // finds the element gone/invalid nulls it and the exit falls
+  // back to the plain slide/fade — morphActive and the content
+  // wrapper stay frozen, so nothing remounts either way.
+  const [returnOrigin, setReturnOrigin] = useState<SheetOriginRect | null>(frozenMorph.origin);
+  const returnOriginRef = useRef(returnOrigin);
+  returnOriginRef.current = returnOrigin;
   const sheetMotion = resolveSheetMotion(theme.motion, {
     reducedMotion: reduced,
     lowEnd,
-    hasOrigin: sanitizedOrigin !== null,
+    hasOrigin: frozenMorph.origin !== null,
   });
   const { enterMs, exitMs, enterCurve, exitCurve } = sheetMotion;
   const morphActive = frozenMorph.active;
   const morphActiveRef = useRef(morphActive);
   morphActiveRef.current = morphActive;
+  // Generation guard for the async close-start recapture: a
+  // grab or reopen during the measure wait bumps it, and the
+  // pending exit continuation must not fire under the finger /
+  // reopened sheet.
+  const closeGenerationRef = useRef(0);
+
+  /**
+   * Fix A: re-measure the origin element before the return
+   * animation starts. Resolves true when the exit may proceed
+   * (rect updated, kept on timeout, or nulled when the element
+   * is gone), false when a grab/reopen superseded this close.
+   * The wait is capped well under the morph band: measure of a
+   * mounted node answers in a frame or two, and a silent node
+   * must never hold the close hostage (captureSheetOrigin's own
+   * 150ms ceiling is the outer bound; 90ms here keeps the
+   * opening rect instead).
+   */
+  const recaptureReturnOrigin = async (generation: number): Promise<boolean> => {
+    if (!morphActiveRef.current || !recaptureOrigin || reduced) return true;
+    // A synchronous throw from the caller's measure (dead ref,
+    // native measure on an unmounted node) is just a failed
+    // recapture, like a rejection/timeout: keep the opening rect
+    // and let the exit proceed — never stick the overlay.
+    let recapture: Promise<SheetOriginRect | null | undefined>;
+    try {
+      recapture = Promise.resolve(recaptureOrigin()).catch(() => undefined);
+    } catch {
+      recapture = Promise.resolve(undefined);
+    }
+    const measured = await Promise.race([
+      recapture,
+      new Promise<undefined>((resolve) => {
+        setTimeout(() => resolve(undefined), 90);
+      }),
+    ]);
+    if (closeGenerationRef.current !== generation) return false;
+    if (measured !== undefined) {
+      const sanitized = sanitizeSheetOrigin(measured, {
+        width: windowWidth,
+        height: windowHeight,
+      });
+      returnOriginRef.current = sanitized;
+      setReturnOrigin(sanitized);
+    }
+    return true;
+  };
 
   const notifyExited = () => {
     if (exitedCalledRef.current) return;
@@ -507,6 +636,8 @@ function SheetOverlay({
    * overlay for an exit that will not happen.
    */
   const cancelCommit = () => {
+    // Supersede any close still waiting on its origin recapture.
+    closeGenerationRef.current += 1;
     committedRef.current = false;
     exitingRef.current = false;
     closeNotifiedRef.current = false;
@@ -528,6 +659,24 @@ function SheetOverlay({
     exitingRef.current = true;
     // Moving again: cheap material for the whole return.
     setSettled(false);
+    // Fix A: recapture the origin rect before the return starts
+    // (a frame or two; capped). onClose still fires at the
+    // commitment below, synchronously — only the animation
+    // waits, so the return target is where the element is now.
+    // A grab/reopen during the wait supersedes this close via
+    // the generation guard and the exit never starts.
+    const generation = (closeGenerationRef.current += 1);
+    void recaptureReturnOrigin(generation).then((proceed) => {
+      if (proceed) startExitFromCurrent(vy);
+    });
+    if (!closeNotifiedRef.current) {
+      closeNotifiedRef.current = true;
+      onClose();
+    }
+  };
+
+  const startExitFromCurrent = (vy: number) => {
+    const effectiveOrigin = returnOriginRef.current;
     progress.stopAnimation((value) => {
       progressValueRef.current = value;
     });
@@ -540,15 +689,16 @@ function SheetOverlay({
       }).start(({ finished }) => {
         if (finished) notifyExited();
       });
-    } else if (morphActiveRef.current && sanitizedOrigin) {
+    } else if (morphActiveRef.current && effectiveOrigin) {
       // Pilot P3 return: progress springs back to the origin
-      // rect with the gesture's velocity entering the spring;
-      // the drag offset springs home on the same physics, so a
-      // flicked sheet dives toward its card instead of sliding
-      // off-screen. Grabbed again mid-return: the finger owns
-      // it and releasing re-commits (onRelease).
+      // rect (recaptured at close start, fix A) with the
+      // gesture's velocity entering the spring; the drag offset
+      // springs home on the same physics, so a flicked sheet
+      // dives toward its card instead of sliding off-screen.
+      // Grabbed again mid-return: the finger owns it and
+      // releasing re-commits (onRelease).
       const travelDp =
-        windowHeight - heightRef.current / 2 - (sanitizedOrigin.y + sanitizedOrigin.height / 2);
+        windowHeight - heightRef.current / 2 - (effectiveOrigin.y + effectiveOrigin.height / 2);
       const velocity = morphReturnVelocity({ vy, travelDp });
       dragY.stopAnimation((displayed) => {
         // Committed while the finger holds the sheet (Back/×/a11y
@@ -635,10 +785,6 @@ function SheetOverlay({
           if (finished) notifyExited();
         });
       });
-    }
-    if (!closeNotifiedRef.current) {
-      closeNotifiedRef.current = true;
-      onClose();
     }
   };
 
@@ -743,6 +889,10 @@ function SheetOverlay({
   useEffect(() => {
     if (draggingRef.current) return;
     if (visible) {
+      // Reopening supersedes a caller-driven exit still waiting
+      // on its origin recapture (fix A). A committed close owns
+      // its pending exit and is cancelled via cancelCommit.
+      if (!committedRef.current) closeGenerationRef.current += 1;
       closeNotifiedRef.current = false;
       if (committedRef.current) {
         // Reopened during the drag slide-out / morph return:
@@ -812,28 +962,38 @@ function SheetOverlay({
     // plain 56dp exit only runs for caller-driven closes (×).
     if (committedRef.current) return;
     setSettled(false);
-    const animation =
-      morphActive && sheetMotion.morphMode === "spring"
-        ? Animated.spring(progress, {
-            toValue: 0,
-            ...sheetMotion.morphSpring,
-            restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
-            restSpeedThreshold: SHEET_MORPH_REST_SPEED,
-            useNativeDriver: true,
-          })
-        : Animated.timing(progress, {
-            toValue: 0,
-            duration: morphActive ? sheetMotion.morphExitMs : exitMs,
-            easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
-            useNativeDriver: true,
-          });
-    animation.start(({ finished }) => {
-      if (finished) {
-        progressValueRef.current = 0;
-        notifyExited();
-      }
+    // Fix A: same close-start recapture as the committed paths;
+    // a reopen during the wait bumps the generation and this
+    // exit never starts. Recapture finding the element gone
+    // (returnOrigin null) downgrades to the plain exit timing.
+    const generation = (closeGenerationRef.current += 1);
+    let animation: Animated.CompositeAnimation | null = null;
+    void recaptureReturnOrigin(generation).then((proceed) => {
+      if (!proceed) return;
+      const morphExit = morphActive && returnOriginRef.current !== null;
+      animation =
+        morphExit && sheetMotion.morphMode === "spring"
+          ? Animated.spring(progress, {
+              toValue: 0,
+              ...sheetMotion.morphSpring,
+              restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
+              restSpeedThreshold: SHEET_MORPH_REST_SPEED,
+              useNativeDriver: true,
+            })
+          : Animated.timing(progress, {
+              toValue: 0,
+              duration: morphExit ? sheetMotion.morphExitMs : exitMs,
+              easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
+              useNativeDriver: true,
+            });
+      animation.start(({ finished }) => {
+        if (finished) {
+          progressValueRef.current = 0;
+          notifyExited();
+        }
+      });
     });
-    return () => animation.stop();
+    return () => animation?.stop();
     // returnToRest/notifyExited read refs + current tokens; the
     // effect re-runs on visibility/token/measured-height change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -886,6 +1046,10 @@ function SheetOverlay({
       // synchronously here.
       draggingRef.current = true;
       setDragging(true);
+      // A grab supersedes a close still waiting on its origin
+      // recapture (fix A): the finger owns the sheet now and
+      // releasing re-decides (onRelease).
+      closeGenerationRef.current += 1;
       // Barato no gesto: refraction off while the finger owns it.
       setSettled(false);
       crossedRef.current = false;
@@ -984,7 +1148,13 @@ function SheetOverlay({
   // the identity without letting text behind it compete. Partial
   // sheets keep the frosted lens tint (sketch 05: island under
   // the veil, Responder above it stays). Liquid Glass only.
-  const expanded = windowHeight > 0 && sheetHeight / windowHeight > 0.72;
+  const expanded = sheetExpandedActive({
+    sheetHeight,
+    windowHeight,
+    declaredHeight: style?.height,
+  });
+  if (expanded) expandedLatchedRef.current = true;
+  const expandedHold = expandedLatchedRef.current;
   const atmosphereTint =
     expanded && theme.effects.translucent
       ? (() => {
@@ -994,11 +1164,74 @@ function SheetOverlay({
           return withAlpha(mixed, theme.dark ? 0.94 : 0.96);
         })()
       : null;
+  // Fix C activity tracking. Only glass themes with a live lens
+  // pay anything: other themes and low-end are already cheap,
+  // so no state flips (and no re-renders) there.
+  const internalScrollTracked =
+    expandedHold && visible && !lowEnd && (theme.effects.translucent || theme.effects.frostedBlur);
+  const markInternalScrollActivity = () => {
+    lastScrollActivityRef.current = Date.now();
+    if (!internalScrollingRef.current) {
+      internalScrollingRef.current = true;
+      setInternalScrolling(true);
+    }
+  };
+  // Poll the caller-registered offset while the expanded sheet
+  // is open: a change is scroll activity (covers momentum and
+  // programmatic scroll the touch capture cannot see), and the
+  // quiet window after the last change — finger up — is
+  // "stopped". 50ms reading one ref; state flips only on
+  // transitions. Without scrollOffsetRef the touch handlers
+  // below still mark activity and the same quiet check stops it.
+  useEffect(() => {
+    if (!internalScrollTracked) {
+      if (internalScrollingRef.current) {
+        internalScrollingRef.current = false;
+        setInternalScrolling(false);
+      }
+      return undefined;
+    }
+    lastScrollOffsetRef.current = scrollOffsetRef ? scrollOffsetRef.current : null;
+    const timer = setInterval(() => {
+      if (scrollOffsetRef) {
+        const offset = scrollOffsetRef.current;
+        if (lastScrollOffsetRef.current !== null && offset !== lastScrollOffsetRef.current) {
+          markInternalScrollActivity();
+        }
+        lastScrollOffsetRef.current = offset;
+      }
+      if (
+        internalScrollingRef.current &&
+        !sheetTouchingRef.current &&
+        !sheetInternalScrollActive({
+          lastActivityAtMs: lastScrollActivityRef.current,
+          nowMs: Date.now(),
+          // Without a registered offset there is no momentum
+          // signal, so the quiet window stretches to cover a
+          // typical fling tail after release.
+          quietMs: scrollOffsetRef
+            ? SHEET_INTERNAL_SCROLL_QUIET_MS
+            : SHEET_INTERNAL_SCROLL_QUIET_MS * 2.5,
+        })
+      ) {
+        internalScrollingRef.current = false;
+        setInternalScrolling(false);
+      }
+    }, 50);
+    return () => clearInterval(timer);
+    // markInternalScrollActivity reads refs + setState only, so
+    // the tracked flag + offset ref are the real dependencies.
+  }, [internalScrollTracked, scrollOffsetRef]);
   // Barato no gesto: while moving, the partial sheet is more
   // opaque (pilot: sheet parcial mais opaca) and refraction is
   // off; on settle the frosted lens tint returns and the lens
-  // lights. Expanded sheets already carry the atmosphere tint.
-  const cheapMaterial = sheetCheapMaterialActive({ settled, dragging });
+  // lights. Expanded sheets already carry the atmosphere tint,
+  // and their internal scroll counts as moving (fix C).
+  const cheapMaterial = sheetCheapMaterialActive({
+    settled,
+    dragging,
+    internalScrolling: expandedHold && internalScrolling,
+  });
   const cheapTint = cheapMaterial && (theme.effects.translucent || theme.effects.frostedBlur);
   const backgroundColor =
     atmosphereTint ??
@@ -1067,8 +1300,42 @@ function SheetOverlay({
         {...pan.panHandlers}
         // Zone reset in the capture phase; the handle strip marks
         // itself in the bubble phase (see handleZone below).
-        onTouchStartCapture={() => {
+        // Fix C: the same capture phase observes internal-scroll
+        // gestures without claiming them (the ScrollView keeps
+        // the responder); a deliberate move marks scroll activity
+        // immediately, release starts the quiet window that
+        // offset polling extends through momentum.
+        onTouchStartCapture={(event) => {
           zoneRef.current = "body";
+          if (internalScrollTracked) {
+            sheetTouchingRef.current = true;
+            sheetTouchStartRef.current = {
+              x: event.nativeEvent.pageX,
+              y: event.nativeEvent.pageY,
+            };
+          }
+        }}
+        onTouchMoveCapture={(event) => {
+          if (!internalScrollTracked || !sheetTouchStartRef.current) return;
+          const dx = event.nativeEvent.pageX - sheetTouchStartRef.current.x;
+          const dy = event.nativeEvent.pageY - sheetTouchStartRef.current.y;
+          // Past tap slop it is a scroll/drag gesture, not a tap:
+          // taps inside the sheet must not cheapen the material.
+          if (Math.hypot(dx, dy) > 6) markInternalScrollActivity();
+        }}
+        onTouchEndCapture={() => {
+          sheetTouchingRef.current = false;
+          sheetTouchStartRef.current = null;
+          if (internalScrollingRef.current) {
+            lastScrollActivityRef.current = Date.now();
+          }
+        }}
+        onTouchCancelCapture={() => {
+          sheetTouchingRef.current = false;
+          sheetTouchStartRef.current = null;
+          if (internalScrollingRef.current) {
+            lastScrollActivityRef.current = Date.now();
+          }
         }}
         onLayout={(event) => {
           const { height } = event.nativeEvent.layout;
@@ -1083,16 +1350,20 @@ function SheetOverlay({
           maxHeight: style?.maxHeight ?? "92%",
           height: style?.height,
           transform:
-            morphActive && sanitizedOrigin && sheetHeight > 0
+            morphActive && returnOrigin && sheetHeight > 0
               ? (() => {
                   // Pilot P3 morph: at progress 0 the shell's
                   // visual rect IS the origin rect; progress 1 is
                   // rest. Spring overshoot extrapolates slightly
                   // past rest (the pilot's leve overshoot). The
                   // drag offset adds on top, so grabbing mid-morph
-                  // or dragging a settled sheet composes.
+                  // or dragging a settled sheet composes. The rect
+                  // is the close-start recapture on the way out
+                  // (fix A); null there falls back to the rise
+                  // transform below, identity at progress 1 either
+                  // way, so the switch never jumps.
                   const morph = sheetMorphTransform({
-                    origin: sanitizedOrigin,
+                    origin: returnOrigin,
                     windowWidth,
                     windowHeight,
                     sheetHeight,
@@ -1152,6 +1423,12 @@ function SheetOverlay({
           nativeLiquidGlass
           lensRole={SHEET_LENS}
           cheapMaterial={cheapMaterial}
+          // Fix B: every mounted sheet holds its budget slot
+          // even while cheap (partial morph, drag, internal
+          // scroll, return), so the island/top bar stay totally
+          // out — no lens toggling behind the veil — until it
+          // unmounts.
+          holdLensBudget
           glassBlurRadius={16}
           glassRefraction={1.35}
           glassRimWidth={2}

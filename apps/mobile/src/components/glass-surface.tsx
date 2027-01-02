@@ -170,9 +170,10 @@ const InsideGlassContext = createContext(false);
 
 /**
  * Lens budget registry (max 3 live refraction lenses: island,
- * primary action, sheet OR top bar). Mounted once at the app
- * root; surfaces past the budget degrade to cheap blur-only.
- * Without a provider (isolated renders/tests) every candidate is
+ * primary action, top bar; while a sheet holds a slot, only
+ * sheet + primary — fix B). Mounted once at the app root;
+ * surfaces past the budget degrade to cheap blur-only. Without
+ * a provider (isolated renders/tests) every candidate is
  * allowed, exactly as before.
  */
 interface LensBudgetActions {
@@ -374,6 +375,17 @@ interface GlassSurfaceProps {
    * when the lens lights. Expo Go fallback is already cheap.
    */
   cheapMaterial?: boolean | undefined;
+  /**
+   * Fix B (mounted sheet): keep holding the lens-budget slot
+   * while cheapMaterial renders refraction 0. A sheet is cheap
+   * during its morph (partial sheets included), drag, internal
+   * scroll and return, but its slot must stay occupied the
+   * whole time — otherwise the island/top bar re-enter the
+   * budget behind the veil, dispute the window capture against
+   * the transformed sheet and flash. Registration only; the
+   * material itself stays cheap.
+   */
+  holdLensBudget?: boolean | undefined;
   /** Specular top-edge highlight (glass light catch). */
   specular?: boolean | undefined;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -402,6 +414,7 @@ export function GlassSurface({
   glassRimWidth,
   lensRole = "other",
   cheapMaterial = false,
+  holdLensBudget = false,
   specular = true,
   onLayout,
   accessibilityRole,
@@ -433,7 +446,10 @@ export function GlassSurface({
     functional &&
     !downgraded &&
     !opaqueGlass &&
-    !cheapMaterial &&
+    // Cheap surfaces leave the budget, unless they hold their
+    // slot on purpose (mounted sheet, fix B): registered, so
+    // island/top bar stay evicted, but refraction stays 0 below.
+    (!cheapMaterial || holdLensBudget) &&
     theme.effects.translucent;
   const lensAllowed = useLensBudget(lensRole, lensCandidate);
   // expo-blur 58.0.7 Android: a BlurView whose intensity never

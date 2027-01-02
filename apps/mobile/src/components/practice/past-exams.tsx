@@ -536,6 +536,7 @@ export function PastExamsSection({
       closeLabel={t("practice.close")}
       bodyDraggable
       origin={detailsOrigin.origin}
+      recaptureOrigin={detailsOrigin.recapture}
     >
       <View style={local.sheetHeader}>
         <Text style={[styles.heading, { flex: 1, minWidth: 0 }]} accessibilityRole="header">

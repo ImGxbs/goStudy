@@ -12,8 +12,11 @@ import {
   morphSpringSettleMs,
   sanitizeSheetOrigin,
   sheetCheapMaterialActive,
+  sheetExpandedActive,
+  sheetInternalScrollActive,
   sheetMorphTransform,
   springZeta,
+  SHEET_INTERNAL_SCROLL_QUIET_MS,
   SHEET_MORPH_MAX_MS,
   SHEET_MORPH_MIN_MS,
   SHEET_MORPH_MIN_SCALE,
@@ -256,5 +259,59 @@ describe("sheetCheapMaterialActive (barato no gesto)", () => {
     expect(sheetCheapMaterialActive({ settled: false, dragging: true })).toBe(true);
     expect(sheetCheapMaterialActive({ settled: true, dragging: true })).toBe(true);
     expect(sheetCheapMaterialActive({ settled: true, dragging: false })).toBe(false);
+  });
+
+  it("fix C: internal scroll of the expanded sheet is a gesture too", () => {
+    expect(
+      sheetCheapMaterialActive({ settled: true, dragging: false, internalScrolling: true }),
+    ).toBe(true);
+    expect(
+      sheetCheapMaterialActive({ settled: true, dragging: false, internalScrolling: false }),
+    ).toBe(false);
+  });
+});
+
+describe("sheetInternalScrollActive (fix C quiet window)", () => {
+  it("active inside the quiet window, stopped after it", () => {
+    const lastActivityAtMs = 10_000;
+    expect(sheetInternalScrollActive({ lastActivityAtMs, nowMs: lastActivityAtMs })).toBe(true);
+    expect(
+      sheetInternalScrollActive({
+        lastActivityAtMs,
+        nowMs: lastActivityAtMs + SHEET_INTERNAL_SCROLL_QUIET_MS - 1,
+      }),
+    ).toBe(true);
+    expect(
+      sheetInternalScrollActive({
+        lastActivityAtMs,
+        nowMs: lastActivityAtMs + SHEET_INTERNAL_SCROLL_QUIET_MS,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("sheetExpandedActive (fix B hold)", () => {
+  it("measured height past 72% of the window is expanded", () => {
+    expect(sheetExpandedActive({ sheetHeight: 800, windowHeight: 915 })).toBe(true);
+    expect(sheetExpandedActive({ sheetHeight: 500, windowHeight: 915 })).toBe(false);
+    expect(sheetExpandedActive({ sheetHeight: 0, windowHeight: 915 })).toBe(false);
+  });
+
+  it("declared 94% counts before first layout; partial declarations do not", () => {
+    expect(
+      sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: "94%" }),
+    ).toBe(true);
+    expect(
+      sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: "60%" }),
+    ).toBe(false);
+    expect(sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: 860 })).toBe(
+      true,
+    );
+    expect(
+      sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: "auto" }),
+    ).toBe(false);
+    expect(sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: null })).toBe(
+      false,
+    );
   });
 });

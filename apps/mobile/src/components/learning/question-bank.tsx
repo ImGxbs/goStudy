@@ -920,6 +920,7 @@ export function QuestionBank({
       onClose={() => setSheetOpen(false)}
       closeLabel={t("ui.close")}
       origin={sheetOrigin.origin}
+      recaptureOrigin={sheetOrigin.recapture}
       scrollOffsetRef={sheetScrollOffsetRef}
       style={{ height: "94%", maxHeight: "94%" }}
     >

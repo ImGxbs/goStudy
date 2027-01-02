@@ -47,6 +47,35 @@ function Harness({ withOrigin }: { withOrigin: boolean }) {
   );
 }
 
+/** Fix A harness: recapture is a manually-resolved measure. */
+function RecaptureHarness({
+  recaptureOrigin,
+}: {
+  recaptureOrigin: () => Promise<{ x: number; y: number; width: number; height: number } | null>;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <GlassSheetHostProvider>
+      <View>
+        <PresenceProbe />
+        <Pressable accessibilityRole="button" onPress={() => setVisible(true)}>
+          <Text>Abrir bancas</Text>
+        </Pressable>
+        <GlassSheet
+          visible={visible}
+          onClose={() => setVisible(false)}
+          closeLabel="Fechar"
+          bodyDraggable
+          origin={{ x: 20, y: 300, width: 350, height: 96 }}
+          recaptureOrigin={recaptureOrigin}
+        >
+          <Text>ENEM · ETEC · OBMEP</Text>
+        </GlassSheet>
+      </View>
+    </GlassSheetHostProvider>
+  );
+}
+
 function Counter() {
   const [count, setCount] = useState(0);
   return (
@@ -228,6 +257,104 @@ describe("GlassSheet Pilot P3 morph", () => {
       jest.advanceTimersByTime(600);
     });
     expect(screen.getByText("contador 1")).toBeTruthy();
+  });
+
+  it("fix A: close recaptures the origin before returning, then exits", async () => {
+    let resolveRecapture: (rect: { x: number; y: number; width: number; height: number }) => void =
+      () => {};
+    const recaptureOrigin = jest.fn(
+      () =>
+        new Promise<{ x: number; y: number; width: number; height: number }>((resolve) => {
+          resolveRecapture = resolve;
+        }),
+    );
+    await renderWithProviders(<RecaptureHarness recaptureOrigin={recaptureOrigin} />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+    await fireEvent.press(screen.getByLabelText("Fechar"));
+    // The return waits for the fresh rect (element moved since
+    // capture: background momentum/layout/keyboard), but onClose
+    // already fired — presence released at commitment.
+    expect(recaptureOrigin).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("ilha-presente")).toBeTruthy();
+    expect(screen.getByText("ENEM · ETEC · OBMEP")).toBeTruthy();
+    await act(async () => {
+      resolveRecapture({ x: 20, y: 520, width: 350, height: 96 });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByText("ENEM · ETEC · OBMEP")).toBeNull();
+  });
+
+  it("fix A: recapture finding the element gone falls back to a plain exit", async () => {
+    const recaptureOrigin = jest.fn(async () => null);
+    await renderWithProviders(<RecaptureHarness recaptureOrigin={recaptureOrigin} />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+    await fireEvent.press(screen.getByLabelText("Fechar"));
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    // No morph to a ghost rect, and the overlay never sticks.
+    expect(recaptureOrigin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("ENEM · ETEC · OBMEP")).toBeNull();
+    expect(screen.getByText("ilha-presente")).toBeTruthy();
+  });
+
+  it("fix A: a synchronous recapture throw still exits (opening rect kept)", async () => {
+    const recaptureOrigin = jest.fn(
+      (): Promise<{ x: number; y: number; width: number; height: number } | null> => {
+        throw new Error("measure on unmounted node");
+      },
+    );
+    await renderWithProviders(<RecaptureHarness recaptureOrigin={recaptureOrigin} />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+    await fireEvent.press(screen.getByLabelText("Fechar"));
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    // Regression: recaptureOrigin().catch only handled async
+    // rejection; a sync throw rejected the close continuation
+    // and the retained overlay never exited.
+    expect(recaptureOrigin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("ENEM · ETEC · OBMEP")).toBeNull();
+    expect(screen.getByText("ilha-presente")).toBeTruthy();
+  });
+
+  it("fix A: reopening during the recapture wait cancels the pending exit", async () => {
+    let resolveRecapture: (rect: { x: number; y: number; width: number; height: number }) => void =
+      () => {};
+    const recaptureOrigin = jest.fn(
+      () =>
+        new Promise<{ x: number; y: number; width: number; height: number }>((resolve) => {
+          resolveRecapture = resolve;
+        }),
+    );
+    await renderWithProviders(<RecaptureHarness recaptureOrigin={recaptureOrigin} />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+    await fireEvent.press(screen.getByLabelText("Fechar"));
+    // Reopen before the measure lands: visible wins, the pending
+    // exit continuation must not fire under the reopened sheet.
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    await act(async () => {
+      resolveRecapture({ x: 20, y: 520, width: 350, height: 96 });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText("ENEM · ETEC · OBMEP")).toBeTruthy();
+    expect(screen.getByText("ilha-desmaterializada")).toBeTruthy();
   });
 
   it("reduced motion keeps open/close semantics (crossfade, no morph)", async () => {

@@ -324,10 +324,69 @@ export function islandDematerialize(
  * dragging, returning, closing — and refraction turns on only
  * once the sheet has settled open. Settled is the only state
  * that may pay for the lens.
+ *
+ * Fix C (CEFET-RJ expanded sheet, Gabriel's video): scrolling
+ * INSIDE a settled expanded sheet is also a gesture. The native
+ * capture reads the whole window root, so a live lens over a
+ * scrolling sheet recaptures against moving content and the
+ * island/sheet flicker; the material stays cheap while the
+ * internal scroll moves and refraction returns only once the
+ * sheet is settled AND the scroll has stopped (quiet window
+ * below, so momentum tail does not relight the lens mid-fling).
  */
 export function sheetCheapMaterialActive(options: {
   settled: boolean;
   dragging: boolean;
+  /** Internal scroll of an expanded sheet is moving (fix C). */
+  internalScrolling?: boolean;
 }): boolean {
-  return !options.settled || options.dragging;
+  return !options.settled || options.dragging || options.internalScrolling === true;
+}
+
+/**
+ * Quiet window after the last internal-scroll activity before
+ * the expanded sheet may refract again (fix C). Long enough to
+ * cover the momentum tail between offset updates, short enough
+ * that the lens relights promptly once the list truly stops.
+ */
+export const SHEET_INTERNAL_SCROLL_QUIET_MS = 180;
+
+/** True while internal-scroll activity is inside the quiet window. */
+export function sheetInternalScrollActive(options: {
+  lastActivityAtMs: number;
+  nowMs: number;
+  quietMs?: number;
+}): boolean {
+  const quietMs = options.quietMs ?? SHEET_INTERNAL_SCROLL_QUIET_MS;
+  return finite(options.nowMs) - finite(options.lastActivityAtMs) < quietMs;
+}
+
+/**
+ * Expanded sheet (sketch 06): taller than 72% of the window.
+ * Measured height is authoritative; a declared caller height
+ * (the filter sheet's 94%) counts before first layout, so the
+ * lens-budget hold (fix B) is already in place on the first
+ * painted frame instead of after measurement.
+ */
+export const SHEET_EXPANDED_FRACTION = 0.72;
+
+export function sheetExpandedActive(options: {
+  sheetHeight: number;
+  windowHeight: number;
+  /** Caller style height: dp number or percent string ("94%"). */
+  declaredHeight?: unknown;
+}): boolean {
+  const windowHeight = finite(options.windowHeight);
+  if (windowHeight > 0 && finite(options.sheetHeight) / windowHeight > SHEET_EXPANDED_FRACTION) {
+    return true;
+  }
+  const declared = options.declaredHeight;
+  if (typeof declared === "number") {
+    return windowHeight > 0 && declared / windowHeight > SHEET_EXPANDED_FRACTION;
+  }
+  if (typeof declared === "string" && declared.trim().endsWith("%")) {
+    const percent = Number.parseFloat(declared);
+    return Number.isFinite(percent) && percent / 100 > SHEET_EXPANDED_FRACTION;
+  }
+  return false;
 }
