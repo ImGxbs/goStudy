@@ -19,14 +19,18 @@
  * only shorter and simplified (no cascade, timing only, no spring).
  */
 
-export type IslandThemeFamily = "base" | "liquid-glass" | "material" | "minimalist";
+export type IslandThemeFamily = "base" | "one-ui" | "liquid-glass" | "material" | "minimalist";
 
 /** Theme voice for the morph, from the theme id (light/dark share it). */
 export function islandThemeFamily(themeId: string): IslandThemeFamily {
+  if (themeId.startsWith("one-ui")) return "one-ui";
   if (themeId.startsWith("liquid-glass")) return "liquid-glass";
   if (themeId.startsWith("material")) return "material";
   if (themeId.startsWith("minimalist")) return "minimalist";
-  // initial-dark (print) and one-ui-* share the base voice.
+  // initial-dark (print) keeps the base voice. One UI split out
+  // for its signature capsule (below); its Now Bar morph table
+  // entry intentionally mirrors base, so only the capsule voice
+  // changes.
   return "base";
 }
 
@@ -94,8 +98,16 @@ const FAMILY_TABLE: Record<
     buttonScaleFrom: number;
   }
 > = {
-  // Print (initial-dark) and One UI: the current default voice.
+  // Print (initial-dark): the current default voice.
   base: { enterMs: 340, exitMs: 280, curveName: "oneUi", groupShiftDp: 8, buttonScaleFrom: 0.92 },
+  // One UI 9.0 signature: Now Bar morph unchanged from base.
+  "one-ui": {
+    enterMs: 340,
+    exitMs: 280,
+    curveName: "oneUi",
+    groupShiftDp: 8,
+    buttonScaleFrom: 0.92,
+  },
   // Liquid Glass: Apple sheet curve already adopted in Pilot A.
   "liquid-glass": {
     enterMs: 360,
@@ -341,14 +353,16 @@ export function scaleIslandMotion(spec: IslandMotionSpec, factor: number): Islan
  * Responder keeps its place above it (Gabriel over Apple).
  *
  * Springs were tuned by simulating the step response: adjacent-tab
- * stretch ~1.55x (Liquid Glass), ~1.45x (base/One UI 9.0), ~1.5x
- * but faster and flatter (Material spatialFast leading,
- * spatialDefault trailing — Google's own pair); the leading edge
+ * stretch ~1.55x (Liquid Glass), ~1.45x (base/One UI 9.0), ~1.56x
+ * with contained ~4% overshoot and 0.86 squash (Material
+ * signature, pilot approved 2027-01-02); the leading edge
  * reaches 90% in ~85-115ms and the tail settles within 2% of a tab
  * in ~210-235ms, inside the <300ms common-UI ceiling. Minimalist
- * stays flat (timing, no stretch); low-end keeps a short rigid
- * timing slide; reduced motion is a crossfade only — no travel,
- * no stretch, the selected label/icon colour carries the meaning.
+ * signature replaces the capsule with a hairline crossfade in
+ * place (same under reduced/low-end); other families' low-end
+ * keeps a short rigid timing slide; reduced motion is a
+ * crossfade only — no travel, no stretch, the selected
+ * label/icon colour carries the meaning.
  */
 
 export interface IslandSpringTokens {
@@ -359,8 +373,13 @@ export interface IslandSpringTokens {
 
 export interface IslandIndicatorSpec {
   family: IslandThemeFamily;
-  /** droplet = two-edge springs; timing = rigid slide; crossfade = reduced. */
-  mode: "droplet" | "timing" | "crossfade";
+  /**
+   * droplet = two-edge springs; timing = rigid slide;
+   * crossfade = reduced; hairline = Minimalist signature
+   * (2dp line under the active label, crossfades in place,
+   * never travels, no capsule — reduced/low-end identical).
+   */
+  mode: "droplet" | "timing" | "crossfade" | "hairline";
   /** Leading-edge spring (front arrives first). */
   leadSpring: IslandSpringTokens;
   /** Trailing-edge spring (elastic tail). */
@@ -380,7 +399,7 @@ export interface IslandIndicatorSpec {
 const INDICATOR_TABLE: Record<
   IslandThemeFamily,
   {
-    mode: "droplet" | "timing";
+    mode: "droplet" | "timing" | "hairline";
     leadSpring: IslandSpringTokens;
     tailSpring: IslandSpringTokens;
     tailDelayMs: number;
@@ -389,14 +408,29 @@ const INDICATOR_TABLE: Record<
     timingCurveName: IslandCurveName;
   }
 > = {
-  // Print (initial-dark) and One UI 9.0: clear droplet, contained
-  // squash — Samsung's capsule stays recognisable while it travels.
+  // Print (initial-dark): clear droplet, contained squash.
   base: {
     mode: "droplet",
     leadSpring: { damping: 36, stiffness: 600, mass: 1 },
     tailSpring: { damping: 33, stiffness: 400, mass: 1 },
     tailDelayMs: 35,
     squashY: 0.95,
+    timingMs: 220,
+    timingCurveName: "oneUi",
+  },
+  // One UI 9.0 signature capsule (pilot v3, Gabriel approved):
+  // short overshoot, firm landing. Near-rigid travel — the tail
+  // follows after 15ms on a stiff spring, so stretch peaks ~1.24x
+  // (vs ~1.45x base droplet), squash is a whisper (0.98), the
+  // leading edge overshoots ~2.9% of a tab and both edges settle
+  // within 2% in ~212ms (spring ODE simulation, pinned in tests).
+  // Samsung's capsule lands; it does not wobble like a droplet.
+  "one-ui": {
+    mode: "droplet",
+    leadSpring: { damping: 40, stiffness: 720, mass: 1 },
+    tailSpring: { damping: 38, stiffness: 560, mass: 1 },
+    tailDelayMs: 15,
+    squashY: 0.98,
     timingMs: 220,
     timingCurveName: "oneUi",
   },
@@ -411,27 +445,36 @@ const INDICATOR_TABLE: Record<
     timingMs: 220,
     timingCurveName: "sheet",
   },
-  // Material 3 Expressive: Google's spatial pair (spatialFast leads,
-  // spatialDefault trails) — snappier tempo, near-flat squash; the
-  // wide tonal island finally travels instead of cutting.
+  // Material 3 Expressive signature (pilot approved 2027-01-02):
+  // Spatial with contained overshoot. The lead spring is damped
+  // to zeta 0.72 (stiffness 800, spatialFast tempo) so it passes
+  // the target tab by ~3.7% — the pilot's ~4% — instead of
+  // spatialFast's raw 9.3%; spatialDefault trails after 35ms,
+  // stretching the capsule to ~1.56 tabs while it squashes to
+  // 0.86 (pilot: width +55%, height -14%), both edges settling
+  // within 2% in ~227ms (spring ODE simulation, pinned in
+  // tests). The island never minimises; it settles firm.
   material: {
     mode: "droplet",
-    leadSpring: { damping: 33.94, stiffness: 800, mass: 1 },
+    leadSpring: { damping: 40.73, stiffness: 800, mass: 1 },
     tailSpring: { damping: 31.19, stiffness: 380, mass: 1 },
-    tailDelayMs: 20,
-    squashY: 0.97,
+    tailDelayMs: 35,
+    squashY: 0.86,
     timingMs: 220,
     timingCurveName: "emphasized",
   },
-  // Minimalist: flat stays flat — a short rigid timing slide, no
-  // stretch, no squash.
+  // Minimalist signature (pilot approved 2027-01-02):
+  // containment — no capsule at all. A 2dp hairline under
+  // the active label crossfades in place (~150ms); nothing
+  // travels, stretches or squashes, and the island stays
+  // whole with all 4 labels. Springs are inert placeholders.
   minimalist: {
-    mode: "timing",
+    mode: "hairline",
     leadSpring: { damping: 30, stiffness: 320, mass: 1 },
     tailSpring: { damping: 30, stiffness: 320, mass: 1 },
     tailDelayMs: 0,
     squashY: 1,
-    timingMs: 180,
+    timingMs: 150,
     timingCurveName: "standard",
   },
 };
@@ -449,6 +492,11 @@ export function resolveIslandIndicator(options: {
 }): IslandIndicatorSpec {
   const family = islandThemeFamily(options.themeId);
   const base = INDICATOR_TABLE[family];
+  if (family === "minimalist") {
+    // Scene 6: reduced motion (and low-end) is the same
+    // hairline crossfade — there is no travel to remove.
+    return { family, ...base, crossfadeMs: base.timingMs };
+  }
   if (options.reducedMotion) {
     return {
       family,

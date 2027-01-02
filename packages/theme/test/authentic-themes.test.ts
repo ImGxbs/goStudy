@@ -208,7 +208,9 @@ describe("authentic themes: geometry + dynamic color (2026-12-24)", () => {
   it("minimalist is truly flat mono: gray semantics, hairlines, no shadow/gradient", () => {
     for (const theme of [minimalistDarkTheme, minimalistLightTheme]) {
       const c = theme.colors;
-      for (const value of [c.success, c.warning, c.error, c.primary, c.secondary]) {
+      // onError included: the dark default (#690005 Material
+      // red) must never leak into the mono palette.
+      for (const value of [c.success, c.warning, c.error, c.onError, c.primary, c.secondary]) {
         const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
         expect(r, `${theme.id} ${value}`).toBe(g);
         expect(g).toBe(b);

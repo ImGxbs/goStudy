@@ -42,7 +42,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Animated, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -235,7 +235,13 @@ function VaultTile({
       accessibilityLabel={[title, meta].join(". ")}
       style={style}
     >
-      {content}
+      {/* Press feedback actually renders (was handlers-only:
+          dead press in every theme, Minimalist included). */}
+      <Animated.View
+        style={[press.style, { flex: 1, justifyContent: "space-between", gap: theme.spacing.sm }]}
+      >
+        {content}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -285,41 +291,53 @@ function VaultRow({
         overflow: "hidden",
       }}
     >
-      <View
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: theme.shape.tile,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: area.container,
-        }}
+      <Animated.View
+        style={[
+          press.style,
+          {
+            flex: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.md,
+          },
+        ]}
       >
-        <Icon name={icon} size={22} color={area.onContainer} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text
-          numberOfLines={1}
+        <View
           style={{
-            color: theme.colors.onSurface,
-            fontSize: typography.label + 2,
-            fontWeight: "800",
+            width: 40,
+            height: 40,
+            borderRadius: theme.shape.tile,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: area.container,
           }}
         >
-          {title}
-        </Text>
-        <Text
-          numberOfLines={2}
-          style={{
-            color: theme.colors.onSurfaceMuted,
-            fontSize: typography.caption + 1,
-            fontWeight: "500",
-          }}
-        >
-          {meta}
-        </Text>
-      </View>
-      <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
+          <Icon name={icon} size={22} color={area.onContainer} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              color: theme.colors.onSurface,
+              fontSize: typography.label + 2,
+              fontWeight: "800",
+            }}
+          >
+            {title}
+          </Text>
+          <Text
+            numberOfLines={2}
+            style={{
+              color: theme.colors.onSurfaceMuted,
+              fontSize: typography.caption + 1,
+              fontWeight: "500",
+            }}
+          >
+            {meta}
+          </Text>
+        </View>
+        <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
+      </Animated.View>
     </Pressable>
   );
 }

@@ -52,6 +52,14 @@ import {
   pressScaleFor,
   type PressKind,
 } from "./session/session-viva-logic";
+import {
+  materialCascadeItem,
+  resolveMaterialSignature,
+} from "./components/material-signature-logic";
+import {
+  minimalistPressOpacityFloor,
+  resolveMinimalistSignature,
+} from "./components/minimalist-signature-logic";
 import { useUiStore } from "./store/ui-store";
 import { useLowEndMode, useTheme } from "./theme-context";
 
@@ -176,6 +184,14 @@ export function usePressMotion(options?: {
   kind?: PressKind;
   hierarchy?: PressHierarchy | undefined;
   haptic?: HapticKind | undefined;
+  /**
+   * The surface inverts its own ink on press (chip/
+   * app-button, Minimalist scene 4): suppress the
+   * contained opacity dip other pressables get, so the
+   * inversion stays the single signal. No effect outside
+   * Minimalist.
+   */
+  inkInvert?: boolean | undefined;
 }): PressMotion {
   const theme = useTheme();
   const reduced = useReducedMotion();
@@ -196,17 +212,63 @@ export function usePressMotion(options?: {
         lowEnd,
       })
     : null;
+  // Minimalist signature scene 4 (press ink invert /
+  // contained dip only): size, shape and position never
+  // change — no scale, no depth sink, no glow/bloom. The
+  // ink inversion itself lives in the surface that owns
+  // the colours (chip/app-button, inkInvert); every other
+  // pressable dips opacity to the contained floor on the
+  // same timing, so no press is dead (QA HIGH). Same
+  // voice at every rank, reduced or not (scene 6).
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
   // Ranked surfaces bloom only at primary rank; legacy surfaces
   // keep the finger glow exactly as before.
-  const glowEnabled = ranked ? ranked.bloom : pressGlowEnabled({ reducedMotion: reduced, lowEnd });
-  const targetScale = ranked ? ranked.scale : effectivePressScale(baseScale, reduced);
-  const depth = ranked ? ranked.depthDp : reduced ? 0 : theme.motion.press.translateY;
+  const glowEnabled = minimalistSignature.active
+    ? false
+    : ranked
+      ? ranked.bloom
+      : pressGlowEnabled({ reducedMotion: reduced, lowEnd });
+  const targetScale = minimalistSignature.active
+    ? minimalistSignature.pressScale
+    : ranked
+      ? ranked.scale
+      : effectivePressScale(baseScale, reduced);
+  const depth = minimalistSignature.active
+    ? 0
+    : ranked
+      ? ranked.depthDp
+      : reduced
+        ? 0
+        : theme.motion.press.translateY;
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, targetScale] });
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, depth] });
   const opacity = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, ranked ? ranked.opacityFloor : 0.92],
+    outputRange: [
+      1,
+      minimalistSignature.active
+        ? minimalistPressOpacityFloor(minimalistSignature, options?.inkInvert === true)
+        : ranked
+          ? ranked.opacityFloor
+          : 0.92,
+    ],
   });
+  // Interruption settle (QA MEDIUM): glow disabled under a
+  // held/decaying press (theme flip into Minimalist, reduced
+  // or low-end flip) never runs the press-out decay, so the
+  // peak opacity used to resurrect when PressGlow remounted
+  // in the next theme. Disabled glow is settled glow.
+  useEffect(() => {
+    if (glowEnabled) return;
+    glowOpacity.stopAnimation();
+    glowOpacity.setValue(0);
+    glowScale.stopAnimation();
+    glowScale.setValue(1);
+  }, [glowEnabled, glowOpacity, glowScale]);
   return {
     style: { opacity, transform: [{ scale }, { translateY }] },
     glow: { x: glowX, y: glowY, opacity: glowOpacity, scale: glowScale, enabled: glowEnabled },
@@ -240,7 +302,11 @@ export function usePressMotion(options?: {
         }
         Animated.timing(progress, {
           toValue: 1,
-          duration: ranked ? ranked.pressInMs : pressMotion.durationMs,
+          duration: minimalistSignature.active
+            ? minimalistSignature.pressInkMs
+            : ranked
+              ? ranked.pressInMs
+              : pressMotion.durationMs,
           easing: bezier(pressMotion.curve),
           useNativeDriver: true,
         }).start();
@@ -255,6 +321,17 @@ export function usePressMotion(options?: {
             easing: bezier(theme.motion.curve.standard),
             useNativeDriver: true,
           }).start();
+        }
+        if (minimalistSignature.active) {
+          // Ink returns on the same flat timing it inverted
+          // with — never a spring rebound (scene 4).
+          Animated.timing(progress, {
+            toValue: 0,
+            duration: minimalistSignature.pressInkMs,
+            easing: bezier(theme.motion.curve.standard),
+            useNativeDriver: true,
+          }).start();
+          return;
         }
         if (ranked && ranked.release === "timing") {
           // Answer rank (and ranked low-end/reduced): flat timing
@@ -422,13 +499,27 @@ export function Entrance({
   const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
   const cascade = useContext(EntranceCascadeContext);
+  // Minimalist signature scene 1 (contained entry):
+  // everything appears at once, fade ~150ms, zero
+  // displacement, zero stagger, hero included (no scale).
+  // Reduced motion is the same crossfade (scene 6), not a
+  // shorter one; low-end keeps the same fade too — opacity
+  // is already the cheapest voice a weak phone can render,
+  // so the rendered numbers match the claim instead of
+  // settling dry only on low-end.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
   // Slice 3 M9: entrance cascades are heavy animation; low-end
   // renders settled immediately — unless the entrance itself is
-  // the meaning (essential), which low-end only shortens.
+  // the meaning (essential), which low-end only shortens, or
+  // the voice is the Minimalist fade above.
   const [suppressed] = useState(() => {
     if (!animate) return true;
     if (essential) return false;
-    if (cascade.suppressed || lowEnd) return true;
+    if (cascade.suppressed || (lowEnd && !minimalistSignature.active)) return true;
     if (repeat || !cascade.onceKey) return false;
     // Pilot P1: first batch on this surface plays; later mounts
     // on an already-played surface (revisits, late async rows)
@@ -444,14 +535,78 @@ export function Entrance({
   });
   const progress = useRef(new Animated.Value(suppressed ? 1 : 0)).current;
   const [mountIndex] = useState(() => index ?? (suppressed ? 0 : nextEntranceIndex()));
+  // Material signature scene 4 (expressive cascade): 45ms
+  // stagger, cards rise 52dp / hero 46dp on the spatialDefault
+  // entrance spring and settle firm; opacity clamps below
+  // (Effects never overshoots). Reduced motion crossfades
+  // only; low-end renders settled (suppressed above) or keeps
+  // the token rise for essential entrances. Other themes keep
+  // the P1 token cascade exactly.
+  const materialSignature = resolveMaterialSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const materialCascade =
+    materialSignature.active && !materialSignature.crossfadeOnly && !lowEnd
+      ? materialCascadeItem(mountIndex, materialSignature, {
+          hero,
+          maxStaggered: theme.motion.maxStaggeredEntrances,
+        })
+      : null;
+  // QA M3: the cascade geometry is frozen at mount, like the
+  // delay/spring in the effect below. Reading the live theme/
+  // reduced/low-end voice each render snapped translateY (and
+  // hero scale) mid-flight when any of them flipped during the
+  // entrance; the entrance now finishes in the voice it
+  // started in. Reduced motion flipping ON is the one
+  // exception: it settles instantly (effect below), the same
+  // interruption settle as the other signature scenes.
+  const [frozenGeometry] = useState(() => ({
+    offset: minimalistSignature.active
+      ? minimalistSignature.entryRiseDp
+      : materialCascade
+        ? materialCascade.riseDp
+        : effectiveEntranceOffset(theme.motion.entrance.translateY, reduced),
+    scaleFrom:
+      hero && !reduced && !minimalistSignature.active ? theme.motion.entrance.heroScaleFrom : 1,
+  }));
+  const entranceAnimation = useRef<Animated.CompositeAnimation | null>(null);
+  const wasReduced = useRef(reduced);
+  useEffect(() => {
+    const flippedOn = reduced && !wasReduced.current;
+    wasReduced.current = reduced;
+    if (!flippedOn || suppressed) return;
+    entranceAnimation.current?.stop();
+    progress.setValue(1);
+  }, [reduced, suppressed, progress]);
   useEffect(() => {
     if (suppressed) return;
-    const delay = staggerDelayMs(
-      mountIndex,
-      theme.motion.staggerMs,
-      theme.motion.maxStaggeredEntrances,
-      reduced,
-    );
+    const delay = minimalistSignature.active
+      ? minimalistSignature.entryStaggerMs
+      : materialCascade
+        ? materialCascade.delayMs
+        : staggerDelayMs(
+            mountIndex,
+            theme.motion.staggerMs,
+            theme.motion.maxStaggeredEntrances,
+            reduced,
+          );
+    if (minimalistSignature.active) {
+      // Scene 1+6: one contained fade for normal, reduced
+      // and essential alike — same 150ms crossfade, standard
+      // curve, no spring overshoot to refuse later.
+      const animation = Animated.timing(progress, {
+        toValue: 1,
+        duration: minimalistSignature.entryFadeMs,
+        delay: essential ? 0 : delay,
+        easing: bezier(theme.motion.curve.standard),
+        useNativeDriver: true,
+      });
+      entranceAnimation.current = animation;
+      animation.start();
+      return () => animation.stop();
+    }
     if (reduced || (essential && lowEnd)) {
       // Reduced: fade only. Essential welcome on a weak phone:
       // 240ms entrance capped at 200ms (resolveCelebration
@@ -470,6 +625,7 @@ export function Entrance({
         easing: bezier(entranceMotion.curve),
         useNativeDriver: true,
       });
+      entranceAnimation.current = animation;
       animation.start();
       return () => animation.stop();
     }
@@ -481,15 +637,18 @@ export function Entrance({
       delay: essential ? 0 : delay,
       ...springConfig(theme.motion.entrance.spring),
     });
+    entranceAnimation.current = animation;
     animation.start();
     return () => animation.stop();
     // Entrance runs once on mount; token/reduced changes don't replay it.
   }, []);
-  const offset = effectiveEntranceOffset(theme.motion.entrance.translateY, reduced);
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] });
+  const translateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [frozenGeometry.offset, 0],
+  });
   const scale = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [hero && !reduced ? theme.motion.entrance.heroScaleFrom : 1, 1],
+    outputRange: [frozenGeometry.scaleFrom, 1],
   });
   const opacity = progress.interpolate({
     inputRange: [0, 1],
@@ -937,21 +1096,49 @@ interface FadeThroughProps {
 export function FadeThrough({ swapKey, children, style }: FadeThroughProps) {
   const theme = useTheme();
   const reduced = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Minimalist signature: content swaps crossfade in place
+  // (~150ms, zero displacement), reduced identical.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
   const progress = useRef(new Animated.Value(1)).current;
   const previousKey = useRef(swapKey);
   useEffect(() => {
-    if (previousKey.current === swapKey) return;
+    if (previousKey.current === swapKey) {
+      // Interruption settle (QA MEDIUM): a theme/reduced/
+      // low-end flip mid-fade re-runs this effect after the
+      // cleanup stopped the animation; without settling,
+      // the content stayed frozen dim forever. Same key =
+      // land at rest, never replay.
+      progress.stopAnimation();
+      progress.setValue(1);
+      return undefined;
+    }
     previousKey.current = swapKey;
     progress.setValue(0);
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: effectiveDurationMs(theme.motion.transition.fadeThroughMs, reduced),
-      easing: bezier(theme.motion.curve.decelerate),
+      duration: minimalistSignature.active
+        ? minimalistSignature.entryFadeMs
+        : effectiveDurationMs(theme.motion.transition.fadeThroughMs, reduced),
+      easing: bezier(
+        minimalistSignature.active ? theme.motion.curve.standard : theme.motion.curve.decelerate,
+      ),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [progress, swapKey, reduced, theme]);
+  }, [
+    progress,
+    swapKey,
+    reduced,
+    theme,
+    minimalistSignature.active,
+    minimalistSignature.entryFadeMs,
+  ]);
   return (
     <Animated.View
       style={[
@@ -963,7 +1150,7 @@ export function FadeThrough({ swapKey, children, style }: FadeThroughProps) {
               translateY: progress.interpolate({
                 inputRange: [0, 1],
                 // Sessão viva: 8px shared-axis fade-through shift.
-                outputRange: [reduced ? 0 : 8, 0],
+                outputRange: [reduced || minimalistSignature.active ? 0 : 8, 0],
               }),
             },
           ],

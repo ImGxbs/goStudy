@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -62,7 +63,12 @@ import {
   SHEET_MORPH_VEIL_EXIT_MS,
   type SheetOriginRect,
 } from "./sheet-morph-logic";
-import { acquireSheetPresence } from "./sheet-presence";
+import { resolveLiquidGlassSignature } from "./liquid-glass-signature-logic";
+import { resolveMaterialSignature } from "./material-signature-logic";
+import { resolveMinimalistSignature } from "./minimalist-signature-logic";
+import { resolveOneUiSignature } from "./oneui-signature-logic";
+import { SafeLinearGradient } from "./safe-linear-gradient";
+import { acquireSheetPresence, sheetPresenceAnim, useSheetPresenceActive } from "./sheet-presence";
 
 export type { SheetOriginRect };
 
@@ -162,6 +168,11 @@ type SheetRegistry = {
 };
 
 const SHEET_MORPH_CONTENT_TEST_ID = "sheet-morph-content";
+const LIQUID_SHEET_SWEEP_TEST_ID = "liquid-sheet-sweep";
+const LIQUID_SHEET_RIM_TEST_ID = "liquid-sheet-rim";
+const SHEET_DEPTH_CONTENT_TEST_ID = "sheet-depth-content";
+const SHEET_DEPTH_DIM_TEST_ID = "sheet-depth-dim";
+const MATERIAL_SHEET_GRABBER_TEST_ID = "material-sheet-grabber";
 const SheetHostContext = createContext<SheetRegistry | null>(null);
 
 /**
@@ -171,6 +182,81 @@ const SheetHostContext = createContext<SheetRegistry | null>(null);
  * header: a Modal backdrop capture sees only the dim layer).
  */
 export function GlassSheetHostProvider({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const lowEnd = useLowEndMode();
+  const reduced = useReducedMotion();
+  // One UI signature (pilot v3): an open sheet pushes the content
+  // behind it in depth — scale/sink/rounded corners/extra dim on
+  // the shared sheet-presence progress, reversing as the sheet
+  // returns. The wrapper is always mounted (stable tree shape, so
+  // switching themes never remounts navigation); every other
+  // theme, reduced motion and low-end resolve neutral values, so
+  // only the One UI pair recedes. Transform/opacity only, native
+  // driver; the sheet material itself stays cheap while moving.
+  const oneUiSignature = resolveOneUiSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const depthActive = oneUiSignature.sheetDepthScale < 1;
+  // QA B1: the rounded clip exists only while sheet presence is
+  // > 0 (including the closing return). Permanently rounding the
+  // root layer clipped its corners at rest and exposed the dark
+  // window behind it — glaring on One UI light. At rest the layer
+  // is square and unclipped; the radius lands with the sheet.
+  const presenceActive = useSheetPresenceActive();
+  const depthClipped = depthActive && presenceActive;
+  // Memoized interpolations: stable animated nodes across host
+  // re-renders (sheet map changes), so no stale native children
+  // accumulate on the shared presence value.
+  const depthStyle = useMemo(
+    () => ({
+      flex: 1,
+      borderRadius: depthClipped ? oneUiSignature.sheetDepthRadiusDp : 0,
+      overflow: depthClipped ? ("hidden" as const) : ("visible" as const),
+      backgroundColor: depthActive ? theme.colors.background : "transparent",
+      transform: [
+        {
+          scale: sheetPresenceAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, oneUiSignature.sheetDepthScale],
+            extrapolate: "clamp" as const,
+          }),
+        },
+        {
+          translateY: sheetPresenceAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, oneUiSignature.sheetDepthTranslateYDp],
+            extrapolate: "clamp" as const,
+          }),
+        },
+      ],
+    }),
+    [
+      depthActive,
+      depthClipped,
+      oneUiSignature.sheetDepthRadiusDp,
+      oneUiSignature.sheetDepthScale,
+      oneUiSignature.sheetDepthTranslateYDp,
+      theme.colors.background,
+    ],
+  );
+  const depthDimStyle = useMemo(
+    () => ({
+      position: "absolute" as const,
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      backgroundColor: "#000000",
+      opacity: sheetPresenceAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, oneUiSignature.sheetDepthDimOpacity],
+        extrapolate: "clamp" as const,
+      }),
+    }),
+    [oneUiSignature.sheetDepthDimOpacity],
+  );
   const [sheets, setSheets] = useState<ReadonlyMap<string, ReactNode>>(new Map());
   const registryRef = useRef<SheetRegistry>({
     set: (id, node) => {
@@ -186,7 +272,17 @@ export function GlassSheetHostProvider({ children }: { children: ReactNode }) {
   return (
     <SheetHostContext.Provider value={registryRef.current}>
       <View style={styles.host}>
-        {children}
+        <Animated.View testID={SHEET_DEPTH_CONTENT_TEST_ID} style={depthStyle}>
+          {children}
+          {/* Extra dim over the receded layer (the sheet veil
+              adds its own); pointer-events none so it never
+              intercepts touches meant for the sheet. */}
+          <Animated.View
+            pointerEvents="none"
+            testID={SHEET_DEPTH_DIM_TEST_ID}
+            style={depthDimStyle}
+          />
+        </Animated.View>
         {[...sheets.entries()].map(([id, node]) => (
           <View key={id} style={styles.overlay} pointerEvents="box-none">
             {node}
@@ -335,15 +431,25 @@ export function GlassSheet({
     lowEnd,
     hasOrigin: origin != null,
   });
+  // Minimalist signature scene 3: the sheet fades in place
+  // (~180ms), so the island dematerializes on that clock,
+  // not the origin-morph settle it refuses to perform.
+  const minimalistForPresence = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
   presenceTimingRef.current = {
-    enterMs:
-      sheetMotionForPresence.morphMode === "spring"
+    enterMs: minimalistForPresence.active
+      ? minimalistForPresence.sheetFadeMs
+      : sheetMotionForPresence.morphMode === "spring"
         ? Math.min(420, Math.round(morphSpringSettleMs(sheetMotionForPresence.morphSpring)))
         : sheetMotionForPresence.morphMode === "timing"
           ? sheetMotionForPresence.morphMs
           : sheetMotionForPresence.enterMs,
-    exitMs:
-      sheetMotionForPresence.morphMode === "spring"
+    exitMs: minimalistForPresence.active
+      ? minimalistForPresence.sheetExitFadeMs
+      : sheetMotionForPresence.morphMode === "spring"
         ? 340
         : sheetMotionForPresence.morphMode === "timing"
           ? sheetMotionForPresence.morphExitMs
@@ -554,6 +660,15 @@ function SheetOverlay({
   // stay live (theme voice for curves/springs); only the morph
   // geometry and tree shape are frozen.
   const [frozenMorph] = useState(() => {
+    // Minimalist signature scene 3: no origin morph, ever —
+    // the sheet appears in place (fade + 8dp settle below),
+    // whatever element opened it. Frozen like the morph
+    // itself so a theme flip mid-open cannot remount content.
+    const minimalistAtOpen = resolveMinimalistSignature({
+      themeId: theme.id,
+      reducedMotion: reduced,
+      lowEnd,
+    }).active;
     const frozenOrigin = sanitizeSheetOrigin(origin, {
       width: windowWidth,
       height: windowHeight,
@@ -565,7 +680,7 @@ function SheetOverlay({
     });
     return {
       origin: frozenOrigin,
-      active: frozenOrigin !== null && frozenMotion.morphMode !== "none",
+      active: !minimalistAtOpen && frozenOrigin !== null && frozenMotion.morphMode !== "none",
     };
   });
   // Fix A: the RETURN rect is not frozen. It starts as the
@@ -579,12 +694,83 @@ function SheetOverlay({
   const [returnOrigin, setReturnOrigin] = useState<SheetOriginRect | null>(frozenMorph.origin);
   const returnOriginRef = useRef(returnOrigin);
   returnOriginRef.current = returnOrigin;
-  const sheetMotion = resolveSheetMotion(theme.motion, {
+  const baseSheetMotion = resolveSheetMotion(theme.motion, {
     reducedMotion: reduced,
     lowEnd,
     hasOrigin: frozenMorph.origin !== null,
   });
+  // Minimalist signature scene 3+6: fade in place ~180ms
+  // with an 8dp settle, out in 140ms, standard curve —
+  // identical under reduced motion and low-end (the
+  // crossfade is the reduced variant). Drag-to-close keeps
+  // the finger's slide-out; only the theatre is refused.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const sheetMotion = minimalistSignature.active
+    ? {
+        ...baseSheetMotion,
+        enterMs: minimalistSignature.sheetFadeMs,
+        exitMs: minimalistSignature.sheetExitFadeMs,
+        enterCurve: theme.motion.curve.standard,
+        exitCurve: theme.motion.curve.standard,
+        backdropFraction: 1,
+        shellOpacityFraction: 1,
+        riseDp: minimalistSignature.sheetSettleDp,
+        morphMode: "none" as const,
+        morphMs: minimalistSignature.sheetFadeMs,
+        morphExitMs: minimalistSignature.sheetExitFadeMs,
+      }
+    : baseSheetMotion;
   const { enterMs, exitMs, enterCurve, exitCurve } = sheetMotion;
+  // Liquid Glass signature scene 1 (materialization): the sheet
+  // gains body from the ambient — scale over the existing rise,
+  // rim igniting, specular sweep crossing while it forms. Every
+  // other theme (One UI included) resolves neutral and renders
+  // none of it; reduced motion crossfades only; low-end keeps a
+  // whisper of scale/rim without the sweep layer. The morph
+  // geometry itself is untouched (origin sheets already grow
+  // from their element; they only gain rim + sweep).
+  const liquidSignature = resolveLiquidGlassSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  // Material signature scene 1 (container transform): the card
+  // morphs into the sheet — top radius 24 -> 36 riding the same
+  // morph progress, detail content from 0.35, grabber from 0.4.
+  // Progress is native-driver (transform/opacity only), so the
+  // radius rides a JS mirror fed by a progress listener, only
+  // in the full Material voice; reduced/low-end keep the
+  // settled 36dp shape static (crossfade / FLIP scale only).
+  // Every other theme resolves neutral and keeps its token
+  // radius. Interruption (QA M3): the mirror listener stays
+  // attached for the sheet's whole life, whatever the voice,
+  // so it always holds the true morph progress. It used to
+  // detach outside the full Material voice and snap to the
+  // visible state (progress 1 = radius 36) on return, flickering
+  // 36 for a frame before the next progress tick corrected it
+  // mid-morph — and sticking there if progress had settled.
+  // The render gate alone decides whether the animated radius
+  // paints; a flip to reduced/low-end still settles the shape
+  // to the static 36 in the same frame the voice changes.
+  const materialSignature = resolveMaterialSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const materialRadiusMorph =
+    materialSignature.active &&
+    materialSignature.containerRadiusFromDp < materialSignature.containerRadiusToDp;
+  const materialRadiusProgress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const id = progress.addListener(({ value }) => {
+      materialRadiusProgress.setValue(value);
+    });
+    return () => progress.removeListener(id);
+  }, [materialRadiusProgress, progress]);
   const morphActive = frozenMorph.active;
   const morphActiveRef = useRef(morphActive);
   morphActiveRef.current = morphActive;
@@ -648,6 +834,34 @@ function SheetOverlay({
    * onClose/onExited again, and the host no longer retains the
    * overlay for an exit that will not happen.
    */
+  // Sheet mid-flip settle (Minimalist QA low, cheap): a
+  // sheet opened with an origin morph in another theme and
+  // flipped into Minimalist mid-entrance kept morphing from
+  // its origin — the theatre scene 3 refuses. Land settled
+  // in place instead (content wrapper stays frozen, so
+  // nothing remounts; at progress 1 the morph transform is
+  // identity). A caller-driven exit flipping in lands
+  // exited the same way. Drag/committed exits keep the
+  // finger's/commit's own clock.
+  const wasMinimalistRef = useRef(minimalistSignature.active);
+  useEffect(() => {
+    const flippedIn = minimalistSignature.active && !wasMinimalistRef.current;
+    wasMinimalistRef.current = minimalistSignature.active;
+    if (!flippedIn || !morphActive || draggingRef.current || committedRef.current) return;
+    if (visibleRef.current) {
+      progress.stopAnimation();
+      progress.setValue(1);
+      progressValueRef.current = 1;
+      setSettled(true);
+    } else if (progressValueRef.current !== 0) {
+      progress.stopAnimation();
+      progress.setValue(0);
+      progressValueRef.current = 0;
+      notifyExited();
+    }
+    // notifyExited/setSettled read refs + stable setters.
+  }, [minimalistSignature.active, morphActive, progress]);
+
   const cancelCommit = () => {
     // Supersede any close still waiting on its origin recapture.
     closeGenerationRef.current += 1;
@@ -699,7 +913,12 @@ function SheetOverlay({
     if (reduced) {
       Animated.timing(progress, {
         toValue: 0,
-        duration: theme.motion.sheet.reducedMs,
+        // Minimalist reduced exit = the same 140ms exit
+        // crossfade as every other tier (scene 3+6), not
+        // the 180ms entrance number.
+        duration: minimalistSignature.active
+          ? minimalistSignature.sheetExitFadeMs
+          : theme.motion.sheet.reducedMs,
         easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -846,7 +1065,9 @@ function SheetOverlay({
       // No travel happened; only the lightened veil comes back.
       Animated.timing(veilDrag, {
         toValue: 0,
-        duration: theme.motion.sheet.reducedMs,
+        duration: minimalistSignature.active
+          ? minimalistSignature.sheetFadeMs
+          : theme.motion.sheet.reducedMs,
         easing: Easing.bezier(
           theme.motion.curve.decelerate[0],
           theme.motion.curve.decelerate[1],
@@ -1433,6 +1654,19 @@ function SheetOverlay({
                       dragY,
                     ),
                   },
+                  // Materialization body gain (Liquid Glass only;
+                  // neutral themes keep the exact Pilot A rise).
+                  ...(liquidSignature.active && liquidSignature.sheetScaleFrom < 1
+                    ? [
+                        {
+                          scale: progress.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [liquidSignature.sheetScaleFrom, 1],
+                            extrapolate: "clamp" as const,
+                          }),
+                        },
+                      ]
+                    : []),
                 ],
           opacity: shellDragOpacity,
         }}
@@ -1454,8 +1688,34 @@ function SheetOverlay({
           style={{
             ...styles.sheet,
             paddingBottom: 20 + insets.bottom,
-            borderTopLeftRadius: theme.shape.large,
-            borderTopRightRadius: theme.shape.large,
+            // Material container transform: top radius morphs
+            // 24 -> 36 with the morph (JS mirror above); reduced/
+            // low-end Material keeps the settled 36 static. Other
+            // themes keep their token radius exactly.
+            borderTopLeftRadius: materialSignature.active
+              ? materialRadiusMorph
+                ? (materialRadiusProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      materialSignature.containerRadiusFromDp,
+                      materialSignature.containerRadiusToDp,
+                    ],
+                    extrapolateLeft: "clamp",
+                  }) as unknown as number)
+                : materialSignature.containerRadiusToDp
+              : theme.shape.large,
+            borderTopRightRadius: materialSignature.active
+              ? materialRadiusMorph
+                ? (materialRadiusProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      materialSignature.containerRadiusFromDp,
+                      materialSignature.containerRadiusToDp,
+                    ],
+                    extrapolateLeft: "clamp",
+                  }) as unknown as number)
+                : materialSignature.containerRadiusToDp
+              : theme.shape.large,
             borderBottomLeftRadius: 0,
             borderBottomRightRadius: 0,
             backgroundColor,
@@ -1467,9 +1727,28 @@ function SheetOverlay({
           {/* Grabber: the sheet affordance (Apple sheets),
               decorative for TalkBack — close stays on
               backdrop/back/button/a11y action. */}
-          <View
+          <Animated.View
             pointerEvents="none"
-            style={[styles.grabber, { backgroundColor: theme.colors.divider }]}
+            testID={materialSignature.active ? MATERIAL_SHEET_GRABBER_TEST_ID : undefined}
+            style={[
+              styles.grabber,
+              {
+                backgroundColor: theme.colors.divider,
+                // Material container transform: the grabber is
+                // born as the card becomes a sheet (pilot: from
+                // p=0.4). Static in every other voice.
+                opacity: materialRadiusMorph
+                  ? progress.interpolate({
+                      inputRange: [
+                        materialSignature.containerGrabberFade[0],
+                        materialSignature.containerGrabberFade[1],
+                      ],
+                      outputRange: [0, 1],
+                      extrapolate: "clamp",
+                    })
+                  : 1,
+              },
+            ]}
           />
           {morphActive ? (
             // Morph content fade: the shell grows out of the
@@ -1487,7 +1766,16 @@ function SheetOverlay({
                 ...sheetMorphContentLayout(style?.height),
                 gap: 14,
                 opacity: progress.interpolate({
-                  inputRange: [SHEET_MORPH_CONTENT_FADE[0], SHEET_MORPH_CONTENT_FADE[1]],
+                  // Material container transform: detail content
+                  // arrives earlier (0.35 -> 0.8, pilot detail
+                  // from 0.25) while the card shape morphs away;
+                  // other voices keep the late P3 window.
+                  inputRange: materialRadiusMorph
+                    ? [
+                        materialSignature.containerContentFade[0],
+                        materialSignature.containerContentFade[1],
+                      ]
+                    : [SHEET_MORPH_CONTENT_FADE[0], SHEET_MORPH_CONTENT_FADE[1]],
                   outputRange: [0, 1],
                   extrapolate: "clamp",
                 }),
@@ -1498,6 +1786,81 @@ function SheetOverlay({
           ) : (
             children
           )}
+          {/* Liquid Glass materialization light (scene 1): the top
+              specular rim ignites with progress and a diagonal
+              sweep crosses the glass while it forms (opacity sin
+              window — dead at rest and during drag, where
+              progress stays 1). Plain translucent layers, no new
+              lens, no glass-on-glass; clipped to the sheet's top
+              radii. Neutral themes mount neither layer. */}
+          {liquidSignature.active && liquidSignature.sheetRimOpacity > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              testID={LIQUID_SHEET_RIM_TEST_ID}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 24,
+                right: 24,
+                height: 2,
+                borderRadius: 1,
+                backgroundColor: "#FFFFFF",
+                opacity: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, liquidSignature.sheetRimOpacity],
+                  extrapolate: "clamp",
+                }),
+              }}
+            />
+          ) : null}
+          {liquidSignature.active && liquidSignature.sheetSweepPeakOpacity > 0 ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                overflow: "hidden",
+                borderTopLeftRadius: theme.shape.large,
+                borderTopRightRadius: theme.shape.large,
+              }}
+            >
+              <Animated.View
+                testID={LIQUID_SHEET_SWEEP_TEST_ID}
+                style={{
+                  position: "absolute",
+                  top: -80,
+                  bottom: -80,
+                  left: 0,
+                  width: 160,
+                  opacity: progress.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [0, liquidSignature.sheetSweepPeakOpacity, 0],
+                    extrapolate: "clamp",
+                  }),
+                  transform: [
+                    {
+                      translateX: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-220, windowWidth + 60],
+                        extrapolate: "clamp",
+                      }),
+                    },
+                    { rotate: "18deg" },
+                  ],
+                }}
+              >
+                <SafeLinearGradient
+                  colors={["transparent", "#FFFFFF", "transparent"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ flex: 1 }}
+                />
+              </Animated.View>
+            </View>
+          ) : null}
           {/* Handle zone (Pilot B1): the top 48dp strip always
               drags, except the × corner on the right, which stays
               a button. Transparent and decorative; it reserves the

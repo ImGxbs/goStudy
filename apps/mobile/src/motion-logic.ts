@@ -619,6 +619,12 @@ export function resolveCascadeEntrance(
   options: { reducedMotion: boolean; lowEnd?: boolean; step: 0 | 1 },
 ): ResolvedCascadeEntrance {
   const curve = themeId.startsWith("liquid-glass") ? motion.curve.sheet : motion.curve.decelerate;
+  if (themeId.startsWith("minimalist")) {
+    // Minimalist signature: contained fade, zero
+    // displacement, no stagger — identical under reduced
+    // motion and low-end (scene 1+6).
+    return { delayMs: 0, durationMs: 150, curve: motion.curve.standard, riseDp: 0 };
+  }
   if (options.reducedMotion) {
     return { delayMs: 0, durationMs: 80, curve, riseDp: 0 };
   }

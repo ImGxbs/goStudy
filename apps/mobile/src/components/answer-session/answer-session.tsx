@@ -34,6 +34,7 @@ import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
 import { GlassSheet } from "../glass-sheet";
+import { resolveMinimalistSignature } from "../minimalist-signature-logic";
 import { Icon, type IconName } from "../icon";
 import { AnswerInput, AnswerKeyView } from "../learning/answer-input";
 import { QuestionStemCard } from "../learning/question-stem";
@@ -50,6 +51,7 @@ import {
 } from "./answer-session-logic";
 
 const COUNTER_TEST_ID = "session-counter";
+const MINIMALIST_PROGRESS_HAIRLINE_TEST_ID = "minimalist-progress-hairline";
 const NAVIGATOR_TEST_ID = "session-navigator";
 const CASCADE_TEST_ID = "feedback-cascade";
 const PAUSED_TEST_ID = "paused-session";
@@ -101,6 +103,15 @@ export function AnswerSessionHeader({
   timerUrgent?: boolean;
 }) {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Minimalist signature scene 5: session progress is a
+  // 2dp hairline (ink on divider), not a capsule bar.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion,
+    lowEnd,
+  });
   const clamped = Math.max(0, Math.min(1, fraction));
   return (
     <View style={headerStyles.wrap}>
@@ -178,7 +189,17 @@ export function AnswerSessionHeader({
         ) : null}
       </View>
       <View
-        style={[headerStyles.track, { backgroundColor: theme.colors.surfaceContainerHigh }]}
+        testID={minimalistSignature.active ? MINIMALIST_PROGRESS_HAIRLINE_TEST_ID : undefined}
+        style={[
+          headerStyles.track,
+          minimalistSignature.active
+            ? {
+                height: minimalistSignature.progressHairlineHeightDp,
+                borderRadius: 0,
+                backgroundColor: theme.colors.divider,
+              }
+            : { backgroundColor: theme.colors.surfaceContainerHigh },
+        ]}
         accessibilityRole="progressbar"
         accessibilityLabel={progressLabel}
         accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
@@ -186,7 +207,13 @@ export function AnswerSessionHeader({
         <View
           style={[
             headerStyles.fill,
-            { width: `${Math.round(clamped * 100)}%`, backgroundColor: theme.colors.primary },
+            minimalistSignature.active ? { borderRadius: 0 } : null,
+            {
+              width: `${Math.round(clamped * 100)}%`,
+              backgroundColor: minimalistSignature.active
+                ? theme.colors.onSurface
+                : theme.colors.primary,
+            },
           ]}
         />
       </View>

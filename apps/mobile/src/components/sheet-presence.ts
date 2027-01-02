@@ -30,6 +30,13 @@ export interface SheetPresenceTiming {
 }
 
 let openCount = 0;
+// True from the first acquire until the exit animation actually
+// lands at 0 — i.e. while presence is (or is becoming) > 0. The
+// open count flips the moment closing starts, but the animated
+// value is still > 0 through the whole return; consumers that
+// must not outlive the sheet (the One UI depth clip, QA B1) or
+// must not vanish mid-return key off this instead.
+let presenceActive = false;
 let currentAnimation: Animated.CompositeAnimation | null = null;
 const listeners = new Set<() => void>();
 
@@ -39,6 +46,10 @@ function notify() {
 
 function animateTo(target: 0 | 1, durationMs: number, curve: CubicBezier) {
   currentAnimation?.stop();
+  if (target === 1 && !presenceActive) {
+    presenceActive = true;
+    notify();
+  }
   const animation = Animated.timing(sheetPresenceAnim, {
     toValue: target,
     duration: Math.max(0, durationMs),
@@ -47,7 +58,12 @@ function animateTo(target: 0 | 1, durationMs: number, curve: CubicBezier) {
   });
   currentAnimation = animation;
   animation.start(({ finished }) => {
-    if (finished && currentAnimation === animation) currentAnimation = null;
+    if (!finished || currentAnimation !== animation) return;
+    currentAnimation = null;
+    if (target === 0 && presenceActive) {
+      presenceActive = false;
+      notify();
+    }
   });
 }
 
@@ -86,5 +102,26 @@ export function useSheetPresenceOpen(): boolean {
     },
     () => openCount > 0,
     () => openCount > 0,
+  );
+}
+
+/**
+ * True while sheet presence is > 0, including the closing return
+ * after the last release (useSheetPresenceOpen already reads
+ * false then). The One UI depth layer rounds/clips only while
+ * this holds, so no sheet means square, unclipped content — no
+ * permanent dark corners over a light theme (QA B1) — and the
+ * corners survive until the receded layer is back at scale 1.
+ */
+export function useSheetPresenceActive(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      listeners.add(onStoreChange);
+      return () => {
+        listeners.delete(onStoreChange);
+      };
+    },
+    () => presenceActive,
+    () => presenceActive,
   );
 }

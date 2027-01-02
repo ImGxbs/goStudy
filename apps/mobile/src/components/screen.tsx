@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import { Text } from "./app-text";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
-import { usePathname } from "expo-router";
+import { useFocusEffect, usePathname } from "expo-router";
 
 import { goStudyBrand } from "@study-platform/theme";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -69,6 +69,12 @@ import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
 import { ICON_SIZES, registryIcon } from "./icon-registry";
 import { islandHeightAnim } from "./island-tab-bar";
+import { publishOneUiCollapse } from "./oneui-signature";
+import {
+  ONEUI_COLLAPSE_RANGE,
+  ONEUI_HEADER_FADE_RANGE,
+  resolveOneUiSignature,
+} from "./oneui-signature-logic";
 
 export interface FabAction {
   label: string;
@@ -343,6 +349,31 @@ export function Screen({
   // scrollY 0 in the 60ms before the anchored open lands.
   const landedScrollNonce = useRef<string | null>(null);
   const pillPress = usePressMotion({ haptic: "light" });
+  // One UI signature (pilot v3): viewing/interaction collapse
+  // progress is published for the island elevation gain. Only the
+  // One UI pair resolves active; the collapsed bar above keeps
+  // its low-end opt-out, the island lift/shadow still simplify.
+  // A running session hides the header, so it publishes rest.
+  const oneUiSignature = useMemo(
+    () => resolveOneUiSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  const publishCollapse = oneUiSignature.active && !hideHeader;
+  const publishCollapseRef = useRef(publishCollapse);
+  publishCollapseRef.current = publishCollapse;
+  // Tab/section focus: republish this screen's own offset so a
+  // collapsed tab never leaves the island elevated over a hub at
+  // the top (kept-alive tabs share the one progress value).
+  useFocusEffect(
+    useCallback(() => {
+      if (publishCollapseRef.current) publishOneUiCollapse(scrollYRef.current);
+    }, []),
+  );
+  // A running session owns the header: the island (Now Bar) rests
+  // unelevated instead of keeping the last collapsed elevation.
+  useEffect(() => {
+    if (oneUiSignature.active && hideHeader) publishOneUiCollapse(0);
+  }, [oneUiSignature.active, hideHeader]);
   useEffect(() => {
     if (lastScrollKey.current === scrollStateKey) return;
     lastScrollKey.current = scrollStateKey;
@@ -354,6 +385,7 @@ export function Screen({
     // before the landing/restore scroll event lands.
     scrollYRef.current = 0;
     scrollYAnim.setValue(0);
+    if (publishCollapseRef.current) publishOneUiCollapse(0);
     if (policy !== "restore") {
       pendingRestore.current = null;
       if (policy === "top") scrollToOffsetY(0, false);
@@ -397,6 +429,7 @@ export function Screen({
       scrollYRef.current = targetY;
       scrollYAnim.setValue(targetY);
       landedScrollNonce.current = anchor.nonce;
+      if (publishCollapseRef.current) publishOneUiCollapse(targetY);
       updateOverlaysRef.current?.(targetY);
     }, 60);
     return () => clearTimeout(timer);
@@ -1105,6 +1138,11 @@ export function Screen({
     // Child-list mode has no Animated.event; feed the collapsed
     // bar interpolation from the plain handler there.
     if (childScroll && collapsingTitle) scrollYAnim.setValue(scrollY);
+    // One UI signature: the island elevation follows the same
+    // scroll progress as the collapsing title (native-driver
+    // interpolation of the shared value; this is one setValue
+    // per scroll event, like the sheet drag precedent).
+    if (publishCollapse) publishOneUiCollapse(scrollY);
     updateOverlays(scrollY);
     // Ignore scroll events fired by the restore itself while
     // a restore for this section is still pending. Hubs and
@@ -1157,7 +1195,7 @@ export function Screen({
   // Title block shared by both scroll modes: rendered directly in
   // shell mode, handed to the child's list header in child mode so
   // it scrolls away identically.
-  const headerNode = (
+  const headerContent = (
     <>
       {hideHeader ? null : eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
       {hideHeader ? null : headerAction || backAction || headerChip || showBrandIcon ? (
@@ -1217,6 +1255,36 @@ export function Screen({
       {!hideHeader && subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </>
   );
+  // One UI signature: the large header crossfades (and, outside
+  // reduced motion, shrinks slightly from its top-left) as it
+  // collapses into the frosted bar — the two crossfade over the
+  // same scroll band. Other themes render the header untouched.
+  const headerNode = collapsingTitle ? (
+    <Animated.View
+      style={{
+        gap: 12,
+        opacity: scrollYAnim.interpolate({
+          inputRange: [...ONEUI_HEADER_FADE_RANGE],
+          outputRange: [1, 0],
+          extrapolate: "clamp",
+        }),
+        transform: [
+          {
+            scale: scrollYAnim.interpolate({
+              inputRange: [...ONEUI_HEADER_FADE_RANGE],
+              outputRange: [1, oneUiSignature.headerScaleTo],
+              extrapolate: "clamp",
+            }),
+          },
+        ],
+        transformOrigin: "0% 0%",
+      }}
+    >
+      {headerContent}
+    </Animated.View>
+  ) : (
+    headerContent
+  );
   const listChrome: ScreenListChrome = {
     header: headerNode,
     contentContainerStyle: styles.content,
@@ -1265,10 +1333,7 @@ export function Screen({
                   }}
                   style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
                 >
-                  <EntranceCascadeProvider
-                    suppressed={suppressCascade}
-                    onceKey={entranceOnceKey}
-                  >
+                  <EntranceCascadeProvider suppressed={suppressCascade} onceKey={entranceOnceKey}>
                     <ScreenScrollContext.Provider value={scrollApi}>
                       <ScreenListChromeContext.Provider value={listChrome}>
                         <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
@@ -1286,8 +1351,16 @@ export function Screen({
                   // D4: 16 only while sticky/pill interpolate from the
                   // offset (subject lessons today); every other screen
                   // keeps 64. The JS listener body is gate-guarded, so
-                  // the cost is the call, not re-renders.
-                  scrollEventThrottle={hasScrollOverlays || collapsingTitle ? 16 : 64}
+                  // the cost is the call, not re-renders. QA B2: the
+                  // One UI collapse publish alone never tightens the
+                  // throttle on low-end — it keeps 64 there (the
+                  // island elevation still updates, coarsely, which
+                  // is the low-end simplification), so weak hardware
+                  // does not pay a 16ms JS scroll stream on every
+                  // One UI screen for a shadow halo.
+                  scrollEventThrottle={
+                    hasScrollOverlays || collapsingTitle || (publishCollapse && !lowEnd) ? 16 : 64
+                  }
                   onLayout={handleLayout}
                   onScroll={onScroll}
                   onContentSizeChange={handleContentSizeChange}
@@ -1299,10 +1372,7 @@ export function Screen({
                     style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
                   >
                     {headerNode}
-                    <EntranceCascadeProvider
-                      suppressed={suppressCascade}
-                      onceKey={entranceOnceKey}
-                    >
+                    <EntranceCascadeProvider suppressed={suppressCascade} onceKey={entranceOnceKey}>
                       <ScreenScrollContext.Provider value={scrollApi}>
                         {/* Emphasis budget (theory item 1): one vivid
                         gradient hero per screen surface; section
@@ -1331,19 +1401,28 @@ export function Screen({
                 styles.collapsedBarPosition,
                 {
                   opacity: scrollYAnim.interpolate({
-                    inputRange: [48, 96],
+                    inputRange: [...ONEUI_COLLAPSE_RANGE],
                     outputRange: [0, 1],
                     extrapolate: "clamp",
                   }),
+                  // Signature settle: rises the last 8dp and
+                  // scales from 0.985 into place; reduced motion
+                  // resolves both to neutral (crossfade only).
+                  // Blur intensity itself is never animated.
                   transform: [
                     {
-                      translateY: reducedMotion
-                        ? 0
-                        : scrollYAnim.interpolate({
-                            inputRange: [48, 96],
-                            outputRange: [-8, 0],
-                            extrapolate: "clamp",
-                          }),
+                      translateY: scrollYAnim.interpolate({
+                        inputRange: [...ONEUI_COLLAPSE_RANGE],
+                        outputRange: [oneUiSignature.barTranslateYDp, 0],
+                        extrapolate: "clamp",
+                      }),
+                    },
+                    {
+                      scale: scrollYAnim.interpolate({
+                        inputRange: [...ONEUI_COLLAPSE_RANGE],
+                        outputRange: [oneUiSignature.barScaleFrom, 1],
+                        extrapolate: "clamp",
+                      }),
                     },
                   ],
                 },

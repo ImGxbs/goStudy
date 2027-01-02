@@ -12,7 +12,7 @@
  * (timer, question map, answer key only at the end).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -43,12 +43,15 @@ import { loadResumeStateRaw } from "../../refinement/resume-store";
 import { logDiagnostic } from "../../services/diagnostics-service";
 import type { PracticeData } from "../../services/learning-service";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme, useTypography } from "../../theme-context";
+import { useReducedMotion } from "../../motion";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
-import { GlassSheet, useSheetOrigin } from "../glass-sheet";
+import { captureSheetOrigin, GlassSheet, useSheetOrigin } from "../glass-sheet";
+import { LiquidHeroMorphOverlay, type LiquidHeroMorphState } from "../liquid-hero-morph";
+import { resolveLiquidGlassSignature, type LiquidHeroRect } from "../liquid-glass-signature-logic";
 import { SectionBack } from "../hub";
 import { Icon } from "../icon";
 import { IconButton } from "../icon-button";
@@ -96,6 +99,40 @@ export function PastExamsSection({
   const styles = useLearningStyles();
   const theme = useTheme();
   const typography = useTypography();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Liquid Glass signature scene 2 (card becomes hero): tapping
+  // a board card travels it into the board page header instead
+  // of a dry cut. Other themes resolve neutral and open exactly
+  // as before (no capture delay); reduced motion crossfades the
+  // page; low-end travels shorter without the sweep.
+  // Memoized (QA médio): a fresh spec identity per render
+  // restarted the hero clock effect on every re-render.
+  const liquidSignature = useMemo(
+    () => resolveLiquidGlassSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  // Generation token for the async card measure (QA médio, the
+  // glass-sheet closeGenerationRef pattern): a second tap or a
+  // back press during captureSheetOrigin invalidates the older
+  // open, so it can neither open the wrong board nor resurrect
+  // this screen after leaving.
+  const openBoardGenerationRef = useRef(0);
+  useEffect(
+    () => () => {
+      openBoardGenerationRef.current += 1;
+    },
+    [],
+  );
+  const [heroMorph, setHeroMorph] = useState<LiquidHeroMorphState | null>(null);
+  const [heroTarget, setHeroTarget] = useState<{
+    to: LiquidHeroRect;
+    root: LiquidHeroRect;
+  } | null>(null);
+  const heroProgress = useRef(new Animated.Value(1)).current;
+  const boardCardNodesRef = useRef(new Map<string, unknown>());
+  const heroRootRef = useRef<unknown>(null);
+  const heroTitleRef = useRef<unknown>(null);
   const locale = useUiStore((state) => state.locale);
   const [catalog, setCatalog] = useState<PastExamCatalogEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -242,15 +279,26 @@ export function PastExamsSection({
     : undefined;
 
   const goBackOneLevel = () => {
+    // Any back press cancels a board open still measuring its card.
+    openBoardGenerationRef.current += 1;
     if (details) {
       setDetails(null);
       return;
     }
     if (screen.kind === "board") {
+      setHeroMorph(null);
+      setHeroTarget(null);
+      heroProgress.setValue(1);
       setScreen(screen.from === "other" ? { kind: "other" } : { kind: "entry" });
     } else if (screen.kind === "other") {
       setScreen({ kind: "entry" });
     }
+  };
+  // Leaving the section entirely also cancels a pending open:
+  // the measure resolving afterwards must not resurrect it.
+  const handleExit = () => {
+    openBoardGenerationRef.current += 1;
+    onBack();
   };
   // Android back unwinds exactly one level: details sheet, then
   // board page, then Outras bancas, then the entry (hub handler).
@@ -266,13 +314,91 @@ export function PastExamsSection({
   const openBoard = (
     board: PastExamBoard<PastExamCatalogEntry["slots"][number]["item"]>,
     from: "entry" | "other",
+    originNode?: unknown,
+    accent?: string,
   ) => {
-    setBoardSearch("");
-    setBoardFilter(board.completeCount > 0 ? FILTER_COMPLETE : FILTER_ALL);
-    setLevelFilter(null);
-    setVisible(PAGE_SIZE);
-    setScreen({ kind: "board", name: board.name, from });
+    // Every tap supersedes the previous pending open.
+    const generation = (openBoardGenerationRef.current += 1);
+    const enter = (morph: LiquidHeroMorphState | null) => {
+      setBoardSearch("");
+      setBoardFilter(board.completeCount > 0 ? FILTER_COMPLETE : FILTER_ALL);
+      setLevelFilter(null);
+      setVisible(PAGE_SIZE);
+      setHeroTarget(null);
+      setHeroMorph(morph);
+      heroProgress.setValue(morph || liquidSignature.crossfadeOnly ? 0 : 1);
+      setScreen({ kind: "board", name: board.name, from });
+    };
+    if (!liquidSignature.active) {
+      enter(null);
+      return;
+    }
+    if (liquidSignature.crossfadeOnly || !originNode) {
+      // Reduced motion: same destination, page crossfade only.
+      enter(null);
+      return;
+    }
+    // Measure the tapped card first: it becomes the hero. A
+    // newer tap or a back press during the measure wins; this
+    // resolution then opens nothing.
+    void captureSheetOrigin(originNode).then((rect) => {
+      if (openBoardGenerationRef.current !== generation) return;
+      enter(rect ? { from: rect, name: board.name, accent: accent ?? theme.colors.primary } : null);
+    });
   };
+
+  // Hero morph clock: starts once the board page header and its
+  // positioning root are measured; a failed measure settles the
+  // page instantly instead of leaving it faded. Deps are
+  // primitives (QA médio): a plain re-render never restarts it,
+  // only a real signature/constraint change re-aims it.
+  const signatureActive = liquidSignature.active;
+  const signatureCrossfadeOnly = liquidSignature.crossfadeOnly;
+  const signatureHeroMorphMs = liquidSignature.heroMorphMs;
+  const decelerateCurve = theme.motion.curve.decelerate;
+  const sheetCurve = theme.motion.curve.sheet;
+  useEffect(() => {
+    if (screen.kind !== "board") return undefined;
+    if (!signatureActive) {
+      heroProgress.setValue(1);
+      return undefined;
+    }
+    if (signatureCrossfadeOnly) {
+      const animation = Animated.timing(heroProgress, {
+        toValue: 1,
+        duration: signatureHeroMorphMs,
+        easing: Easing.bezier(...decelerateCurve),
+        useNativeDriver: true,
+      });
+      animation.start();
+      return () => animation.stop();
+    }
+    if (!heroMorph) {
+      heroProgress.setValue(1);
+      return undefined;
+    }
+    if (!heroTarget) return undefined;
+    const animation = Animated.timing(heroProgress, {
+      toValue: 1,
+      duration: signatureHeroMorphMs,
+      easing: Easing.bezier(...sheetCurve),
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) setHeroMorph(null);
+    });
+    return () => animation.stop();
+  }, [
+    decelerateCurve,
+    heroMorph,
+    heroProgress,
+    heroTarget,
+    screen.kind,
+    sheetCurve,
+    signatureActive,
+    signatureCrossfadeOnly,
+    signatureHeroMorphMs,
+  ]);
 
   const start = async (entry: PastExamCatalogEntry) => {
     setStartingId(entry.id);
@@ -650,7 +776,7 @@ export function PastExamsSection({
   if (failed) {
     return (
       <View style={styles.sections}>
-        <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
+        <SectionBack onBack={handleExit} label={t("practice.modes.backToModes")} />
         <ContentArrival signal={arrival}>
           <EmptyState
             icon="alert-circle-outline"
@@ -666,7 +792,7 @@ export function PastExamsSection({
   if (catalog === null) {
     return (
       <View style={styles.sections}>
-        <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
+        <SectionBack onBack={handleExit} label={t("practice.modes.backToModes")} />
         <Text style={local.title} accessibilityRole="header">
           {t("practice.pastExams.title")}
         </Text>
@@ -702,16 +828,69 @@ export function PastExamsSection({
       return entry.year === Number(boardFilter);
     });
     return (
-      <View style={styles.sections}>
-        <SectionBack
-          onBack={goBackOneLevel}
-          label={t(
-            screen.from === "other"
-              ? "practice.pastExams.backToOtherBoards"
-              : "practice.pastExams.backToBoards",
-          )}
-        />
-        <View>
+      <View
+        style={[styles.sections, liquidSignature.active ? { position: "relative" } : null]}
+        ref={(node) => {
+          heroRootRef.current = node;
+        }}
+      >
+        {/* Reduced motion: the back button joins the page
+            crossfade instead of popping in dry (QA leve); the
+            travelling hero keeps it immediate. */}
+        <Animated.View
+          style={
+            liquidSignature.active && liquidSignature.crossfadeOnly
+              ? { opacity: heroProgress }
+              : undefined
+          }
+        >
+          <SectionBack
+            onBack={goBackOneLevel}
+            label={t(
+              screen.from === "other"
+                ? "practice.pastExams.backToOtherBoards"
+                : "practice.pastExams.backToBoards",
+            )}
+          />
+        </Animated.View>
+        <Animated.View
+          ref={(node) => {
+            heroTitleRef.current = node;
+          }}
+          onLayout={() => {
+            if (!heroMorph || heroTarget) return;
+            // Same generation guard as the open: a back press (or
+            // a newer open) during this measure voids the target.
+            const generation = openBoardGenerationRef.current;
+            void Promise.all([
+              captureSheetOrigin(heroTitleRef.current),
+              captureSheetOrigin(heroRootRef.current),
+            ]).then(([to, root]) => {
+              if (openBoardGenerationRef.current !== generation) return;
+              if (to && root) setHeroTarget({ to, root });
+              else {
+                // No measurable hero: settle, never leave it faded.
+                setHeroMorph(null);
+                heroProgress.setValue(1);
+              }
+            });
+          }}
+          style={
+            liquidSignature.active
+              ? {
+                  opacity: liquidSignature.crossfadeOnly
+                    ? heroProgress
+                    : heroMorph
+                      ? heroProgress.interpolate({
+                          inputRange: [0, 0.55, 1],
+                          outputRange: [0, 0, 1],
+                          extrapolate: "clamp",
+                        })
+                      : 1,
+                }
+              : undefined
+          }
+        >
           <Text style={local.title} accessibilityRole="header">
             {screen.name}
           </Text>
@@ -726,103 +905,154 @@ export function PastExamsSection({
           <Text style={local.breadcrumb}>
             {t("practice.pastExams.breadcrumb", { board: screen.name })}
           </Text>
-        </View>
-        {startFailedNotice}
-        <TextField
-          value={boardSearch}
-          onChangeText={(value) => {
-            setBoardSearch(value);
-            setVisible(PAGE_SIZE);
-          }}
-          placeholder={t("practice.pastExams.searchYear")}
-          icon="magnify"
-        />
-        {levels.length > 1 ? (
+        </Animated.View>
+        <Animated.View
+          style={[
+            { gap: theme.spacing.md },
+            liquidSignature.active
+              ? {
+                  opacity: liquidSignature.crossfadeOnly
+                    ? heroProgress
+                    : heroMorph
+                      ? heroProgress.interpolate({
+                          // Content arrives after heroContentDelayMs
+                          // of the morph (spec constant, consumed).
+                          inputRange: [
+                            liquidSignature.heroMorphMs > 0
+                              ? Math.min(
+                                  0.9,
+                                  liquidSignature.heroContentDelayMs / liquidSignature.heroMorphMs,
+                                )
+                              : 0,
+                            1,
+                          ],
+                          outputRange: [0, 1],
+                          extrapolate: "clamp",
+                        })
+                      : 1,
+                  transform: liquidSignature.crossfadeOnly
+                    ? []
+                    : [
+                        {
+                          translateY: heroMorph
+                            ? heroProgress.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [liquidSignature.heroContentRiseDp, 0],
+                                extrapolate: "clamp",
+                              })
+                            : 0,
+                        },
+                      ],
+                }
+              : null,
+          ]}
+        >
+          {startFailedNotice}
+          <TextField
+            value={boardSearch}
+            onChangeText={(value) => {
+              setBoardSearch(value);
+              setVisible(PAGE_SIZE);
+            }}
+            placeholder={t("practice.pastExams.searchYear")}
+            icon="magnify"
+          />
+          {levels.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View
+                style={local.chipScroll}
+                accessibilityRole="radiogroup"
+                accessibilityLabel={t("practice.pastExams.filterLevel")}
+              >
+                <Chip
+                  label={t("practice.pastExams.filterAllLevels")}
+                  selected={levelFilter === null}
+                  accessibilityRole="radio"
+                  position={{ index: 1, total: levels.length + 1 }}
+                  onPress={() => {
+                    setLevelFilter(null);
+                    setVisible(PAGE_SIZE);
+                  }}
+                />
+                {levels.map((level, index) => (
+                  <Chip
+                    key={level}
+                    label={t("practice.pastExams.level", { level })}
+                    selected={levelFilter === level}
+                    accessibilityRole="radio"
+                    position={{ index: index + 2, total: levels.length + 1 }}
+                    onPress={() => {
+                      setLevelFilter(level);
+                      setVisible(PAGE_SIZE);
+                    }}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          ) : null}
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View
-              style={local.chipScroll}
-              accessibilityRole="radiogroup"
-              accessibilityLabel={t("practice.pastExams.filterLevel")}
-            >
+            <View style={local.chipScroll} accessibilityRole="radiogroup">
               <Chip
-                label={t("practice.pastExams.filterAllLevels")}
-                selected={levelFilter === null}
+                label={t("practice.pastExams.filterComplete")}
+                selected={boardFilter === FILTER_COMPLETE}
                 accessibilityRole="radio"
-                position={{ index: 1, total: levels.length + 1 }}
                 onPress={() => {
-                  setLevelFilter(null);
+                  setBoardFilter(FILTER_COMPLETE);
                   setVisible(PAGE_SIZE);
                 }}
               />
-              {levels.map((level, index) => (
+              <Chip
+                label={t("practice.pastExams.filterAllExams")}
+                selected={boardFilter === FILTER_ALL}
+                accessibilityRole="radio"
+                onPress={() => {
+                  setBoardFilter(FILTER_ALL);
+                  setVisible(PAGE_SIZE);
+                }}
+              />
+              {years.map((year) => (
                 <Chip
-                  key={level}
-                  label={t("practice.pastExams.level", { level })}
-                  selected={levelFilter === level}
+                  key={year}
+                  label={String(year)}
+                  selected={boardFilter === String(year)}
                   accessibilityRole="radio"
-                  position={{ index: index + 2, total: levels.length + 1 }}
                   onPress={() => {
-                    setLevelFilter(level);
+                    setBoardFilter(String(year));
                     setVisible(PAGE_SIZE);
                   }}
                 />
               ))}
             </View>
           </ScrollView>
-        ) : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={local.chipScroll} accessibilityRole="radiogroup">
-            <Chip
-              label={t("practice.pastExams.filterComplete")}
-              selected={boardFilter === FILTER_COMPLETE}
-              accessibilityRole="radio"
-              onPress={() => {
-                setBoardFilter(FILTER_COMPLETE);
-                setVisible(PAGE_SIZE);
-              }}
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon="clipboard-text-outline"
+              title={t("practice.pastExams.emptyTitle")}
+              body={t("practice.pastExams.emptyBody")}
             />
-            <Chip
-              label={t("practice.pastExams.filterAllExams")}
-              selected={boardFilter === FILTER_ALL}
-              accessibilityRole="radio"
-              onPress={() => {
-                setBoardFilter(FILTER_ALL);
-                setVisible(PAGE_SIZE);
-              }}
-            />
-            {years.map((year) => (
-              <Chip
-                key={year}
-                label={String(year)}
-                selected={boardFilter === String(year)}
-                accessibilityRole="radio"
-                onPress={() => {
-                  setBoardFilter(String(year));
-                  setVisible(PAGE_SIZE);
-                }}
-              />
-            ))}
-          </View>
-        </ScrollView>
-        {filtered.length === 0 ? (
-          <EmptyState
-            icon="clipboard-text-outline"
-            title={t("practice.pastExams.emptyTitle")}
-            body={t("practice.pastExams.emptyBody")}
+          ) : (
+            <>
+              {filtered.slice(0, visible).map((entry) => renderRow(entry, false))}
+              {filtered.length > visible ? (
+                <AppButton
+                  label={t("ui.showMore")}
+                  icon="chevron-down"
+                  variant="tonal"
+                  onPress={() => setVisible((count) => count + PAGE_SIZE)}
+                />
+              ) : null}
+            </>
+          )}
+        </Animated.View>
+        {heroMorph && heroTarget ? (
+          <LiquidHeroMorphOverlay
+            morph={heroMorph}
+            to={heroTarget.to}
+            root={heroTarget.root}
+            progress={heroProgress}
+            spec={liquidSignature}
           />
-        ) : (
-          <>
-            {filtered.slice(0, visible).map((entry) => renderRow(entry, false))}
-            {filtered.length > visible ? (
-              <AppButton
-                label={t("ui.showMore")}
-                icon="chevron-down"
-                variant="tonal"
-                onPress={() => setVisible((count) => count + PAGE_SIZE)}
-              />
-            ) : null}
-          </>
-        )}
+        ) : null}
         {detailsSheet}
       </View>
     );
@@ -854,25 +1084,39 @@ export function PastExamsSection({
         </View>
         {startFailedNotice}
         {otherBoards.map((board) => (
-          <Card
+          <View
             key={board.name}
-            accessibilityLabel={board.name}
-            onPress={() => openBoard(board, "other")}
+            ref={(node) => {
+              if (node) boardCardNodesRef.current.set(board.name, node);
+              else boardCardNodesRef.current.delete(board.name);
+            }}
           >
-            <View style={local.boardCard}>
-              <View
-                style={[local.accentBar, { backgroundColor: theme.colors.warning }]}
-                accessibilityElementsHidden
-              />
-              <View style={local.boardTexts}>
-                <Text style={local.boardName}>{board.name}</Text>
-                <Text style={[local.boardMeta, local.boardMetaPartial]}>
-                  {otherBoardMeta(board)}
-                </Text>
+            <Card
+              accessibilityLabel={board.name}
+              onPress={() =>
+                openBoard(
+                  board,
+                  "other",
+                  boardCardNodesRef.current.get(board.name),
+                  theme.colors.warning,
+                )
+              }
+            >
+              <View style={local.boardCard}>
+                <View
+                  style={[local.accentBar, { backgroundColor: theme.colors.warning }]}
+                  accessibilityElementsHidden
+                />
+                <View style={local.boardTexts}>
+                  <Text style={local.boardName}>{board.name}</Text>
+                  <Text style={[local.boardMeta, local.boardMetaPartial]}>
+                    {otherBoardMeta(board)}
+                  </Text>
+                </View>
+                <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
               </View>
-              <Icon name="chevron-right" size={22} color={theme.colors.onSurfaceMuted} />
-            </View>
-          </Card>
+            </Card>
+          </View>
         ))}
         {detailsSheet}
       </View>
@@ -896,7 +1140,7 @@ export function PastExamsSection({
     resumeChecked && !resume && !data.exams.some((exam) => catalogTitles.has(exam.name));
   return (
     <View style={styles.sections}>
-      <SectionBack onBack={onBack} label={t("practice.modes.backToModes")} />
+      <SectionBack onBack={handleExit} label={t("practice.modes.backToModes")} />
       <View>
         <Text style={local.title} accessibilityRole="header">
           {t("practice.pastExams.title")}
@@ -1005,8 +1249,25 @@ export function PastExamsSection({
             </View>
             <View style={local.grid}>
               {completeBoards.map((board, index) => (
-                <View key={board.name} style={local.gridItem}>
-                  <Card accessibilityLabel={board.name} onPress={() => openBoard(board, "entry")}>
+                <View
+                  key={board.name}
+                  style={local.gridItem}
+                  ref={(node) => {
+                    if (node) boardCardNodesRef.current.set(board.name, node);
+                    else boardCardNodesRef.current.delete(board.name);
+                  }}
+                >
+                  <Card
+                    accessibilityLabel={board.name}
+                    onPress={() =>
+                      openBoard(
+                        board,
+                        "entry",
+                        boardCardNodesRef.current.get(board.name),
+                        accents[index % accents.length],
+                      )
+                    }
+                  >
                     <View style={local.boardCard}>
                       <View
                         style={[
@@ -1028,7 +1289,10 @@ export function PastExamsSection({
             {otherBoards.length > 0 ? (
               <Card
                 accessibilityLabel={t("practice.pastExams.otherBoards")}
-                onPress={() => setScreen({ kind: "other" })}
+                onPress={() => {
+                  openBoardGenerationRef.current += 1;
+                  setScreen({ kind: "other" });
+                }}
               >
                 <View style={local.boardCard}>
                   <View style={local.boardTexts}>

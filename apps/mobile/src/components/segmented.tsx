@@ -9,6 +9,8 @@ import {
   View,
 } from "react-native";
 
+import type { CubicBezier, SpringTokens } from "@study-platform/theme";
+
 import { usePressMotion, useReducedMotion } from "../motion";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { resolveTextFont } from "./app-text-logic";
@@ -21,9 +23,33 @@ import {
   thumbCrossfadeRanges,
 } from "./chip-motion-logic";
 import { Chip } from "./chip";
+import {
+  materialPressWidthFactors,
+  resolveMaterialSignature,
+  type MaterialSignatureSpec,
+} from "./material-signature-logic";
 import { dedupeOptionsByValue } from "./option-dedupe";
 import { useAreaSurface } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
+
+const MATERIAL_SEGMENTED_THUMB_TEST_ID = "material-segmented-thumb";
+const MATERIAL_SEGMENT_PRESSED_TEST_ID = "material-segment-pressed";
+const MATERIAL_SEGMENT_NEIGHBOR_TEST_ID = "material-segment-neighbor";
+const MATERIAL_SEGMENT_PRESS_LAYER_TEST_ID = "material-segment-press-layer";
+
+/**
+ * Whole Material press voice frozen at press-in (R2): the
+ * resolved spec (expand, neighbour floor, height, radius,
+ * ripple, press-in window) plus the release mode and the
+ * curve/spring it animates with. A low-end flip mid-press
+ * changes none of it; the next press freezes the new voice.
+ */
+interface FrozenMaterialPress {
+  spec: MaterialSignatureSpec;
+  lowEnd: boolean;
+  curve: CubicBezier;
+  spatialDefault: SpringTokens;
+}
 
 export interface SegmentOption<T extends string> {
   value: T;
@@ -87,6 +113,181 @@ export function Segmented<T extends string>({
   motionRef.current = motion;
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  // Material signature scene 3 (expressive press): connected
+  // button group — the pressed segment expands x1.30, morphs
+  // its shape (radius halves, height x0.93, tonal ripple) and
+  // neighbours compress by exactly enough to absorb the
+  // expansion, so the group total width is conserved for any
+  // segment count (QA M1; materialPressWidthFactors), all on
+  // one press progress (JS driver, like the thumb position).
+  // Reduced motion: no geometry at all (selection crossfade
+  // only). Low-end: half expansion. Other themes resolve
+  // neutral and never press-morph. Interruption settle (Liquid
+  // Glass QA lesson): a theme/reduced flip mid-press stops the
+  // animation, zeroes the progress and clears the pressed
+  // index, so switching back cannot resurrect a stuck
+  // expansion — that settle is instant by design (QA M3,
+  // documented): the incoming voice has no press morph to
+  // animate through, and the whole UI changes in the same
+  // frame. A low-end flip keeps the morph, so the WHOLE press
+  // voice is frozen at press-in below (R2: expand + neighbour
+  // floor + height + radius + ripple + press-in window +
+  // release mode/curve/spring, not just the expand factor)
+  // and no geometry can snap mid-press; the next press uses
+  // the new voice. A double-tap across segments mid-release
+  // retargets through rest (R1): progress animates to 0
+  // quickly under the old segment's frozen voice before the
+  // new segment expands — never setValue(0), which teleported
+  // widths up to ~27dp in one frame.
+  const materialSignature = resolveMaterialSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const materialPressActive = materialSignature.active && !materialSignature.crossfadeOnly;
+  const pressProgress = useRef(new Animated.Value(0)).current;
+  const [pressedIndex, setPressedIndex] = useState(-1);
+  const pressedIndexRef = useRef(-1);
+  const [pressFrozen, setPressFrozen] = useState<FrozenMaterialPress | null>(null);
+  const pressFrozenRef = useRef<FrozenMaterialPress | null>(null);
+  // Segment waiting for the retarget-to-rest (R1), with the
+  // voice frozen at ITS press-in; applied only at progress 0,
+  // where swapping voices cannot snap any geometry.
+  const pendingPressRef = useRef<{ index: number; frozen: FrozenMaterialPress } | null>(null);
+  const freezePress = (): FrozenMaterialPress => ({
+    spec: materialSignature,
+    lowEnd,
+    curve: theme.motion.curve.emphasized,
+    spatialDefault: theme.motion.scheme.spatialDefault,
+  });
+  const applyFrozen = (frozen: FrozenMaterialPress | null) => {
+    pressFrozenRef.current = frozen;
+    setPressFrozen(frozen);
+  };
+  const clearPress = () => {
+    pendingPressRef.current = null;
+    pressedIndexRef.current = -1;
+    setPressedIndex(-1);
+    applyFrozen(null);
+  };
+  useEffect(() => {
+    if (materialPressActive) return undefined;
+    pressProgress.stopAnimation();
+    pressProgress.setValue(0);
+    pendingPressRef.current = null;
+    pressedIndexRef.current = -1;
+    setPressedIndex(-1);
+    pressFrozenRef.current = null;
+    setPressFrozen(null);
+    return undefined;
+  }, [materialPressActive, pressProgress]);
+  const expandPress = (index: number, frozen: FrozenMaterialPress) => {
+    pressedIndexRef.current = index;
+    setPressedIndex(index);
+    applyFrozen(frozen);
+    Animated.timing(pressProgress, {
+      toValue: 1,
+      duration: frozen.spec.pressInMs,
+      easing: Easing.bezier(...frozen.curve),
+      useNativeDriver: false,
+    }).start();
+  };
+  const releasePress = (index: number) => {
+    // Spatial release under the frozen voice: contained
+    // overshoot past rest, settles firm (low-end timing
+    // instead of spring physics — decided at press-in, R2,
+    // so a low-end flip mid-press cannot swap the release).
+    const frozen = pressFrozenRef.current ?? freezePress();
+    const animation = frozen.lowEnd
+      ? Animated.timing(pressProgress, {
+          toValue: 0,
+          duration: frozen.spec.pressInMs,
+          easing: Easing.bezier(...frozen.curve),
+          useNativeDriver: false,
+        })
+      : Animated.spring(pressProgress, {
+          toValue: 0,
+          ...frozen.spatialDefault,
+          useNativeDriver: false,
+        });
+    animation.start(({ finished }) => {
+      if (finished && pressedIndexRef.current === index && pendingPressRef.current === null) {
+        clearPress();
+      }
+    });
+  };
+  const handleSegmentPressIn = (index: number) => {
+    if (!materialPressActive) return;
+    const current = pressedIndexRef.current;
+    if (current < 0) {
+      expandPress(index, freezePress());
+      return;
+    }
+    if (pendingPressRef.current !== null) {
+      if (index === current) {
+        // Finger back on the segment still morphing: cancel
+        // the retarget and re-expand from the current
+        // progress under its frozen voice — continuous.
+        pendingPressRef.current = null;
+        expandPress(index, pressFrozenRef.current ?? freezePress());
+      } else if (index !== pendingPressRef.current.index) {
+        // Third segment mid-retarget: the newest finger wins,
+        // still passing through rest before expanding.
+        pendingPressRef.current = { index, frozen: freezePress() };
+      }
+      return;
+    }
+    if (index === current) {
+      // Re-press of the same segment mid-release: continue
+      // from the current progress and keep the frozen voice,
+      // so no factor can snap at a non-zero progress (R2).
+      expandPress(index, pressFrozenRef.current ?? freezePress());
+      return;
+    }
+    // Double-tap across segments mid-release (or a second
+    // finger while the first is down): animate progress to
+    // rest quickly — half the press-in window — under the old
+    // segment's frozen voice, then expand the new segment
+    // from rest under the voice frozen at its press-in. Widths
+    // pass through rest continuously; the group total is
+    // conserved at every progress either way.
+    const oldFrozen = pressFrozenRef.current ?? freezePress();
+    pendingPressRef.current = { index, frozen: freezePress() };
+    Animated.timing(pressProgress, {
+      toValue: 0,
+      duration: Math.max(1, Math.round(oldFrozen.spec.pressInMs / 2)),
+      easing: Easing.bezier(...oldFrozen.curve),
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      const pending = pendingPressRef.current;
+      if (!finished || pending === null) return;
+      pendingPressRef.current = null;
+      expandPress(pending.index, pending.frozen);
+    });
+  };
+  const handleSegmentPressOut = (index: number) => {
+    if (!materialPressActive) return;
+    const pending = pendingPressRef.current;
+    if (pending !== null) {
+      // A stale finger lifting off the old segment must not
+      // release the retarget under the new finger.
+      if (index !== pending.index) return;
+      // The new finger lifted before its expansion began:
+      // cancel it and let the old morph settle to rest.
+      pendingPressRef.current = null;
+      releasePress(pressedIndexRef.current);
+      return;
+    }
+    // A stale finger lifting off a segment that is no longer
+    // the pressed one (double-tap switch) must not release the
+    // new segment's morph under the other finger.
+    if (pressedIndexRef.current !== index) return;
+    releasePress(index);
+  };
+  // Rendered press geometry reads the frozen voice while a
+  // press lives (R2); idle falls back to the live spec, which
+  // no segment renders at progress 0 / no pressed index.
+  const pressSpec = pressFrozen?.spec ?? materialSignature;
 
   // The single fractional position, born settled on the selected
   // segment. Only a real selection change animates it.
@@ -161,6 +362,15 @@ export function Segmented<T extends string>({
   const recordLayout = (optionValue: string, x: number, width: number) => {
     setLayoutState((current) => {
       const base = current.signature === measureSignature ? current.layouts : {};
+      // Frozen once every segment measured (the comment above):
+      // the Material press morph animates segment widths, and
+      // those layout events must never move the thumb target.
+      if (
+        current.signature === measureSignature &&
+        uniqueOptions.every((option) => base[option.value] !== undefined)
+      ) {
+        return current;
+      }
       if (base[optionValue]?.x === x && base[optionValue]?.width === width) return current;
       return {
         signature: measureSignature,
@@ -212,6 +422,17 @@ export function Segmented<T extends string>({
         backgroundColor: oneUi ? theme.colors.islandSelected : theme.colors.secondaryContainer,
       };
     };
+    // Full-press width factor per segment (QA M1): derived
+    // from the frozen widths so the group total is conserved;
+    // thumb and segment widths below read the same factors.
+    const pressWidthFactors =
+      materialPressActive && pressedIndex >= 0
+        ? materialPressWidthFactors(
+            uniqueOptions.map((option) => layouts[option.value]?.width ?? 0),
+            pressedIndex,
+            pressSpec,
+          )
+        : uniqueOptions.map(() => 1);
     let thumbs: ReactNode = null;
     if (measured && selectedFound && uniqueOptions.length > 0) {
       if (motion.thumbCrossfade) {
@@ -241,6 +462,62 @@ export function Segmented<T extends string>({
               }}
             />
           </>
+        );
+      } else if (materialPressActive && pressedIndex >= 0) {
+        // Material expressive press: segment widths morph, so
+        // the thumb rides the effective (pressed) geometry —
+        // each segment's left/width as a function of press
+        // progress, blended by triangular weights of the same
+        // fractional position. At press progress 0 this equals
+        // the frozen geometry exactly, so entering/leaving the
+        // press never jumps the thumb.
+        const factorFor = (index: number) => pressWidthFactors[index] ?? 1;
+        const effective = uniqueOptions.map((option, index) => {
+          const layout = layouts[option.value] ?? { x: 0, width: 0 };
+          const shiftBefore = uniqueOptions
+            .slice(0, index)
+            .reduce(
+              (sum, before, beforeIndex) =>
+                sum + (layouts[before.value]?.width ?? 0) * (factorFor(beforeIndex) - 1),
+              0,
+            );
+          return {
+            left: Animated.add(layout.x, Animated.multiply(pressProgress, shiftBefore)),
+            width: Animated.add(
+              layout.width,
+              Animated.multiply(pressProgress, layout.width * (factorFor(index) - 1)),
+            ),
+          };
+        });
+        const blend = (pick: (entry: (typeof effective)[number]) => Animated.AnimatedAddition) =>
+          effective.reduce<Animated.AnimatedAddition | null>((sum, entry, index) => {
+            const weight =
+              uniqueOptions.length === 1
+                ? 1
+                : position.interpolate({
+                    inputRange: [index - 1, index, index + 1],
+                    outputRange: [0, 1, 0],
+                    ...clamp,
+                  });
+            const term = Animated.multiply(weight, pick(entry));
+            return sum === null ? term : Animated.add(sum, term);
+          }, null);
+        thumbs = (
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID={MATERIAL_SEGMENTED_THUMB_TEST_ID}
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: blend((entry) => entry.left) ?? 0,
+              width: blend((entry) => entry.width) ?? 0,
+              borderRadius: 0,
+              backgroundColor: theme.colors.secondaryContainer,
+            }}
+          />
         );
       } else {
         // Thumb geometry is the same position value the segment
@@ -310,6 +587,20 @@ export function Segmented<T extends string>({
               reduced={reduced}
               lowEnd={lowEnd}
               oneUi={oneUi}
+              pressProgress={materialPressActive ? pressProgress : null}
+              pressRole={
+                !materialPressActive || pressedIndex < 0
+                  ? null
+                  : pressedIndex === index
+                    ? "pressed"
+                    : "neighbor"
+              }
+              pressWidthFactor={pressWidthFactors[index] ?? 1}
+              pressHeightFactor={pressSpec.pressHeightFactor}
+              pressRadiusFactor={pressSpec.pressRadiusFactor}
+              pressRippleOpacity={pressSpec.pressRippleOpacity}
+              onPressInSegment={() => handleSegmentPressIn(index)}
+              onPressOutSegment={() => handleSegmentPressOut(index)}
               onPress={() => onChange(option.value)}
               onLayout={(x, width) => recordLayout(option.value, x, width)}
             />
@@ -353,6 +644,14 @@ function Segment<T extends string>({
   reduced,
   lowEnd,
   oneUi,
+  pressProgress,
+  pressRole,
+  pressWidthFactor,
+  pressHeightFactor,
+  pressRadiusFactor,
+  pressRippleOpacity,
+  onPressInSegment,
+  onPressOutSegment,
   onPress,
   onLayout,
 }: {
@@ -370,6 +669,16 @@ function Segment<T extends string>({
   lowEnd: boolean;
   /** Samsung segmented: neutral capsule, no check slot. */
   oneUi: boolean;
+  /** Material expressive press progress; null outside Material. */
+  pressProgress: Animated.Value | null;
+  pressRole: "pressed" | "neighbor" | null;
+  /** Full-press width factor (conserving; QA M1). */
+  pressWidthFactor: number;
+  pressHeightFactor: number;
+  pressRadiusFactor: number;
+  pressRippleOpacity: number;
+  onPressInSegment: () => void;
+  onPressOutSegment: () => void;
   onPress: () => void;
   onLayout: (x: number, width: number) => void;
 }) {
@@ -500,10 +809,12 @@ function Segment<T extends string>({
       onPressIn={() => {
         setPressed(true);
         press.handlers.onPressIn();
+        onPressInSegment();
       }}
       onPressOut={() => {
         setPressed(false);
         press.handlers.onPressOut();
+        onPressOutSegment();
       }}
       onPress={onPress}
       accessibilityRole="radio"
@@ -511,9 +822,91 @@ function Segment<T extends string>({
       accessibilityState={{ selected, checked: selected }}
       onLayout={(event) => onLayout(event.nativeEvent.layout.x, event.nativeEvent.layout.width)}
     >
-      <View style={styles.segment}>
+      <Animated.View
+        testID={
+          pressRole === "pressed"
+            ? MATERIAL_SEGMENT_PRESSED_TEST_ID
+            : pressRole === "neighbor"
+              ? MATERIAL_SEGMENT_NEIGHBOR_TEST_ID
+              : undefined
+        }
+        style={[
+          styles.segment,
+          // Material expressive press: layout width morphs on
+          // the shared press progress (pressed expands,
+          // neighbours compress); frozen width is the rest
+          // geometry, so progress 0 is byte-identical.
+          pressProgress !== null && pressRole !== null && frozenWidth !== undefined
+            ? {
+                width: pressProgress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [frozenWidth, frozenWidth * pressWidthFactor],
+                }),
+                // QA M1: a compressed neighbour clips its own
+                // content — an exact-fit selected neighbour
+                // (check slot + label) leaked past its borders
+                // while squeezed. At progress 0 the content
+                // fits exactly, so clipping toggles invisibly.
+                ...(pressRole === "neighbor" ? { overflow: "hidden" as const } : null),
+              }
+            : null,
+        ]}
+      >
         {pressed && !theme.components.expressive ? (
           <View style={styles.stateLayer} pointerEvents="none" />
+        ) : null}
+        {pressProgress !== null && pressRole === "pressed" ? (
+          // Pressed shape morph: tonal fill born with the press,
+          // radius halves (20 -> 10 on the 40dp segment, pilot
+          // 32 -> 16), height squashes x0.93, white tonal
+          // ripple (Effects opacity, clamped) inside it.
+          <Animated.View
+            pointerEvents="none"
+            testID={MATERIAL_SEGMENT_PRESS_LAYER_TEST_ID}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: theme.colors.primaryContainer,
+              opacity: pressProgress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, 1],
+                ...clamp,
+              }),
+              borderRadius: pressProgress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [20, 20 * pressRadiusFactor],
+              }),
+              transform: [
+                {
+                  scaleY: pressProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, pressHeightFactor],
+                  }),
+                },
+              ],
+            }}
+          >
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                borderRadius: 20 * pressRadiusFactor,
+                backgroundColor: "#FFFFFF",
+                opacity: pressProgress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, pressRippleOpacity],
+                  ...clamp,
+                }),
+              }}
+            />
+          </Animated.View>
         ) : null}
         <Animated.View
           pointerEvents="none"
@@ -548,8 +941,14 @@ function Segment<T extends string>({
           </Animated.View>
         </Animated.View>
         <Animated.Text
+          // QA M1: while compressed as a neighbour the label
+          // truncates on one line inside the clip above (the
+          // check slot keeps its width) instead of wrapping or
+          // leaking past the segment borders.
+          numberOfLines={pressRole === "neighbor" ? 1 : undefined}
           style={[
             styles.label,
+            pressRole === "neighbor" ? { flexShrink: 1, minWidth: 0 } : null,
             {
               color: textColor,
               opacity: measuring ? 1 : textOpacity,
@@ -562,7 +961,7 @@ function Segment<T extends string>({
         >
           {option.label}
         </Animated.Text>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }

@@ -95,7 +95,7 @@ describe("resolveChipSelectionMotion voices", () => {
 
 describe("tier degradations", () => {
   it("low-end is its own tier: 120ms timing, no pop, no reveal, morph kept short", () => {
-    for (const voice of ["gostudy", "oneui", "liquid-glass", "material", "minimalist"] as const) {
+    for (const voice of ["gostudy", "oneui", "liquid-glass", "material"] as const) {
       const motion = resolveChipSelectionMotion(voice, lowEnd);
       expect(motion.kind).toBe("timing");
       expect(motion.durationMs).toBe(120);
@@ -122,6 +122,19 @@ describe("tier degradations", () => {
       pop: null,
       reduced: true,
     });
+  });
+
+  it("Minimalist numbers do not split by tier (scene 6: 140/120 everywhere)", () => {
+    for (const tier of [lowEnd, reduced, { reducedMotion: true, lowEnd: true }]) {
+      const motion = resolveChipSelectionMotion("minimalist", tier);
+      expect(motion.durationMs).toBe(140);
+      expect(motion.checkMs).toBe(120);
+      expect(motion.curve).toBe("standard");
+      expect(motion.pop).toBeNull();
+    }
+    // Reduced still keeps the slot static (no layout travel).
+    expect(resolveChipSelectionMotion("minimalist", reduced).slotAnimated).toBe(false);
+    expect(resolveChipSelectionMotion("minimalist", lowEnd).slotAnimated).toBe(true);
   });
 
   it("reduced wins over low-end when both apply", () => {

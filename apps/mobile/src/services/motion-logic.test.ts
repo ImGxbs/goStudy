@@ -331,6 +331,22 @@ describe("motion intent tokens (theory item 10)", () => {
       resolveCascadeEntrance(material.motion, material.id, { reducedMotion: false, step: 0 }).curve,
     ).toEqual(material.motion.curve.decelerate);
     for (const theme of themes) {
+      if (theme.id.startsWith("minimalist")) {
+        // Minimalist signature: the contained 150ms fade is
+        // the same under reduced motion and low-end.
+        for (const options of [
+          { reducedMotion: false, step: 1 as const },
+          { reducedMotion: true, step: 1 as const },
+          { reducedMotion: false, lowEnd: true, step: 1 as const },
+        ]) {
+          expect(resolveCascadeEntrance(theme.motion, theme.id, options)).toMatchObject({
+            delayMs: 0,
+            durationMs: 150,
+            riseDp: 0,
+          });
+        }
+        continue;
+      }
       expect(
         resolveCascadeEntrance(theme.motion, theme.id, { reducedMotion: true, step: 1 }),
       ).toMatchObject({ delayMs: 0, durationMs: 80, riseDp: 0 });

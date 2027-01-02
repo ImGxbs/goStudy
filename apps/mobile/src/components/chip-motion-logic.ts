@@ -146,15 +146,20 @@ export function resolveChipSelectionMotion(
   options: { reducedMotion: boolean; lowEnd: boolean },
 ): ChipSelectionMotion {
   const base = VOICE_TABLE[voice];
+  // Minimalist scene 6: the flat voice already IS the
+  // reduced/low-end variant, so its numbers (140/120) do
+  // not split by tier. Reduced still keeps the check slot
+  // static (no layout travel) below.
+  const minimalist = voice === "minimalist";
   if (options.reducedMotion) {
     return {
       voice,
       kind: "timing",
-      durationMs: 80,
+      durationMs: minimalist ? base.durationMs : 80,
       curve: base.curve,
       checkMode: "crossfade",
       checkDelayMs: 0,
-      checkMs: 80,
+      checkMs: minimalist ? base.checkMs : 80,
       slotAnimated: false,
       radiusMorph: false,
       pop: null,
@@ -166,11 +171,11 @@ export function resolveChipSelectionMotion(
     return {
       voice,
       kind: "timing",
-      durationMs: 120,
+      durationMs: minimalist ? base.durationMs : 120,
       curve: base.curve,
       checkMode: "fade",
       checkDelayMs: 0,
-      checkMs: 120,
+      checkMs: minimalist ? base.checkMs : 120,
       slotAnimated: true,
       radiusMorph: voice === "material",
       pop: null,

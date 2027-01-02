@@ -26,8 +26,12 @@ import { usePressMotion, useReducedMotion } from "../motion";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { AccordionChevron } from "./accordion";
 import { GlassSurface } from "./glass-surface";
+import { resolveMinimalistSignature } from "./minimalist-signature-logic";
 import { TABULAR_NUMBERS } from "./ui-rhythm";
 import { Icon, type IconName } from "./icon";
+
+const MINIMALIST_CHIP_INK_TEST_ID = "minimalist-chip-ink";
+const MINIMALIST_CHIP_INK_LABEL_TEST_ID = "minimalist-chip-ink-label";
 
 interface ChipProps {
   label: string;
@@ -112,8 +116,35 @@ export const Chip = memo(function Chip({
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const press = usePressMotion({ haptic: "selection" });
+  // Ink-inverting surface (scene 4): no opacity dip on top.
+  const press = usePressMotion({ haptic: "selection", inkInvert: true });
   const [pressed, setPressed] = useState(false);
+  // Minimalist signature scene 4: press inverts the ink
+  // only (~120ms) — geometry never changes (usePressMotion
+  // already refuses scale/depth/glow in this voice). One
+  // progress drives the inverted surface and the inverted
+  // label in lockstep, so fg is never ahead of bg.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion,
+    lowEnd,
+  });
+  const inkProgress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!minimalistSignature.active) {
+      inkProgress.stopAnimation();
+      inkProgress.setValue(0);
+      return undefined;
+    }
+    const animation = Animated.timing(inkProgress, {
+      toValue: pressed ? 1 : 0,
+      duration: minimalistSignature.pressInkMs,
+      easing: Easing.bezier(...theme.motion.curve.standard),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [inkProgress, minimalistSignature.active, minimalistSignature.pressInkMs, pressed, theme]);
   const interactive = onPress !== undefined;
   const voice = chipVoiceFor(theme.id, theme.components.chipStyle, theme.components.expressive);
   const motion = resolveChipSelectionMotion(voice, { reducedMotion, lowEnd });
@@ -207,6 +238,13 @@ export const Chip = memo(function Chip({
   } as const;
   const unselectedPalette = tones[tone];
   const selectedPalette = tones.primary;
+  // Press inversion swaps the CURRENT ink/paper pair: an
+  // unselected outlined chip fills with ink, a selected ink
+  // chip empties back to paper. Meaning (selected check +
+  // accessibility state) never waits on the fade.
+  const inkInverted = selected
+    ? { bg: theme.colors.background, fg: theme.colors.onSurface }
+    : { bg: theme.colors.onSurface, fg: theme.colors.background };
   // Border voices as before: expressive selected drops the outline
   // (container fill carries it), glass keeps its hairline, filled
   // chips border in their own selected fill.
@@ -310,7 +348,7 @@ export const Chip = memo(function Chip({
   const iconColor =
     !pastMid && theme.components.expressive ? theme.colors.onSurfaceVariant : glyphColor;
 
-  const slotNode = (
+  const renderSlot = (glyph: typeof glyphColor, iconGlyph: typeof glyphColor = glyph) => (
     <Animated.View
       style={{
         width: slotWidth,
@@ -331,7 +369,7 @@ export const Chip = memo(function Chip({
             expanded={expanded}
             animate={animateExpanded}
             size={iconSize}
-            color={glyphColor}
+            color={glyph}
           />
         </View>
       ) : (
@@ -341,7 +379,7 @@ export const Chip = memo(function Chip({
               style={{ position: "absolute", left: 0, top: 0, opacity: iconOpacity }}
               pointerEvents="none"
             >
-              <Icon name={icon} size={iconSize} color={iconColor} />
+              <Icon name={icon} size={iconSize} color={iconGlyph} />
             </Animated.View>
           ) : null}
           <Animated.View
@@ -354,12 +392,13 @@ export const Chip = memo(function Chip({
             }}
             pointerEvents="none"
           >
-            <Icon name="check" size={iconSize} color={glyphColor} />
+            <Icon name="check" size={iconSize} color={glyph} />
           </Animated.View>
         </>
       )}
     </Animated.View>
   );
+  const slotNode = renderSlot(glyphColor, iconColor);
 
   // Material weight fade-through reserves the bold label width
   // from the start, so the mid-progress weight swap cannot push
@@ -460,6 +499,23 @@ export const Chip = memo(function Chip({
           },
         ]}
       />
+      {minimalistSignature.active && interactive ? (
+        <Animated.View
+          pointerEvents="none"
+          testID={MINIMALIST_CHIP_INK_TEST_ID}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: inkInverted.bg,
+              borderWidth: 1,
+              borderColor: theme.colors.onSurface,
+              borderRadius: radius,
+              borderCurve: theme.effects.cornerCurve,
+              opacity: inkProgress,
+            },
+          ]}
+        />
+      ) : null}
       <GlassSurface
         intensityScale={0.8}
         style={{
@@ -493,8 +549,51 @@ export const Chip = memo(function Chip({
             }}
           />
         ) : null}
-        {slotNode}
-        {labelNode}
+        {minimalistSignature.active && interactive ? (
+          <View style={{ position: "relative" }}>
+            {slotNode}
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{ position: "absolute", left: 0, top: 0, opacity: inkProgress }}
+            >
+              {renderSlot(inkInverted.fg)}
+            </Animated.View>
+          </View>
+        ) : (
+          slotNode
+        )}
+        {minimalistSignature.active && interactive ? (
+          <View style={{ flexShrink: 1, minWidth: 0, position: "relative" }}>
+            {labelNode}
+            <Animated.Text
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+              testID={MINIMALIST_CHIP_INK_LABEL_TEST_ID}
+              style={[
+                labelStyle,
+                {
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  color: inkInverted.fg,
+                  opacity: inkProgress,
+                  fontFamily: resolvedFont.fontFamily,
+                  ...(resolvedFont.fontWeight !== undefined
+                    ? { fontWeight: resolvedFont.fontWeight }
+                    : null),
+                },
+              ]}
+            >
+              {label}
+            </Animated.Text>
+          </View>
+        ) : (
+          labelNode
+        )}
       </GlassSurface>
     </Animated.View>
   );

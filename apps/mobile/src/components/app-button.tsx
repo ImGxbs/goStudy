@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
-import { PressGlow, usePressMotion } from "../motion";
+import { PressGlow, usePressMotion, useReducedMotion } from "../motion";
+import { useLowEndMode } from "../theme-context";
 
 import { useTheme, useTypography } from "../theme-context";
 import { FUNCTIONAL_GLASS } from "./glass-logic";
@@ -11,7 +12,11 @@ import { GlassSurface } from "./glass-surface";
 import { goStudyBrand } from "@study-platform/theme";
 import { AccordionChevron } from "./accordion";
 import { Icon, type IconName } from "./icon";
+import { resolveMinimalistSignature } from "./minimalist-signature-logic";
 import { LOADING_STATUS, StatusMark } from "./quick-motion";
+
+const MINIMALIST_BUTTON_INK_TEST_ID = "minimalist-button-ink";
+const MINIMALIST_BUTTON_INK_ROW_TEST_ID = "minimalist-button-ink-row";
 
 export type ButtonVariant = "primary" | "cta" | "secondary" | "tonal" | "danger" | "ghost";
 
@@ -86,6 +91,8 @@ export const AppButton = memo(function AppButton({
 }: AppButtonProps) {
   const theme = useTheme();
   const typography = useTypography();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
   // Width-aware label fit: no caller passes `compact`, yet buttons
   // sit 2-3 per row where lg padding (24x2) + icon + gap starve
   // the label to ~30-40dp and it wraps syllable by syllable
@@ -107,7 +114,41 @@ export const AppButton = memo(function AppButton({
         ? "primary"
         : "secondary",
     haptic: variant === "primary" || variant === "cta" ? "light" : undefined,
+    // Ink-inverting surface (scene 4): no opacity dip on top.
+    inkInvert: true,
   });
+  // Minimalist signature scene 4: press inverts the ink
+  // only (~120ms); geometry never changes. One progress
+  // drives inverted surface + inverted row in lockstep.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion,
+    lowEnd,
+  });
+  const inkProgress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!minimalistSignature.active || disabled || busy) {
+      inkProgress.stopAnimation();
+      inkProgress.setValue(0);
+      return undefined;
+    }
+    const animation = Animated.timing(inkProgress, {
+      toValue: pressed ? 1 : 0,
+      duration: minimalistSignature.pressInkMs,
+      easing: Easing.bezier(...theme.motion.curve.standard),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [
+    busy,
+    disabled,
+    inkProgress,
+    minimalistSignature.active,
+    minimalistSignature.pressInkMs,
+    pressed,
+    theme,
+  ]);
   const palette = {
     primary: {
       bg: theme.colors.filledButton,
@@ -165,6 +206,10 @@ export const AppButton = memo(function AppButton({
           { ...palette, border: theme.colors.glassBorder }
         : palette;
   const expressive = theme.components.expressive;
+  const inkInverted = {
+    bg: effectivePalette.fg,
+    fg: effectivePalette.bg === "transparent" ? theme.colors.background : effectivePalette.bg,
+  };
   const buttonHeight =
     expressive && size ? theme.components.buttonSizes[size] : theme.components.buttonHeight;
   const labelSize = expressive && size ? { xs: 14, s: 14, m: 16, l: 22, xl: 28 }[size] : null;
@@ -299,28 +344,77 @@ export const AppButton = memo(function AppButton({
               pointerEvents="none"
             />
           ) : null}
+          {minimalistSignature.active && !disabled && !busy ? (
+            <Animated.View
+              pointerEvents="none"
+              testID={MINIMALIST_BUTTON_INK_TEST_ID}
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: inkInverted.bg, opacity: inkProgress },
+              ]}
+            />
+          ) : null}
           {expressive ? null : <PressGlow press={press} color={effectivePalette.fg} />}
-          <View style={styles.row}>
-            {busy ? (
-              <StatusMark status={LOADING_STATUS} label={label} size={22} />
-            ) : expanded !== undefined ? (
-              <AccordionChevron
-                expanded={expanded}
-                animate={animateExpanded}
-                size={narrow ? 16 : 20}
-                color={effectivePalette.fg}
-              />
-            ) : icon ? (
-              <Icon name={icon} size={narrow ? 16 : 20} color={effectivePalette.fg} />
+          <View style={{ position: "relative", flexShrink: 1, minWidth: 0 }}>
+            <View style={styles.row}>
+              {busy ? (
+                <StatusMark status={LOADING_STATUS} label={label} size={22} />
+              ) : expanded !== undefined ? (
+                <AccordionChevron
+                  expanded={expanded}
+                  animate={animateExpanded}
+                  size={narrow ? 16 : 20}
+                  color={effectivePalette.fg}
+                />
+              ) : icon ? (
+                <Icon name={icon} size={narrow ? 16 : 20} color={effectivePalette.fg} />
+              ) : null}
+              <Text
+                style={styles.label}
+                numberOfLines={compact ? 1 : narrow ? 2 : undefined}
+                adjustsFontSizeToFit={narrow}
+                minimumFontScale={narrow ? 0.8 : undefined}
+              >
+                {label}
+              </Text>
+            </View>
+            {minimalistSignature.active && !disabled && !busy ? (
+              <Animated.View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                testID={MINIMALIST_BUTTON_INK_ROW_TEST_ID}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  opacity: inkProgress,
+                }}
+              >
+                <View style={styles.row}>
+                  {expanded !== undefined ? (
+                    <AccordionChevron
+                      expanded={expanded}
+                      animate={animateExpanded}
+                      size={narrow ? 16 : 20}
+                      color={inkInverted.fg}
+                    />
+                  ) : icon ? (
+                    <Icon name={icon} size={narrow ? 16 : 20} color={inkInverted.fg} />
+                  ) : null}
+                  <Text
+                    style={[styles.label, { color: inkInverted.fg }]}
+                    numberOfLines={compact ? 1 : narrow ? 2 : undefined}
+                    adjustsFontSizeToFit={narrow}
+                    minimumFontScale={narrow ? 0.8 : undefined}
+                  >
+                    {label}
+                  </Text>
+                </View>
+              </Animated.View>
             ) : null}
-            <Text
-              style={styles.label}
-              numberOfLines={compact ? 1 : narrow ? 2 : undefined}
-              adjustsFontSizeToFit={narrow}
-              minimumFontScale={narrow ? 0.8 : undefined}
-            >
-              {label}
-            </Text>
           </View>
         </GlassSurface>
       </Animated.View>

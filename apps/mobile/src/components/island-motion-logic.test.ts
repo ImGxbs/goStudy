@@ -16,8 +16,8 @@ import {
 describe("islandThemeFamily", () => {
   it("maps light/dark ids to one voice per theme", () => {
     expect(islandThemeFamily("initial-dark")).toBe("base");
-    expect(islandThemeFamily("one-ui-dark")).toBe("base");
-    expect(islandThemeFamily("one-ui-light")).toBe("base");
+    expect(islandThemeFamily("one-ui-dark")).toBe("one-ui");
+    expect(islandThemeFamily("one-ui-light")).toBe("one-ui");
     expect(islandThemeFamily("liquid-glass")).toBe("liquid-glass");
     expect(islandThemeFamily("liquid-glass-light")).toBe("liquid-glass");
     expect(islandThemeFamily("material-dark")).toBe("material");
@@ -252,8 +252,8 @@ describe("resolveIslandIndicator (Pilot P2 droplet)", () => {
     expect(spec.squashY).toBe(0.93);
   });
 
-  it("base/One UI 9.0: contained droplet on the oneUi timing voice", () => {
-    for (const themeId of ["initial-dark", "one-ui-dark", "one-ui-light"]) {
+  it("base (print): contained droplet on the oneUi timing voice", () => {
+    for (const themeId of ["initial-dark"]) {
       const spec = resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: false });
       expect(spec.mode).toBe("droplet");
       expect(spec.leadSpring.stiffness).toBe(600);
@@ -264,29 +264,103 @@ describe("resolveIslandIndicator (Pilot P2 droplet)", () => {
     }
   });
 
-  it("material: spatialFast leads, spatialDefault trails, near-flat", () => {
+  it("One UI signature capsule: short overshoot, firm landing, near-rigid", () => {
+    for (const themeId of ["one-ui-dark", "one-ui-light"]) {
+      const spec = resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: false });
+      expect(spec.mode).toBe("droplet");
+      expect(spec.leadSpring).toEqual({ damping: 40, stiffness: 720, mass: 1 });
+      expect(spec.tailSpring).toEqual({ damping: 38, stiffness: 560, mass: 1 });
+      expect(spec.tailDelayMs).toBe(15);
+      expect(spec.squashY).toBe(0.98);
+      expect(spec.timingCurveName).toBe("oneUi");
+    }
+    // Simulate the two-edge step response (adjacent tab): stretch
+    // stays near-rigid, the leading edge overshoots only slightly,
+    // and both edges settle inside the 300ms ceiling — firmer and
+    // faster than the base droplet, never a wobble.
+    const simulate = (themeId: string) => {
+      const spec = resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: false });
+      const dt = 0.0005;
+      let lead = 0;
+      let leadV = 0;
+      let tail = 0;
+      let tailV = 0;
+      let maxStretch = 1;
+      let maxLead = 0;
+      let settleMs = 0;
+      for (let i = 0; i < 2000; i += 1) {
+        const t = i * dt;
+        leadV += (-spec.leadSpring.damping * leadV - spec.leadSpring.stiffness * (lead - 1)) * dt;
+        lead += leadV * dt;
+        if (t * 1000 >= spec.tailDelayMs) {
+          tailV += (-spec.tailSpring.damping * tailV - spec.tailSpring.stiffness * (tail - 1)) * dt;
+          tail += tailV * dt;
+        }
+        maxStretch = Math.max(maxStretch, 1 + lead - tail);
+        maxLead = Math.max(maxLead, lead);
+        if (Math.abs(lead - 1) > 0.02 || Math.abs(tail - 1) > 0.02) settleMs = t * 1000;
+      }
+      return { maxStretch, overshoot: maxLead - 1, settleMs };
+    };
+    const oneUi = simulate("one-ui-dark");
+    const base = simulate("initial-dark");
+    expect(oneUi.maxStretch).toBeLessThan(1.3);
+    expect(oneUi.maxStretch).toBeLessThan(base.maxStretch);
+    expect(oneUi.overshoot).toBeGreaterThan(0.01);
+    expect(oneUi.overshoot).toBeLessThan(0.04);
+    expect(oneUi.settleMs).toBeLessThan(240);
+    expect(oneUi.settleMs).toBeLessThan(base.settleMs);
+    // Now Bar morph voice is unchanged from base (only the capsule
+    // carries the signature).
+    const morph = resolveIslandMotion({
+      themeId: "one-ui-dark",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    expect(morph.enterMs).toBe(340);
+    expect(morph.exitMs).toBe(280);
+    expect(morph.curveName).toBe("oneUi");
+    // Reduced motion still crossfades only; low-end rigid timing.
+    expect(
+      resolveIslandIndicator({ themeId: "one-ui-dark", reducedMotion: true, lowEnd: false }).mode,
+    ).toBe("crossfade");
+    expect(
+      resolveIslandIndicator({ themeId: "one-ui-dark", reducedMotion: false, lowEnd: true }).mode,
+    ).toBe("timing");
+  });
+
+  it("material signature: Spatial contained overshoot, stretch +55%, squash 0.86", () => {
     const spec = resolveIslandIndicator({
       themeId: "material-dark",
       reducedMotion: false,
       lowEnd: false,
     });
     expect(spec.mode).toBe("droplet");
-    expect(spec.leadSpring).toEqual({ damping: 33.94, stiffness: 800, mass: 1 });
+    // Lead damped to zeta 0.72: ~3.7% overshoot (pilot ~4%),
+    // spatialDefault trails after 35ms (step response simulated
+    // in material-signature-logic.test.ts).
+    expect(spec.leadSpring).toEqual({ damping: 40.73, stiffness: 800, mass: 1 });
     expect(spec.tailSpring).toEqual({ damping: 31.19, stiffness: 380, mass: 1 });
-    expect(spec.tailDelayMs).toBe(20);
-    expect(spec.squashY).toBe(0.97);
+    expect(spec.tailDelayMs).toBe(35);
+    expect(spec.squashY).toBe(0.86);
   });
 
-  it("minimalist stays flat: rigid 180ms timing, no stretch/squash", () => {
-    const spec = resolveIslandIndicator({
-      themeId: "minimalist-dark",
-      reducedMotion: false,
-      lowEnd: false,
-    });
-    expect(spec.mode).toBe("timing");
-    expect(spec.timingMs).toBe(180);
-    expect(spec.tailDelayMs).toBe(0);
-    expect(spec.squashY).toBe(1);
+  it("minimalist signature: hairline crossfade, no capsule/travel/stretch", () => {
+    for (const themeId of ["minimalist-dark", "minimalist-light"]) {
+      const spec = resolveIslandIndicator({
+        themeId,
+        reducedMotion: false,
+        lowEnd: false,
+      });
+      expect(spec.mode).toBe("hairline");
+      expect(spec.timingMs).toBe(150);
+      expect(spec.crossfadeMs).toBe(150);
+      expect(spec.tailDelayMs).toBe(0);
+      expect(spec.squashY).toBe(1);
+      // Scene 6: reduced and low-end are the same crossfade.
+      expect(resolveIslandIndicator({ themeId, reducedMotion: true, lowEnd: false })).toEqual(spec);
+      expect(resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: true })).toEqual(spec);
+    }
   });
 
   it("every droplet voice: front stiffer than tail, settle under the 300ms ceiling", () => {
@@ -300,10 +374,11 @@ describe("resolveIslandIndicator (Pilot P2 droplet)", () => {
         expect(zeta).toBeLessThan(1);
       }
       expect(spec.tailDelayMs).toBeLessThanOrEqual(40);
-      expect(spec.squashY).toBeGreaterThanOrEqual(0.9);
+      expect(spec.squashY).toBeGreaterThanOrEqual(0.85);
       expect(spec.squashY).toBeLessThan(1);
     }
-    // Liquid Glass stretches/squashes most; Material is flattest.
+    // Material signature squashes deepest (pilot height -14%);
+    // Liquid Glass keeps its glass droplet squash.
     const glass = resolveIslandIndicator({
       themeId: "liquid-glass",
       reducedMotion: false,
@@ -314,11 +389,11 @@ describe("resolveIslandIndicator (Pilot P2 droplet)", () => {
       reducedMotion: false,
       lowEnd: false,
     });
-    expect(glass.squashY).toBeLessThan(material.squashY);
+    expect(material.squashY).toBeLessThan(glass.squashY);
   });
 
   it("reduced motion: crossfade only, 80ms house ceiling, no stretch", () => {
-    for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
+    for (const themeId of ["initial-dark", "liquid-glass", "material-dark"]) {
       const spec = resolveIslandIndicator({ themeId, reducedMotion: true, lowEnd: false });
       expect(spec.mode).toBe("crossfade");
       expect(spec.crossfadeMs).toBeLessThanOrEqual(80);

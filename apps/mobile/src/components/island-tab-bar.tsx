@@ -16,6 +16,13 @@ import { keyboardChromeStyle, useKeyboardChromePhase } from "../ux/keyboard-chro
 import { islandKeyboardTravelDp } from "../ux/keyboard-chrome-logic";
 import { ISLAND_LENS, selectedCapsuleColor, type AmbientFamily } from "./glass-ambient-logic";
 import { GlassSurface, shadowStyle } from "./glass-surface";
+import { resolveLiquidGlassSignature } from "./liquid-glass-signature-logic";
+import {
+  minimalistHairlineGeometry,
+  resolveMinimalistSignature,
+} from "./minimalist-signature-logic";
+import { oneUiCollapseAnim } from "./oneui-signature";
+import { resolveOneUiSignature } from "./oneui-signature-logic";
 import { islandDematerialize } from "./sheet-morph-logic";
 import { sheetPresenceAnim, useSheetPresenceOpen } from "./sheet-presence";
 import { Icon, type IconName } from "./icon";
@@ -45,6 +52,15 @@ import {
  * the island unmounting (keyboard/focus mode) mid-session.
  */
 export const islandHeightAnim = new Animated.Value(60);
+
+const ISLAND_ELEVATION_HALO_TEST_ID = "island-elevation-halo";
+const LIQUID_DROPLET_HALO_TEST_ID = "liquid-droplet-halo";
+const LIQUID_DROPLET_HIGHLIGHT_TEST_ID = "liquid-droplet-highlight";
+const LIQUID_CAPSULE_HUE_TEST_ID = "liquid-capsule-hue";
+const LIQUID_ISLAND_TINT_HUE_TEST_ID = "liquid-island-tint-hue";
+const MINIMALIST_HAIRLINE_TEST_ID = "minimalist-hairline";
+const MINIMALIST_HAIRLINE_GHOST_TEST_ID = "minimalist-hairline-ghost";
+const ISLAND_TAB_CONTENT_TEST_ID_SUFFIX = "-content";
 
 const TAB_ICONS: Record<string, { icon: IconName; activeIcon: IconName }> = {
   index: { icon: "home-outline", activeIcon: "home" },
@@ -108,6 +124,15 @@ const IslandTab = memo(function IslandTab({
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
   const press = usePressMotion({ kind: "pill", haptic: "selection" });
+  // Minimalist signature: no capsule behind the label, so
+  // the focused tab reads in plain ink (onSurface) and the
+  // hairline under it carries the selection with weight.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion,
+    lowEnd,
+  });
+  const minimalist = minimalistSignature.active;
   const fadeThrough = useRef(new Animated.Value(1)).current;
   const wasFocused = useRef(focused);
   useEffect(() => {
@@ -121,26 +146,57 @@ const IslandTab = memo(function IslandTab({
       fadeThrough.setValue(0);
       const animation = Animated.timing(fadeThrough, {
         toValue: 1,
-        duration: reducedMotion ? 80 : lowEnd ? 160 : theme.motion.transition.fadeThroughMs,
-        easing: Easing.bezier(...theme.motion.curve.decelerate),
+        // Minimalist scene 2+6: the label fade rides the
+        // hairline crossfade number (150ms, standard curve),
+        // identical under reduced motion and low-end — not
+        // the 220/80/160 foundation split.
+        duration: minimalist
+          ? minimalistSignature.indicatorCrossfadeMs
+          : reducedMotion
+            ? 80
+            : lowEnd
+              ? 160
+              : theme.motion.transition.fadeThroughMs,
+        easing: Easing.bezier(
+          ...(minimalist ? theme.motion.curve.standard : theme.motion.curve.decelerate),
+        ),
         useNativeDriver: true,
       });
       animation.start();
       wasFocused.current = focused;
       return () => animation.stop();
     }
+    // Interruption settle (QA MEDIUM): a theme/reduced/
+    // low-end flip mid-fade re-runs this effect after the
+    // cleanup stopped the animation and wasFocused already
+    // flipped, so nothing restarted it — the label stayed
+    // frozen dim. Land at rest instead.
+    fadeThrough.stopAnimation();
+    fadeThrough.setValue(1);
     wasFocused.current = focused;
-  }, [fadeThrough, focused, lowEnd, reducedMotion, theme]);
+  }, [
+    fadeThrough,
+    focused,
+    lowEnd,
+    minimalist,
+    minimalistSignature.indicatorCrossfadeMs,
+    reducedMotion,
+    theme,
+  ]);
   // Active indicator is the full segment covering icon + label
   // in every theme (Gabriel, 2026-12-24): Material keeps its
   // wide tonal island concept and larger glyph, but the label
   // sits INSIDE the indicator, never below an icon-only pill.
   const expressive = theme.components.expressive;
-  const color = focused
-    ? theme.colors.onIslandSelected
-    : expressive
-      ? theme.colors.onSurfaceVariant
-      : theme.colors.onSurfaceMuted;
+  const color = minimalist
+    ? focused
+      ? theme.colors.onSurface
+      : theme.colors.onSurfaceMuted
+    : focused
+      ? theme.colors.onIslandSelected
+      : expressive
+        ? theme.colors.onSurfaceVariant
+        : theme.colors.onSurfaceMuted;
   const labelColor = focused && expressive ? theme.colors.secondary : color;
   const labelSize =
     theme.components.navigationIconSize > 19
@@ -192,12 +248,14 @@ const IslandTab = memo(function IslandTab({
       <Animated.View style={[styles.tab, press.style]}>
         {expressive ? null : <PressGlow press={press} color={color} />}
         <Animated.View
+          testID={testID + ISLAND_TAB_CONTENT_TEST_ID_SUFFIX}
           style={{
             alignItems: "center",
-            // Fade only (P2): gentler floor under reduced motion.
+            // Fade only (P2): gentler floor under reduced
+            // motion; Minimalist keeps one floor (scene 6).
             opacity: fadeThrough.interpolate({
               inputRange: [0, 1],
-              outputRange: [reducedMotion ? 0.55 : 0.35, 1],
+              outputRange: [reducedMotion && !minimalist ? 0.55 : 0.35, 1],
             }),
           }}
         >
@@ -623,15 +681,38 @@ const TabsLayer = memo(function TabsLayer({
     () => resolveIslandIndicator({ themeId: theme.id, reducedMotion, lowEnd }),
     [theme.id, reducedMotion, lowEnd],
   );
+  // Liquid Glass signature scenes 4+5: the droplet carries its
+  // glass (specular highlight, area-hue halo, settle bulge) and
+  // its hue crossfades with the travel instead of jumping to the
+  // new area color. Other themes resolve neutral — the One UI
+  // firm capsule and every other voice render exactly as before.
+  // The island itself never minimises: geometry untouched.
+  const liquidSignature = useMemo(
+    () => resolveLiquidGlassSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  // Minimalist signature scene 2: hairline indicator, no
+  // capsule, no travel — the old/new hairlines crossfade
+  // in place on the same ghost/capsule opacity values the
+  // reduced-motion crossfade already drives. Island stays
+  // whole, 4 tabs; reduced/low-end identical (scene 6).
+  const minimalistSignature = useMemo(
+    () => resolveMinimalistSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  const [previousCapsuleColor, setPreviousCapsuleColor] = useState<string | null>(null);
+  const capsuleHueOpacity = useRef(new Animated.Value(0)).current;
+  const hueIndexRef = useRef(state.index);
   useEffect(() => {
     const target = state.index;
     const previous = previousIndexRef.current;
     previousIndexRef.current = target;
-    if (indicatorSpec.mode === "crossfade") {
+    if (indicatorSpec.mode === "crossfade" || indicatorSpec.mode === "hairline") {
       // Reduced motion: no travel, no stretch — the capsule
       // crossfades from the old tab to the new one (ghost layer
       // below) while the content fades; the selected label/icon
-      // colour already carries the meaning.
+      // colour already carries the meaning. Minimalist hairline
+      // rides the same values at its own 150ms (scene 2/6).
       edges.left.setValue(target);
       edges.right.setValue(target + 1);
       if (previous === target) {
@@ -728,8 +809,45 @@ const TabsLayer = memo(function TabsLayer({
   // left edge, scaleX is the width in tab units (base width = one
   // tab, origin at the left edge), scaleY squashes as it stretches
   // (ranges mirror islandDropletSquashY in island-motion-logic).
+  // Hue crossfade (scene 4): the outgoing area color rides the
+  // droplet and fades as the new hue arrives. Reduced motion
+  // already crossfades whole capsules (ghost above), so this
+  // layer only joins the travelling modes.
+  useEffect(() => {
+    const previous = hueIndexRef.current;
+    hueIndexRef.current = state.index;
+    if (
+      !liquidSignature.active ||
+      liquidSignature.hueCrossfadeMs <= 0 ||
+      indicatorSpec.mode === "crossfade" ||
+      previous === state.index
+    ) {
+      // Interruption settle (QA grave): the cleanup stopped any
+      // running hue fade, so a theme/reduced/low-end flip mid-
+      // crossfade must drop the outgoing layer instead of leaving
+      // it mounted over the next theme's capsule forever.
+      setPreviousCapsuleColor(null);
+      capsuleHueOpacity.setValue(0);
+      return undefined;
+    }
+    setPreviousCapsuleColor(capsuleColorFor(state.routes[previous]?.name ?? "index"));
+    capsuleHueOpacity.setValue(1);
+    const animation = Animated.timing(capsuleHueOpacity, {
+      toValue: 0,
+      duration: liquidSignature.hueCrossfadeMs,
+      easing: Easing.bezier(...theme.motion.curve.sheet),
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) setPreviousCapsuleColor(null);
+    });
+    return () => animation.stop();
+    // capsuleColorFor reads theme tokens only; routes are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capsuleHueOpacity, indicatorSpec.mode, liquidSignature, state.index, theme]);
+  const dropletWidthTabs = useMemo(() => Animated.subtract(edges.right, edges.left), [edges]);
   const dropletTransform = useMemo(() => {
-    const widthTabs = Animated.subtract(edges.right, edges.left);
+    const widthTabs = dropletWidthTabs;
     return [
       { translateX: Animated.multiply(edges.left, tabWidth) },
       { scaleX: widthTabs },
@@ -740,8 +858,27 @@ const TabsLayer = memo(function TabsLayer({
           extrapolate: "clamp",
         }),
       },
+      // Settle bulge (scene 5, Liquid Glass only): compression
+      // overshoot swells the droplet taller as it lands.
+      ...(liquidSignature.dropletSettleBulge > 1
+        ? [
+            {
+              scaleY: widthTabs.interpolate({
+                inputRange: [0.92, 1, 1.6],
+                outputRange: [liquidSignature.dropletSettleBulge, 1, 1],
+                extrapolate: "clamp" as const,
+              }),
+            },
+          ]
+        : []),
     ];
-  }, [edges, indicatorSpec.squashY, tabWidth]);
+  }, [
+    dropletWidthTabs,
+    edges,
+    indicatorSpec.squashY,
+    liquidSignature.dropletSettleBulge,
+    tabWidth,
+  ]);
   return (
     <Animated.View
       pointerEvents={active ? "none" : "auto"}
@@ -760,7 +897,44 @@ const TabsLayer = memo(function TabsLayer({
         }}
         style={{ flexDirection: "row", padding, position: "relative" }}
       >
-        {tabWidth > 0 && ghostIndex !== null && ghostRouteName !== null ? (
+        {tabWidth > 0 && minimalistSignature.active
+          ? (() => {
+              // Minimalist hairlines: centred under the label,
+              // ink only, crossfading in place — the ghost is
+              // the outgoing tab's line, never a travelling
+              // capsule. Rendered under the tab content.
+              const geometry = minimalistHairlineGeometry(tabWidth, minimalistSignature);
+              const hairline = (index: number, opacity: Animated.Value, testID: string) => (
+                <Animated.View
+                  key={testID}
+                  pointerEvents="none"
+                  testID={testID}
+                  style={{
+                    position: "absolute",
+                    bottom: 3,
+                    left: padding + index * tabWidth + geometry.leftDp,
+                    width: geometry.widthDp,
+                    height: geometry.heightDp,
+                    borderRadius: geometry.heightDp / 2,
+                    backgroundColor: theme.colors.onSurface,
+                    opacity,
+                  }}
+                />
+              );
+              return (
+                <>
+                  {ghostIndex !== null
+                    ? hairline(ghostIndex, edges.ghostOpacity, MINIMALIST_HAIRLINE_GHOST_TEST_ID)
+                    : null}
+                  {hairline(state.index, edges.capsuleOpacity, MINIMALIST_HAIRLINE_TEST_ID)}
+                </>
+              );
+            })()
+          : null}
+        {tabWidth > 0 &&
+        !minimalistSignature.active &&
+        ghostIndex !== null &&
+        ghostRouteName !== null ? (
           // Reduced-motion crossfade: the old capsule fades out in
           // place (its own family hue) while the new one fades in.
           <Animated.View
@@ -777,7 +951,31 @@ const TabsLayer = memo(function TabsLayer({
             }}
           />
         ) : null}
-        {tabWidth > 0 ? (
+        {tabWidth > 0 && liquidSignature.dropletHaloOpacity > 0 ? (
+          // Droplet halo (scene 5): area hue breathing with the
+          // stretch, plain translucent layer — no blur, no lens.
+          <Animated.View
+            pointerEvents="none"
+            testID={LIQUID_DROPLET_HALO_TEST_ID}
+            style={{
+              position: "absolute",
+              top: padding - 4,
+              bottom: padding - 4,
+              left: padding,
+              width: tabWidth,
+              borderRadius: Math.max(0, theme.shape.island - padding) + 4,
+              backgroundColor: selectedColor,
+              opacity: dropletWidthTabs.interpolate({
+                inputRange: [1, 1.45],
+                outputRange: [0, liquidSignature.dropletHaloOpacity],
+                extrapolate: "clamp",
+              }),
+              transformOrigin: "0% 50%",
+              transform: [...dropletTransform, { scaleY: 1.18 }],
+            }}
+          />
+        ) : null}
+        {tabWidth > 0 && !minimalistSignature.active ? (
           <Animated.View
             pointerEvents="none"
             style={{
@@ -796,6 +994,87 @@ const TabsLayer = memo(function TabsLayer({
               transform: dropletTransform,
             }}
           />
+        ) : null}
+        {tabWidth > 0 && liquidSignature.active && previousCapsuleColor !== null ? (
+          // Outgoing hue riding the droplet (scene 4).
+          <Animated.View
+            pointerEvents="none"
+            testID={LIQUID_CAPSULE_HUE_TEST_ID}
+            style={{
+              position: "absolute",
+              top: padding,
+              bottom: padding,
+              left: padding,
+              width: tabWidth,
+              borderRadius: Math.max(0, theme.shape.island - padding),
+              backgroundColor: previousCapsuleColor,
+              opacity: capsuleHueOpacity,
+              transformOrigin: "0% 50%",
+              transform: dropletTransform,
+            }}
+          />
+        ) : null}
+        {tabWidth > 0 && liquidSignature.dropletHighlightOpacity > 0 ? (
+          // Specular highlight travelling inside the droplet
+          // (scene 5), rendered AFTER the outgoing-hue layer so
+          // the opaque hue can never bury it mid-crossfade:
+          // brightens and shifts toward the leading edge as it
+          // stretches; counter-scaled (clamped interpolation,
+          // never an unbounded divide) so the catch of light
+          // keeps its shape while the capsule deforms.
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: padding,
+              bottom: padding,
+              left: padding,
+              width: tabWidth,
+              transformOrigin: "0% 50%",
+              transform: dropletTransform,
+            }}
+          >
+            <Animated.View
+              pointerEvents="none"
+              testID={LIQUID_DROPLET_HIGHLIGHT_TEST_ID}
+              style={{
+                position: "absolute",
+                top: "10%",
+                left: "16%",
+                width: "36%",
+                height: "34%",
+                borderRadius: theme.shape.full,
+                backgroundColor: "#FFFFFF",
+                opacity: Animated.multiply(
+                  edges.capsuleOpacity,
+                  dropletWidthTabs.interpolate({
+                    inputRange: [1, 1.45],
+                    outputRange: [
+                      liquidSignature.dropletHighlightOpacity * 0.28,
+                      liquidSignature.dropletHighlightOpacity,
+                    ],
+                    extrapolate: "clamp",
+                  }),
+                ),
+                transform: [
+                  {
+                    translateX: dropletWidthTabs.interpolate({
+                      inputRange: [1, 1.45],
+                      outputRange: [0, tabWidth * 0.16],
+                      extrapolate: "clamp",
+                    }),
+                  },
+                  {
+                    scaleX: dropletWidthTabs.interpolate({
+                      inputRange: [0.5, 1, 1.6],
+                      outputRange: [2, 1, 0.625],
+                      extrapolate: "clamp",
+                    }),
+                  },
+                ],
+              }}
+            />
+          </Animated.View>
         ) : null}
         {state.routes.map((route, index) => {
           const options = descriptors[route.key]?.options;
@@ -887,6 +1166,60 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   // Responder button above the island deliberately does not
   // dematerialize, so the sheet's lens is not the only live one.
   const sheetOpen = useSheetPresenceOpen();
+  // One UI signature (pilot v3): as the viewing-area title
+  // collapses, the island gains elevation — a 4dp lift (the
+  // Responder above keeps its place and hierarchy; the gap only
+  // breathes) plus a deepening shadow halo below. Other themes
+  // resolve neutral (lift 0, halo opacity 0), reduced motion
+  // crossfades the halo only, low-end lifts less.
+  const oneUiSignature = useMemo(
+    () => resolveOneUiSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  // Liquid Glass signature scene 4: the island tint refracts the
+  // new area color by crossfade instead of jumping. Neutral
+  // outside Liquid Glass (One UI tint stays byte-identical).
+  const liquidSignature = useMemo(
+    () => resolveLiquidGlassSignature({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
+  const [previousTintColor, setPreviousTintColor] = useState<string | null>(null);
+  const tintHueOpacity = useRef(new Animated.Value(0)).current;
+  const signatureHaloStyle = useMemo(
+    () => ({
+      position: "absolute" as const,
+      left: 10,
+      right: 10,
+      top: 10,
+      bottom: -2,
+      borderRadius: theme.shape.island,
+      backgroundColor: "#000000",
+      opacity: oneUiCollapseAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, oneUiSignature.islandShadowOpacity],
+        extrapolate: "clamp" as const,
+      }),
+      transform: [
+        {
+          translateY: oneUiCollapseAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, oneUiSignature.islandShadowSinkDp],
+            extrapolate: "clamp" as const,
+          }),
+        },
+      ],
+    }),
+    [oneUiSignature.islandShadowOpacity, oneUiSignature.islandShadowSinkDp, theme.shape.island],
+  );
+  const signatureLift = useMemo(
+    () =>
+      oneUiCollapseAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, oneUiSignature.islandLiftDp],
+        extrapolate: "clamp" as const,
+      }),
+    [oneUiSignature.islandLiftDp],
+  );
   const dematerializeStyle = useMemo(() => {
     const at = (presence: number) => islandDematerialize(presence, reducedMotion);
     return {
@@ -910,9 +1243,12 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
             extrapolate: "clamp" as const,
           }),
         },
+        // Signature lift composes with the dematerialize sink;
+        // both are native-driver transforms on the same node.
+        { translateY: signatureLift },
       ],
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, signatureLift]);
   const spec = useMemo(
     () => resolveIslandMotion({ themeId: theme.id, reducedMotion, lowEnd }),
     [theme.id, reducedMotion, lowEnd],
@@ -1326,6 +1662,31 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
     phase === "tabs"
       ? theme.areas[TAB_AREAS[activeRoute] ?? "home"].accent
       : theme.areas.practice.accent;
+  const previousTintRef = useRef(tintColor);
+  useEffect(() => {
+    const previous = previousTintRef.current;
+    previousTintRef.current = tintColor;
+    if (!liquidSignature.active || liquidSignature.hueCrossfadeMs <= 0 || previous === tintColor) {
+      // Interruption settle (QA grave): cleanup stopped the fade,
+      // so drop the outgoing tint instead of leaving it mounted
+      // over the next theme's island forever.
+      setPreviousTintColor(null);
+      tintHueOpacity.setValue(0);
+      return undefined;
+    }
+    setPreviousTintColor(previous);
+    tintHueOpacity.setValue(1);
+    const animation = Animated.timing(tintHueOpacity, {
+      toValue: 0,
+      duration: liquidSignature.hueCrossfadeMs,
+      easing: Easing.bezier(...theme.motion.curve.sheet),
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) setPreviousTintColor(null);
+    });
+    return () => animation.stop();
+  }, [liquidSignature, theme, tintColor, tintHueOpacity]);
   const islandBottom = Math.max(insets.bottom + 12, theme.components.islandMargin);
   // Pilot D2 keyboard exit/return on an inner wrapper: the outer
   // view carries the JS-driven morph height, so the native-driven
@@ -1378,6 +1739,15 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
           accessibilityElementsHidden={keyboardHidden}
           importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
         >
+          {/* One UI signature shadow halo: deepens and sinks as
+              the title collapses (elevation gain). Opacity/
+              transform only, never blur; neutral (invisible) in
+              every other theme and at rest. */}
+          <Animated.View
+            pointerEvents="none"
+            testID={ISLAND_ELEVATION_HALO_TEST_ID}
+            style={signatureHaloStyle}
+          />
           <GlassSurface
             nativeLiquidGlass
             lensRole={ISLAND_LENS}
@@ -1411,6 +1781,21 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
                   bottom: 0,
                   backgroundColor: tintColor,
                   opacity: values.tintOpacity,
+                }}
+              />
+            ) : null}
+            {theme.effects.translucent && liquidSignature.active && previousTintColor !== null ? (
+              <Animated.View
+                pointerEvents="none"
+                testID={LIQUID_ISLAND_TINT_HUE_TEST_ID}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  backgroundColor: previousTintColor,
+                  opacity: Animated.multiply(values.tintOpacity, tintHueOpacity),
                 }}
               />
             ) : null}

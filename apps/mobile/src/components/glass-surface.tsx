@@ -53,6 +53,7 @@ import {
   type GlassMaterialLayer,
 } from "./glass-logic";
 import { celebrationAmbientAnim, useCelebrationAmbientActive } from "./celebration-ambient";
+import { resolveLiquidGlassSignature } from "./liquid-glass-signature-logic";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 /**
@@ -556,8 +557,12 @@ export function GlassSurface({
   ) : (
     children
   );
+  // Animated.View (not View) so a caller may pass a JS-driver
+  // animated radius — the Material container transform morphs
+  // the sheet's top radius 24 -> 36. Static styles render
+  // identically in every theme.
   const fallback = (
-    <View
+    <Animated.View
       style={glassRim ? [solidifiedStyle, glassRim] : solidifiedStyle}
       onLayout={onLayout}
       accessibilityRole={accessibilityRole}
@@ -565,7 +570,7 @@ export function GlassSurface({
     >
       {specularLine}
       {wrappedChildren}
-    </View>
+    </Animated.View>
   );
   // iOS 26 real Liquid Glass: system material with refraction.
   // Both availability checks + error boundary; any miss renders
@@ -863,6 +868,26 @@ export function AmbientBackground() {
   const opacity = ambientOpacity * ambientOpacityScale(ambient.calm);
   const stopsKey = stops ? stops.join("|") : "";
   const celebrationActive = useCelebrationAmbientActive();
+  // Liquid Glass signature scene 4: through the area crossfade
+  // the ambient blobs drift against each other (outgoing layer
+  // slides one way, incoming settles from the other), so the
+  // color visibly crosses instead of dissolving in place.
+  // Transform-only on the existing fade; reduced motion and
+  // low-end resolve drift 0 (crossfade only / no ambient).
+  const liquidSignature = resolveLiquidGlassSignature({
+    themeId: theme.id,
+    reducedMotion,
+    lowEnd,
+  });
+  const ambientDriftDp = liquidSignature.ambientDriftDp;
+  // Spec constant consumed (was dead): Liquid Glass crosses at
+  // its signature duration (450ms, 80ms reduced); other ambient
+  // themes keep the house 450/80 pair byte-identical.
+  const ambientCrossfadeMs = liquidSignature.active
+    ? liquidSignature.ambientCrossfadeMs
+    : reducedMotion
+      ? 80
+      : 450;
   const [previous, setPrevious] = useState<{
     stops: readonly [string, string, string, string];
     opacity: number;
@@ -912,10 +937,10 @@ export function AmbientBackground() {
     const animation = Animated.timing(fade, {
       toValue: 1,
       // Pilot P4: the ambient calms by crossfade as the session
-      // starts (450ms); reduced motion keeps the crossfade, just
-      // at the 80ms house ceiling — never a dry swap, and the
-      // calm ambient is static while answering either way.
-      duration: reducedMotion ? 80 : 450,
+      // starts; reduced motion keeps the crossfade, just at the
+      // 80ms house ceiling — never a dry swap, and the calm
+      // ambient is static while answering either way.
+      duration: ambientCrossfadeMs,
       easing: Easing.bezier(0.32, 0.72, 0, 1),
       useNativeDriver: true,
     });
@@ -928,7 +953,7 @@ export function AmbientBackground() {
     // stops/opacity are read through refs (synced below) so an
     // identity/opacity-only change cannot interrupt the fade.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stopsKey, reducedMotion, lowEnd, fade, setPreviousLayer]);
+  }, [stopsKey, reducedMotion, lowEnd, fade, setPreviousLayer, ambientCrossfadeMs]);
   // Ref sync runs after the transition effect above (declaration
   // order), so a stops change still sees the outgoing stops as
   // `from`, while same-key renders keep the refs current.
@@ -940,13 +965,55 @@ export function AmbientBackground() {
   return (
     <View style={styles.ambient} pointerEvents="none">
       {previous ? (
-        <AmbientLayer
-          colors={previous.stops}
-          opacity={previous.opacity}
-          fullRadius={theme.shape.full}
-        />
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              // Overscan by the drift (QA leve): the layer is
+              // wider than the screen, so sliding it never
+              // exposes a bare strip at the trailing edge.
+              left: -ambientDriftDp,
+              right: -ambientDriftDp,
+              transform: [
+                {
+                  translateX: fade.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, ambientDriftDp],
+                    extrapolate: "clamp",
+                  }),
+                },
+              ],
+            },
+          ]}
+          pointerEvents="none"
+        >
+          <AmbientLayer
+            colors={previous.stops}
+            opacity={previous.opacity}
+            fullRadius={theme.shape.full}
+          />
+        </Animated.View>
       ) : null}
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]} pointerEvents="none">
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            left: -ambientDriftDp,
+            right: -ambientDriftDp,
+            opacity: fade,
+            transform: [
+              {
+                translateX: fade.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-ambientDriftDp, 0],
+                  extrapolate: "clamp",
+                }),
+              },
+            ],
+          },
+        ]}
+        pointerEvents="none"
+      >
         <AmbientLayer colors={stops} opacity={opacity} fullRadius={theme.shape.full} />
       </Animated.View>
       {/* Pilot P6: the ambient responds warm for ~1.2s when a

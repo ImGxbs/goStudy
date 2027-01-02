@@ -3097,7 +3097,14 @@ const minimalistMotion: MotionTokens = {
   },
 };
 
-/** Minimalist dark: near-monochrome, no decoration, high contrast. */
+/**
+ * Minimalist dark: near-monochrome, no decoration, high
+ * contrast. Signature pilot palette (2027-01-02): bg
+ * #0A0A0A, ink #F5F5F5, muted #A3A3A3, hairline #282828,
+ * surface/island #161616/#181818 — pure-gray equivalents
+ * of the pilot's warm-neutral tokens, so semantics stay
+ * truly mono (r=g=b) and AA holds.
+ */
 export const minimalistDarkTheme = makeTheme({
   id: "minimalist-dark",
   nameKey: "settings.themeMinimalistDark",
@@ -3163,11 +3170,11 @@ export const minimalistDarkTheme = makeTheme({
   },
   subjectPalette: monoPaletteDark,
   colors: {
-    background: "#000000",
-    surface: "#111111",
-    surfaceElevated: "#1A1A1A",
-    onSurface: "#FFFFFF",
-    onSurfaceMuted: "#C9C9C9",
+    background: "#0A0A0A",
+    surface: "#161616",
+    surfaceElevated: "#1C1C1C",
+    onSurface: "#F5F5F5",
+    onSurfaceMuted: "#A3A3A3",
     primary: "#FFFFFF",
     onPrimary: "#000000",
     primaryContainer: "#262626",
@@ -3185,19 +3192,22 @@ export const minimalistDarkTheme = makeTheme({
     warningContainer: "#222222",
     onWarningContainer: "#F5F5F5",
     error: "#FFFFFF",
+    // Gray override: completeColors defaults dark onError
+    // to Material red #690005, breaking the mono palette.
+    onError: "#000000",
     errorContainer: "#333333",
     onErrorContainer: "#FFFFFF",
     surfaceVariant: "#222222",
     onSurfaceVariant: "#E5E5E5",
     outline: "#7A7A7A",
-    divider: "#2A2A2A",
+    divider: "#282828",
     glassSurface: "rgba(255,255,255,0.10)",
     glassBorder: "rgba(255,255,255,0.25)",
     onGlass: "#FFFFFF",
     ctaSurface: "#FFFFFF",
     onCtaSurface: "#000000",
-    islandSurface: "#171717",
-    islandBorder: "#333333",
+    islandSurface: "#181818",
+    islandBorder: "#282828",
     islandSelected: "#FFFFFF",
     onIslandSelected: "#000000",
     badgeSurface: "rgba(255,255,255,0.14)",
@@ -3209,7 +3219,7 @@ export const minimalistDarkTheme = makeTheme({
     surfaceContainer: "#161616",
     surfaceContainerHigh: "#1A1A1A",
     surfaceContainerHighest: "#222222",
-    outlineVariant: "#2A2A2A",
+    outlineVariant: "#282828",
     filledButton: "#FFFFFF",
     onFilledButton: "#000000",
     tonalButton: "#222222",
@@ -3240,7 +3250,11 @@ export const minimalistDarkTheme = makeTheme({
   ),
 });
 
-/** Minimalist light: paper white, ink black, no decoration. */
+/**
+ * Minimalist light: paper white, ink black, no decoration.
+ * Signature pilot palette: bg #FAFAFA, ink #111111, muted
+ * #525252, hairline #E2E2E2, surface/island white.
+ */
 export const minimalistLightTheme = makeTheme({
   id: "minimalist-light",
   nameKey: "settings.themeMinimalistLight",
@@ -3305,11 +3319,11 @@ export const minimalistLightTheme = makeTheme({
   },
   subjectPalette: monoPaletteLight,
   colors: {
-    background: "#FFFFFF",
-    surface: "#F5F5F5",
+    background: "#FAFAFA",
+    surface: "#FFFFFF",
     surfaceElevated: "#FFFFFF",
     onSurface: "#111111",
-    onSurfaceMuted: "#444444",
+    onSurfaceMuted: "#525252",
     primary: "#111111",
     onPrimary: "#FFFFFF",
     primaryContainer: "#E8E8E8",
@@ -3325,19 +3339,20 @@ export const minimalistLightTheme = makeTheme({
     warningContainer: "#EBEBEB",
     onWarningContainer: "#171717",
     error: "#000000",
+    onError: "#FFFFFF",
     errorContainer: "#DEDEDE",
     onErrorContainer: "#000000",
     surfaceVariant: "#EBEBEB",
     onSurfaceVariant: "#262626",
     outline: "#8A8A8A",
-    divider: "#E0E0E0",
+    divider: "#E2E2E2",
     glassSurface: "rgba(255,255,255,0.6)",
     glassBorder: "rgba(17,17,17,0.18)",
     onGlass: "#111111",
     ctaSurface: "#111111",
-    onCtaSurface: "#FFFFFF",
+    onCtaSurface: "#FAFAFA",
     islandSurface: "#FFFFFF",
-    islandBorder: "#E0E0E0",
+    islandBorder: "#E2E2E2",
     islandSelected: "#111111",
     onIslandSelected: "#FFFFFF",
     badgeSurface: "rgba(255,255,255,0.7)",
@@ -3349,9 +3364,9 @@ export const minimalistLightTheme = makeTheme({
     surfaceContainer: "#F0F0F0",
     surfaceContainerHigh: "#EBEBEB",
     surfaceContainerHighest: "#E0E0E0",
-    outlineVariant: "#E0E0E0",
+    outlineVariant: "#E2E2E2",
     filledButton: "#111111",
-    onFilledButton: "#FFFFFF",
+    onFilledButton: "#FAFAFA",
     tonalButton: "#EBEBEB",
     onTonalButton: "#111111",
     outlinedButtonSurface: "transparent",

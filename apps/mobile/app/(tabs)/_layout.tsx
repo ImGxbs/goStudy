@@ -3,6 +3,7 @@ import { Easing } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { IslandTabBar, type IslandTabBarProps } from "../../src/components/island-tab-bar";
+import { resolveMinimalistSignature } from "../../src/components/minimalist-signature-logic";
 import { FocusOverlay } from "../../src/components/refinement/slice-c-cards";
 import { useUiStore } from "../../src/store/ui-store";
 import { effectiveDurationMs } from "../../src/motion-logic";
@@ -36,11 +37,21 @@ export default function TabsLayout() {
   // P2 fade duration per constraint: reduced motion caps at the
   // 80ms house ceiling; low-end keeps the overlap fade at 180ms
   // (opacity-only, no overdraw); capable panels use the token.
-  const tabFadeMs = reduced
-    ? effectiveDurationMs(theme.motion.transition.tabMs, true)
-    : lowEnd
-      ? Math.min(theme.motion.transition.tabMs, 180)
-      : theme.motion.transition.tabMs;
+  // Minimalist signature scene 2+6: the tab crossfade is
+  // the contained ~150ms fade, identical under reduced
+  // motion and low-end; the hairline swaps in place.
+  const minimalistSignature = resolveMinimalistSignature({
+    themeId: theme.id,
+    reducedMotion: reduced,
+    lowEnd,
+  });
+  const tabFadeMs = minimalistSignature.active
+    ? minimalistSignature.indicatorCrossfadeMs
+    : reduced
+      ? effectiveDurationMs(theme.motion.transition.tabMs, true)
+      : lowEnd
+        ? Math.min(theme.motion.transition.tabMs, 180)
+        : theme.motion.transition.tabMs;
   // R2.4 total focus: island hidden, overlay above the (still
   // mounted) screens so exiting restores the exact previous UI.
   const focusMode = useUiStore((state) => state.focusMode);

@@ -36,6 +36,7 @@ import {
   type RadioPosition,
 } from "../accessibility-logic";
 import { Chip } from "../chip";
+import { resolveMinimalistSignature } from "../minimalist-signature-logic";
 import { MetaLine, QuestionMetaLine, UnofficialBadge } from "../meta-line";
 import { RHYTHM, typeRoles } from "../ui-rhythm";
 import { richTextPlain } from "../../services/rich-text-logic";
@@ -43,6 +44,8 @@ import { Icon, type IconName } from "../icon";
 import { RichText } from "../rich-text";
 import { TextField as DesignTextField } from "../text-field";
 import { profileModuleIcon, profileSubjectIcon } from "../../knowledge-web/knowledge-icons";
+
+const MINIMALIST_SELECTION_HAIRLINE_TEST_ID = "minimalist-selection-hairline";
 
 /** The text/layout styles every learning section shares. */
 export function useLearningStyles() {
@@ -348,7 +351,17 @@ export const OptionRow = memo(function OptionRow({
     // real 80ms crossfade (feedbackFade below), no scale, with
     // seal/check/border speaking. Selection itself has no pop —
     // the flat answer press-in (<200ms) is the whole gesture.
-    const motion = resolveAnswerFeedbackMotion({ reducedMotion: reduced, lowEnd });
+    // Minimalist signature scene 5: correctness changes ink
+    // and weight only — feedback is the same ~120ms fade
+    // reduced motion gets, never a settle scale.
+    const minimalist = resolveMinimalistSignature({
+      themeId: theme.id,
+      reducedMotion: reduced,
+      lowEnd,
+    });
+    const motion = minimalist.active
+      ? { mode: "fade" as const, durationMs: minimalist.pressInkMs, settleFrom: 1 }
+      : resolveAnswerFeedbackMotion({ reducedMotion: reduced, lowEnd });
     const decelerate = Easing.bezier(
       theme.motion.curve.decelerate[0],
       theme.motion.curve.decelerate[1],
@@ -473,6 +486,24 @@ export const OptionRow = memo(function OptionRow({
             <Text style={[optionStyles.seal, { color: palette.fg }]}>{feedbackSeal}</Text>
           ) : null}
         </View>
+        {selected &&
+        !feedback &&
+        resolveMinimalistSignature({ themeId: theme.id, reducedMotion, lowEnd }).active ? (
+          // Pilot: selection is a hairline of ink under the
+          // row (plus weight + check) — nothing moves.
+          <View
+            pointerEvents="none"
+            testID={MINIMALIST_SELECTION_HAIRLINE_TEST_ID}
+            style={{
+              position: "absolute",
+              left: 14,
+              right: 14,
+              bottom: 0,
+              height: 2,
+              backgroundColor: theme.colors.onSurface,
+            }}
+          />
+        ) : null}
         {feedback === "correct" || feedback === "reveal" ? (
           <DrawnCheck color={theme.colors.success} signalKey={feedbackKey} />
         ) : feedback === "wrong" ? (
