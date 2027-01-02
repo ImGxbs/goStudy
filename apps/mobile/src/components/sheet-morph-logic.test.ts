@@ -14,6 +14,7 @@ import {
   sheetCheapMaterialActive,
   sheetExpandedActive,
   sheetInternalScrollActive,
+  sheetMorphContentLayout,
   sheetMorphTransform,
   springZeta,
   SHEET_INTERNAL_SCROLL_QUIET_MS,
@@ -313,5 +314,23 @@ describe("sheetExpandedActive (fix B hold)", () => {
     expect(sheetExpandedActive({ sheetHeight: 0, windowHeight: 915, declaredHeight: null })).toBe(
       false,
     );
+  });
+});
+
+describe("sheetMorphContentLayout (auto-height collapse, device 2027-01-01)", () => {
+  it("auto-height origin sheet (past-exam details): no flex, content counts intrinsically", () => {
+    // flex: 1 implies flexBasis: 0 in Yoga — the wrapper would
+    // contribute 0 to intrinsic height and the sheet settles as
+    // a ~65dp sliver with content below the window.
+    for (const declared of [undefined, null, "auto", "", 0]) {
+      const layout = sheetMorphContentLayout(declared);
+      expect(layout).toEqual({ flexShrink: 1, minHeight: 0 });
+      expect(layout).not.toHaveProperty("flex");
+    }
+  });
+
+  it("declared-height origin sheet (question-bank Personalizar 94%): fills the shell", () => {
+    expect(sheetMorphContentLayout("94%")).toEqual({ flex: 1, minHeight: 0 });
+    expect(sheetMorphContentLayout(860)).toEqual({ flex: 1, minHeight: 0 });
   });
 });

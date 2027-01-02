@@ -372,6 +372,38 @@ export function sheetInternalScrollActive(options: {
  */
 export const SHEET_EXPANDED_FRACTION = 0.72;
 
+/**
+ * Layout of the morph content wrapper (Gabriel's device video,
+ * 2027-01-01: the past-exam details sheet settled as a ~65dp
+ * sliver at the bottom, content cut off below the screen).
+ *
+ * The wrapper exists only to fade content in late during the
+ * morph. With a declared caller height (the question-bank
+ * filter sheet's 94%) it must fill the shell — flex: 1 — so an
+ * internal ScrollView stays bounded. In an auto-height sheet
+ * (past-exam details declares no height) flex: 1 implies
+ * flexBasis: 0 in Yoga, so the wrapper contributes ZERO to the
+ * shell's intrinsic height: the sheet measures padding +
+ * grabber + gap only and the content overflows below the
+ * window. Auto-height therefore gets flexShrink: 1 with no
+ * flexBasis: content counts toward intrinsic height, and the
+ * wrapper can still shrink under the shell's maxHeight cap.
+ * Jest does not run Yoga, so this decision is pinned here and
+ * by component tests over both origin call-site shapes.
+ */
+export function sheetMorphContentLayout(declaredHeight: unknown): {
+  flex?: 1;
+  flexShrink?: 1;
+  minHeight: 0;
+} {
+  const declared =
+    (typeof declaredHeight === "number" && declaredHeight > 0) ||
+    (typeof declaredHeight === "string" &&
+      declaredHeight.trim() !== "" &&
+      declaredHeight.trim() !== "auto");
+  return declared ? { flex: 1, minHeight: 0 } : { flexShrink: 1, minHeight: 0 };
+}
+
 export function sheetExpandedActive(options: {
   sheetHeight: number;
   windowHeight: number;

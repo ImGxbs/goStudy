@@ -53,6 +53,7 @@ import {
   sheetCheapMaterialActive,
   sheetExpandedActive,
   sheetInternalScrollActive,
+  sheetMorphContentLayout,
   sheetMorphTransform,
   SHEET_INTERNAL_SCROLL_QUIET_MS,
   SHEET_MORPH_CONTENT_FADE,
@@ -1459,12 +1460,16 @@ function SheetOverlay({
             // Morph content fade: the shell grows out of the
             // origin element first, content arrives as the sheet
             // nears full size (never squashed text). Same gap the
-            // shell gave direct children; flex/minHeight keep an
-            // internal ScrollView bounded in a tall sheet.
+            // shell gave direct children. Layout comes from
+            // sheetMorphContentLayout: flex: 1 only with a
+            // declared height (94% filter sheet, bounded internal
+            // ScrollView); auto-height sheets (past-exam details)
+            // must NOT get flex: 1 — flexBasis: 0 collapses the
+            // sheet to a sliver on device (2027-01-01 video).
             <Animated.View
+              testID="sheet-morph-content"
               style={{
-                flex: 1,
-                minHeight: 0,
+                ...sheetMorphContentLayout(style?.height),
                 gap: 14,
                 opacity: progress.interpolate({
                   inputRange: [SHEET_MORPH_CONTENT_FADE[0], SHEET_MORPH_CONTENT_FADE[1]],

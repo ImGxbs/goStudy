@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { backRegistry } from "../navigation/back-registry";
 import { useUiStore } from "../store/ui-store";
@@ -68,6 +68,30 @@ function RecaptureHarness({
           bodyDraggable
           origin={{ x: 20, y: 300, width: 350, height: 96 }}
           recaptureOrigin={recaptureOrigin}
+        >
+          <Text>ENEM · ETEC · OBMEP</Text>
+        </GlassSheet>
+      </View>
+    </GlassSheetHostProvider>
+  );
+}
+
+/** Both origin call-site shapes: auto-height vs declared 94%. */
+function LayoutHarness({ declaredHeight }: { declaredHeight: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <GlassSheetHostProvider>
+      <View>
+        <Pressable accessibilityRole="button" onPress={() => setVisible(true)}>
+          <Text>Abrir bancas</Text>
+        </Pressable>
+        <GlassSheet
+          visible={visible}
+          onClose={() => setVisible(false)}
+          closeLabel="Fechar"
+          bodyDraggable
+          origin={{ x: 20, y: 300, width: 350, height: 96 }}
+          style={declaredHeight ? { height: "94%", maxHeight: "94%" } : undefined}
         >
           <Text>ENEM · ETEC · OBMEP</Text>
         </GlassSheet>
@@ -371,6 +395,29 @@ describe("GlassSheet Pilot P3 morph", () => {
     await act(async () => {
       jest.advanceTimersByTime(300);
     });
+  });
+
+  it("morph content wrapper: auto-height sheet gets no flex (no sliver collapse)", async () => {
+    // Past-exam details shape (no declared height). flex: 1 on
+    // the wrapper implies flexBasis: 0 in Yoga and collapsed
+    // the sheet to ~65dp on Gabriel's device (2027-01-01).
+    await renderWithProviders(<LayoutHarness declaredHeight={false} />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    const style = StyleSheet.flatten(screen.getByTestId("sheet-morph-content").props.style);
+    expect(style.flex).toBeUndefined();
+    expect(style.flexBasis).toBeUndefined();
+    expect(style.flexShrink).toBe(1);
+    expect(style.minHeight).toBe(0);
+  });
+
+  it("morph content wrapper: declared 94% sheet fills the shell (flex: 1)", async () => {
+    // Question-bank Personalizar shape: bounded internal scroll
+    // needs the wrapper to fill the declared-height shell.
+    await renderWithProviders(<LayoutHarness declaredHeight />);
+    await fireEvent.press(screen.getByText("Abrir bancas"));
+    const style = StyleSheet.flatten(screen.getByTestId("sheet-morph-content").props.style);
+    expect(style.flex).toBe(1);
+    expect(style.minHeight).toBe(0);
   });
 
   it("captureSheetOrigin resolves the rect, null on any failure", async () => {
