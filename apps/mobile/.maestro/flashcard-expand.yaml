@@ -25,8 +25,23 @@ tags:
           timeout: 15000
       - tapOn:
           id: "flashcard-flip"
-      - tapOn:
-          id: "flashcard-flip"
+      # Flip again: review (P5) names the revealed nav button
+      # flashcard-flip-back (then Virar returns as flashcard-flip);
+      # the Home carousel keeps flashcard-flip throughout.
+      - runFlow:
+          when:
+            visible:
+              id: "flashcard-flip-back"
+          commands:
+            - tapOn:
+                id: "flashcard-flip-back"
+      - runFlow:
+          when:
+            visible:
+              id: "flashcard-flip"
+          commands:
+            - tapOn:
+                id: "flashcard-flip"
       - tapOn:
           id: "flashcard-close"
       - extendedWaitUntil:

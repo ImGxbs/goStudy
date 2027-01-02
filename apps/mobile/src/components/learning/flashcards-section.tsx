@@ -8,10 +8,19 @@
  * a GlassSheet (edit opens the same sheet prefilled); FSRS
  * settings live behind "Ajustes da revisão". Scheduling/session
  * logic unchanged; backs stay hidden until reveal.
+ *
+ * Pilot P5 review motion: the compact card sits on a visible
+ * pile, tapping it flies the measured card to center (~450ms,
+ * focus veil, island dematerializing), the attempt pause keeps
+ * the answer out of the tree, "Virar cartão" is intentional
+ * (true perspective flip ~450ms inline and expanded), grades
+ * cascade in with intervals, the graded card exits with a
+ * slight rotation and the next is born from the pile front
+ * only. Reduced motion is a pure crossfade throughout.
  */
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
@@ -69,10 +78,14 @@ import { GlassSheet } from "../glass-sheet";
 import { HeroCard } from "../hero-card";
 import { cleanLessonTitle, dueSplitBySubject } from "./flashcards-home-logic";
 import { ExpandedFlashcard } from "./expanded-flashcard";
-import { EntranceCascadeProvider, FlipIn } from "../../motion";
+import { EntranceCascadeProvider, useReducedMotion } from "../../motion";
+import type { CarouselOriginRect } from "./carousel-motion-logic";
+import { gradeThrowDirection } from "./card-stack-logic";
+import { resolveFlashcardP5Motion } from "./flashcard-p5-motion-logic";
+import { P5CompactStack, P5GradeCascadeItem, P5InlineCard } from "./flashcard-p5-motion";
 import { loadResumeStateRaw, saveResumeStateSoon } from "../../refinement/resume-store";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme, useTypography } from "../../theme-context";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AccordionReveal } from "../accordion";
 import { AppButton, type ButtonVariant } from "../app-button";
 import { Card } from "../card";
@@ -307,6 +320,13 @@ export function FlashcardsSection({
   const styles = useLearningStyles();
   const theme = useTheme();
   const typography = useTypography();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  // Pilot P5 review motion decisions for this surface.
+  const p5 = useMemo(
+    () => resolveFlashcardP5Motion(theme.id, { reducedMotion, lowEnd }),
+    [lowEnd, reducedMotion, theme.id],
+  );
   const locale = useUiStore((state) => state.locale);
   // R2.8: draft + filters survive tab/section switches.
   const [subjectId, setSubjectId] = usePreservedState<string | null>("cards:subjectId", null);
@@ -325,6 +345,16 @@ export function FlashcardsSection({
   }, []);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // P5: measured compact-card rect the expansion flies from.
+  const [expandedOrigin, setExpandedOrigin] = useState<CarouselOriginRect | null>(null);
+  const previewRef = useRef<{ measureInWindow?: unknown } | null>(null);
+  // P5 graded exit (inline): slight rotation + fade, then the
+  // next card is born from the pile. Guarded against double
+  // taps and against the session ending mid-exit.
+  const exitProgress = useRef(new Animated.Value(0)).current;
+  const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
+  const exitingRef = useRef(false);
+  const sessionTokenRef = useRef(0);
   // Card backs stay hidden in the list until explicitly revealed.
   const [revealedBacks, setRevealedBacks] = useState<ReadonlySet<string>>(new Set());
   // Slice 7 typed-answer check (cloze / short backs), never revealing.
@@ -686,13 +716,21 @@ export function FlashcardsSection({
     });
   }, [session]);
 
-  const grade = async (value: FlashcardGrade) => {
-    if (!session) return;
+  const grade = async (value: FlashcardGrade): Promise<boolean> => {
+    if (!session) return false;
     const card = session.queue[session.index];
-    if (!card) return;
+    if (!card) return false;
+    const token = sessionTokenRef.current;
     setBusy(true);
     try {
       const { flashcard } = await gradeFlashcard(card.id, value);
+      if (sessionTokenRef.current !== token) {
+        // The session ended while the grade recorded: the grade
+        // is saved, but resurrecting the ended session (or its
+        // peak-end) would undo the user's explicit exit.
+        onChanged();
+        return true;
+      }
       const queue = value === "again" ? [...session.queue, flashcard] : session.queue;
       const nextIndex = session.index + 1;
       setTypedAnswer("");
@@ -713,12 +751,96 @@ export function FlashcardsSection({
       // graded card; the deck/stats refresh once when the session
       // finishes or ends (same deferral the Home carousel uses).
       if (done) onChanged();
+      return true;
     } catch {
       Alert.alert(t("practice.errorGeneric"));
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  /**
+   * P5 inline graded exit: the card leaves with a slight
+   * rotation (direction by grade, as in the expanded pile)
+   * while the grade records after it; the next card then mounts
+   * front-only and is born from the pile. Reduced motion fades
+   * only. Abuse-safe: one exit at a time, and ending the
+   * session mid-exit cancels the pending grade instead of
+   * resurrecting the session. A failed grade returns the card.
+   */
+  const gradeWithExit = async (value: FlashcardGrade) => {
+    if (exitingRef.current || busy || expanded) return;
+    exitingRef.current = true;
+    const token = sessionTokenRef.current;
+    setExitDirection(gradeThrowDirection(value));
+    setBusy(true);
+    exitProgress.setValue(0);
+    await new Promise<void>((resolve) => {
+      Animated.timing(exitProgress, {
+        toValue: 1,
+        duration: p5.exitMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => resolve());
+    });
+    if (sessionTokenRef.current !== token) {
+      exitProgress.setValue(0);
+      exitingRef.current = false;
+      setBusy(false);
+      return;
+    }
+    const recorded = await grade(value);
+    if (recorded) {
+      exitProgress.setValue(0);
+    } else {
+      await new Promise<void>((resolve) => {
+        Animated.timing(exitProgress, {
+          toValue: 0,
+          duration: 200,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => resolve());
+      });
+    }
+    exitingRef.current = false;
+    setBusy(false);
+  };
+
+  /** Measure the compact card for the P5 expansion flight. */
+  const measurePreview = useCallback((): Promise<CarouselOriginRect | null> => {
+    const node = previewRef.current;
+    if (!node || typeof node.measureInWindow !== "function") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (rect: CarouselOriginRect | null) => {
+        if (settled) return;
+        settled = true;
+        resolve(rect);
+      };
+      const timer = setTimeout(() => finish(null), 120);
+      try {
+        (
+          node.measureInWindow as (cb: (x: number, y: number, w: number, h: number) => void) => void
+        )((x, y, width, height) => {
+          clearTimeout(timer);
+          finish({ x, y, width, height });
+        });
+      } catch {
+        clearTimeout(timer);
+        finish(null);
+      }
+    });
+  }, []);
+
+  /** Tap compact card: fly it to center (P5), origin measured. */
+  const openExpanded = useCallback(() => {
+    if (exitingRef.current) return;
+    void measurePreview().then((rect) => {
+      setExpandedOrigin(rect);
+      setExpanded(true);
+    });
+  }, [measurePreview]);
 
   const gradeLabel = useCallback(
     (card: Flashcard, value: FlashcardGrade): string => {
@@ -745,6 +867,7 @@ export function FlashcardsSection({
   // Ending a session with grades recorded refreshes deck/stats
   // once (the per-grade reload was deferred — see grade()).
   const endReview = useCallback(() => {
+    sessionTokenRef.current += 1;
     setSession((previous) => {
       const graded = previous
         ? previous.grades.again + previous.grades.hard + previous.grades.good + previous.grades.easy
@@ -775,7 +898,12 @@ export function FlashcardsSection({
     );
   }, []);
   const expandedGrade = useCallback(async (_card: Flashcard, value: FlashcardGrade) => {
-    await gradeRef.current(value);
+    // grade() reports failure as `false` (it already alerted);
+    // the expanded pile only returns the card onto the stack
+    // when onGrade rejects — swallowing the false here threw
+    // the ungraded card away and advanced the session past it.
+    const recorded = await gradeRef.current(value);
+    if (!recorded) throw new Error("flashcard-grade-not-recorded");
   }, []);
 
   // Android back ends the review session first (same as the
@@ -812,7 +940,6 @@ export function FlashcardsSection({
   );
 
   const currentCard = session && !session.done ? session.queue[session.index] : null;
-  const flipKey = currentCard ? currentCard.id + (session?.revealed ? "-back" : "-front") : "none";
   const area = theme.areas.practice;
   const local = useMemo(
     () =>
@@ -931,6 +1058,26 @@ export function FlashcardsSection({
             {session ? (
               <View style={styles.sections}>
                 <SectionHeader title={t("practice.reviewTitle")} icon="cards-outline" />
+                <ExpandedFlashcard
+                  // Hoisted above the done conditional: grading
+                  // the last card flips the session to done while
+                  // the throw is still flying, and the modal must
+                  // survive its exit and close instead of
+                  // vanishing mid-throw (onClose clears expanded).
+                  visible={expanded && (Boolean(currentCard) || session.done)}
+                  cards={session.queue}
+                  initialIndex={session.index}
+                  initialRevealed={session.revealed}
+                  subjectName={expandedSubjectName}
+                  onClose={closeExpanded}
+                  onPositionChange={expandedPositionChange}
+                  onGrade={expandedGrade}
+                  gradeLabel={gradeLabel}
+                  busy={busy}
+                  reviewMotion
+                  originRect={expandedOrigin}
+                  onMeasureOriginRect={measurePreview}
+                />
                 {session.done || !currentCard ? (
                   /* Theory slice 8: peak-end closing on the real grades. */
                   <PeakEndClosingCard
@@ -986,74 +1133,131 @@ export function FlashcardsSection({
                       })}
                       color={area.accent}
                     />
-                    <FlipIn key={flipKey}>
-                      <Pressable
-                        testID="flashcard-preview"
-                        onPress={() => setExpanded(true)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("declutter.flashcardExpand")}
+                    {/* P5: visible pile, next card born from it
+                        front-only, intentional flip (back node
+                        exists only past profile). Tap expands the
+                        measured card to center. */}
+                    <P5CompactStack
+                      remainingAfterTop={session.queue.length - session.index - 1}
+                      lowEnd={lowEnd}
+                    >
+                      <Animated.View
+                        style={{
+                          opacity: exitProgress.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [1, 0],
+                          }),
+                          transform: [
+                            {
+                              translateX: exitProgress.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, reducedMotion ? 0 : exitDirection * 56],
+                              }),
+                            },
+                            {
+                              rotate: exitProgress.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: ["0deg", `${exitDirection * p5.exitRotationDeg}deg`],
+                              }),
+                            },
+                          ],
+                        }}
                       >
-                        <Card>
-                          <RichText
-                            text={
-                              session.revealed
-                                ? clozeFilledText(currentCard.front)
-                                : (parseCloze(currentCard.front)?.blankedText ?? currentCard.front)
-                            }
-                            style={local.cardFront}
-                            accessibilityRole="header"
-                          />
-                          {session.revealed ? (
-                            <View accessibilityLiveRegion="polite">
-                              <View style={local.areaDivider} />
-                              <RichText text={currentCard.back} style={local.cardBack} />
-                            </View>
-                          ) : null}
-                        </Card>
-                      </Pressable>
-                    </FlipIn>
-                    <ExpandedFlashcard
-                      visible={expanded && Boolean(currentCard)}
-                      cards={session.queue}
-                      initialIndex={session.index}
-                      initialRevealed={session.revealed}
-                      subjectName={expandedSubjectName}
-                      onClose={closeExpanded}
-                      onPositionChange={expandedPositionChange}
-                      onGrade={expandedGrade}
-                      gradeLabel={gradeLabel}
-                      busy={busy}
-                    />
+                        <P5InlineCard
+                          // Occurrence, not just id: "De novo"
+                          // re-queues the same card, and keying by
+                          // id alone flipped it back to the front
+                          // with the answer still mounted/visible
+                          // for the new attempt.
+                          key={[session.index, currentCard.id].join("-")}
+                          revealed={session.revealed}
+                          motion={p5}
+                          front={
+                            <Pressable
+                              ref={(node) => {
+                                previewRef.current = node;
+                              }}
+                              testID="flashcard-preview"
+                              onPress={openExpanded}
+                              accessibilityRole="button"
+                              // TalkBack hears the question (cloze
+                              // blanked — never the answer) plus
+                              // the expand action, not just "expand".
+                              accessibilityLabel={[
+                                richTextPlain(
+                                  parseCloze(currentCard.front)?.blankedText ?? currentCard.front,
+                                ),
+                                t("declutter.flashcardExpand"),
+                              ].join(". ")}
+                            >
+                              <Card>
+                                <RichText
+                                  text={
+                                    parseCloze(currentCard.front)?.blankedText ?? currentCard.front
+                                  }
+                                  style={local.cardFront}
+                                  accessibilityRole="header"
+                                />
+                                <Text style={styles.caption}>
+                                  {t("declutter.flashcardAttemptHint")}
+                                </Text>
+                              </Card>
+                            </Pressable>
+                          }
+                          back={
+                            <Pressable
+                              ref={(node) => {
+                                previewRef.current = node;
+                              }}
+                              testID="flashcard-preview"
+                              onPress={openExpanded}
+                              accessibilityRole="button"
+                              accessibilityLabel={[
+                                richTextPlain(clozeFilledText(currentCard.front)),
+                                richTextPlain(currentCard.back),
+                                t("declutter.flashcardExpand"),
+                              ].join(". ")}
+                            >
+                              <Card>
+                                <RichText
+                                  text={clozeFilledText(currentCard.front)}
+                                  style={local.cardFront}
+                                  accessibilityRole="header"
+                                />
+                                <View accessibilityLiveRegion="polite">
+                                  <View style={local.areaDivider} />
+                                  <RichText text={currentCard.back} style={local.cardBack} />
+                                </View>
+                              </Card>
+                            </Pressable>
+                          }
+                        />
+                      </Animated.View>
+                    </P5CompactStack>
                     {session.revealed ? (
                       <View style={styles.actions}>
-                        <View style={styles.gridRow}>
-                          {GRADES.slice(0, 2).map((value) => (
-                            <View key={value} style={styles.gridItem}>
-                              <AppButton
-                                label={gradeLabel(currentCard, value)}
-                                icon={GRADE_ICONS[value]}
-                                variant={GRADE_VARIANTS[value]}
-                                compact
-                                busy={busy}
-                                onPress={() => void grade(value)}
-                              />
-                            </View>
-                          ))}
-                        </View>
-                        <View style={styles.gridRow}>
-                          {GRADES.slice(2).map((value) => (
-                            <View key={value} style={styles.gridItem}>
-                              <AppButton
-                                label={gradeLabel(currentCard, value)}
-                                icon={GRADE_ICONS[value]}
-                                variant={GRADE_VARIANTS[value]}
-                                compact
-                                busy={busy}
-                                onPress={() => void grade(value)}
-                              />
-                            </View>
-                          ))}
-                        </View>
+                        {[GRADES.slice(0, 2), GRADES.slice(2)].map((row, rowIndex) => (
+                          <View key={rowIndex} style={styles.gridRow}>
+                            {row.map((value, columnIndex) => (
+                              <P5GradeCascadeItem
+                                key={[session.index, currentCard.id, value].join("-")}
+                                index={rowIndex * 2 + columnIndex}
+                                motion={p5}
+                                baseDelayMs={p5.flipCrossfade ? 0 : 320}
+                                style={styles.gridItem}
+                              >
+                                <AppButton
+                                  label={gradeLabel(currentCard, value)}
+                                  icon={GRADE_ICONS[value]}
+                                  variant={GRADE_VARIANTS[value]}
+                                  compact
+                                  busy={busy}
+                                  onPress={() => void gradeWithExit(value)}
+                                />
+                              </P5GradeCascadeItem>
+                            ))}
+                          </View>
+                        ))}
                       </View>
                     ) : (
                       <View style={styles.actions}>
@@ -1097,9 +1301,12 @@ export function FlashcardsSection({
                             ) : null}
                           </>
                         ) : null}
+                        {/* P5: intentional flip — the answer
+                            appears only after this deliberate tap. */}
                         <AppButton
-                          label={t("practice.revealBack")}
-                          icon="eye"
+                          testID="flashcard-flip-inline"
+                          label={t("declutter.flashcardFlip")}
+                          icon="swap-horizontal"
                           variant="primary"
                           onPress={() => setSession({ ...session, revealed: true })}
                         />

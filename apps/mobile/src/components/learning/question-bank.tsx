@@ -21,9 +21,8 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import type { Difficulty, Question, QuestionType } from "@study-platform/core";
@@ -96,6 +95,7 @@ import { Card } from "../card";
 import { Chip } from "../chip";
 import { EmptyState } from "../empty-state";
 import { FeatureCard } from "../feature-card";
+import { GlassSheet, useSheetOrigin } from "../glass-sheet";
 import { HeroCard } from "../hero-card";
 import type { IconName } from "../icon";
 import { ListRow } from "../list-row";
@@ -186,7 +186,6 @@ export function QuestionBank({
   const router = useRouter();
   const styles = useLearningStyles();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const screenScroll = useScreenScroll();
   const solvingRef = useRef<MeasurableNode | null>(null);
   const locale = useUiStore((state) => state.locale);
@@ -207,6 +206,12 @@ export function QuestionBank({
   const [revealedNotes, setRevealedNotes] = useState<ReadonlySet<string>>(new Set());
   const [creatingList, setCreatingList] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Pilot P3: the filter sheet morphs from the Personalizar row
+  // when opened from it (chip opens keep the rise); its internal
+  // scroll offset gates body drag (handle always drags).
+  const sheetOrigin = useSheetOrigin();
+  const personalizeNodeRef = useRef<unknown>(null);
+  const sheetScrollOffsetRef = useRef(0);
   const [draftFilters, setDraftFilters] = useState<BankFilters>(EMPTY_BANK_FILTERS);
   const [showAllSubjects, setShowAllSubjects] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -849,7 +854,9 @@ export function QuestionBank({
     );
   };
 
-  const openSheet = async () => {
+  const openSheet = async (originNode?: unknown) => {
+    // Measure before any await that could scroll the row away.
+    await sheetOrigin.capture(originNode ?? null);
     setDraftFilters({ ...EMPTY_BANK_FILTERS, ...filters });
     setPresetMessage(null);
     // Counts must include the embedded seed, never local-only
@@ -901,23 +908,22 @@ export function QuestionBank({
       </View>
     ) : null;
 
+  // Pilot P3 unification: the old full-screen Modal slide is a
+  // GlassSheet now — same filters/CTA, but it morphs from the
+  // Personalizar row, drags closed from the handle (body only at
+  // scroll top), dematerializes the island and rides the cheap
+  // material while moving. Tall sheet: 94% height, internal
+  // scroll bounded by the shell.
   const sheet = (
-    <Modal visible={sheetOpen} animationType="slide" onRequestClose={() => setSheetOpen(false)}>
-      <View
-        style={[
-          sheetStyles.root,
-          {
-            backgroundColor: theme.colors.background,
-            paddingHorizontal: theme.spacing.lg,
-            // Opaque Modal windows already sit below the status
-            // bar / above the nav bar on Android; adding the full
-            // insets there double-counts them into empty bands.
-            paddingTop: theme.spacing.lg + (Platform.OS === "ios" ? insets.top : 0),
-            paddingBottom: theme.spacing.lg + (Platform.OS === "ios" ? insets.bottom : 0),
-          },
-        ]}
-        accessibilityViewIsModal
-      >
+    <GlassSheet
+      visible={sheetOpen}
+      onClose={() => setSheetOpen(false)}
+      closeLabel={t("ui.close")}
+      origin={sheetOrigin.origin}
+      scrollOffsetRef={sheetScrollOffsetRef}
+      style={{ height: "94%", maxHeight: "94%" }}
+    >
+      <View style={sheetStyles.root}>
         <SectionHeader
           title={t("bankHome.personalize")}
           subtitle={t("bankHome.personalizeSubtitle")}
@@ -954,6 +960,10 @@ export function QuestionBank({
           style={{ flex: 1 }}
           contentContainerStyle={[styles.sections, { paddingBottom: theme.spacing.md }]}
           keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            sheetScrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+          }}
         >
           {countChipRow(
             t("practice.filterSubject"),
@@ -1208,7 +1218,7 @@ export function QuestionBank({
           />
         )}
       </View>
-    </Modal>
+    </GlassSheet>
   );
 
   const heroSummary = context
@@ -1500,7 +1510,7 @@ export function QuestionBank({
                             : "book-open"
                         }
                         selected={filters.subjectId !== null}
-                        onPress={openSheet}
+                        onPress={() => void openSheet()}
                       />
                       <Chip
                         label={
@@ -1510,7 +1520,7 @@ export function QuestionBank({
                         }
                         icon="check-circle-outline"
                         selected={filters.state !== ANY_STATE}
-                        onPress={openSheet}
+                        onPress={() => void openSheet()}
                       />
                       <Chip
                         label={
@@ -1520,7 +1530,7 @@ export function QuestionBank({
                         }
                         icon={DIFFICULTY_ICONS.medium}
                         selected={filters.difficulty !== null}
-                        onPress={openSheet}
+                        onPress={() => void openSheet()}
                       />
                       <Chip
                         label={
@@ -1530,7 +1540,7 @@ export function QuestionBank({
                         }
                         icon="filter-variant"
                         selected={activeFilterCount(filters) > 0}
-                        onPress={openSheet}
+                        onPress={() => void openSheet()}
                       />
                     </View>
                     {appliedFilterChips(filters).length > 0 ? (
@@ -1554,17 +1564,23 @@ export function QuestionBank({
                         />
                       </View>
                     ) : null}
-                    <ListRow
-                      icon="filter-variant"
-                      label={t("bankHome.personalize")}
-                      subtitle={t("bankHome.personalizeSubtitle")}
-                      value={
-                        activeFilterCount(filters) > 0
-                          ? String(activeFilterCount(filters))
-                          : undefined
-                      }
-                      onPress={openSheet}
-                    />
+                    <View
+                      ref={(node) => {
+                        personalizeNodeRef.current = node;
+                      }}
+                    >
+                      <ListRow
+                        icon="filter-variant"
+                        label={t("bankHome.personalize")}
+                        subtitle={t("bankHome.personalizeSubtitle")}
+                        value={
+                          activeFilterCount(filters) > 0
+                            ? String(activeFilterCount(filters))
+                            : undefined
+                        }
+                        onPress={() => void openSheet(personalizeNodeRef.current)}
+                      />
+                    </View>
                     {searching ? (
                       visibleQuestions.length === 0 ? (
                         <View style={styles.actions}>

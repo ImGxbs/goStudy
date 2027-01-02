@@ -1,9 +1,11 @@
-/** E4 Primeira vitória: first-win alternatives get main
- * practice's press pill + selection pop + selection haptic
- * (minimal route, geometry unchanged), reduced motion fades
- * with no pop, low-end keeps the press and drops the pop
- * (separate paths), and the answer/explanation stay hidden
- * until the attempt is confirmed in the real session preview. */
+/** E4 Primeira vitória + Pilot P4: first-win alternatives get
+ * main practice's flat answer-rank press + selection haptic
+ * (minimal route, geometry unchanged) with NO selection pop
+ * spring, reduced motion fades with no sink, low-end keeps
+ * the same flat press, the post-attempt feedback settles
+ * calmly (banner fade/seal, no correct/pop bounce), and the
+ * answer/explanation stay hidden until the attempt is
+ * confirmed in the real session preview. */
 import { fireEvent, screen, userEvent } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
@@ -95,24 +97,25 @@ function surface(testID: string) {
     minHeight: flat.minHeight,
     opacity: flat.opacity,
     pressScale: flat.transform[0]?.scale ?? Number.NaN,
-    popScale: flat.transform[2]?.scale ?? Number.NaN,
+    // Pilot P4: no third (pop) transform — press scale + depth only.
+    transformCount: flat.transform.length,
   };
 }
 
 /** usePressMotion builds scale/translateY/opacity interpolations
  * per option; the scale target is the outputRange starting at 1
- * that is not the opacity fade ([1, 0.92]). */
+ * that is not the opacity fade ([1, 0.97] at answer rank, P1). */
 function pressScaleTargets(interpolate: jest.SpyInstance): number[] {
   return interpolate.mock.calls
     .map((call) => (call[0] as { outputRange: number[] }).outputRange)
-    .filter((range) => range[0] === 1 && range[1] !== 0.92)
+    .filter((range) => range[0] === 1 && range[1] !== 0.97)
     .map((range) => range[1] as number);
 }
 
 function opacityFadeTargets(interpolate: jest.SpyInstance): number[] {
   return interpolate.mock.calls
     .map((call) => (call[0] as { outputRange: number[] }).outputRange)
-    .filter((range) => range[0] === 1 && range[1] === 0.92)
+    .filter((range) => range[0] === 1 && range[1] === 0.97)
     .map((range) => range[1] as number);
 }
 
@@ -138,8 +141,8 @@ function OptionHarness() {
   );
 }
 
-describe("FirstWinOption press + selection pop (E4)", () => {
-  it("press pill sinks to 0.94 with selection haptic, selection pops, geometry unchanged", async () => {
+describe("FirstWinOption flat answer press, no pop (E4/P4)", () => {
+  it("answer-rank press sinks to 0.982 flat (<200ms, no bounce), selection does not pop, geometry unchanged", async () => {
     const interpolate = jest.spyOn(Animated.Value.prototype, "interpolate");
     const spring = jest.spyOn(Animated, "spring");
     const timing = jest.spyOn(Animated, "timing");
@@ -149,34 +152,42 @@ describe("FirstWinOption press + selection pop (E4)", () => {
     // At rest: approved 56dp geometry, no scale/opacity offset.
     expect(surface("first-win-option-1").minHeight).toBe(56);
     expect(surface("first-win-option-1").pressScale).toBe(1);
-    expect(surface("first-win-option-1").popScale).toBe(1);
+    expect(surface("first-win-option-1").transformCount).toBe(2);
     expect(surface("first-win-option-1").opacity).toBe(1);
-    // Press wiring: pill target 0.94 (same as OptionRow).
-    expect(pressScaleTargets(interpolate)).toContain(0.94);
+    // Press wiring: Pilot P1 answer rank — pill deviation 0.06
+    // at 30% = 0.982 target (same as OptionRow).
+    expect(pressScaleTargets(interpolate)).toContain(0.982);
     // Pre-attempt: nothing in the spoken label marks correctness.
     expect(option).not.toHaveAccessibleName(/correta|certa|errada/i);
 
     timing.mockClear();
     await fireEvent(option, "pressIn");
     expect(selectionHaptic).toHaveBeenCalled();
+    // Answer rank press-in: 70ms timing.
     expect(timing).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ toValue: 1, duration: 100, useNativeDriver: true }),
+      expect.objectContaining({ toValue: 1, duration: 70, useNativeDriver: true }),
     );
 
+    // Release is flat 110ms timing — no spring bounce on press
+    // (70 + 110 = 180ms < 200ms).
+    timing.mockClear();
+    spring.mockClear();
     await fireEvent(option, "pressOut");
+    expect(timing).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: 0, duration: 110, useNativeDriver: true }),
+    );
+    expect(spring).not.toHaveBeenCalled();
     spring.mockClear();
     await fireEvent.press(option);
     expect(screen.getByTestId("first-win-option-1")).toBeChecked();
-    // Selection pop: spring back to 1 from the +2% deviation.
-    expect(spring).toHaveBeenCalledTimes(1);
-    expect(spring).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ toValue: 1, useNativeDriver: true }),
-    );
+    // Pilot P4: selection is border/background + radio state —
+    // no pop spring anywhere in the answer session.
+    expect(spring).not.toHaveBeenCalled();
   });
 
-  it("reduced motion: fade only, no sink, no pop, selection still announced", async () => {
+  it("reduced motion: fade only, no sink, selection still announced", async () => {
     useUiStore.getState().setReduceMotion(true);
     const interpolate = jest.spyOn(Animated.Value.prototype, "interpolate");
     const spring = jest.spyOn(Animated, "spring");
@@ -185,16 +196,16 @@ describe("FirstWinOption press + selection pop (E4)", () => {
     const option = screen.getByTestId("first-win-option-0");
 
     // No sink (scale target 1); the opacity fade stays.
-    expect(pressScaleTargets(interpolate)).not.toContain(0.94);
+    expect(pressScaleTargets(interpolate)).not.toContain(0.982);
     expect(pressScaleTargets(interpolate)).toContain(1);
     expect(opacityFadeTargets(interpolate).length).toBeGreaterThan(0);
 
     timing.mockClear();
     await fireEvent(option, "pressIn");
-    // Reduced press collapses to the <=80ms fade.
+    // Reduced press collapses to the <=80ms fade (70ms answer in).
     expect(timing).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ toValue: 1, duration: 80, useNativeDriver: true }),
+      expect.objectContaining({ toValue: 1, duration: 70, useNativeDriver: true }),
     );
 
     await fireEvent(option, "pressOut");
@@ -204,7 +215,7 @@ describe("FirstWinOption press + selection pop (E4)", () => {
     expect(spring).not.toHaveBeenCalled();
   });
 
-  it("low-end (not reduced): press stays with timing return, pop drops", async () => {
+  it("low-end (not reduced): flat press stays with timing return", async () => {
     useUiStore.getState().setLowEndMode("on");
     const interpolate = jest.spyOn(Animated.Value.prototype, "interpolate");
     const spring = jest.spyOn(Animated, "spring");
@@ -212,30 +223,30 @@ describe("FirstWinOption press + selection pop (E4)", () => {
     await renderWithProviders(<OptionHarness />);
     const option = screen.getByTestId("first-win-option-0");
 
-    // Weak phone is not reduced: the pill sink remains.
-    expect(pressScaleTargets(interpolate)).toContain(0.94);
+    // Weak phone is not reduced: the answer-rank sink remains.
+    expect(pressScaleTargets(interpolate)).toContain(0.982);
 
     timing.mockClear();
     await fireEvent(option, "pressIn");
     expect(selectionHaptic).toHaveBeenCalled();
     expect(timing).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ toValue: 1, duration: 100, useNativeDriver: true }),
+      expect.objectContaining({ toValue: 1, duration: 70, useNativeDriver: true }),
     );
 
-    // Return is the short timing, not the spring.
+    // Return is the flat answer timing, not the spring.
     spring.mockClear();
     timing.mockClear();
     await fireEvent(option, "pressOut");
     expect(timing).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ toValue: 0, duration: 100, useNativeDriver: true }),
+      expect.objectContaining({ toValue: 0, duration: 110, useNativeDriver: true }),
     );
     expect(spring).not.toHaveBeenCalled();
 
     await fireEvent.press(option);
     expect(screen.getByTestId("first-win-option-0")).toBeChecked();
-    // No selection pop spring on low-end.
+    // No selection spring on low-end either.
     expect(spring).not.toHaveBeenCalled();
   });
 
@@ -258,7 +269,7 @@ describe("FirstWinOption press + selection pop (E4)", () => {
     await user.press(screen.getByTestId("first-win-option-0"));
     expect(onPress).not.toHaveBeenCalled();
     expect(selectionHaptic).not.toHaveBeenCalled();
-    expect(surface("first-win-option-0").popScale).toBe(1);
+    expect(surface("first-win-option-0").transformCount).toBe(2);
   });
 });
 
@@ -279,15 +290,45 @@ describe("FirstWinSession answer hidden before attempt (E4)", () => {
     expect(screen.queryByText("Isso aí!")).not.toBeOnTheScreen();
     expect(screen.queryByText("Quase — olha o porquê")).not.toBeOnTheScreen();
 
-    // Selecting (with press/haptic/pop now) is not an attempt.
+    // Selecting (flat press/haptic, no pop) is not an attempt.
     await user.press(correct);
     expect(selectionHaptic).toHaveBeenCalled();
     expect(correct).toBeChecked();
     expect(screen.queryByText(explanationProbe)).not.toBeOnTheScreen();
     expect(screen.queryByText("Isso aí!")).not.toBeOnTheScreen();
 
+    const spring = jest.spyOn(Animated, "spring");
     await user.press(screen.getByText("Responder"));
     expect(await screen.findByText("Isso aí!")).toBeOnTheScreen();
     expect(screen.getByText(explanationProbe)).toBeOnTheScreen();
+    // Pilot P4: correct feedback is the calm banner fade — no
+    // "correct" spring bounce (scale spring to 1). The footer
+    // Responder's own press-release spring (to 0) is not feedback.
+    expect(
+      spring.mock.calls.filter((call) => (call[1] as { toValue?: number }).toValue === 1),
+    ).toHaveLength(0);
+  });
+
+  it("wrong feedback settles calmly (amber seal fade), no pop bounce", async () => {
+    const pack = packForTrack("enem");
+    if (!pack) throw new Error("enem starter pack missing");
+    const question = pack.questions[0];
+    if (!question) throw new Error("starter question missing");
+    const wrongIndex = question.correctIndex === 0 ? 1 : 0;
+
+    const user = userEvent.setup();
+    await renderWithProviders(<FirstWinSession preview />);
+    await user.press(await screen.findByText("Aquecer com 3 questões"));
+    await user.press(await screen.findByTestId(`first-win-option-${wrongIndex}`));
+    expect(screen.queryByText("Quase — olha o porquê")).not.toBeOnTheScreen();
+
+    const spring = jest.spyOn(Animated, "spring");
+    await user.press(screen.getByText("Responder"));
+    expect(await screen.findByText("Quase — olha o porquê")).toBeOnTheScreen();
+    // Pilot P4: wrong is banner-wrong (opacity settle + seal),
+    // never the old "pop" spring (scale spring to 1).
+    expect(
+      spring.mock.calls.filter((call) => (call[1] as { toValue?: number }).toValue === 1),
+    ).toHaveLength(0);
   });
 });

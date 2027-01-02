@@ -130,6 +130,8 @@ import {
   SaveErrorNotice,
 } from "../answer-session/answer-session";
 import { blankIndexes } from "../answer-session/answer-session-logic";
+import { CelebrationHero } from "../celebration-p6";
+import { celebrationP6Eligible } from "../celebration-p6-logic";
 import { QuestionReadAloud } from "../refinement/read-aloud";
 import { DIFFICULTIES, DIFFICULTY_ICONS, DIFFICULTY_KEYS } from "./question-form";
 import { QuestionStemCard } from "./question-stem";
@@ -166,6 +168,9 @@ interface ExamReview {
   correctCount: number;
   score: number;
   timeUp: boolean;
+  /** Pilot P6: arrived by finishing now (hero first); history
+   * opens the review directly, never replays the celebration. */
+  justFinished: boolean;
 }
 
 interface ExamsSectionProps {
@@ -214,6 +219,10 @@ export function ExamsSection({ data, run, onChanged, autoResumeOpen = false }: E
   const [listId, setListId] = usePreservedState<string | null>("exams:listId", null);
   const [session, setSession] = useState<ExamSession | null>(null);
   const [review, setReview] = useState<ExamReview | null>(null);
+  // Pilot P6: exam id whose hero already handed over to the
+  // review ("Ver resultado" tapped); keyed so a later finish of
+  // another exam celebrates again.
+  const [heroDoneFor, setHeroDoneFor] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"mine" | "map" | "finish" | "exit" | null>(null);
   const [markedIds, setMarkedIds] = useState<ReadonlySet<string>>(new Set());
   const [paused, setPaused] = useState(false);
@@ -638,6 +647,7 @@ export function ExamsSection({ data, run, onChanged, autoResumeOpen = false }: E
         correctCount: result.correctCount,
         score: result.score,
         timeUp,
+        justFinished: true,
       });
       onChanged();
     } catch {
@@ -756,6 +766,7 @@ export function ExamsSection({ data, run, onChanged, autoResumeOpen = false }: E
           exam.correctCount ?? answered.filter((entry) => entry.attempt?.isCorrect === true).length,
         score: exam.score ?? 0,
         timeUp: false,
+        justFinished: false,
       });
     } catch {
       setHomeNotice(t("practice.errorGeneric"));
@@ -1217,6 +1228,33 @@ export function ExamsSection({ data, run, onChanged, autoResumeOpen = false }: E
   /* Review view -------------------------------------------------------- */
 
   if (review) {
+    // Pilot P6 gate: fresh finish celebrates first; score and
+    // gabarito below exist only after "Ver resultado". No time
+    // stat: the exam wall clock spans pauses (see header note).
+    if (
+      review.justFinished &&
+      heroDoneFor !== review.exam.id &&
+      // QA 2027-01-01: quick/reinforce (10) and tiny custom
+      // exams keep the everyday gesture — hero is rare only.
+      celebrationP6Eligible({
+        mode: "simulado",
+        pastExamComplete: null,
+        total: review.entries.length,
+      })
+    ) {
+      return (
+        <View style={styles.sections}>
+          <CelebrationHero
+            title={review.exam.name}
+            answered={review.answeredCount}
+            total={review.entries.length}
+            blank={Math.max(0, review.entries.length - review.answeredCount)}
+            onSeeResult={() => setHeroDoneFor(review.exam.id)}
+            onReviewLater={() => setReview(null)}
+          />
+        </View>
+      );
+    }
     const breakdown = reviewBreakdown(review.entries);
     const aboveAverage =
       evolution.average !== null && evolution.finishedCount > 1 && review.score > evolution.average;

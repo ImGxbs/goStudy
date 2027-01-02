@@ -115,7 +115,8 @@ import { useScreenScroll, type MeasurableNode } from "../screen";
 import { SectionHeader } from "../section-header";
 import { InlineLoading } from "../skeleton";
 import { TutorPanel } from "./ai-tools";
-import { resultCelebration } from "../../celebration-logic";
+import { CelebrationHero } from "../celebration-p6";
+import { celebrationP6Eligible } from "../celebration-p6-logic";
 import {
   AnimatedResultCount,
   ResultDeltaEntrance,
@@ -123,7 +124,6 @@ import {
 } from "../../result-count";
 import { countIntegerAt } from "../../result-count-logic";
 import { peakEndClosing } from "../../retention/honest-milestones-logic";
-import { MilestoneBanner } from "../../session/session-viva";
 import { isMilestoneSession } from "../../session/session-viva-logic";
 import { PeakEndClosingCard } from "../retention/honest-milestones";
 import { QuestionReadAloud } from "./read-aloud";
@@ -133,6 +133,7 @@ import { pickEnemTrainingSubject } from "../../refinement/enem-sisu-a-logic";
 type Part = "day1" | "day2" | "single";
 
 const FILTER_ICON = "filter-outline" as const;
+const CELEBRATION_LOADING_TEST_ID = "enem-celebration-loading";
 const PAUSE_ICON = "pause-circle-outline" as const;
 const MAP_SHEET = "map" as const;
 const FINISH_SHEET = "finish" as const;
@@ -1254,6 +1255,11 @@ function EnemResult({
   const styles = useLearningStyles();
   const theme = useTheme();
   const [entries, setEntries] = useState<{ question: Question; attempt: Attempt | null }[]>([]);
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
+  // Pilot P6: a fresh finish lands on the hero celebration
+  // before any estimate/score; reopening from history never
+  // replays it (justFinished false).
+  const [heroDone, setHeroDone] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
   const screenScroll = useScreenScroll();
@@ -1281,7 +1287,10 @@ function EnemResult({
           ...partEntries.map((entry) => ({ question: entry.question, attempt: entry.attempt })),
         );
       }
-      if (alive) setEntries(all);
+      if (alive) {
+        setEntries(all);
+        setEntriesLoaded(true);
+      }
     })();
     return () => {
       alive = false;
@@ -1320,27 +1329,10 @@ function EnemResult({
       streak: null,
     }),
   });
-  // Pilot C B: finishing the whole mock celebrates completion at
-  // 520ms on the result screen only, whatever the estimate; a
-  // strong score only adds its wording to the same banner. Opening
-  // this result from history (justFinished false) never replays it.
-  const areaCorrect = (result?.areas ?? []).reduce((sum, area) => sum + area.correct, 0);
-  const areaTotal = (result?.areas ?? []).reduce((sum, area) => sum + area.total, 0);
-  const mockMilestone = isMilestoneSession({
-    correct: areaCorrect,
-    total: areaTotal,
-    streak: null,
-  });
-  const celebration = justFinished
-    ? resultCelebration({ pastExam: "complete", milestone: mockMilestone, dailyFirstClose: false })
-    : null;
-  const celebrationText = mockMilestone
-    ? `${t("refinement2b.enemResultComplete")} ${
-        areaCorrect === areaTotal
-          ? t("sessionViva.milestonePerfect", { total: areaTotal })
-          : t("sessionViva.milestoneStrong", { correct: areaCorrect, total: areaTotal })
-      }`
-    : t("refinement2b.enemResultComplete");
+  // Pilot P6 owns the fresh-finish moment (hero below, before
+  // any estimate); the old 520ms banner does not stack a second
+  // celebration after "Ver resultado", and opening this result
+  // from history never replays either gesture.
   // Pilot E1 (same pass as Praticar): the estimate counts up to
   // the real value only on a fresh finish; reopening this result
   // from history renders settled, like the celebration. The
@@ -1356,6 +1348,38 @@ function EnemResult({
       : t("refinement2b.enemResultTitle");
   const resultAccessibilityLabel = `${resultTitle}. ${resultSubtitle}`;
 
+  // Pilot P6 gate: fresh finish shows the hero first (answered
+  // count from the loaded entries — never a guessed number;
+  // while they load, nothing score-shaped renders). If entries
+  // come back empty the result renders as before, hero skipped.
+  // No time stat: startedAt->finishedAt spans pauses/days here.
+  if (justFinished && !heroDone) {
+    if (!entriesLoaded) {
+      return <View style={styles.sections} testID={CELEBRATION_LOADING_TEST_ID} />;
+    }
+    if (
+      celebrationP6Eligible({
+        mode: "simulado",
+        pastExamComplete: null,
+        total: entries.length,
+      })
+    ) {
+      const answeredCount = entries.filter((entry) => entry.attempt !== null).length;
+      return (
+        <View style={styles.sections}>
+          <CelebrationHero
+            title={t("refinement2b.enemTitle")}
+            answered={answeredCount}
+            total={entries.length}
+            blank={entries.length - answeredCount}
+            onSeeResult={() => setHeroDone(true)}
+            onReviewLater={onBack}
+          />
+        </View>
+      );
+    }
+  }
+
   return (
     <View
       ref={(node) => {
@@ -1365,11 +1389,7 @@ function EnemResult({
       // Pilot E1: tap/scroll settles the count; never consumed.
       onTouchStartCapture={() => countController.settle()}
     >
-      <AnimatedResultCount
-        controller={countController}
-        celebration={celebration !== null}
-        animate={justFinished}
-      >
+      <AnimatedResultCount controller={countController} celebration={false} animate={justFinished}>
         {(progress) => (
           <HeroCard
             area={theme.areas.practice}
@@ -1395,9 +1415,6 @@ function EnemResult({
       </AnimatedResultCount>
       {expiredNotice ? (
         <Notice tone="warning" icon="timer-outline" text={t("refinement2b.enemTimeExpired")} />
-      ) : null}
-      {celebration ? (
-        <MilestoneBanner text={celebrationText} level={celebration.signal} signalKey={record.id} />
       ) : null}
       {entries.length > 0 ? (
         <PeakEndClosingCard

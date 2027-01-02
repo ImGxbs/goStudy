@@ -387,6 +387,19 @@ export interface MotionTokens {
      * starting values for device judgment.
      */
     returnSpring: SpringTokens;
+    /**
+     * Origin morph spring (Pilot P3, Gabriel approved the video
+     * and chose "barato no gesto"): when a caller supplies the
+     * origin element's rect, the sheet is born from that rect and
+     * returns to it on dismiss, on one interruptible spring with
+     * a slight overshoot — settle inside the 300-420ms sheet band
+     * in every theme, voiced like the return spring (goStudy/One
+     * UI zeta ~0.75, Liquid Glass calm ~0.82, Material spatial
+     * ~0.80, Minimalist contained ~0.86). Without an origin the
+     * Pilot A rise above is unchanged. Starting values for device
+     * judgment, like every sheet constant here.
+     */
+    morphSpring: SpringTokens;
   };
   /**
    * Accordion motion (Pilot D1): one rotating chevron + measured
@@ -439,12 +452,58 @@ export interface MotionTokens {
     translateY: number;
     /** Hero/large card press scale (subtler). */
     heroScale: number;
+    /**
+     * Press by hierarchy (Pilot P1, Gabriel approved the video):
+     * the same press gesture is voiced by rank, not one squash
+     * for everything. Primary (glass/primary action, hero and
+     * feature cards) is the gel press — full deviation, depth
+     * collapse, a bloom at the touch point and the press-spring
+     * rebound. Secondary is the same gesture at half strength,
+     * no bloom, gentle-spring release. Answer (alternatives) is
+     * a quick, flat confirmation: timing in + timing out under
+     * 200ms total, no bounce, no bloom, no depth shift.
+     * Responder (Pilot P4) is its own rank between secondary and
+     * primary: a subtle gel (about half the primary deviation,
+     * half depth, gentle-spring release) with the bloom as glass
+     * touch light where the theme voices it — Material keeps the
+     * ripple instead, Minimalist stays flat timing. The pill
+     * stays pinned above the island.
+     * `deviationScale` multiplies (1 - baseScale) so each theme's
+     * own press scale (Material 0.99, goStudy 0.97/0.94) stays
+     * the voice; Material/Minimalist set bloom false (ripple /
+     * contained flatness carry the touch there).
+     */
+    hierarchy: Record<
+      "primary" | "secondary" | "responder" | "answer",
+      {
+        deviationScale: number;
+        depthScale: number;
+        bloom: boolean;
+        /** Press-in duration; answer in+out stays under 200ms. */
+        pressInMs: number;
+        /** "spring" rebounds (press spring primary, gentle
+         * secondary); "timing" settles flat (answer). */
+        release: "spring" | "timing";
+        /** Timing release duration (answer only). */
+        releaseMs: number;
+        /** Opacity while fully pressed (subtler down-rank). */
+        opacityFloor: number;
+      }
+    >;
   };
   entrance: {
     /** Rise distance for fade+rise entrances. */
     translateY: number;
     /** Starting scale for hero scale-in. */
     heroScaleFrom: number;
+    /**
+     * Short spring entry (Pilot P1): entrances settle on this
+     * spring instead of a fixed timing curve — quick arrival,
+     * one soft gel settle, no long cascade tail. Voiced per
+     * theme like the sheet return spring. Reduced motion never
+     * uses it (80ms fade only); low-end renders settled.
+     */
+    spring: SpringTokens;
   };
   /**
    * Screen-to-screen transitions (smooth-transition pass). One UI:
@@ -1271,6 +1330,8 @@ export const initialDarkTheme: Theme = {
       reducedMs: 80,
       riseDp: 56,
       returnSpring: { damping: 24, stiffness: 260, mass: 1 },
+      // Pilot P3 origin morph: zeta ~0.75, settle ~350ms.
+      morphSpring: { damping: 22.25, stiffness: 220, mass: 1 },
     },
     // goStudy/One UI accordion (Pilot D1): 240ms One UI curve in,
     // 180ms accelerate out, chevron 200ms, 6dp inner slide, fade
@@ -1294,8 +1355,58 @@ export const initialDarkTheme: Theme = {
     // native-driver entrances competing with first scroll.
     staggerMs: 30,
     maxStaggeredEntrances: 6,
-    press: { scale: 0.97, translateY: 2, heroScale: 0.985 },
-    entrance: { translateY: 12, heroScaleFrom: 0.98 },
+    press: {
+      scale: 0.97,
+      translateY: 2,
+      heroScale: 0.985,
+      // Pilot P1 hierarchy (goStudy/One UI voice; Liquid Glass
+      // inherits the bloom as its glass touch light).
+      hierarchy: {
+        primary: {
+          deviationScale: 1,
+          depthScale: 1,
+          bloom: true,
+          pressInMs: 90,
+          release: "spring",
+          releaseMs: 0,
+          opacityFloor: 0.92,
+        },
+        secondary: {
+          deviationScale: 0.5,
+          depthScale: 0.5,
+          bloom: false,
+          pressInMs: 90,
+          release: "spring",
+          releaseMs: 0,
+          opacityFloor: 0.96,
+        },
+        responder: {
+          deviationScale: 0.55,
+          depthScale: 0.5,
+          bloom: true,
+          pressInMs: 90,
+          release: "spring",
+          releaseMs: 0,
+          opacityFloor: 0.95,
+        },
+        answer: {
+          deviationScale: 0.3,
+          depthScale: 0,
+          bloom: false,
+          pressInMs: 70,
+          release: "timing",
+          releaseMs: 110,
+          opacityFloor: 0.97,
+        },
+      },
+    },
+    entrance: {
+      translateY: 12,
+      heroScaleFrom: 0.98,
+      // Pilot P1 short spring entry: zeta ~0.73, settles in
+      // ~270ms with one soft overshoot — arrival, not a show.
+      spring: { damping: 30, stiffness: 420, mass: 1 },
+    },
     transition: {
       tabMs: 260,
       sectionEnterMs: 280,
@@ -2023,6 +2134,9 @@ const liquidGlassMotion: MotionTokens = {
     riseDp: 56,
     // Drag return: calm Apple settle, no bounce (zeta ~0.81).
     returnSpring: { damping: 28, stiffness: 300, mass: 1 },
+    // Pilot P3 origin morph: calm Apple settle (zeta ~0.82,
+    // settle ~340ms), barely-there overshoot.
+    morphSpring: { damping: 23.19, stiffness: 200, mass: 1 },
   },
   // Liquid Glass accordion (Pilot D1): Apple sheet curve, calmer
   // 260ms opening; inner fade completes at ~200ms (200/260) so
@@ -2036,9 +2150,20 @@ const liquidGlassMotion: MotionTokens = {
     chevronCurve: "sheet",
     fadeFraction: 200 / 260,
   },
+  // Pilot P1: entry settles on the calm Apple spring (same
+  // physics as the sheet drag return, zeta ~0.81).
+  entrance: {
+    ...initialDarkTheme.motion.entrance,
+    spring: { damping: 28, stiffness: 300, mass: 1 },
+  },
   intent: {
     ...initialDarkTheme.motion.intent,
     sheet: { ...initialDarkTheme.motion.intent.sheet, durationMs: 260, curve: "sheet" },
+    // Pilot P1: the One UI path interpolator was leaking into
+    // Liquid Glass through the shared press/transition intents;
+    // both ride the Apple sheet curve in this theme.
+    press: { ...initialDarkTheme.motion.intent.press, curve: "sheet" },
+    transition: { ...initialDarkTheme.motion.intent.transition, curve: "sheet" },
   },
 };
 
@@ -2458,6 +2583,9 @@ const materialMotion: MotionTokens = {
     reducedMs: 80,
     riseDp: 56,
     returnSpring: { damping: 31.19, stiffness: 380, mass: 1 },
+    // Pilot P3 origin morph: spatial physics (zeta 0.80,
+    // settle ~315ms) — container transform, Google's register.
+    morphSpring: { damping: 24.79, stiffness: 240, mass: 1 },
   },
   // Material accordion (Pilot D1): 300ms emphasized-decelerate
   // in (medium band), 200ms emphasized-accelerate out, chevron
@@ -2491,7 +2619,25 @@ const materialMotion: MotionTokens = {
   },
   // Shape morph carries press feedback; squash stays near-invisible
   // and there is no Duolingo depth-collapse shift in Material.
-  press: { scale: 0.99, translateY: 0, heroScale: 0.995 },
+  // Pilot P1 hierarchy keeps the ranks but no bloom: the MD3
+  // ripple/state layer is Material's touch light.
+  press: {
+    scale: 0.99,
+    translateY: 0,
+    heroScale: 0.995,
+    hierarchy: {
+      primary: { ...initialDarkTheme.motion.press.hierarchy.primary, bloom: false },
+      secondary: initialDarkTheme.motion.press.hierarchy.secondary,
+      // Pilot P4: Responder gel without bloom — ripple is the light.
+      responder: { ...initialDarkTheme.motion.press.hierarchy.responder, bloom: false },
+      answer: initialDarkTheme.motion.press.hierarchy.answer,
+    },
+  },
+  // Pilot P1 entry: spatialDefault physics, like spring.gentle.
+  entrance: {
+    ...initialDarkTheme.motion.entrance,
+    spring: { damping: 31.19, stiffness: 380, mass: 1 },
+  },
   intent: {
     ...initialDarkTheme.motion.intent,
     press: {
@@ -2898,9 +3044,47 @@ const minimalistMotion: MotionTokens = {
   sheet: {
     ...initialDarkTheme.motion.sheet,
     returnSpring: { damping: 30, stiffness: 320, mass: 1 },
+    // Pilot P3 origin morph: contained (zeta ~0.86, settle
+    // ~305ms), practically no overshoot.
+    morphSpring: { damping: 25.51, stiffness: 220, mass: 1 },
+  },
+  // Pilot P1 hierarchy, contained: primary presses at 60%
+  // deviation with no bloom (flatness is the voice); answer
+  // keeps the shared flat <200ms timing in every theme.
+  press: {
+    ...initialDarkTheme.motion.press,
+    hierarchy: {
+      primary: {
+        ...initialDarkTheme.motion.press.hierarchy.primary,
+        deviationScale: 0.6,
+        depthScale: 0.5,
+        bloom: false,
+      },
+      secondary: initialDarkTheme.motion.press.hierarchy.secondary,
+      // Pilot P4: Responder contained — flat timing, no bloom/depth.
+      responder: {
+        ...initialDarkTheme.motion.press.hierarchy.responder,
+        deviationScale: 0.4,
+        depthScale: 0,
+        bloom: false,
+        release: "timing" as const,
+        releaseMs: 110,
+      },
+      answer: initialDarkTheme.motion.press.hierarchy.answer,
+    },
+  },
+  // Pilot P1 entry: contained spring, practically no overshoot
+  // (zeta ~0.84, same physics as the drag return).
+  entrance: {
+    ...initialDarkTheme.motion.entrance,
+    spring: { damping: 30, stiffness: 320, mass: 1 },
   },
   intent: {
     ...initialDarkTheme.motion.intent,
+    // Pilot P1: no One UI curve leak — press/transition ride
+    // the standard curve in this theme.
+    press: { ...initialDarkTheme.motion.intent.press, curve: "standard" },
+    transition: { ...initialDarkTheme.motion.intent.transition, curve: "standard" },
     feedback: {
       ...initialDarkTheme.motion.intent.feedback,
       maxScaleDeviation: 0.02,

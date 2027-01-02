@@ -7,10 +7,12 @@
  * is unit-testable like the other *-logic modules.
  *
  * Design rule (proposal B): correct celebrates MORE than error
- * punishes. Every number below keeps that asymmetry: the correct
- * bounce/glow is larger and longer than the damped error shake,
- * error color is soft amber (warning tokens, never harsh red) and
- * the error haptic is "warning", never the harsh error buzz.
+ * punishes. Pilot P4 (answering is a sanctuary) retires the
+ * per-question bounce/glow/shake entirely: correct and wrong
+ * settle with the same calm timing, error color is soft amber
+ * (warning tokens, never harsh red) and the error haptic is
+ * "warning", never the harsh error buzz. No shake, no confetti
+ * per question — celebration stays milestone-only.
  */
 import type { CubicBezier, MotionTokens } from "@study-platform/theme";
 
@@ -60,23 +62,27 @@ export function pressGlowEnabled(options: { reducedMotion: boolean; lowEnd: bool
 /* Answer choreography --------------------------------------------- */
 
 /**
- * Pilot A choreography — every constant here is read by the
- * components (dead/divergent mirrors of token values were removed:
- * the correct pop/check/glow durations live in the feedback token,
- * 300ms, one gesture; the celebration token is rare-only).
- *
- * Correct: option pop + stroke-drawn check + glow sweep share the
- * feedback token (300ms); the banner only fades in after a short
- * delay so four motions never stack. Error: damped shake on the
- * OPTION only (5 x 40ms, decaying offsets), soft amber static
- * banner with seal, the correct alternative pulses exactly once
- * (240ms, decelerate both halves), warning haptic.
+ * Pilot P4 calm choreography — every constant here is read by
+ * the components. Selection is the flat answer press (<200ms,
+ * no bounce; theme hierarchy token). Post-attempt, correct /
+ * reveal / wrong rows share ONE settle: scale from 0.995 to 1
+ * by timing (decelerate, no overshoot) with the seal/check
+ * carrying the meaning; the banner only fades. There is no
+ * shake, glow sweep or confetti per question. Confidence chips
+ * fade in on mount with the question (named and iconOnly), and the
+ * step-by-step resolution reveals by fade + a small rise on
+ * tap (reduced motion: crossfade only, no rise).
  */
 export const ANSWER_CHOREOGRAPHY = {
-  errorShakeOffsets: [4, -4, 2, -1, 0] as readonly number[],
-  errorShakeStepMs: 40,
-  revealPulseTo: 1.03,
-  revealPulseMs: 240,
+  /** Calm feedback settle shared by correct/reveal/wrong rows. */
+  feedbackSettleMs: 180,
+  feedbackSettleFrom: 0.995,
+  /** Confidence chips surface on mount (opacity/rise). */
+  confidenceFadeMs: 180,
+  confidenceRiseDp: 4,
+  /** Step-by-step reveal on tap; reduced motion drops the rise. */
+  resolutionRevealMs: 220,
+  resolutionRiseDp: 6,
   /** Correct banner: fade only, delayed behind the option gesture. */
   bannerFadeMs: 150,
   bannerDelayMs: 60,
@@ -84,34 +90,59 @@ export const ANSWER_CHOREOGRAPHY = {
   achievementMedalDelayMs: 60,
 } as const;
 
-export function errorShakeMs(): number {
-  return ANSWER_CHOREOGRAPHY.errorShakeOffsets.length * ANSWER_CHOREOGRAPHY.errorShakeStepMs;
+export interface AnswerFeedbackMotion {
+  /** "settle" = timing scale; "fade" = reduced-motion crossfade. */
+  mode: "settle" | "fade";
+  durationMs: number;
+  /** Scale the row settles from; 1 under reduced motion. */
+  settleFrom: number;
+}
+
+/**
+ * Resolve the P4 feedback settle. Reduced motion is a pure
+ * 80ms crossfade (seal/check/border carry the meaning, static);
+ * low-end keeps the same settle shorter — transform-only timing
+ * is cheap, so the calm grammar survives on a weak phone.
+ */
+export function resolveAnswerFeedbackMotion(options: {
+  reducedMotion: boolean;
+  lowEnd?: boolean;
+}): AnswerFeedbackMotion {
+  if (options.reducedMotion) {
+    return { mode: "fade", durationMs: 80, settleFrom: 1 };
+  }
+  return {
+    mode: "settle",
+    durationMs: options.lowEnd ? 140 : ANSWER_CHOREOGRAPHY.feedbackSettleMs,
+    settleFrom: ANSWER_CHOREOGRAPHY.feedbackSettleFrom,
+  };
 }
 
 /* Between questions ------------------------------------------------ */
 
 /**
- * Pilot A1 question swap (Gabriel approved package A): directional
- * shared-axis-X swap in each theme's own voice. Advancing (+1) the
- * next question enters from the right and the previous leaves to
- * the left; going back (-1) mirrors everything, rotation included.
- * Material/Minimalist never rotate. No translateY: the horizontal
- * axis alone communicates advance/back. The progress bar and the
- * Responder pill persist outside the swap, so the next tap never
- * waits for animation, and the exiting copy is a non-interactive
- * overlay (the new question is tappable from the first frame).
+ * Pilot P4 question swap: the next question arrives in ~180ms —
+ * fade plus a minimal directional displacement, almost
+ * invisible, in each theme's own curve voice (One UI path,
+ * Apple sheet, M3 emphasized, standard). No rotation, no
+ * cascade, no full-screen slide: answering is a sanctuary and
+ * the ambient stays calm across the swap. Advancing (+1) still
+ * enters from the right and leaves to the left (mirrored going
+ * back), just barely. The progress bar and the Responder pill
+ * persist outside the swap, so the next tap never waits for
+ * animation, and the exiting copy is a non-interactive overlay
+ * (the new question is tappable from the first frame).
  *
  * Degradations are proportional, never a dry cut, in priority
  * order reduced > heavy > low-end:
- * - reduced motion: 80ms fade only (the app-wide ceiling), no
- *   exit overlay, no travel/rotation/cascade;
+ * - reduced motion: 80ms crossfade only (the app-wide ceiling),
+ *   no exit overlay, no travel;
  * - heavy question on either side (>=2 figures or >2,500 chars,
  *   judged by the caller): no exit overlay — the previous question
  *   unmounts at once so figures never duplicate — and the next
  *   enters with a 140ms fade on the theme curve, nothing else;
- * - low-end: same direction/curve, shorter (170/110ms), travel
- *   capped at 12dp, rotation capped at 0.4deg (still 0 where the
- *   theme does not rotate), no cascade. Directional, not a cut.
+ * - low-end: same direction/curve, shorter (160/100ms), travel
+ *   capped at 6dp. Directional, not a cut.
  *
  * Curves reuse the existing theme tokens (no new curve token):
  * One UI path, Apple sheet, M3 emphasized-decelerate/accelerate
@@ -156,62 +187,62 @@ interface QuestionSwapVoice {
 
 const QUESTION_SWAP_VOICE: Record<ThemeFamily, QuestionSwapVoice> = {
   gostudy: {
-    enterMs: 280,
-    exitMs: 160,
+    enterMs: 180,
+    exitMs: 120,
     enterCurve: "oneUi",
     exitCurve: "accelerate",
-    enterTravelDp: 28,
-    exitTravelDp: 20,
-    enterRotateDeg: 0.7,
-    exitRotateDeg: 0.85,
+    enterTravelDp: 8,
+    exitTravelDp: 6,
+    enterRotateDeg: 0,
+    exitRotateDeg: 0,
     enterScaleFrom: 1,
-    staggerMs: 30,
+    staggerMs: 0,
   },
   "one-ui": {
-    enterMs: 280,
-    exitMs: 160,
+    enterMs: 180,
+    exitMs: 120,
     enterCurve: "oneUi",
     exitCurve: "accelerate",
-    enterTravelDp: 28,
-    exitTravelDp: 20,
-    enterRotateDeg: 0.7,
-    exitRotateDeg: 0.85,
+    enterTravelDp: 8,
+    exitTravelDp: 6,
+    enterRotateDeg: 0,
+    exitRotateDeg: 0,
     enterScaleFrom: 1,
-    staggerMs: 30,
+    staggerMs: 0,
   },
   "liquid-glass": {
-    enterMs: 300,
-    exitMs: 180,
+    enterMs: 180,
+    exitMs: 120,
     enterCurve: "sheet",
     exitCurve: "accelerate",
-    enterTravelDp: 24,
-    exitTravelDp: 20,
-    enterRotateDeg: 0.5,
-    exitRotateDeg: 0.6,
-    enterScaleFrom: 0.985,
-    staggerMs: 20,
+    enterTravelDp: 8,
+    exitTravelDp: 6,
+    enterRotateDeg: 0,
+    exitRotateDeg: 0,
+    enterScaleFrom: 0.995,
+    staggerMs: 0,
   },
   material: {
-    enterMs: 300,
-    exitMs: 200,
+    enterMs: 180,
+    exitMs: 120,
     // curve.decelerate is M3 emphasized-decelerate [0.05,0.7,0.1,1];
     // curve.accelerate is emphasized-accelerate [0.3,0,0.8,0.15].
     enterCurve: "decelerate",
     exitCurve: "accelerate",
-    enterTravelDp: 24,
-    exitTravelDp: 20,
+    enterTravelDp: 8,
+    exitTravelDp: 6,
     enterRotateDeg: 0,
     exitRotateDeg: 0,
-    enterScaleFrom: 0.99,
-    staggerMs: 20,
+    enterScaleFrom: 0.995,
+    staggerMs: 0,
   },
   minimalist: {
-    enterMs: 220,
-    exitMs: 140,
+    enterMs: 160,
+    exitMs: 110,
     enterCurve: "standard",
     exitCurve: "standard",
-    enterTravelDp: 12,
-    exitTravelDp: 10,
+    enterTravelDp: 6,
+    exitTravelDp: 4,
     enterRotateDeg: 0,
     exitRotateDeg: 0,
     enterScaleFrom: 1,
@@ -223,10 +254,10 @@ const QUESTION_SWAP_VOICE: Record<ThemeFamily, QuestionSwapVoice> = {
 export const QUESTION_SWAP_REDUCED_MS = 80;
 /** Heavy-question fade (no overlay, figures never duplicate). */
 export const QUESTION_SWAP_HEAVY_MS = 140;
-export const QUESTION_SWAP_LOW_END_ENTER_MS = 170;
-export const QUESTION_SWAP_LOW_END_EXIT_MS = 110;
-export const QUESTION_SWAP_LOW_END_TRAVEL_DP = 12;
-export const QUESTION_SWAP_LOW_END_ROTATE_DEG = 0.4;
+export const QUESTION_SWAP_LOW_END_ENTER_MS = 160;
+export const QUESTION_SWAP_LOW_END_EXIT_MS = 100;
+export const QUESTION_SWAP_LOW_END_TRAVEL_DP = 6;
+export const QUESTION_SWAP_LOW_END_ROTATE_DEG = 0;
 /** The cascade is exactly 2 blocks: stem, then alternatives+feedback. */
 export const QUESTION_SWAP_CASCADE_BLOCKS = 2;
 
@@ -361,21 +392,6 @@ export function questionSwapBlockDelayMs(index: number, staggerMs: number): numb
 }
 
 /* Island morphing -------------------------------------------------- */
-
-/** Content fade-through shift when the island selection changes. */
-export const ISLAND_FADE_THROUGH_PX = 8;
-
-/**
- * Jelly stretch for the sliding indicator: widest mid-flight
- * between two tabs, settled (1) on a tab. `position` is the
- * animated indicator value in tab units (fractional while moving).
- */
-export function islandJellyScaleX(position: number, reducedMotion: boolean): number {
-  if (reducedMotion || !Number.isFinite(position)) return 1;
-  const fraction = Math.abs(position - Math.round(position));
-  // fraction 0 on a tab, 0.5 mid-flight.
-  return 1 + 0.36 * fraction;
-}
 
 /**
  * Adaptive tint behind the island glass: a whisper of the current

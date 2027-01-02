@@ -4,7 +4,10 @@ import { clampFontScale, DEFAULT_FONT_SCALE } from "@study-platform/core";
 import { DEFAULT_LOCALE, type Locale } from "@study-platform/i18n";
 import { DEFAULT_THEME } from "@study-platform/theme";
 
+import type { GlassIntensity } from "../components/glass-ambient-logic";
 import type { LowEndMode } from "../services/device-profile-logic";
+
+export type { GlassIntensity };
 
 /** Pinned footer chrome owned by one focused surface (see UiState). */
 export interface QuestionChrome {
@@ -119,6 +122,8 @@ interface UiState {
   deviceWeak: boolean | null;
   /** Slice 3 data saver: automatic fills only on Wi-Fi, persisted. */
   wifiOnlyFills: boolean;
+  /** Liquid Glass intensity (Claro/Equilibrado/Opaco), persisted. */
+  glassIntensity: GlassIntensity;
   /** Slice 7 accessibility presets (persisted in slice7Settings). */
   easyReading: boolean;
   highContrast: boolean;
@@ -150,6 +155,7 @@ interface UiState {
   setLowEndMode: (lowEndMode: LowEndMode) => void;
   setDeviceWeak: (deviceWeak: boolean | null) => void;
   setWifiOnlyFills: (wifiOnlyFills: boolean) => void;
+  setGlassIntensity: (glassIntensity: GlassIntensity) => void;
   applyAccessibility: (accessibility: {
     easyReading: boolean;
     highContrast: boolean;
@@ -166,6 +172,7 @@ interface UiState {
     feedbackSoundEnabled: boolean;
     lowEndMode: LowEndMode;
     wifiOnlyFills: boolean;
+    glassIntensity: GlassIntensity;
   }) => void;
 }
 
@@ -182,6 +189,7 @@ export const useUiStore = create<UiState>()((set) => ({
   lowEndMode: "auto",
   deviceWeak: null,
   wifiOnlyFills: false,
+  glassIntensity: "balanced",
   easyReading: false,
   highContrast: false,
   readForMe: false,
@@ -202,6 +210,7 @@ export const useUiStore = create<UiState>()((set) => ({
   setLowEndMode: (lowEndMode) => set({ lowEndMode }),
   setDeviceWeak: (deviceWeak) => set({ deviceWeak }),
   setWifiOnlyFills: (wifiOnlyFills) => set({ wifiOnlyFills }),
+  setGlassIntensity: (glassIntensity) => set({ glassIntensity }),
   applyAccessibility: (accessibility) => set({ ...accessibility }),
   setSectionExit: (sectionExit) => set({ sectionExit }),
   applySettings: (settings) =>
@@ -216,5 +225,6 @@ export const useUiStore = create<UiState>()((set) => ({
       feedbackSoundEnabled: settings.feedbackSoundEnabled,
       lowEndMode: settings.lowEndMode,
       wifiOnlyFills: settings.wifiOnlyFills,
+      glassIntensity: settings.glassIntensity,
     }),
 }));

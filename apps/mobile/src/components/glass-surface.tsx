@@ -4,8 +4,13 @@ import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 import {
   Component,
   createContext,
+  memo,
+  useCallback,
   useContext,
   useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -13,6 +18,8 @@ import {
   type RefObject,
 } from "react";
 import {
+  Animated,
+  Easing,
   Platform,
   StyleSheet,
   View,
@@ -24,7 +31,19 @@ import {
 import type { Theme } from "@study-platform/theme";
 
 import { sanitizeNativeViewStyle, staticNativeColor } from "../native-color";
+import { useReducedMotion } from "../motion";
+import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme } from "../theme-context";
+import {
+  ambientColorsFor,
+  ambientOpacityScale,
+  applyGlassIntensityToTint,
+  GLASS_INTENSITY_PARAMS,
+  resolveLensBudget,
+  type AmbientFamily,
+  type LensEntry,
+  type LensRole,
+} from "./glass-ambient-logic";
 import {
   glassTintToArgbHex,
   isFunctionalGlassLayer,
@@ -33,6 +52,7 @@ import {
   withAlpha,
   type GlassMaterialLayer,
 } from "./glass-logic";
+import { celebrationAmbientAnim, useCelebrationAmbientActive } from "./celebration-ambient";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 /**
@@ -105,6 +125,116 @@ type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
 const GLASS_REGULAR = "regular" as const;
 
 const BlurTargetContext = createContext<BlurTargetRef | null>(null);
+
+/**
+ * Ambient identity state (Liquid Glass ambient, Gabriel
+ * 2027-01-01): which area family paints the colorful background,
+ * whether it is calm (answering/exam: desaturated, dimmer, still
+ * edges) and an optional subject color leading the family. The
+ * Screen shell provides it from the route + question chrome;
+ * island/sheet read it to tint their glass from the same family.
+ * Other themes ignore it (no ambient colors, no cost).
+ */
+export interface AmbientState {
+  family: AmbientFamily;
+  calm: boolean;
+  subjectColor?: string | null;
+}
+
+const AmbientContext = createContext<AmbientState>({ family: "home", calm: false });
+
+export function AmbientFamilyProvider({
+  family,
+  calm,
+  subjectColor,
+  children,
+}: AmbientState & { children: ReactNode }) {
+  const value = useMemo(
+    () => ({ family, calm, subjectColor: subjectColor ?? null }),
+    [family, calm, subjectColor],
+  );
+  return <AmbientContext.Provider value={value}>{children}</AmbientContext.Provider>;
+}
+
+export function useAmbientState(): AmbientState {
+  return useContext(AmbientContext);
+}
+
+/**
+ * Inside-sheet downgrade: a functional glass surface provides
+ * this to its children, so buttons/chips living ON glass render
+ * tint+rim only — no glass-on-glass, no second lens, no stacked
+ * blur (disciplined glass, sketch 05/06).
+ */
+const InsideGlassContext = createContext(false);
+
+/**
+ * Lens budget registry (max 3 live refraction lenses: island,
+ * primary action, sheet OR top bar). Mounted once at the app
+ * root; surfaces past the budget degrade to cheap blur-only.
+ * Without a provider (isolated renders/tests) every candidate is
+ * allowed, exactly as before.
+ */
+interface LensBudgetActions {
+  register: (id: string, role: LensRole) => void;
+  unregister: (id: string) => void;
+}
+
+// Actions and the allowed set MUST live in separate contexts.
+// Registration changes `allowed`; if the effect that registers
+// depended on an object whose identity changes with `allowed`,
+// its cleanup would unregister, change `allowed` again, and
+// re-register forever (Maximum update depth, S24+ 2027-01-01).
+const LensBudgetActionsContext = createContext<LensBudgetActions | null>(null);
+const LensBudgetAllowedContext = createContext<ReadonlySet<string> | null>(null);
+
+export function LensBudgetProvider({ children }: { children: ReactNode }) {
+  const [entries, setEntries] = useState<readonly LensEntry[]>([]);
+  const seqRef = useRef(0);
+  const register = useCallback((id: string, role: LensRole) => {
+    setEntries((previous) => {
+      const existing = previous.find((entry) => entry.id === id);
+      if (existing && existing.role === role) return previous;
+      const seq = existing ? existing.seq : (seqRef.current += 1);
+      return [...previous.filter((entry) => entry.id !== id), { id, role, seq }];
+    });
+  }, []);
+  const unregister = useCallback((id: string) => {
+    setEntries((previous) =>
+      previous.some((entry) => entry.id === id)
+        ? previous.filter((entry) => entry.id !== id)
+        : previous,
+    );
+  }, []);
+  const allowed = useMemo(() => resolveLensBudget(entries), [entries]);
+  // register/unregister are stable useCallbacks, so this object
+  // identity never changes across registrations.
+  const actions = useMemo(() => ({ register, unregister }), [register, unregister]);
+  return (
+    <LensBudgetActionsContext.Provider value={actions}>
+      <LensBudgetAllowedContext.Provider value={allowed}>
+        {children}
+      </LensBudgetAllowedContext.Provider>
+    </LensBudgetActionsContext.Provider>
+  );
+}
+
+/**
+ * Register a live-lens candidate and learn whether the budget
+ * allows it. Layout-effect registration lands before paint.
+ * No provider = allowed (isolated renders/tests, as before).
+ */
+export function useLensBudget(role: LensRole, candidate: boolean): boolean {
+  const actions = useContext(LensBudgetActionsContext);
+  const allowed = useContext(LensBudgetAllowedContext);
+  const lensId = useId();
+  useLayoutEffect(() => {
+    if (!actions || !candidate) return undefined;
+    actions.register(lensId, role);
+    return () => actions.unregister(lensId);
+  }, [actions, candidate, lensId, role]);
+  return !actions || (allowed?.has(lensId) ?? false);
+}
 
 /**
  * Per-screen ambient blur target. Renders the background + ambient
@@ -226,6 +356,24 @@ interface GlassSurfaceProps {
   glassRefraction?: number | undefined;
   /** Specular rim width (dp) for the native lens (default ~1). */
   glassRimWidth?: number | undefined;
+  /**
+   * Lens-budget role for nativeLiquidGlass surfaces. Island,
+   * primary action and sheet/top-bar win the 3 live lenses;
+   * everything else degrades to blur-only when the budget is full.
+   */
+  lensRole?: LensRole | undefined;
+  /**
+   * Pilot P3 "barato no gesto" (Gabriel's choice): while the
+   * surface moves (sheet morph/drag/return, island under an open
+   * sheet) the material is tint/blur-only — no live refraction
+   * capture. Native lens renders refraction 0 (the frosted
+   * blur-only path), iOS system glass switches to style "none",
+   * and the surface leaves the lens budget; refraction turns on
+   * when the caller reports settled. Toggling NEVER changes the
+   * tree shape, so sheet content/scroll/form state cannot remount
+   * when the lens lights. Expo Go fallback is already cheap.
+   */
+  cheapMaterial?: boolean | undefined;
   /** Specular top-edge highlight (glass light catch). */
   specular?: boolean | undefined;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
@@ -252,6 +400,8 @@ export function GlassSurface({
   glassBlurRadius = 5,
   glassRefraction = 1,
   glassRimWidth,
+  lensRole = "other",
+  cheapMaterial = false,
   specular = true,
   onLayout,
   accessibilityRole,
@@ -260,10 +410,32 @@ export function GlassSurface({
   const theme = useTheme();
   const lowEnd = useLowEndMode();
   const blurTarget = useContext(BlurTargetContext);
+  const insideGlass = useContext(InsideGlassContext);
+  // Intensity controls ONLY Liquid Glass (translucent) glass:
+  // Claro/Equilibrado/Opaco. One UI frosted and every other theme
+  // never read it, so their material is byte-identical.
+  const glassIntensity = useUiStore((state) => state.glassIntensity);
+  const intensity = theme.effects.translucent
+    ? GLASS_INTENSITY_PARAMS[glassIntensity]
+    : GLASS_INTENSITY_PARAMS.balanced;
+  const opaqueGlass = theme.effects.translucent && !intensity.lens;
   const { effects } = theme;
   // nativeLiquidGlass is itself a functional-layer opt-in (island /
   // Now Bar); every other caller must say so explicitly.
   const functional = isFunctionalGlassLayer(material) || nativeLiquidGlass;
+  // Glass-on-glass is forbidden: nested functional surfaces keep
+  // tint+rim only (inside-sheet buttons, sheet close/primary).
+  // Liquid Glass only: One UI frosted keeps its sheet buttons
+  // exactly as shipped (its material is blur, not a lens).
+  const downgraded = functional && insideGlass && theme.effects.translucent;
+  const lensCandidate =
+    nativeLiquidGlass &&
+    functional &&
+    !downgraded &&
+    !opaqueGlass &&
+    !cheapMaterial &&
+    theme.effects.translucent;
+  const lensAllowed = useLensBudget(lensRole, lensCandidate);
   // expo-blur 58.0.7 Android: a BlurView whose intensity never
   // changes after mount may never apply its radius to the blur
   // controller created when the target id lands (expo/expo#55859).
@@ -271,10 +443,10 @@ export function GlassSurface({
   // radius through the native setter; visually identical (4.5 -> 4).
   const [armed, setArmed] = useState(false);
   const useBlur = shouldUseNativeBlur({
-    optIn: nativeBlur && functional,
+    optIn: nativeBlur && functional && !downgraded && !opaqueGlass,
     translucent: effects.translucent,
     frostedBlur: effects.frostedBlur,
-    blurIntensity: effects.blurIntensity,
+    blurIntensity: effects.blurIntensity * intensity.blurScale,
     hasTarget: blurTarget !== null,
     platform: Platform.OS,
     platformVersion: Platform.Version,
@@ -326,11 +498,31 @@ export function GlassSurface({
   // would leave sharp content behind the labels, so the same
   // tint solidifies near-opaque. Expo Go keeps the sketched
   // translucency (no blur there either, but full hardware).
-  const flatFallback = StyleSheet.flatten(style);
+  // Intensity tint: clearer/opaque glass, AA scrim floor inside
+  // applyGlassIntensityToTint. Only functional translucent glass;
+  // content surfaces and other themes keep their exact tokens.
+  const flatStyleInput = StyleSheet.flatten(style);
+  const effectiveStyle: ViewStyle | undefined =
+    functional && effects.translucent && typeof flatStyleInput?.backgroundColor === "string"
+      ? {
+          ...flatStyleInput,
+          backgroundColor: applyGlassIntensityToTint(
+            flatStyleInput.backgroundColor,
+            glassIntensity,
+            theme.dark,
+          ),
+        }
+      : style;
+  const flatFallback = StyleSheet.flatten(effectiveStyle);
   const solidifiedStyle =
     effects.frostedBlur && lowEnd && typeof flatFallback?.backgroundColor === "string"
       ? { ...flatFallback, backgroundColor: withAlpha(flatFallback.backgroundColor, 0.97) }
-      : style;
+      : effectiveStyle;
+  const wrappedChildren = functional ? (
+    <InsideGlassContext.Provider value>{children}</InsideGlassContext.Provider>
+  ) : (
+    children
+  );
   const fallback = (
     <View
       style={glassRim ? [solidifiedStyle, glassRim] : solidifiedStyle}
@@ -339,7 +531,7 @@ export function GlassSurface({
       pointerEvents={pointerEvents}
     >
       {specularLine}
-      {children}
+      {wrappedChildren}
     </View>
   );
   // iOS 26 real Liquid Glass: system material with refraction.
@@ -348,32 +540,45 @@ export function GlassSurface({
   // GlassView ancestor (Apple guidance) — press motion scales.
   const useSystemGlass =
     functional &&
+    !downgraded &&
+    !opaqueGlass &&
     effects.translucent &&
     !lowEnd &&
     Platform.OS === "ios" &&
     isLiquidGlassAvailable() &&
     isGlassEffectAPIAvailable();
+  // Barato no gesto: style "none" is tint-only (the style
+  // background carries it), animated so the lens lights softly
+  // on settle instead of popping. Same tree shape; memoized so
+  // re-renders never restart the material animation.
+  const systemGlassStyle = useMemo(
+    () =>
+      cheapMaterial
+        ? { style: "none" as const, animate: true, animationDuration: 0.18 }
+        : { style: GLASS_REGULAR, animate: true, animationDuration: 0.18 },
+    [cheapMaterial],
+  );
   if (useSystemGlass) {
     return (
       <GlassBlurBoundary fallback={fallback}>
         <GlassView
-          glassEffectStyle={GLASS_REGULAR}
+          glassEffectStyle={systemGlassStyle}
           colorScheme={theme.dark ? "dark" : "light"}
           onLayout={onLayout}
           accessibilityRole={accessibilityRole}
           pointerEvents={pointerEvents}
           style={sanitizeNativeViewStyle(
-            StyleSheet.flatten(glassRim ? [style, glassRim] : style),
+            StyleSheet.flatten(glassRim ? [effectiveStyle, glassRim] : effectiveStyle),
             theme.dark,
           )}
         >
-          {children}
+          {wrappedChildren}
         </GlassView>
       </GlassBlurBoundary>
     );
   }
   const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
-    optIn: nativeLiquidGlass && functional,
+    optIn: nativeLiquidGlass && functional && !downgraded && !opaqueGlass,
     translucent: effects.translucent,
     frostedBlur: effects.frostedBlur,
     platform: Platform.OS,
@@ -391,7 +596,7 @@ export function GlassSurface({
     // read as a second parallel outline on the S24+. The boundary
     // fallback above keeps style + glassRim, so a native failure
     // still gets its border back.
-    const flatStyle = StyleSheet.flatten(style);
+    const flatStyle = StyleSheet.flatten(effectiveStyle);
     const tint = glassTintToArgbHex(
       staticNativeColor(flatStyle?.backgroundColor, theme.colors.islandSurface, theme.dark),
     );
@@ -471,8 +676,14 @@ export function GlassSurface({
             dark={theme.dark}
             // One UI 9.0 frosted: backdrop blur only — refraction
             // 0 and a hairline rim, never the Liquid Glass lens.
-            refraction={effects.frostedBlur ? 0 : glassRefraction}
-            blurRadius={effects.frostedBlur ? 12 : glassBlurRadius}
+            // Budget excess = cheap blur-only (refraction 0, the
+            // One UI frosted path); intensity scales the lens.
+            refraction={
+              effects.frostedBlur || !lensAllowed || cheapMaterial
+                ? 0
+                : glassRefraction * intensity.refractionScale
+            }
+            blurRadius={effects.frostedBlur ? 12 : glassBlurRadius * intensity.blurScale}
             rimWidth={effects.frostedBlur ? 0.5 : glassRimWidth}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
@@ -500,7 +711,7 @@ export function GlassSurface({
               paddingEnd,
             }}
           >
-            {children}
+            {wrappedChildren}
           </View>
         </View>
       </GlassBlurBoundary>
@@ -522,46 +733,56 @@ export function GlassSurface({
         pointerEvents={pointerEvents}
         style={sanitizeNativeViewStyle(
           StyleSheet.flatten(
-            glassRim ? [style, styles.blurClip, glassRim] : [style, styles.blurClip],
+            glassRim
+              ? [effectiveStyle, styles.blurClip, glassRim]
+              : [effectiveStyle, styles.blurClip],
           ),
           theme.dark,
         )}
       >
         {specularLine}
-        {children}
+        {wrappedChildren}
       </BlurView>
     </GlassBlurBoundary>
   );
 }
 
 /**
- * Colorful ambient background behind glass screens: a diagonal
- * multi-stop gradient plus soft color blobs, at the theme's ambient
- * opacity over the deep background. This is what shows through the
- * translucent cards/island and gives the blur its color. Renders
- * nothing in themes without ambient colors.
+ * Colorful ambient background behind glass screens: the goStudy
+ * identity the glass lens floats over (Gabriel, sketches
+ * 2027-01-01). The hue family follows the area/tab (AmbientState
+ * from the Screen shell), crossfading on change; calm while
+ * answering/exam (desaturated + dimmer, still edges, never behind
+ * reading text — reading cards are near-opaque standard material).
+ * One pre-composed memoized layer per stop set (gradient + 4 soft
+ * blobs, shared geometry); crossfade keeps at most two layers and
+ * only during the transition. Renders nothing in themes without
+ * ambient colors; Reduce Transparency keeps it (identity intact,
+ * glass opaque) because dynamic-colors no longer strips it.
+ * Low-end: plain background, as before.
  */
-export function AmbientBackground() {
-  const theme = useTheme();
-  const lowEnd = useLowEndMode();
-  // Slice 3 M9: ambient gradient + blobs are decorative GPU work;
-  // low-end glass sits on the plain background (contrast improves).
-  if (lowEnd) return null;
-  const { ambientColors, ambientOpacity } = theme.effects;
-  if (ambientColors.length === 0 || ambientOpacity <= 0) return null;
+const AmbientLayer = memo(function AmbientLayer({
+  colors,
+  opacity,
+  fullRadius,
+}: {
+  colors: readonly [string, string, string, string];
+  opacity: number;
+  fullRadius: number;
+}) {
   const blobs = [
-    { color: ambientColors[0], size: 340, top: -120, left: -110 },
-    { color: ambientColors[1] ?? ambientColors[0], size: 300, top: 180, right: -130 },
-    { color: ambientColors[2] ?? ambientColors[0], size: 280, bottom: 60, left: -120 },
-    { color: ambientColors[3] ?? ambientColors[0], size: 260, bottom: -110, right: -90 },
-  ];
+    { color: colors[0], size: 340, top: -120, left: -110 },
+    { color: colors[1], size: 300, top: 180, right: -130 },
+    { color: colors[2], size: 280, bottom: 60, left: -120 },
+    { color: colors[3], size: 260, bottom: -110, right: -90 },
+  ] as const;
   return (
     <View style={styles.ambient} pointerEvents="none">
       <LinearGradient
-        colors={[...ambientColors] as [string, string, ...string[]]}
+        colors={[...colors] as [string, string, ...string[]]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[StyleSheet.absoluteFill, { opacity: ambientOpacity * 0.55 }]}
+        style={[StyleSheet.absoluteFill, { opacity: opacity * 0.55 }]}
       />
       {/* One disc per blob (was three stacked discs each = 12
           translucent layers under every glass screen). */}
@@ -573,14 +794,155 @@ export function AmbientBackground() {
             position: "absolute",
             width: blob.size,
             height: blob.size,
-            borderRadius: theme.shape.full,
+            borderRadius: fullRadius,
             backgroundColor: blob.color,
-            opacity: ambientOpacity * 0.22,
-            ...(blob.top !== undefined ? { top: blob.top } : { bottom: blob.bottom ?? 0 }),
-            ...(blob.left !== undefined ? { left: blob.left } : { right: blob.right ?? 0 }),
+            opacity: opacity * 0.22,
+            ...("top" in blob ? { top: blob.top } : { bottom: blob.bottom }),
+            ...("left" in blob ? { left: blob.left } : { right: blob.right }),
           }}
         />
       ))}
+    </View>
+  );
+});
+
+export function AmbientBackground() {
+  const theme = useTheme();
+  const lowEnd = useLowEndMode();
+  const reducedMotion = useReducedMotion();
+  const ambient = useAmbientState();
+  const { ambientColors, ambientOpacity } = theme.effects;
+  const hasAmbient = !lowEnd && ambientColors.length > 0 && ambientOpacity > 0;
+  // Family stops only in the translucent identity theme (and its
+  // reduce-transparency solid variant, which keeps ambientColors);
+  // any other theme with ambient tokens keeps its own stops.
+  const stops = useMemo<readonly [string, string, string, string] | null>(() => {
+    if (!hasAmbient) return null;
+    if (theme.id === "liquid-glass" || theme.id === "liquid-glass-light") {
+      return ambientColorsFor(ambient.family, theme.dark, {
+        calm: ambient.calm,
+        subjectColor: ambient.subjectColor,
+      });
+    }
+    const [a, b, c, d] = ambientColors;
+    return [a ?? "#000000", b ?? a ?? "#000000", c ?? a ?? "#000000", d ?? a ?? "#000000"];
+  }, [hasAmbient, theme.id, theme.dark, ambient, ambientColors]);
+  const opacity = ambientOpacity * ambientOpacityScale(ambient.calm);
+  const stopsKey = stops ? stops.join("|") : "";
+  const celebrationActive = useCelebrationAmbientActive();
+  const [previous, setPrevious] = useState<{
+    stops: readonly [string, string, string, string];
+    opacity: number;
+  } | null>(null);
+  const fade = useRef(new Animated.Value(1)).current;
+  const lastKeyRef = useRef(stopsKey);
+  const lastStopsRef = useRef(stops);
+  const lastOpacityRef = useRef(opacity);
+  // Mirror + generation counter: an interrupted crossfade (rapid
+  // A-B-C, reduced/low-end toggle mid-fade) must never leave the
+  // previous layer mounted or the fade stuck below 1, and a stale
+  // completion callback must never clear a newer transition.
+  const previousRef = useRef<typeof previous>(null);
+  const transitionRef = useRef(0);
+  const setPreviousLayer = useCallback((layer: typeof previous) => {
+    previousRef.current = layer;
+    setPrevious(layer);
+  }, []);
+  useEffect(() => {
+    if (stopsKey === lastKeyRef.current) {
+      // Same stops: only reduced/low-end toggled (or a re-render
+      // with a fresh stops identity/opacity). The cleanup stopped
+      // any running fade, so settle it and drop the previous
+      // layer instead of leaving both stuck mid-crossfade.
+      if (previousRef.current) {
+        transitionRef.current += 1;
+        fade.setValue(1);
+        setPreviousLayer(null);
+      }
+      return undefined;
+    }
+    const from = lastStopsRef.current;
+    const fromOpacity = lastOpacityRef.current;
+    lastKeyRef.current = stopsKey;
+    if (!from || !stops || lowEnd) {
+      transitionRef.current += 1;
+      setPreviousLayer(null);
+      fade.setValue(1);
+      return undefined;
+    }
+    // Rapid A-B-C: the newest target crossfades over the layer it
+    // replaced (B), replacing any older previous layer — at most
+    // two layers ever mount, and only the latest fade can clear.
+    const transition = (transitionRef.current += 1);
+    setPreviousLayer({ stops: from, opacity: fromOpacity });
+    fade.setValue(0);
+    const animation = Animated.timing(fade, {
+      toValue: 1,
+      // Pilot P4: the ambient calms by crossfade as the session
+      // starts (450ms); reduced motion keeps the crossfade, just
+      // at the 80ms house ceiling — never a dry swap, and the
+      // calm ambient is static while answering either way.
+      duration: reducedMotion ? 80 : 450,
+      easing: Easing.bezier(0.32, 0.72, 0, 1),
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished && transitionRef.current === transition) {
+        setPreviousLayer(null);
+      }
+    });
+    return () => animation.stop();
+    // stops/opacity are read through refs (synced below) so an
+    // identity/opacity-only change cannot interrupt the fade.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopsKey, reducedMotion, lowEnd, fade, setPreviousLayer]);
+  // Ref sync runs after the transition effect above (declaration
+  // order), so a stops change still sees the outgoing stops as
+  // `from`, while same-key renders keep the refs current.
+  useEffect(() => {
+    lastStopsRef.current = stops;
+    lastOpacityRef.current = opacity;
+  });
+  if (!stops) return null;
+  return (
+    <View style={styles.ambient} pointerEvents="none">
+      {previous ? (
+        <AmbientLayer
+          colors={previous.stops}
+          opacity={previous.opacity}
+          fullRadius={theme.shape.full}
+        />
+      ) : null}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]} pointerEvents="none">
+        <AmbientLayer colors={stops} opacity={opacity} fullRadius={theme.shape.full} />
+      </Animated.View>
+      {/* Pilot P6: the ambient responds warm for ~1.2s when a
+          simulado/booklet finishes, then calms (celebration-
+          ambient.ts). One contained gold layer over the identity
+          stops, Liquid Glass only, opacity on the native driver;
+          at rest the pulse is 0 and the layer is unmounted. Reduced/low-end never trigger it. */}
+      {celebrationActive && (theme.id === "liquid-glass" || theme.id === "liquid-glass-light") ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              opacity: celebrationAmbientAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, theme.dark ? 0.34 : 0.22],
+                extrapolate: "clamp",
+              }),
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={["#F59E0B", "#DB2777", "#0D9488"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

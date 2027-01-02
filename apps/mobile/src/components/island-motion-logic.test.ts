@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   clampIslandProgress,
+  islandDropletSquashY,
   islandProgressA11yNow,
   islandRestHeight,
   islandReverseScale,
   islandThemeFamily,
   islandTransitionFraction,
+  resolveIslandIndicator,
   resolveIslandMotion,
   scaleIslandMotion,
 } from "./island-motion-logic";
@@ -233,5 +235,128 @@ describe("interrupted transition reversal", () => {
     const tiny = scaleIslandMotion(spec, 0.01);
     expect(tiny.exitMs).toBeGreaterThanOrEqual(40);
     expect(tiny.groupExitMs).toBeGreaterThanOrEqual(40);
+  });
+});
+
+describe("resolveIslandIndicator (Pilot P2 droplet)", () => {
+  it("liquid glass: most elastic droplet, deepest squash", () => {
+    const spec = resolveIslandIndicator({
+      themeId: "liquid-glass",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    expect(spec.mode).toBe("droplet");
+    expect(spec.leadSpring).toEqual({ damping: 38, stiffness: 800, mass: 1 });
+    expect(spec.tailSpring).toEqual({ damping: 34, stiffness: 460, mass: 1 });
+    expect(spec.tailDelayMs).toBe(35);
+    expect(spec.squashY).toBe(0.93);
+  });
+
+  it("base/One UI 9.0: contained droplet on the oneUi timing voice", () => {
+    for (const themeId of ["initial-dark", "one-ui-dark", "one-ui-light"]) {
+      const spec = resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: false });
+      expect(spec.mode).toBe("droplet");
+      expect(spec.leadSpring.stiffness).toBe(600);
+      expect(spec.tailSpring.stiffness).toBe(400);
+      expect(spec.tailDelayMs).toBe(35);
+      expect(spec.squashY).toBe(0.95);
+      expect(spec.timingCurveName).toBe("oneUi");
+    }
+  });
+
+  it("material: spatialFast leads, spatialDefault trails, near-flat", () => {
+    const spec = resolveIslandIndicator({
+      themeId: "material-dark",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    expect(spec.mode).toBe("droplet");
+    expect(spec.leadSpring).toEqual({ damping: 33.94, stiffness: 800, mass: 1 });
+    expect(spec.tailSpring).toEqual({ damping: 31.19, stiffness: 380, mass: 1 });
+    expect(spec.tailDelayMs).toBe(20);
+    expect(spec.squashY).toBe(0.97);
+  });
+
+  it("minimalist stays flat: rigid 180ms timing, no stretch/squash", () => {
+    const spec = resolveIslandIndicator({
+      themeId: "minimalist-dark",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    expect(spec.mode).toBe("timing");
+    expect(spec.timingMs).toBe(180);
+    expect(spec.tailDelayMs).toBe(0);
+    expect(spec.squashY).toBe(1);
+  });
+
+  it("every droplet voice: front stiffer than tail, settle under the 300ms ceiling", () => {
+    for (const themeId of ["initial-dark", "liquid-glass", "material-dark"]) {
+      const spec = resolveIslandIndicator({ themeId, reducedMotion: false, lowEnd: false });
+      expect(spec.leadSpring.stiffness).toBeGreaterThan(spec.tailSpring.stiffness);
+      // No bounce: both springs are near/over zeta 0.55, never scale(0)-like.
+      for (const spring of [spec.leadSpring, spec.tailSpring]) {
+        const zeta = spring.damping / (2 * Math.sqrt(spring.stiffness * spring.mass));
+        expect(zeta).toBeGreaterThan(0.55);
+        expect(zeta).toBeLessThan(1);
+      }
+      expect(spec.tailDelayMs).toBeLessThanOrEqual(40);
+      expect(spec.squashY).toBeGreaterThanOrEqual(0.9);
+      expect(spec.squashY).toBeLessThan(1);
+    }
+    // Liquid Glass stretches/squashes most; Material is flattest.
+    const glass = resolveIslandIndicator({
+      themeId: "liquid-glass",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    const material = resolveIslandIndicator({
+      themeId: "material-dark",
+      reducedMotion: false,
+      lowEnd: false,
+    });
+    expect(glass.squashY).toBeLessThan(material.squashY);
+  });
+
+  it("reduced motion: crossfade only, 80ms house ceiling, no stretch", () => {
+    for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
+      const spec = resolveIslandIndicator({ themeId, reducedMotion: true, lowEnd: false });
+      expect(spec.mode).toBe("crossfade");
+      expect(spec.crossfadeMs).toBeLessThanOrEqual(80);
+      expect(spec.tailDelayMs).toBe(0);
+      expect(spec.squashY).toBe(1);
+    }
+    // Reduced wins over low-end.
+    const both = resolveIslandIndicator({
+      themeId: "liquid-glass",
+      reducedMotion: true,
+      lowEnd: true,
+    });
+    expect(both.mode).toBe("crossfade");
+  });
+
+  it("low-end: short rigid timing slide, simplified not erased", () => {
+    const spec = resolveIslandIndicator({
+      themeId: "liquid-glass",
+      reducedMotion: false,
+      lowEnd: true,
+    });
+    expect(spec.mode).toBe("timing");
+    expect(spec.timingMs).toBe(220);
+    expect(spec.timingMs).toBeLessThan(300);
+    expect(spec.tailDelayMs).toBe(0);
+    expect(spec.squashY).toBe(1);
+  });
+});
+
+describe("islandDropletSquashY", () => {
+  it("flat at rest width, squashes with stretch, bulges on compression", () => {
+    expect(islandDropletSquashY(1, 0.93)).toBe(1);
+    expect(islandDropletSquashY(1.6, 0.93)).toBeCloseTo(0.93);
+    expect(islandDropletSquashY(2.6, 0.93)).toBeCloseTo(0.93);
+    expect(islandDropletSquashY(1.3, 0.93)).toBeCloseTo(0.965);
+    expect(islandDropletSquashY(0.92, 0.93)).toBeGreaterThan(1);
+    expect(islandDropletSquashY(0.96, 0.93)).toBeGreaterThan(1);
+    expect(islandDropletSquashY(1.55, 1)).toBe(1);
+    expect(islandDropletSquashY(Number.NaN, 0.93)).toBe(1);
   });
 });

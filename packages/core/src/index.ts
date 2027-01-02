@@ -499,6 +499,10 @@ export const PREFERENCE_KEYS = {
   // keys; older files lack them and defaults apply.
   lowEndMode: "lowEndMode",
   wifiOnlyFills: "wifiOnlyFills",
+  // Liquid Glass ambient (2027-01-01): glass intensity
+  // ("clear"|"balanced"|"opaque"), glass only — ambient identity
+  // is never stored. Additive key; older files lack it.
+  glassIntensity: "glassIntensity",
   // Pre-APK Slice 5 (retention): implementation-intention preset,
   // planned rest weekdays and weekly consistency target. Additive
   // key; older files lack it and defaults apply. Notification decay

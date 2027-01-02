@@ -1,7 +1,7 @@
 /**
  * Sessão viva (UI direction B) session components: stroke-drawn
- * check, green glow sweep, Verify→Continue morphing pill, question
- * swap (Pilot A1: directional, per-theme voice, next tap never
+ * check, Verify→Continue morphing pill, question swap (Pilot P4:
+ * ~180ms fade + minimal displacement, per-theme curve, next tap never
  * waits), delayed static skeleton and the contained milestone
  * celebration.
  *
@@ -12,7 +12,7 @@
  * (never a dry cut). Hooks are unconditional.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View, type ColorValue } from "react-native";
+import { Animated, Easing, Pressable, View, type ColorValue } from "react-native";
 import { Text } from "../components/app-text";
 import { useTranslation } from "react-i18next";
 
@@ -33,7 +33,8 @@ import {
 
 /**
  * Check drawn as two strokes in sequence (short leg, then long leg)
- * with a spring settle — no SVG dependency, native-driver scaleX
+ * with a calm timing settle (Pilot P4, no spring bounce) — no SVG
+ * dependency, native-driver scaleX
  * with a left transform origin per segment. Reduced motion renders
  * the finished check immediately; meaning is never motion-only
  * (callers pair it with text).
@@ -56,16 +57,27 @@ export function DrawnCheck({
   const legA = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const legB = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const pop = useRef(new Animated.Value(1)).current;
+  // Signal already drawn: a theme/low-end/reduced change only
+  // recolors or settles the finished check — it never replays
+  // the draw (and the cleanup-stopped legs never stick partial).
+  const drawnRef = useRef<{ signalKey: string | number | undefined } | null>(null);
   useEffect(() => {
+    if (drawnRef.current && drawnRef.current.signalKey === signalKey) {
+      legA.setValue(1);
+      legB.setValue(1);
+      pop.setValue(1);
+      return undefined;
+    }
+    drawnRef.current = { signalKey };
     if (reduced) {
       legA.setValue(1);
       legB.setValue(1);
       pop.setValue(1);
-      return;
+      return undefined;
     }
     legA.setValue(0);
     legB.setValue(0);
-    pop.setValue(0.85);
+    pop.setValue(0.92);
     const feedbackMotion = resolveMotion(theme.motion, "feedback", {
       reducedMotion: reduced,
     });
@@ -91,18 +103,12 @@ export function DrawnCheck({
           useNativeDriver: true,
         }),
       ]),
-      lowEnd
-        ? Animated.timing(pop, {
-            toValue: 1,
-            duration: drawMs,
-            easing: decelerate,
-            useNativeDriver: true,
-          })
-        : Animated.spring(pop, {
-            toValue: 1,
-            ...feedbackMotion.spring,
-            useNativeDriver: true,
-          }),
+      Animated.timing(pop, {
+        toValue: 1,
+        duration: drawMs,
+        easing: decelerate,
+        useNativeDriver: true,
+      }),
     ]);
     animation.start();
     return () => animation.stop();
@@ -141,81 +147,6 @@ export function DrawnCheck({
       {segment(legA, 4, 12.5, 10, "45deg")}
       {segment(legB, 11, 19.5, 20, "-49deg")}
     </Animated.View>
-  );
-}
-
-/* Green glow sweep -------------------------------------------------- */
-
-/**
- * One soft light sweep across the correct row. Pilot A: it rides
- * the feedback token (300ms, repeated) — the celebration token
- * (520ms, rare) no longer leaks into every correct answer.
- * Decorative only; skipped on weak/reduced devices (the pop +
- * drawn check carry the meaning there).
- */
-export function GlowSweep({
-  color,
-  signalKey,
-}: {
-  color: ColorValue;
-  signalKey?: string | number | undefined;
-}) {
-  const theme = useTheme();
-  const reducedMotion = useReducedMotion();
-  const lowEnd = useLowEndMode();
-  const reduced = reducedMotion || lowEnd;
-  const [width, setWidth] = useState(0);
-  const progress = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduced || width === 0) return;
-    progress.setValue(0);
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: resolveMotion(theme.motion, "feedback", { reducedMotion: reducedMotion })
-        .durationMs,
-      easing: Easing.bezier(
-        theme.motion.curve.decelerate[0],
-        theme.motion.curve.decelerate[1],
-        theme.motion.curve.decelerate[2],
-        theme.motion.curve.decelerate[3],
-      ),
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [progress, reduced, reducedMotion, signalKey, theme, width]);
-  if (reduced) return null;
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={StyleSheet.absoluteFill}
-    >
-      <Animated.View
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          width: Math.max(64, width * 0.45),
-          backgroundColor: color,
-          opacity: progress.interpolate({
-            inputRange: [0, 0.25, 1],
-            outputRange: [0, 0.16, 0],
-          }),
-          transform: [
-            {
-              translateX: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [-width * 0.5, width],
-              }),
-            },
-            { skewX: "-18deg" },
-          ],
-        }}
-      />
-    </View>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
@@ -25,7 +26,8 @@ import { BACK_PRIORITY } from "../navigation/back-registry";
 import { useBackHandler } from "../navigation/use-back-handler";
 import { useLowEndMode, useTheme } from "../theme-context";
 import { FUNCTIONAL_GLASS, withAlpha } from "./glass-logic";
-import { GlassSurface } from "./glass-surface";
+import { ambientColorsFor, mixHex, SHEET_LENS } from "./glass-ambient-logic";
+import { GlassSurface, useAmbientState } from "./glass-surface";
 import { isNativeLiquidGlassAvailable } from "./native-liquid-glass";
 import {
   canSheetDragFromZone,
@@ -41,6 +43,22 @@ import {
   shouldActivateSheetDrag,
   type SheetDragZone,
 } from "./sheet-drag-logic";
+import {
+  morphDragRestThresholds,
+  morphReturnVelocity,
+  morphSpringSettleMs,
+  sanitizeSheetOrigin,
+  sheetCheapMaterialActive,
+  sheetMorphTransform,
+  SHEET_MORPH_CONTENT_FADE,
+  SHEET_MORPH_REST_DISPLACEMENT,
+  SHEET_MORPH_REST_SPEED,
+  SHEET_MORPH_VEIL_EXIT_MS,
+  type SheetOriginRect,
+} from "./sheet-morph-logic";
+import { acquireSheetPresence } from "./sheet-presence";
+
+export type { SheetOriginRect };
 
 /**
  * Drawer/sheet shell (Gabriel 2026-12-27: drawers must follow the
@@ -86,6 +104,26 @@ import {
  * opacity themselves stay on the native driver. Dragging the
  * glass shell down the screen may also carry a stale backdrop
  * capture in Liquid Glass — only the APK on device answers that.
+ *
+ * Pilot P3 (sheet morph, Gabriel approved the video and chose
+ * "barato no gesto"): a caller may pass `origin`, the measured
+ * rect of the element that opened the sheet. The shell is then
+ * born from that rect on one interruptible theme spring (settle
+ * 300-420ms, slight overshoot, never scale(0), never ease-in),
+ * content fades in as it expands, and dismiss — drag, veil,
+ * Back or × — returns to the origin with the gesture's velocity
+ * entering the spring. While the sheet moves (morph, drag,
+ * return, close) the material is cheap: tint/blur-only, more
+ * opaque, no live refraction; refraction turns on when settled
+ * (GlassSurface cheapMaterial, tree shape stable so content
+ * never remounts). The island dematerializes under the veil for
+ * every open sheet (sheet-presence; the Responder button
+ * above it deliberately stays materialized) and
+ * rematerializes during the return. Reduced motion is the pilot
+ * crossfade (no morph, no slide, island fades only); low-end
+ * morphs on timing. Without an origin the Pilot A rise is
+ * unchanged — origin wiring is per call site, starting with the
+ * past-exam details card and the question-bank filter sheet.
  */
 
 type SheetRegistry = {
@@ -127,6 +165,64 @@ export function GlassSheetHostProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Node shape captureSheetOrigin can measure (RN 0.88 refs are opaque). */
+export interface SheetMeasurableNode {
+  measureInWindow: (
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ) => void;
+}
+
+/**
+ * Measure an origin element for the P3 morph. Resolves null on
+ * any failure (unmounted node, no callback within 150ms — the
+ * figure-viewer precedent) so opening never hangs: the sheet
+ * simply rises instead of morphing.
+ */
+export function captureSheetOrigin(node: unknown): Promise<SheetOriginRect | null> {
+  return new Promise((resolve) => {
+    const measurable = node as SheetMeasurableNode | null;
+    if (!measurable || typeof measurable.measureInWindow !== "function") {
+      resolve(null);
+      return;
+    }
+    let done = false;
+    const finish = (rect: SheetOriginRect | null) => {
+      if (done) return;
+      done = true;
+      resolve(rect);
+    };
+    const timer = setTimeout(() => finish(null), 150);
+    try {
+      measurable.measureInWindow((x, y, width, height) => {
+        clearTimeout(timer);
+        finish({ x, y, width, height });
+      });
+    } catch {
+      clearTimeout(timer);
+      finish(null);
+    }
+  });
+}
+
+/**
+ * Origin state for one sheet: `await capture(node)` on the press
+ * that opens it, then pass `origin` to GlassSheet. The rect is
+ * kept through the exit so the return morph lands on the same
+ * element; the next open recaptures (the element may have moved).
+ */
+export function useSheetOrigin(): {
+  origin: SheetOriginRect | null;
+  capture: (node: unknown) => Promise<SheetOriginRect | null>;
+} {
+  const [origin, setOrigin] = useState<SheetOriginRect | null>(null);
+  const capture = async (node: unknown) => {
+    const rect = await captureSheetOrigin(node);
+    setOrigin(rect);
+    return rect;
+  };
+  return { origin, capture };
+}
+
 export function GlassSheet({
   visible,
   onClose,
@@ -134,12 +230,20 @@ export function GlassSheet({
   style,
   bodyDraggable,
   scrollOffsetRef,
+  origin,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   closeLabel: string;
   style?: ViewStyle | undefined;
+  /**
+   * Pilot P3: measured rect of the element that opened the
+   * sheet (useSheetOrigin). The sheet morphs from it and returns
+   * to it; null/absent keeps the Pilot A rise. Ignored under
+   * reduced motion (crossfade only).
+   */
+  origin?: SheetOriginRect | null | undefined;
   /**
    * The sheet content has no internal scroll, so the whole body
    * drags the sheet closed (past-exam details). Mutually
@@ -156,6 +260,50 @@ export function GlassSheet({
 }) {
   const host = useContext(SheetHostContext);
   const id = useId();
+  const theme = useTheme();
+  const lowEnd = useLowEndMode();
+  const reduced = useReducedMotion();
+  // Pilot P3 presence: while visible, the island dematerializes
+  // under the veil (Responder above it stays). Released the
+  // moment closing starts (visible false or unmount in
+  // onClose), so the island
+  // rematerializes during the return. Timing rides the sheet's
+  // own clock: morph settle for origin sheets, Pilot A otherwise.
+  const presenceTimingRef = useRef({ enterMs: 260, exitMs: 180 });
+  const sheetMotionForPresence = resolveSheetMotion(theme.motion, {
+    reducedMotion: reduced,
+    lowEnd,
+    hasOrigin: origin != null,
+  });
+  presenceTimingRef.current = {
+    enterMs:
+      sheetMotionForPresence.morphMode === "spring"
+        ? Math.min(420, Math.round(morphSpringSettleMs(sheetMotionForPresence.morphSpring)))
+        : sheetMotionForPresence.morphMode === "timing"
+          ? sheetMotionForPresence.morphMs
+          : sheetMotionForPresence.enterMs,
+    exitMs:
+      sheetMotionForPresence.morphMode === "spring"
+        ? 340
+        : sheetMotionForPresence.morphMode === "timing"
+          ? sheetMotionForPresence.morphExitMs
+          : sheetMotionForPresence.exitMs,
+  };
+  const presenceCurvesRef = useRef({
+    enterCurve: sheetMotionForPresence.enterCurve,
+    exitCurve: sheetMotionForPresence.exitCurve,
+  });
+  presenceCurvesRef.current = {
+    enterCurve: sheetMotionForPresence.enterCurve,
+    exitCurve: sheetMotionForPresence.exitCurve,
+  };
+  useEffect(() => {
+    if (!visible) return undefined;
+    return acquireSheetPresence({
+      ...presenceTimingRef.current,
+      ...presenceCurvesRef.current,
+    });
+  }, [visible]);
   // Keep the sheet mounted through its exit animation.
   const [mounted, setMounted] = useState(visible);
   // A committed drag/Back/veil close retains the overlay in the
@@ -192,6 +340,7 @@ export function GlassSheet({
       style={style}
       bodyDraggable={bodyDraggable}
       scrollOffsetRef={scrollOffsetRef}
+      origin={origin}
       retainRef={retainRef}
       requestCloseRef={requestCloseRef}
       onExited={() => {
@@ -233,6 +382,7 @@ function SheetOverlay({
   style,
   bodyDraggable,
   scrollOffsetRef,
+  origin,
   retainRef,
   requestCloseRef,
   onExited,
@@ -244,6 +394,7 @@ function SheetOverlay({
   style?: ViewStyle | undefined;
   bodyDraggable?: boolean | undefined;
   scrollOffsetRef?: { readonly current: number } | undefined;
+  origin?: SheetOriginRect | null | undefined;
   retainRef: { current: boolean };
   requestCloseRef: { current: ((vy: number) => void) | null };
   onExited: () => void;
@@ -254,6 +405,8 @@ function SheetOverlay({
   const reduced = useReducedMotion();
   const haptics = useHaptics();
   const insets = useSafeAreaInsets();
+  const ambient = useAmbientState();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
   // Displayed drag offset (resisted upward); drives translateY
   // and the shell fade. veilDrag is the raw finger travel; it
@@ -266,6 +419,16 @@ function SheetOverlay({
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const [sheetHeight, setSheetHeight] = useState(0);
+  // Pilot P3 material state: settled open is the only state that
+  // pays for refraction; entrance/morph/drag/return/close render
+  // the cheap material. dragging mirrors draggingRef for render.
+  const [settled, setSettledState] = useState(false);
+  const settledRef = useRef(false);
+  const setSettled = (next: boolean) => {
+    settledRef.current = next;
+    setSettledState(next);
+  };
+  const [dragging, setDragging] = useState(false);
   const heightRef = useRef(0);
   const progressValueRef = useRef(0);
   const currentRawRef = useRef(0);
@@ -290,16 +453,65 @@ function SheetOverlay({
   // here — the token carries the voice. The old 280/200 with no
   // easing fell back to RN easeInOut, whose slow start was the
   // perceived slowness (~26% of the travel at 100ms vs ~90% now).
+  // Pilot P3: a sanitized origin turns the entrance/exit into a
+  // morph from/to that element; anything degenerate falls back
+  // to the Pilot A rise. Reduced motion never morphs.
+  // Frozen at the open moment (this overlay mounts when the
+  // sheet opens; both origin call sites capture before opening).
+  // Origin/morphActive must never flip mid-open: the content
+  // wrapper below is conditional on morphActive, so a flip
+  // (origin prop recaptured/cleared, window resize re-sanitizing
+  // the rect, reduced/low-end toggle) would remount the sheet
+  // content and lose its scroll/state. A reopen during the exit
+  // keeps the same origin, so the return/reopen stays continuous
+  // with the element it is returning to. Motion tokens below
+  // stay live (theme voice for curves/springs); only the morph
+  // geometry and tree shape are frozen.
+  const [frozenMorph] = useState(() => {
+    const frozenOrigin = sanitizeSheetOrigin(origin, {
+      width: windowWidth,
+      height: windowHeight,
+    });
+    const frozenMotion = resolveSheetMotion(theme.motion, {
+      reducedMotion: reduced,
+      lowEnd,
+      hasOrigin: frozenOrigin !== null,
+    });
+    return {
+      origin: frozenOrigin,
+      active: frozenOrigin !== null && frozenMotion.morphMode !== "none",
+    };
+  });
+  const sanitizedOrigin = frozenMorph.origin;
   const sheetMotion = resolveSheetMotion(theme.motion, {
     reducedMotion: reduced,
     lowEnd,
+    hasOrigin: sanitizedOrigin !== null,
   });
   const { enterMs, exitMs, enterCurve, exitCurve } = sheetMotion;
+  const morphActive = frozenMorph.active;
+  const morphActiveRef = useRef(morphActive);
+  morphActiveRef.current = morphActive;
 
   const notifyExited = () => {
     if (exitedCalledRef.current) return;
     exitedCalledRef.current = true;
     exitedRef.current();
+  };
+
+  /**
+   * The caller reopened during a committed exit (visible true
+   * again, possibly under the finger): the commit is cancelled
+   * and this is a fresh open session — a later close must notify
+   * onClose/onExited again, and the host no longer retains the
+   * overlay for an exit that will not happen.
+   */
+  const cancelCommit = () => {
+    committedRef.current = false;
+    exitingRef.current = false;
+    closeNotifiedRef.current = false;
+    exitedCalledRef.current = false;
+    retainRef.current = false;
   };
 
   /**
@@ -314,6 +526,8 @@ function SheetOverlay({
     committedRef.current = true;
     retainRef.current = true;
     exitingRef.current = true;
+    // Moving again: cheap material for the whole return.
+    setSettled(false);
     progress.stopAnimation((value) => {
       progressValueRef.current = value;
     });
@@ -326,10 +540,85 @@ function SheetOverlay({
       }).start(({ finished }) => {
         if (finished) notifyExited();
       });
+    } else if (morphActiveRef.current && sanitizedOrigin) {
+      // Pilot P3 return: progress springs back to the origin
+      // rect with the gesture's velocity entering the spring;
+      // the drag offset springs home on the same physics, so a
+      // flicked sheet dives toward its card instead of sliding
+      // off-screen. Grabbed again mid-return: the finger owns
+      // it and releasing re-commits (onRelease).
+      const travelDp =
+        windowHeight - heightRef.current / 2 - (sanitizedOrigin.y + sanitizedOrigin.height / 2);
+      const velocity = morphReturnVelocity({ vy, travelDp });
+      dragY.stopAnimation((displayed) => {
+        // Committed while the finger holds the sheet (Back/×/a11y
+        // mid-drag, or a grab inside this async callback window):
+        // no exit animation starts here — onRelease re-commits
+        // from the release position once the finger lets go.
+        if (draggingRef.current) return;
+        // dragY rest thresholds proportional to the excursion
+        // (2% criterion, like progress): the old fixed 0.5dp/5dp/s
+        // pair finished 416-650ms in simulation and, since
+        // notifyExited waits for the whole parallel, the invisible
+        // veil blocked touches long after the sheet was back at
+        // its origin. morphDragCloseFinishMs pins the parallel
+        // max inside the 300-420ms band.
+        const dragRest = morphDragRestThresholds({
+          dy: displayed,
+          vy,
+          spring: sheetMotion.morphSpring,
+        });
+        const animations: Animated.CompositeAnimation[] =
+          sheetMotion.morphMode === "spring"
+            ? [
+                Animated.spring(progress, {
+                  toValue: 0,
+                  ...sheetMotion.morphSpring,
+                  velocity,
+                  restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
+                  restSpeedThreshold: SHEET_MORPH_REST_SPEED,
+                  useNativeDriver: true,
+                }),
+                Animated.spring(dragY, {
+                  toValue: 0,
+                  ...sheetMotion.morphSpring,
+                  velocity: vy * 1000,
+                  restDisplacementThreshold: dragRest.displacement,
+                  restSpeedThreshold: dragRest.speed,
+                  useNativeDriver: true,
+                }),
+              ]
+            : [
+                Animated.timing(progress, {
+                  toValue: 0,
+                  duration: sheetMotion.morphExitMs,
+                  easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(dragY, {
+                  toValue: 0,
+                  duration: sheetMotion.morphExitMs,
+                  easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
+                  useNativeDriver: true,
+                }),
+              ];
+        animations.push(
+          Animated.timing(veilDrag, {
+            toValue: Math.max(heightRef.current, 1),
+            duration: SHEET_MORPH_VEIL_EXIT_MS,
+            easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
+            useNativeDriver: true,
+          }),
+        );
+        Animated.parallel(animations).start(({ finished }) => {
+          if (finished) notifyExited();
+        });
+      });
     } else {
       dragY.stopAnimation((displayed) => {
-        // Grabbed again before the exit started: the finger owns
-        // the sheet; releasing re-commits the close.
+        // Finger owns the sheet (grabbed again before the exit
+        // started, or Back/×/a11y committed mid-drag): no exit
+        // animation starts here; releasing re-commits the close.
         if (draggingRef.current) return;
         const height = Math.max(heightRef.current, 1);
         const duration = sheetCloseDurationMs({
@@ -358,17 +647,37 @@ function SheetOverlay({
     const finish = ({ finished }: { finished: boolean }) => {
       if (!finished) return;
       currentRawRef.current = 0;
-      // Entrance was interrupted by the grab: finish rising.
-      if (visibleRef.current && progressValueRef.current < 1) {
-        const remaining = Math.max(60, enterMs * (1 - progressValueRef.current));
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: remaining,
-          easing: Easing.bezier(enterCurve[0], enterCurve[1], enterCurve[2], enterCurve[3]),
-          useNativeDriver: true,
-        }).start(({ finished: done }) => {
-          if (done) progressValueRef.current = 1;
-        });
+      // Entrance was interrupted by the grab (or the sheet was
+      // reopened mid-return): finish rising / morphing, then the
+      // material may light (settled). !== 1, not < 1: a grab in
+      // the morph overshoot syncs the ref above 1, and that
+      // residual must spring home too, not freeze oversized.
+      if (visibleRef.current && progressValueRef.current !== 1) {
+        const done = ({ finished: completed }: { finished: boolean }) => {
+          if (!completed) return;
+          progressValueRef.current = 1;
+          setSettled(true);
+        };
+        if (morphActiveRef.current && sheetMotion.morphMode === "spring") {
+          Animated.spring(progress, {
+            toValue: 1,
+            ...sheetMotion.morphSpring,
+            velocity: Math.max(0, vy) * 2,
+            restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
+            restSpeedThreshold: SHEET_MORPH_REST_SPEED,
+            useNativeDriver: true,
+          }).start(done);
+        } else {
+          const remaining = Math.max(60, enterMs * (1 - progressValueRef.current));
+          Animated.timing(progress, {
+            toValue: 1,
+            duration: remaining,
+            easing: Easing.bezier(enterCurve[0], enterCurve[1], enterCurve[2], enterCurve[3]),
+            useNativeDriver: true,
+          }).start(done);
+        }
+      } else if (visibleRef.current) {
+        setSettled(true);
       }
     };
     if (reduced) {
@@ -436,25 +745,63 @@ function SheetOverlay({
     if (visible) {
       closeNotifiedRef.current = false;
       if (committedRef.current) {
-        // Reopened during the drag slide-out: cancel the commit
-        // and come back instead of exiting under the new content.
-        committedRef.current = false;
-        exitingRef.current = false;
-        closeNotifiedRef.current = false;
-        exitedCalledRef.current = false;
-        retainRef.current = false;
+        // Reopened during the drag slide-out / morph return:
+        // cancel the commit and come back instead of exiting
+        // under the new content. The return spring must be
+        // stopped and progressValueRef synced to where progress
+        // actually is: the ref still reads 1 from the settled
+        // open (nothing updates it during the return), so
+        // without this returnToRest believed the morph was
+        // already complete, lit refraction, and left the return
+        // spring running — the sheet stuck mid-morph at its
+        // origin while visible. The sync is NOT synchronous:
+        // on device the stopAnimation callback is async (native
+        // driver getValue round-trip), so the ref still reads
+        // stale when returnToRest(0) below runs. That is safe
+        // only because returnToRest defers its progress decision
+        // to its finish callback, after the drag/veil return
+        // animation, by which time the reported value has
+        // landed in the ref.
+        cancelCommit();
+        progress.stopAnimation((value) => {
+          progressValueRef.current = value;
+        });
         dragY.stopAnimation();
         veilDrag.stopAnimation();
         returnToRest(0);
+        return;
       }
-      const animation = Animated.timing(progress, {
-        toValue: 1,
-        duration: enterMs,
-        easing: Easing.bezier(enterCurve[0], enterCurve[1], enterCurve[2], enterCurve[3]),
-        useNativeDriver: true,
-      });
+      // Already settled open (a height change re-ran this
+      // effect): never replay the entrance under the content.
+      // Reopening mid-exit has settled=false, so it re-enters
+      // from wherever the exit had reached.
+      if (settledRef.current && progressValueRef.current >= 1) return;
+      // Morph geometry needs the measured sheet height; one
+      // invisible frame (progress 0) beats morphing from a
+      // guessed rect and jumping when layout lands.
+      if (morphActive && sheetHeight <= 0) return;
+      setSettled(false);
+      const animation =
+        morphActive && sheetMotion.morphMode === "spring"
+          ? Animated.spring(progress, {
+              toValue: 1,
+              ...sheetMotion.morphSpring,
+              restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
+              restSpeedThreshold: SHEET_MORPH_REST_SPEED,
+              useNativeDriver: true,
+            })
+          : Animated.timing(progress, {
+              toValue: 1,
+              duration: morphActive ? sheetMotion.morphMs : enterMs,
+              easing: Easing.bezier(enterCurve[0], enterCurve[1], enterCurve[2], enterCurve[3]),
+              useNativeDriver: true,
+            });
       animation.start(({ finished }) => {
-        if (finished) progressValueRef.current = 1;
+        if (finished) {
+          progressValueRef.current = 1;
+          // Settled: refraction turns on (barato no gesto ends).
+          setSettled(true);
+        }
       });
       return () => animation.stop();
     }
@@ -464,12 +811,22 @@ function SheetOverlay({
     // A committed drag/Back/veil close owns its slide-out; the
     // plain 56dp exit only runs for caller-driven closes (×).
     if (committedRef.current) return;
-    const animation = Animated.timing(progress, {
-      toValue: 0,
-      duration: exitMs,
-      easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
-      useNativeDriver: true,
-    });
+    setSettled(false);
+    const animation =
+      morphActive && sheetMotion.morphMode === "spring"
+        ? Animated.spring(progress, {
+            toValue: 0,
+            ...sheetMotion.morphSpring,
+            restDisplacementThreshold: SHEET_MORPH_REST_DISPLACEMENT,
+            restSpeedThreshold: SHEET_MORPH_REST_SPEED,
+            useNativeDriver: true,
+          })
+        : Animated.timing(progress, {
+            toValue: 0,
+            duration: morphActive ? sheetMotion.morphExitMs : exitMs,
+            easing: Easing.bezier(exitCurve[0], exitCurve[1], exitCurve[2], exitCurve[3]),
+            useNativeDriver: true,
+          });
     animation.start(({ finished }) => {
       if (finished) {
         progressValueRef.current = 0;
@@ -478,9 +835,21 @@ function SheetOverlay({
     });
     return () => animation.stop();
     // returnToRest/notifyExited read refs + current tokens; the
-    // effect re-runs on visibility/token change only.
+    // effect re-runs on visibility/token/measured-height change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, enterMs, exitMs, enterCurve, exitCurve, progress, dragY, veilDrag, retainRef]);
+  }, [
+    visible,
+    enterMs,
+    exitMs,
+    enterCurve,
+    exitCurve,
+    progress,
+    dragY,
+    veilDrag,
+    retainRef,
+    morphActive,
+    sheetHeight,
+  ]);
 
   // One PanResponder for the sheet's life, latest handlers by ref
   // (expanded-flashcard precedent). Capture-phase move claim: the
@@ -509,8 +878,16 @@ function SheetOverlay({
     onGrant: (dy) => {
       // Interruptible: grabbing during entrance, return or exit
       // stops the animation and the finger takes over from where
-      // the sheet is. stopAnimation reports the native value.
+      // the sheet is. stopAnimation reports the native value —
+      // asynchronously on device (native-driver getValue), so
+      // the refs below sync after this handler returns, not in
+      // it; the progress decision that reads progressValueRef
+      // is deferred to returnToRest's finish, never made
+      // synchronously here.
       draggingRef.current = true;
+      setDragging(true);
+      // Barato no gesto: refraction off while the finger owns it.
+      setSettled(false);
       crossedRef.current = false;
       exitingRef.current = false;
       grantDyRef.current = dy;
@@ -546,12 +923,32 @@ function SheetOverlay({
     },
     onRelease: (vy) => {
       draggingRef.current = false;
-      // Already committed (grabbed mid-exit) or the caller closed
-      // under the finger: releasing closes from current position.
-      if (committedRef.current || !visibleRef.current) {
+      setDragging(false);
+      // The caller closed under the finger (or never reopened a
+      // grabbed exit): releasing closes from current position.
+      if (!visibleRef.current) {
+        // Back/×/a11y may have committed while the finger held
+        // the sheet: closeFromCurrent set exitingRef, but its
+        // stopAnimation callback saw draggingRef and started no
+        // animation (the finger owned the sheet). Release is the
+        // first moment the exit can actually run, so clear the
+        // stale flag first — otherwise closeFromCurrent
+        // early-returns, notifyExited never fires, and the
+        // retained overlay blocks the screen forever. onClose
+        // still fires once (closeNotifiedRef). A grab inside the
+        // async stopAnimation window after a commit lands here
+        // too (onGrant already cleared exitingRef; this is a
+        // no-op then).
+        exitingRef.current = false;
         closeFromCurrent(vy);
         return;
       }
+      // Reopened under the finger during a committed exit:
+      // visible wins over the stale commit. Cancelling it here
+      // (the visibility effect early-returns while dragging)
+      // makes this a normal release instead of closing the
+      // sheet the caller just reopened and desyncing visible.
+      if (committedRef.current) cancelCommit();
       const decision = sheetReleaseDecision({
         dy: currentRawRef.current,
         vy,
@@ -581,21 +978,48 @@ function SheetOverlay({
     (theme.effects.translucent || theme.effects.frostedBlur) &&
     Platform.OS !== "ios" &&
     (!isNativeLiquidGlassAvailable || lowEnd);
-  const backgroundColor = noBackdropBlur
-    ? withAlpha(theme.colors.sheetSurface, 0.92)
-    : theme.colors.sheetSurface;
+  // Expanded sheet (sketch 06): opaque legibility, tinted by the
+  // ambient atmosphere — the family lead hue mixed into the sheet
+  // tint at near-opaque alpha, so a tall sheet reads as part of
+  // the identity without letting text behind it compete. Partial
+  // sheets keep the frosted lens tint (sketch 05: island under
+  // the veil, Responder above it stays). Liquid Glass only.
+  const expanded = windowHeight > 0 && sheetHeight / windowHeight > 0.72;
+  const atmosphereTint =
+    expanded && theme.effects.translucent
+      ? (() => {
+          const lead = ambientColorsFor(ambient.family, theme.dark)[0];
+          const base = theme.dark ? "#141E32" : "#F8FAFD";
+          const mixed = mixHex(base, lead, theme.dark ? 0.28 : 0.18);
+          return withAlpha(mixed, theme.dark ? 0.94 : 0.96);
+        })()
+      : null;
+  // Barato no gesto: while moving, the partial sheet is more
+  // opaque (pilot: sheet parcial mais opaca) and refraction is
+  // off; on settle the frosted lens tint returns and the lens
+  // lights. Expanded sheets already carry the atmosphere tint.
+  const cheapMaterial = sheetCheapMaterialActive({ settled, dragging });
+  const cheapTint = cheapMaterial && (theme.effects.translucent || theme.effects.frostedBlur);
+  const backgroundColor =
+    atmosphereTint ??
+    (noBackdropBlur || cheapTint
+      ? withAlpha(theme.colors.sheetSurface, 0.92)
+      : theme.colors.sheetSurface);
 
   // Backdrop/shell opacity may complete before the rise settles
   // (Liquid Glass token: backdrop 180ms, shell 200ms of the 260ms
   // entrance) so content is legible before the shell lands; other
-  // themes keep the fractions at 1 (coupled, as before).
+  // themes keep the fractions at 1 (coupled, as before). Morph:
+  // the shell is present from the first frames (it IS the origin
+  // element growing), the veil completes mid-morph, and content
+  // fades in late (below) so squashed text never reads.
   const backdropOpacity = progress.interpolate({
-    inputRange: [0, sheetMotion.backdropFraction],
+    inputRange: [0, morphActive ? 0.6 : sheetMotion.backdropFraction],
     outputRange: [0, 1],
     extrapolate: "clamp",
   });
   const shellOpacity = progress.interpolate({
-    inputRange: [0, sheetMotion.shellOpacityFraction],
+    inputRange: [0, morphActive ? 0.2 : sheetMotion.shellOpacityFraction],
     outputRange: [0, 1],
     extrapolate: "clamp",
   });
@@ -654,29 +1078,80 @@ function SheetOverlay({
         style={{
           // Caller maxHeight (navigator 82%) caps against the
           // full overlay height here; the sheet itself fills it.
+          // Caller height (tall filter sheet) sizes the wrapper;
+          // the shell fills it below.
           maxHeight: style?.maxHeight ?? "92%",
-          transform: [
-            {
-              // Short rise, not a full-screen slide: the backdrop
-              // snapshot is taken at (near) the final bounds, so
-              // the frosted panel never carries a stale backdrop
-              // up the screen. 56dp token, bounds untouched. The
-              // drag offset adds on top of the entrance rise.
-              translateY: Animated.add(
-                progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [sheetMotion.riseDp, 0],
-                }),
-                dragY,
-              ),
-            },
-          ],
+          height: style?.height,
+          transform:
+            morphActive && sanitizedOrigin && sheetHeight > 0
+              ? (() => {
+                  // Pilot P3 morph: at progress 0 the shell's
+                  // visual rect IS the origin rect; progress 1 is
+                  // rest. Spring overshoot extrapolates slightly
+                  // past rest (the pilot's leve overshoot). The
+                  // drag offset adds on top, so grabbing mid-morph
+                  // or dragging a settled sheet composes.
+                  const morph = sheetMorphTransform({
+                    origin: sanitizedOrigin,
+                    windowWidth,
+                    windowHeight,
+                    sheetHeight,
+                  });
+                  return [
+                    {
+                      translateX: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [morph.translateX, 0],
+                      }),
+                    },
+                    {
+                      translateY: Animated.add(
+                        progress.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [morph.translateY, 0],
+                        }),
+                        dragY,
+                      ),
+                    },
+                    {
+                      scaleX: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [morph.scaleX, 1],
+                      }),
+                    },
+                    {
+                      scaleY: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [morph.scaleY, 1],
+                      }),
+                    },
+                  ];
+                })()
+              : [
+                  {
+                    // Short rise, not a full-screen slide: the
+                    // backdrop snapshot is taken at (near) the
+                    // final bounds, so the frosted panel never
+                    // carries a stale backdrop up the screen. 56dp
+                    // token, bounds untouched. The drag offset adds
+                    // on top of the entrance rise.
+                    translateY: Animated.add(
+                      progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [sheetMotion.riseDp, 0],
+                      }),
+                      dragY,
+                    ),
+                  },
+                ],
           opacity: shellDragOpacity,
         }}
       >
         <GlassSurface
           material={FUNCTIONAL_GLASS}
           nativeLiquidGlass
+          lensRole={SHEET_LENS}
+          cheapMaterial={cheapMaterial}
           glassBlurRadius={16}
           glassRefraction={1.35}
           glassRimWidth={2}
@@ -690,6 +1165,7 @@ function SheetOverlay({
             backgroundColor,
             ...style,
             maxHeight: "100%",
+            ...(style?.height ? { height: "100%" as const } : null),
           }}
         >
           {/* Grabber: the sheet affordance (Apple sheets),
@@ -699,7 +1175,29 @@ function SheetOverlay({
             pointerEvents="none"
             style={[styles.grabber, { backgroundColor: theme.colors.divider }]}
           />
-          {children}
+          {morphActive ? (
+            // Morph content fade: the shell grows out of the
+            // origin element first, content arrives as the sheet
+            // nears full size (never squashed text). Same gap the
+            // shell gave direct children; flex/minHeight keep an
+            // internal ScrollView bounded in a tall sheet.
+            <Animated.View
+              style={{
+                flex: 1,
+                minHeight: 0,
+                gap: 14,
+                opacity: progress.interpolate({
+                  inputRange: [SHEET_MORPH_CONTENT_FADE[0], SHEET_MORPH_CONTENT_FADE[1]],
+                  outputRange: [0, 1],
+                  extrapolate: "clamp",
+                }),
+              }}
+            >
+              {children}
+            </Animated.View>
+          ) : (
+            children
+          )}
           {/* Handle zone (Pilot B1): the top 48dp strip always
               drags, except the × corner on the right, which stays
               a button. Transparent and decorative; it reserves the

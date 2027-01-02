@@ -20,6 +20,8 @@ import { Notice } from "../src/components/learning/shared";
 import { ElasticSlider } from "../src/components/quick-motion";
 import { ListRow } from "../src/components/list-row";
 import { Screen } from "../src/components/screen";
+import { Segmented } from "../src/components/segmented";
+import type { GlassIntensity } from "../src/components/glass-ambient-logic";
 import { SettingsHub } from "../src/components/settings-hub/settings-hub";
 import { ThemePicker } from "../src/components/theme-picker";
 import { IfThenPlanSettingsCard } from "../src/components/retention/retention-cards";
@@ -150,6 +152,8 @@ export default function SettingsScreen() {
   const setHapticsEnabled = useUiStore((state) => state.setHapticsEnabled);
   const feedbackSoundEnabled = useUiStore((state) => state.feedbackSoundEnabled);
   const setFeedbackSoundEnabled = useUiStore((state) => state.setFeedbackSoundEnabled);
+  const glassIntensity = useUiStore((state) => state.glassIntensity);
+  const setGlassIntensity = useUiStore((state) => state.setGlassIntensity);
   const { section, open, close } = useSectionParam(SETTINGS_SECTIONS);
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -280,6 +284,32 @@ export default function SettingsScreen() {
                   persist({ themeId: nextThemeId });
                 }}
               />
+              {/* Liquid Glass intensity (Claro/Equilibrado/Opaco):
+                  controls only the glass; the colorful ambient
+                  identity stays identical in all three. */}
+              {themeId === "liquid-glass" || themeId === "system" ? (
+                <Card backgroundColor={theme.areas.home.container}>
+                  <View style={styles.options}>
+                    <Text style={styles.previewText}>{t("settings.glassIntensity")}</Text>
+                    <Segmented<GlassIntensity>
+                      accessibilityLabel={t("settings.glassIntensity")}
+                      value={glassIntensity}
+                      onChange={(next) => {
+                        setGlassIntensity(next);
+                        persist({ glassIntensity: next });
+                      }}
+                      options={[
+                        { value: "clear", label: t("settings.glassIntensityClear") },
+                        { value: "balanced", label: t("settings.glassIntensityBalanced") },
+                        { value: "opaque", label: t("settings.glassIntensityOpaque") },
+                      ]}
+                    />
+                    <Text style={[styles.note, { color: theme.colors.onSurfaceMuted }]}>
+                      {t("settings.glassIntensityNote")}
+                    </Text>
+                  </View>
+                </Card>
+              ) : null}
               <View style={styles.notice}>
                 <Icon name="information-outline" size={22} color={theme.areas.practice.accent} />
                 <Text style={[styles.note, { color: theme.colors.onSurfaceMuted }]}>

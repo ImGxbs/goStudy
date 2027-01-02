@@ -30,6 +30,7 @@ const DEVICE_META_KEYS: Record<keyof AppSettings, string> = {
   feedbackSoundEnabled: META_KEYS.deviceFeedbackSoundEnabled,
   lowEndMode: META_KEYS.deviceLowEndMode,
   wifiOnlyFills: META_KEYS.deviceWifiOnlyFills,
+  glassIntensity: META_KEYS.deviceGlassIntensity,
 };
 
 const PREFERENCE_KEY_BY_SETTING: Record<keyof AppSettings, string> = {
@@ -41,6 +42,7 @@ const PREFERENCE_KEY_BY_SETTING: Record<keyof AppSettings, string> = {
   feedbackSoundEnabled: PREFERENCE_KEYS.feedbackSoundEnabled,
   lowEndMode: PREFERENCE_KEYS.lowEndMode,
   wifiOnlyFills: PREFERENCE_KEYS.wifiOnlyFills,
+  glassIntensity: PREFERENCE_KEYS.glassIntensity,
 };
 
 async function readStored(driver: DatabaseDriver): Promise<AppSettings> {
@@ -55,6 +57,7 @@ async function readStored(driver: DatabaseDriver): Promise<AppSettings> {
     deviceFeedbackSound,
     deviceLowEndMode,
     deviceWifiOnlyFills,
+    deviceGlassIntensity,
   ] = await Promise.all([
     meta.get(META_KEYS.activeProfileId),
     meta.get(META_KEYS.deviceLocale),
@@ -65,6 +68,7 @@ async function readStored(driver: DatabaseDriver): Promise<AppSettings> {
     meta.get(META_KEYS.deviceFeedbackSoundEnabled),
     meta.get(META_KEYS.deviceLowEndMode),
     meta.get(META_KEYS.deviceWifiOnlyFills),
+    meta.get(META_KEYS.deviceGlassIntensity),
   ]);
   const profilePrefs: Record<string, unknown> = {};
   if (activeId) {
@@ -80,6 +84,7 @@ async function readStored(driver: DatabaseDriver): Promise<AppSettings> {
     [PREFERENCE_KEYS.feedbackSoundEnabled]: deviceFeedbackSound,
     [PREFERENCE_KEYS.lowEndMode]: deviceLowEndMode,
     [PREFERENCE_KEYS.wifiOnlyFills]: deviceWifiOnlyFills,
+    [PREFERENCE_KEYS.glassIntensity]: deviceGlassIntensity,
   });
 }
 

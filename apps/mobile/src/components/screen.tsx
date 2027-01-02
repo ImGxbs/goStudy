@@ -58,7 +58,13 @@ import { anchorScrollY, scrollPolicy, scrollStateKey as makeScrollStateKey } fro
 import { AnswerPill } from "./answer-pill";
 import { AppBrandIcon } from "./app-brand-icon";
 import { FUNCTIONAL_GLASS } from "./glass-logic";
-import { AmbientBlurTarget, GlassSurface, shadowStyle } from "./glass-surface";
+import { ambientFamilyForPathname, PRIMARY_LENS, TOPBAR_LENS } from "./glass-ambient-logic";
+import {
+  AmbientBlurTarget,
+  AmbientFamilyProvider,
+  GlassSurface,
+  shadowStyle,
+} from "./glass-surface";
 import { EmphasisBudgetProvider } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
 import { ICON_SIZES, registryIcon } from "./icon-registry";
@@ -288,6 +294,8 @@ export function Screen({
   const headerPress = usePressMotion({ haptic: "selection" });
   const backPress = usePressMotion({ haptic: "selection" });
   const { transition } = theme.motion;
+  // Pilot P1: entrance cascade identity for once-per-surface.
+  const entranceOnceKey = pathname + ":" + (transitionKey ?? "root");
 
   const opacity = useRef(new Animated.Value(1)).current;
   const translateX = useRef(new Animated.Value(0)).current;
@@ -683,7 +691,7 @@ export function Screen({
       const animation = animateTo(
         { opacity: 1, translateX: 0, scale: 1 },
         transition.sectionEnterMs,
-        theme.motion.curve.oneUi,
+        theme.motion.curve[theme.motion.intent.transition.curve],
       );
       return () => animation.stop();
     }
@@ -693,8 +701,8 @@ export function Screen({
   }, [exiting, sectionExit, transitionKey]);
 
   // Enter phase: section key changed (or deep-link first mount into
-  // a section). Start present-but-offset and settle with the One UI
-  // curve. The exit phase already dimmed the old surface, so the
+  // a section). Start present-but-offset and settle with the theme's
+  // transition curve (Pilot P1: no One UI leak). The exit phase already dimmed the old surface, so the
   // incoming floor reads as overlap, not a dip.
   useEffect(() => {
     const keyChanged = previousKey.current !== transitionKey;
@@ -733,7 +741,7 @@ export function Screen({
     const animation = animateTo(
       { opacity: 1, translateX: 0, scale: 1 },
       transition.sectionEnterMs,
-      theme.motion.curve.oneUi,
+      theme.motion.curve[theme.motion.intent.transition.curve],
     );
     // Re-enable entrances for content that mounts later (async
     // loads) once the surface has settled.
@@ -1228,8 +1236,16 @@ export function Screen({
           other glass surface is translucent fallback. Wrapping the
           content in the target crashed Liquid Glass (recursive
           native blur) — see glass-surface.tsx. */}
-      <AmbientBlurTarget backgroundColor={theme.colors.background}>
-        {/* Android: behavior stays undefined on purpose — the
+      {/* Ambient identity: hue family follows the area/tab and
+          calms (desaturates/dims) while answering or in a timed
+          session — reading stays on near-opaque cards, the color
+          lives at the edges. Other themes ignore the provider. */}
+      <AmbientFamilyProvider
+        family={ambientFamilyForPathname(pathname)}
+        calm={activeChrome !== null || nowBarActive}
+      >
+        <AmbientBlurTarget backgroundColor={theme.colors.background}>
+          {/* Android: behavior stays undefined on purpose — the
             manifest runs adjustResize, so the window (and this
             ScrollView's viewport) already shrinks above the
             keyboard; KeyboardAvoidingView "height"/"padding" on
@@ -1237,282 +1253,400 @@ export function Screen({
             bottom padding. iOS has no adjustResize, so it gets
             "padding". Scroll-to-focused (TextField) covers the
             rest on both platforms. */}
-        <ScreenBottomBarContext.Provider value={bottomBarHost}>
-          <KeyboardAvoidingView
-            style={styles.fill}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-          >
-            {childScroll ? (
-              <Animated.View
-                ref={(node) => {
-                  surfaceRef.current = node as unknown as MeasurableNode | null;
-                }}
-                style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
-              >
-                <EntranceCascadeProvider suppressed={suppressCascade}>
-                  <ScreenScrollContext.Provider value={scrollApi}>
-                    <ScreenListChromeContext.Provider value={listChrome}>
-                      <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
-                    </ScreenListChromeContext.Provider>
-                  </ScreenScrollContext.Provider>
-                </EntranceCascadeProvider>
-              </Animated.View>
-            ) : (
-              <Animated.ScrollView
-                ref={scrollRef}
-                style={styles.scroll}
-                contentContainerStyle={styles.content}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-                // D4: 16 only while sticky/pill interpolate from the
-                // offset (subject lessons today); every other screen
-                // keeps 64. The JS listener body is gate-guarded, so
-                // the cost is the call, not re-renders.
-                scrollEventThrottle={hasScrollOverlays || collapsingTitle ? 16 : 64}
-                onLayout={handleLayout}
-                onScroll={onScroll}
-                onContentSizeChange={handleContentSizeChange}
-              >
+          <ScreenBottomBarContext.Provider value={bottomBarHost}>
+            <KeyboardAvoidingView
+              style={styles.fill}
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
+            >
+              {childScroll ? (
                 <Animated.View
                   ref={(node) => {
                     surfaceRef.current = node as unknown as MeasurableNode | null;
                   }}
-                  style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+                  style={[styles.fill, { opacity, transform: [{ translateX }, { scale }] }]}
                 >
-                  {headerNode}
-                  <EntranceCascadeProvider suppressed={suppressCascade}>
+                  <EntranceCascadeProvider
+                    suppressed={suppressCascade}
+                    onceKey={entranceOnceKey}
+                  >
                     <ScreenScrollContext.Provider value={scrollApi}>
-                      {/* Emphasis budget (theory item 1): one vivid
+                      <ScreenListChromeContext.Provider value={listChrome}>
+                        <EmphasisBudgetProvider>{children}</EmphasisBudgetProvider>
+                      </ScreenListChromeContext.Provider>
+                    </ScreenScrollContext.Provider>
+                  </EntranceCascadeProvider>
+                </Animated.View>
+              ) : (
+                <Animated.ScrollView
+                  ref={scrollRef}
+                  style={styles.scroll}
+                  contentContainerStyle={styles.content}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                  // D4: 16 only while sticky/pill interpolate from the
+                  // offset (subject lessons today); every other screen
+                  // keeps 64. The JS listener body is gate-guarded, so
+                  // the cost is the call, not re-renders.
+                  scrollEventThrottle={hasScrollOverlays || collapsingTitle ? 16 : 64}
+                  onLayout={handleLayout}
+                  onScroll={onScroll}
+                  onContentSizeChange={handleContentSizeChange}
+                >
+                  <Animated.View
+                    ref={(node) => {
+                      surfaceRef.current = node as unknown as MeasurableNode | null;
+                    }}
+                    style={[styles.surface, { opacity, transform: [{ translateX }, { scale }] }]}
+                  >
+                    {headerNode}
+                    <EntranceCascadeProvider
+                      suppressed={suppressCascade}
+                      onceKey={entranceOnceKey}
+                    >
+                      <ScreenScrollContext.Provider value={scrollApi}>
+                        {/* Emphasis budget (theory item 1): one vivid
                         gradient hero per screen surface; section
                         swaps remount children, so claims follow the
                         visible section. Island stays outside — its
                         transparency is intended, never budgeted. */}
-                      <EmphasisBudgetProvider>
-                        <View style={styles.surface}>{children}</View>
-                      </EmphasisBudgetProvider>
-                    </ScreenScrollContext.Provider>
-                  </EntranceCascadeProvider>
-                </Animated.View>
-              </Animated.ScrollView>
-            )}
-          </KeyboardAvoidingView>
-        </ScreenBottomBarContext.Provider>
-        {collapsingTitle ? (
-          // Collapsed app bar: duplicated visual context (the
-          // large title is already in the accessibility tree), so
-          // it stays out of TalkBack and never takes touch.
-          <Animated.View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.collapsedBarPosition,
-              {
-                opacity: scrollYAnim.interpolate({
-                  inputRange: [48, 96],
-                  outputRange: [0, 1],
-                  extrapolate: "clamp",
-                }),
-                transform: [
-                  {
-                    translateY: reducedMotion
-                      ? 0
-                      : scrollYAnim.interpolate({
-                          inputRange: [48, 96],
-                          outputRange: [-8, 0],
-                          extrapolate: "clamp",
-                        }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <GlassSurface
-              material={FUNCTIONAL_GLASS}
-              nativeBlur
-              nativeLiquidGlass
-              style={styles.collapsedBar}
-              pointerEvents="none"
-            >
-              <Text style={styles.collapsedTitle} numberOfLines={1}>
-                {title}
-              </Text>
-            </GlassSurface>
-          </Animated.View>
-        ) : null}
-        {bottomBar && !footer ? (
-          // One UI 9.0 bottom search: floats above the island in
-          // the Responder slot; with the keyboard up the window
-          // shrinks (adjustResize) and it rides above the keys.
-          <Animated.View
-            style={[
-              styles.footerPosition,
-              {
-                bottom: keyboardHeight > 0 ? 12 : Animated.add(islandBottom + 12, islandHeightAnim),
-              },
-            ]}
-          >
-            {bottomBar}
-          </Animated.View>
-        ) : null}
-        {stickyHeader && stickyMounted ? (
-          // D4: duplicated visual context (the module name is
-          // already readable in the list header), so the sticky
-          // stays out of the accessibility tree always — mounted
-          // early, a focusable invisible text would be a defect.
-          <Animated.View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.stickyPosition,
-              {
-                opacity: stickyOpacity ?? 1,
-                transform: [{ translateY: stickyTranslateY ?? 0 }],
-              },
-            ]}
-          >
-            <GlassSurface
-              material={FUNCTIONAL_GLASS}
-              style={styles.stickyBar}
-              intensityScale={1.2}
-              nativeBlur
-              pointerEvents="none"
-            >
-              {stickyHeader.content}
-            </GlassSurface>
-          </Animated.View>
-        ) : null}
-        {returnPill && pillMounted && anchor && !footer ? (
-          <Pressable
-            {...pillPress.handlers}
-            style={styles.returnPillPosition}
-            // D4 50% gate: before it the pill is mounted but inert
-            // and out of the accessibility tree — never touch or
-            // focus something nearly invisible. No live region, no
-            // focus steal when it appears. Pilot D2 composes the
-            // keyboard gate on top: untappable from the exit's
-            // first frame until the return settles, out of the
-            // TalkBack tree while hidden behind the keyboard.
-            pointerEvents={pillInteractive && keyboardVisible ? "auto" : "none"}
-            accessibilityElementsHidden={!pillInteractive || keyboardHidden}
-            importantForAccessibility={
-              pillInteractive && !keyboardHidden ? "auto" : "no-hide-descendants"
-            }
-            onPress={() =>
-              scrollToOffsetY(
-                anchorScrollY({
-                  anchorY: anchor.y,
-                  viewportHeight: viewportHeightRef.current,
-                  contentHeight: contentHeightRef.current,
-                }),
-                // D4 decision: system animated scroll is cheap;
-                // low-end gets it back, only reduced motion jumps.
-                !reducedMotion,
-              )
-            }
-            accessibilityRole="button"
-            accessibilityLabel={returnPill.label}
-          >
+                        <EmphasisBudgetProvider>
+                          <View style={styles.surface}>{children}</View>
+                        </EmphasisBudgetProvider>
+                      </ScreenScrollContext.Provider>
+                    </EntranceCascadeProvider>
+                  </Animated.View>
+                </Animated.ScrollView>
+              )}
+            </KeyboardAvoidingView>
+          </ScreenBottomBarContext.Provider>
+          {collapsingTitle ? (
+            // Collapsed app bar: duplicated visual context (the
+            // large title is already in the accessibility tree), so
+            // it stays out of TalkBack and never takes touch.
             <Animated.View
-              style={{
-                // D4 scroll progress x D2 keyboard progress: either
-                // one can hide the pill; travels compose.
-                opacity: Animated.multiply(pillProgress ?? 1, chromeStyle.opacity),
-                transform: [{ translateY: pillTranslateY ?? 0 }, ...chromeStyle.transform],
-              }}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.collapsedBarPosition,
+                {
+                  opacity: scrollYAnim.interpolate({
+                    inputRange: [48, 96],
+                    outputRange: [0, 1],
+                    extrapolate: "clamp",
+                  }),
+                  transform: [
+                    {
+                      translateY: reducedMotion
+                        ? 0
+                        : scrollYAnim.interpolate({
+                            inputRange: [48, 96],
+                            outputRange: [-8, 0],
+                            extrapolate: "clamp",
+                          }),
+                    },
+                  ],
+                },
+              ]}
             >
-              <Animated.View style={pillPress.style}>
-                <GlassSurface
-                  material={FUNCTIONAL_GLASS}
-                  nativeLiquidGlass
-                  style={styles.returnPill}
-                >
-                  <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
-                  <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
-                </GlassSurface>
-              </Animated.View>
+              <GlassSurface
+                material={FUNCTIONAL_GLASS}
+                nativeBlur
+                nativeLiquidGlass
+                lensRole={TOPBAR_LENS}
+                style={styles.collapsedBar}
+                pointerEvents="none"
+              >
+                <Text style={styles.collapsedTitle} numberOfLines={1}>
+                  {title}
+                </Text>
+              </GlassSurface>
             </Animated.View>
-          </Pressable>
-        ) : null}
-        {/* iOS has no adjustResize: the keyboard would cover the
-            fixed pill, so it yields while typing there. Android
-            shrinks the window and the pill rides above it. */}
-        {footer && !(Platform.OS === "ios" && hideFloating) ? (
-          footer.summaryTitle ? (
-            // Setup B: the summary bar leaves/returns with the
-            // island while searching (keyboard chrome, Pilot D2)
-            // instead of covering the results; the Responder pill
-            // below keeps its own always-on rule.
-            // Split nodes (same pattern as the island shell): the
-            // outer view carries the JS-driven animated `bottom`
-            // (islandHeightAnim), the inner carries the
-            // native-driven keyboard chrome (opacity/transform).
-            // Mixing them on one node makes the native animated
-            // module reject `bottom` ("Style property 'bottom' is
-            // not supported by native animated module").
+          ) : null}
+          {bottomBar && !footer ? (
+            // One UI 9.0 bottom search: floats above the island in
+            // the Responder slot; with the keyboard up the window
+            // shrinks (adjustResize) and it rides above the keys.
             <Animated.View
-              pointerEvents={keyboardVisible ? "auto" : "none"}
-              accessibilityElementsHidden={keyboardHidden}
-              importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
               style={[
                 styles.footerPosition,
-                { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+                {
+                  bottom:
+                    keyboardHeight > 0 ? 12 : Animated.add(islandBottom + 12, islandHeightAnim),
+                },
               ]}
+            >
+              {bottomBar}
+            </Animated.View>
+          ) : null}
+          {stickyHeader && stickyMounted ? (
+            // D4: duplicated visual context (the module name is
+            // already readable in the list header), so the sticky
+            // stays out of the accessibility tree always — mounted
+            // early, a focusable invisible text would be a defect.
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.stickyPosition,
+                {
+                  opacity: stickyOpacity ?? 1,
+                  transform: [{ translateY: stickyTranslateY ?? 0 }],
+                },
+              ]}
+            >
+              <GlassSurface
+                material={FUNCTIONAL_GLASS}
+                style={styles.stickyBar}
+                intensityScale={1.2}
+                nativeBlur
+                pointerEvents="none"
+              >
+                {stickyHeader.content}
+              </GlassSurface>
+            </Animated.View>
+          ) : null}
+          {returnPill && pillMounted && anchor && !footer ? (
+            <Pressable
+              {...pillPress.handlers}
+              style={styles.returnPillPosition}
+              // D4 50% gate: before it the pill is mounted but inert
+              // and out of the accessibility tree — never touch or
+              // focus something nearly invisible. No live region, no
+              // focus steal when it appears. Pilot D2 composes the
+              // keyboard gate on top: untappable from the exit's
+              // first frame until the return settles, out of the
+              // TalkBack tree while hidden behind the keyboard.
+              pointerEvents={pillInteractive && keyboardVisible ? "auto" : "none"}
+              accessibilityElementsHidden={!pillInteractive || keyboardHidden}
+              importantForAccessibility={
+                pillInteractive && !keyboardHidden ? "auto" : "no-hide-descendants"
+              }
+              onPress={() =>
+                scrollToOffsetY(
+                  anchorScrollY({
+                    anchorY: anchor.y,
+                    viewportHeight: viewportHeightRef.current,
+                    contentHeight: contentHeightRef.current,
+                  }),
+                  // D4 decision: system animated scroll is cheap;
+                  // low-end gets it back, only reduced motion jumps.
+                  !reducedMotion,
+                )
+              }
+              accessibilityRole="button"
+              accessibilityLabel={returnPill.label}
             >
               <Animated.View
                 style={{
-                  opacity: chromeStyle.opacity,
-                  transform: chromeStyle.transform,
+                  // D4 scroll progress x D2 keyboard progress: either
+                  // one can hide the pill; travels compose.
+                  opacity: Animated.multiply(pillProgress ?? 1, chromeStyle.opacity),
+                  transform: [{ translateY: pillTranslateY ?? 0 }, ...chromeStyle.transform],
                 }}
               >
-                <GlassSurface
-                  material={FUNCTIONAL_GLASS}
-                  nativeLiquidGlass
-                  style={styles.summaryBar}
+                <Animated.View style={pillPress.style}>
+                  <GlassSurface
+                    material={FUNCTIONAL_GLASS}
+                    nativeLiquidGlass
+                    style={styles.returnPill}
+                  >
+                    <Icon name={returnPill.icon} size={22} color={theme.colors.onFilledButton} />
+                    <Text style={styles.returnPillLabel}>{returnPill.label}</Text>
+                  </GlassSurface>
+                </Animated.View>
+              </Animated.View>
+            </Pressable>
+          ) : null}
+          {/* iOS has no adjustResize: the keyboard would cover the
+            fixed pill, so it yields while typing there. Android
+            shrinks the window and the pill rides above it. */}
+          {footer && !(Platform.OS === "ios" && hideFloating) ? (
+            footer.summaryTitle ? (
+              // Setup B: the summary bar leaves/returns with the
+              // island while searching (keyboard chrome, Pilot D2)
+              // instead of covering the results; the Responder pill
+              // below keeps its own always-on rule.
+              // Split nodes (same pattern as the island shell): the
+              // outer view carries the JS-driven animated `bottom`
+              // (islandHeightAnim), the inner carries the
+              // native-driven keyboard chrome (opacity/transform).
+              // Mixing them on one node makes the native animated
+              // module reject `bottom` ("Style property 'bottom' is
+              // not supported by native animated module").
+              <Animated.View
+                pointerEvents={keyboardVisible ? "auto" : "none"}
+                accessibilityElementsHidden={keyboardHidden}
+                importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
+                style={[
+                  styles.footerPosition,
+                  { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+                ]}
+              >
+                <Animated.View
+                  style={{
+                    opacity: chromeStyle.opacity,
+                    transform: chromeStyle.transform,
+                  }}
                 >
-                  {footer.onSummaryPress ? (
+                  <GlassSurface
+                    material={FUNCTIONAL_GLASS}
+                    nativeLiquidGlass
+                    lensRole={PRIMARY_LENS}
+                    style={styles.summaryBar}
+                  >
+                    {footer.onSummaryPress ? (
+                      <Pressable
+                        testID={footer.summaryTestID}
+                        onPress={footer.onSummaryPress}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          footer.summaryAccessibilityLabel ??
+                          [footer.summaryTitle, footer.summarySubtitle].filter(Boolean).join(". ")
+                        }
+                        style={({ pressed }) => [
+                          styles.summaryTexts,
+                          { minHeight: 48, justifyContent: "center", opacity: pressed ? 0.75 : 1 },
+                        ]}
+                      >
+                        <Text style={styles.summaryTitle} numberOfLines={1}>
+                          {footer.summaryTitle}
+                        </Text>
+                        {footer.summarySubtitle ? (
+                          <Text style={styles.summarySubtitle} numberOfLines={2}>
+                            {footer.summarySubtitle}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    ) : (
+                      <View
+                        style={styles.summaryTexts}
+                        accessible
+                        accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
+                          .filter(Boolean)
+                          .join(". ")}
+                      >
+                        <Text style={styles.summaryTitle} numberOfLines={1}>
+                          {footer.summaryTitle}
+                        </Text>
+                        {footer.summarySubtitle ? (
+                          <Text style={styles.summarySubtitle} numberOfLines={2}>
+                            {footer.summarySubtitle}
+                          </Text>
+                        ) : null}
+                      </View>
+                    )}
+                    {footer.secondary ? (
+                      <Pressable
+                        testID={footer.secondary.testID}
+                        onPress={footer.secondary.onPress}
+                        disabled={footer.secondary.disabled || footer.busy}
+                        accessibilityRole="button"
+                        accessibilityLabel={footer.secondary.label}
+                        accessibilityState={{
+                          disabled: footer.secondary.disabled || footer.busy,
+                          busy: footer.busy,
+                        }}
+                        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+                      >
+                        <View style={styles.summarySecondary}>
+                          {footer.secondary.actionIcon ? (
+                            <Icon
+                              name={footer.secondary.actionIcon as IconName}
+                              size={20}
+                              color={theme.colors.onSurface}
+                            />
+                          ) : null}
+                          <Text
+                            style={styles.summarySecondaryLabel}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                          >
+                            {footer.secondary.actionLabel ?? footer.secondary.label}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ) : null}
                     <Pressable
-                      testID={footer.summaryTestID}
-                      onPress={footer.onSummaryPress}
+                      {...fabPress.handlers}
+                      testID={footer.testID}
+                      onPress={footer.onPress}
+                      disabled={footer.disabled || footer.busy}
                       accessibilityRole="button"
-                      accessibilityLabel={
-                        footer.summaryAccessibilityLabel ??
-                        [footer.summaryTitle, footer.summarySubtitle].filter(Boolean).join(". ")
-                      }
-                      style={({ pressed }) => [
-                        styles.summaryTexts,
-                        { minHeight: 48, justifyContent: "center", opacity: pressed ? 0.75 : 1 },
-                      ]}
+                      accessibilityLabel={footer.label}
+                      accessibilityState={{
+                        disabled: footer.disabled || footer.busy,
+                        busy: footer.busy,
+                      }}
                     >
-                      <Text style={styles.summaryTitle} numberOfLines={1}>
-                        {footer.summaryTitle}
-                      </Text>
-                      {footer.summarySubtitle ? (
-                        <Text style={styles.summarySubtitle} numberOfLines={2}>
-                          {footer.summarySubtitle}
+                      <Animated.View
+                        style={[
+                          styles.summaryAction,
+                          {
+                            backgroundColor: footer.disabled
+                              ? theme.colors.surfaceContainerHighest
+                              : theme.colors.filledButton,
+                          },
+                          fabPress.style,
+                        ]}
+                      >
+                        {theme.effects.brandGradientEnabled && !footer.disabled ? (
+                          <>
+                            <LinearGradient
+                              colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={StyleSheet.absoluteFill}
+                              pointerEvents="none"
+                            />
+                            <View
+                              style={[
+                                StyleSheet.absoluteFill,
+                                { backgroundColor: goStudyBrand.pillTextVeil },
+                              ]}
+                              pointerEvents="none"
+                            />
+                          </>
+                        ) : null}
+                        <Icon
+                          name={(footer.actionIcon as IconName | undefined) ?? "play"}
+                          size={20}
+                          color={
+                            footer.disabled
+                              ? theme.colors.onSurfaceMuted
+                              : theme.colors.onFilledButton
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.summaryActionLabel,
+                            footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                        >
+                          {footer.actionLabel ?? footer.label}
                         </Text>
-                      ) : null}
+                      </Animated.View>
                     </Pressable>
-                  ) : (
-                    <View
-                      style={styles.summaryTexts}
-                      accessible
-                      accessibilityLabel={[footer.summaryTitle, footer.summarySubtitle]
-                        .filter(Boolean)
-                        .join(". ")}
-                    >
-                      <Text style={styles.summaryTitle} numberOfLines={1}>
-                        {footer.summaryTitle}
-                      </Text>
-                      {footer.summarySubtitle ? (
-                        <Text style={styles.summarySubtitle} numberOfLines={2}>
-                          {footer.summarySubtitle}
-                        </Text>
-                      ) : null}
-                    </View>
-                  )}
-                  {footer.secondary ? (
+                  </GlassSurface>
+                </Animated.View>
+              </Animated.View>
+            ) : (
+              <Animated.View
+                style={[
+                  styles.footerPosition,
+                  { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
+                ]}
+              >
+                {footer.secondary ? (
+                  // Primeira vitória B two-pill bar: quiet tonal
+                  // secondary (Explorar) beside the primary pill,
+                  // same fixed slot above the island.
+                  <View style={styles.footerPillRow}>
                     <Pressable
                       testID={footer.secondary.testID}
                       onPress={footer.secondary.onPress}
@@ -1521,172 +1655,6 @@ export function Screen({
                       accessibilityLabel={footer.secondary.label}
                       accessibilityState={{
                         disabled: footer.secondary.disabled || footer.busy,
-                        busy: footer.busy,
-                      }}
-                      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
-                    >
-                      <View style={styles.summarySecondary}>
-                        {footer.secondary.actionIcon ? (
-                          <Icon
-                            name={footer.secondary.actionIcon as IconName}
-                            size={20}
-                            color={theme.colors.onSurface}
-                          />
-                        ) : null}
-                        <Text
-                          style={styles.summarySecondaryLabel}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.75}
-                        >
-                          {footer.secondary.actionLabel ?? footer.secondary.label}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ) : null}
-                  <Pressable
-                    {...fabPress.handlers}
-                    testID={footer.testID}
-                    onPress={footer.onPress}
-                    disabled={footer.disabled || footer.busy}
-                    accessibilityRole="button"
-                    accessibilityLabel={footer.label}
-                    accessibilityState={{
-                      disabled: footer.disabled || footer.busy,
-                      busy: footer.busy,
-                    }}
-                  >
-                    <Animated.View
-                      style={[
-                        styles.summaryAction,
-                        {
-                          backgroundColor: footer.disabled
-                            ? theme.colors.surfaceContainerHighest
-                            : theme.colors.filledButton,
-                        },
-                        fabPress.style,
-                      ]}
-                    >
-                      {theme.effects.brandGradientEnabled && !footer.disabled ? (
-                        <>
-                          <LinearGradient
-                            colors={[goStudyBrand.gGradient[0], goStudyBrand.gGradient[1]]}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={StyleSheet.absoluteFill}
-                            pointerEvents="none"
-                          />
-                          <View
-                            style={[
-                              StyleSheet.absoluteFill,
-                              { backgroundColor: goStudyBrand.pillTextVeil },
-                            ]}
-                            pointerEvents="none"
-                          />
-                        </>
-                      ) : null}
-                      <Icon
-                        name={(footer.actionIcon as IconName | undefined) ?? "play"}
-                        size={20}
-                        color={
-                          footer.disabled
-                            ? theme.colors.onSurfaceMuted
-                            : theme.colors.onFilledButton
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.summaryActionLabel,
-                          footer.disabled ? { color: theme.colors.onSurfaceMuted } : null,
-                        ]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.75}
-                      >
-                        {footer.actionLabel ?? footer.label}
-                      </Text>
-                    </Animated.View>
-                  </Pressable>
-                </GlassSurface>
-              </Animated.View>
-            </Animated.View>
-          ) : (
-            <Animated.View
-              style={[
-                styles.footerPosition,
-                { bottom: Animated.add(islandBottom + 12, islandHeightAnim) },
-              ]}
-            >
-              {footer.secondary ? (
-                // Primeira vitória B two-pill bar: quiet tonal
-                // secondary (Explorar) beside the primary pill,
-                // same fixed slot above the island.
-                <View style={styles.footerPillRow}>
-                  <Pressable
-                    testID={footer.secondary.testID}
-                    onPress={footer.secondary.onPress}
-                    disabled={footer.secondary.disabled || footer.busy}
-                    accessibilityRole="button"
-                    accessibilityLabel={footer.secondary.label}
-                    accessibilityState={{
-                      disabled: footer.secondary.disabled || footer.busy,
-                      busy: footer.busy,
-                    }}
-                    style={({ pressed }) => [
-                      styles.footerPillSlot,
-                      { opacity: pressed ? 0.75 : 1 },
-                    ]}
-                  >
-                    <GlassSurface
-                      material={FUNCTIONAL_GLASS}
-                      nativeLiquidGlass
-                      style={styles.footerPillSecondary}
-                    >
-                      {footer.secondary.actionIcon ? (
-                        <Icon
-                          name={footer.secondary.actionIcon as IconName}
-                          size={18}
-                          color={
-                            footer.secondary.disabled
-                              ? theme.colors.onSurfaceMuted
-                              : theme.colors.onSurface
-                          }
-                        />
-                      ) : null}
-                      <Text
-                        style={[
-                          styles.summarySecondaryLabel,
-                          footer.secondary.disabled ? { color: theme.colors.onSurfaceMuted } : null,
-                        ]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.75}
-                      >
-                        {footer.secondary.actionLabel ?? footer.secondary.label}
-                      </Text>
-                    </GlassSurface>
-                  </Pressable>
-                  <View style={styles.footerPillPrimary}>
-                    <AnswerPill
-                      compact
-                      label={footer.label}
-                      accessibilityLabel={footer.accessibilityLabel}
-                      busy={footer.busy}
-                      disabled={footer.disabled}
-                      onPress={footer.onPress}
-                    />
-                  </View>
-                  {footer.tertiary ? (
-                    // Exam bar (Responder A+C+B): Anterior ·
-                    // Próxima · Finalizar above the island.
-                    <Pressable
-                      testID={footer.tertiary.testID}
-                      onPress={footer.tertiary.onPress}
-                      disabled={footer.tertiary.disabled || footer.busy}
-                      accessibilityRole="button"
-                      accessibilityLabel={footer.tertiary.label}
-                      accessibilityState={{
-                        disabled: footer.tertiary.disabled || footer.busy,
                         busy: footer.busy,
                       }}
                       style={({ pressed }) => [
@@ -1699,12 +1667,12 @@ export function Screen({
                         nativeLiquidGlass
                         style={styles.footerPillSecondary}
                       >
-                        {footer.tertiary.actionIcon ? (
+                        {footer.secondary.actionIcon ? (
                           <Icon
-                            name={footer.tertiary.actionIcon as IconName}
+                            name={footer.secondary.actionIcon as IconName}
                             size={18}
                             color={
-                              footer.tertiary.disabled
+                              footer.secondary.disabled
                                 ? theme.colors.onSurfaceMuted
                                 : theme.colors.onSurface
                             }
@@ -1713,7 +1681,7 @@ export function Screen({
                         <Text
                           style={[
                             styles.summarySecondaryLabel,
-                            footer.tertiary.disabled
+                            footer.secondary.disabled
                               ? { color: theme.colors.onSurfaceMuted }
                               : null,
                           ]}
@@ -1721,51 +1689,111 @@ export function Screen({
                           adjustsFontSizeToFit
                           minimumFontScale={0.75}
                         >
-                          {footer.tertiary.actionLabel ?? footer.tertiary.label}
+                          {footer.secondary.actionLabel ?? footer.secondary.label}
                         </Text>
                       </GlassSurface>
                     </Pressable>
-                  ) : null}
-                </View>
-              ) : (
-                <AnswerPill
-                  label={footer.label}
-                  accessibilityLabel={footer.accessibilityLabel}
-                  busy={footer.busy}
-                  disabled={footer.disabled}
-                  onPress={footer.onPress}
-                />
-              )}
-            </Animated.View>
-          )
-        ) : null}
-        {fab && !footer ? (
-          <Pressable
-            {...fabPress.handlers}
-            style={styles.fabPosition}
-            // Pilot D2 keyboard gate (see return pill above).
-            pointerEvents={keyboardVisible ? "auto" : "none"}
-            accessibilityElementsHidden={keyboardHidden}
-            importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
-            onPress={fab.onPress}
-            accessibilityRole="button"
-            accessibilityLabel={fab.label}
-          >
-            <Animated.View
-              style={{
-                // Press motion x D2 keyboard progress, composed.
-                opacity: Animated.multiply(fabPress.style.opacity, chromeStyle.opacity),
-                transform: [...fabPress.style.transform, ...chromeStyle.transform],
-              }}
+                    <View style={styles.footerPillPrimary}>
+                      <AnswerPill
+                        compact
+                        label={footer.label}
+                        accessibilityLabel={footer.accessibilityLabel}
+                        busy={footer.busy}
+                        disabled={footer.disabled}
+                        onPress={footer.onPress}
+                      />
+                    </View>
+                    {footer.tertiary ? (
+                      // Exam bar (Responder A+C+B): Anterior ·
+                      // Próxima · Finalizar above the island.
+                      <Pressable
+                        testID={footer.tertiary.testID}
+                        onPress={footer.tertiary.onPress}
+                        disabled={footer.tertiary.disabled || footer.busy}
+                        accessibilityRole="button"
+                        accessibilityLabel={footer.tertiary.label}
+                        accessibilityState={{
+                          disabled: footer.tertiary.disabled || footer.busy,
+                          busy: footer.busy,
+                        }}
+                        style={({ pressed }) => [
+                          styles.footerPillSlot,
+                          { opacity: pressed ? 0.75 : 1 },
+                        ]}
+                      >
+                        <GlassSurface
+                          material={FUNCTIONAL_GLASS}
+                          nativeLiquidGlass
+                          style={styles.footerPillSecondary}
+                        >
+                          {footer.tertiary.actionIcon ? (
+                            <Icon
+                              name={footer.tertiary.actionIcon as IconName}
+                              size={18}
+                              color={
+                                footer.tertiary.disabled
+                                  ? theme.colors.onSurfaceMuted
+                                  : theme.colors.onSurface
+                              }
+                            />
+                          ) : null}
+                          <Text
+                            style={[
+                              styles.summarySecondaryLabel,
+                              footer.tertiary.disabled
+                                ? { color: theme.colors.onSurfaceMuted }
+                                : null,
+                            ]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                          >
+                            {footer.tertiary.actionLabel ?? footer.tertiary.label}
+                          </Text>
+                        </GlassSurface>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : (
+                  <AnswerPill
+                    label={footer.label}
+                    accessibilityLabel={footer.accessibilityLabel}
+                    busy={footer.busy}
+                    disabled={footer.disabled}
+                    onPress={footer.onPress}
+                  />
+                )}
+              </Animated.View>
+            )
+          ) : null}
+          {fab && !footer ? (
+            <Pressable
+              {...fabPress.handlers}
+              style={styles.fabPosition}
+              // Pilot D2 keyboard gate (see return pill above).
+              pointerEvents={keyboardVisible ? "auto" : "none"}
+              accessibilityElementsHidden={keyboardHidden}
+              importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
+              onPress={fab.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={fab.label}
             >
-              <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.fab}>
-                <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
-                <Text style={styles.fabLabel}>{fab.label}</Text>
-              </GlassSurface>
-            </Animated.View>
-          </Pressable>
-        ) : null}
-      </AmbientBlurTarget>
+              <Animated.View
+                style={{
+                  // Press motion x D2 keyboard progress, composed.
+                  opacity: Animated.multiply(fabPress.style.opacity, chromeStyle.opacity),
+                  transform: [...fabPress.style.transform, ...chromeStyle.transform],
+                }}
+              >
+                <GlassSurface material={FUNCTIONAL_GLASS} nativeLiquidGlass style={styles.fab}>
+                  <Icon name={fab.icon} size={22} color={theme.colors.onFilledButton} />
+                  <Text style={styles.fabLabel}>{fab.label}</Text>
+                </GlassSurface>
+              </Animated.View>
+            </Pressable>
+          ) : null}
+        </AmbientBlurTarget>
+      </AmbientFamilyProvider>
     </SafeAreaView>
   );
 }

@@ -5,7 +5,7 @@ import {
   usePathname,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, View } from "react-native";
 import { I18nextProvider } from "react-i18next";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -14,7 +14,9 @@ import { changeLocale, initI18n } from "@study-platform/i18n";
 import { getTheme } from "@study-platform/theme";
 
 import { DatabaseRecoveryScreen } from "../src/components/db-recovery-screen";
+import { ambientFamilyForPathname } from "../src/components/glass-ambient-logic";
 import { GlassSheetHostProvider } from "../src/components/glass-sheet";
+import { AmbientFamilyProvider, LensBudgetProvider } from "../src/components/glass-surface";
 import { AppErrorBoundary } from "../src/components/error-boundary";
 import { trackPathname } from "../src/components/hub";
 import { effectiveDurationMs } from "../src/motion-logic";
@@ -337,6 +339,28 @@ function ThemeTransitionVeilHost() {
   return <ThemeTransitionVeil reducedMotion={reduced} lowEnd={lowEnd} />;
 }
 
+/**
+ * Liquid Glass ambient identity + lens budget at the root, so the
+ * island, screens and portaled sheets share one area family and
+ * one 3-lens budget. Calm while answering/timed (question chrome
+ * or Now Bar). Other themes ignore both providers.
+ */
+function AmbientRootProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const calm = useUiStore(
+    (state) =>
+      (state.questionChrome !== null && state.questionChrome.pathname === pathname) ||
+      state.nowBar !== null,
+  );
+  return (
+    <LensBudgetProvider>
+      <AmbientFamilyProvider family={ambientFamilyForPathname(pathname)} calm={calm}>
+        {children}
+      </AmbientFamilyProvider>
+    </LensBudgetProvider>
+  );
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: bootBackground }}>
@@ -353,12 +377,14 @@ export default function RootLayout() {
                   backdrop capture saw only the dim layer and the
                   sheet rendered as flat opaque paint (device,
                   2026-12-27). */}
-              <View style={{ flex: 1 }}>
-                <GlassSheetHostProvider>
-                  <RootNavigator />
-                </GlassSheetHostProvider>
-                <ThemeTransitionVeilHost />
-              </View>
+              <AmbientRootProvider>
+                <View style={{ flex: 1 }}>
+                  <GlassSheetHostProvider>
+                    <RootNavigator />
+                  </GlassSheetHostProvider>
+                  <ThemeTransitionVeilHost />
+                </View>
+              </AmbientRootProvider>
             </ReducedMotionProvider>
           </ThemeProvider>
         </AppErrorBoundary>

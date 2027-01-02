@@ -93,6 +93,12 @@ describe("font scale settings (Stage 3)", () => {
       // Pre-APK Slice 9 big-bets settings.
       slice9Settings: "slice9Settings",
       knowledgeWebState: "knowledgeWebState",
+      // Liquid Glass ambient (2027-01-01) glass intensity, plus
+      // the repetition-fix exposure registry and search recents
+      // (pin was stale for the last two before this QA).
+      glassIntensity: "glassIntensity",
+      questionExposureState: "questionExposureState",
+      searchRecents: "searchRecents",
     });
   });
 

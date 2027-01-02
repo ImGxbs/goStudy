@@ -6,7 +6,8 @@
  * errors get contrastive feedback (hypercorrection), lucky
  * guesses are told they return to confirm mastery.
  */
-import { View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Easing, View } from "react-native";
 import { Text } from "../app-text";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +15,9 @@ import type { Attempt, Question } from "@study-platform/core";
 
 import { calibrationKind } from "../../learning-science/slice4-logic";
 import { chosenAnswerText, correctAnswerText } from "../../refinement/ai-tools-logic";
+import { useReducedMotion } from "../../motion";
+import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
+import { useTheme } from "../../theme-context";
 import { Chip } from "../chip";
 import { IconButton } from "../icon-button";
 import { Notice, useLearningStyles } from "../learning/shared";
@@ -38,10 +42,50 @@ export function ConfidenceChips({
 }) {
   const { t } = useTranslation();
   const styles = useLearningStyles();
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  // Pilot P4: confidence surfaces by fade + a 4dp rise on
+  // mount (named chips and iconOnly alike), never blocking
+  // Responder. The layout is the caller's — chips mount with
+  // the question and leave with the feedback cascade, so no
+  // reserved slot is claimed here. Reduced: 80ms crossfade.
+  const entrance = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.timing(entrance, {
+      toValue: 1,
+      duration: reducedMotion ? 80 : ANSWER_CHOREOGRAPHY.confidenceFadeMs,
+      easing: Easing.bezier(
+        theme.motion.curve.decelerate[0],
+        theme.motion.curve.decelerate[1],
+        theme.motion.curve.decelerate[2],
+        theme.motion.curve.decelerate[3],
+      ),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Entrance runs once on mount; theme changes don't replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entrance]);
   if (disabled) return null;
   if (iconOnly) {
     return (
-      <>
+      <Animated.View
+        testID={["confidence", "chips"].join("-")}
+        style={{
+          flexDirection: "row",
+          gap: theme.spacing.sm,
+          opacity: entrance,
+          transform: [
+            {
+              translateY: entrance.interpolate({
+                inputRange: [0, 1],
+                outputRange: [reducedMotion ? 0 : ANSWER_CHOREOGRAPHY.confidenceRiseDp, 0],
+              }),
+            },
+          ],
+        }}
+      >
         <IconButton
           icon={value === "guess" ? "help-circle" : "help-circle-outline"}
           label={[t("learningScience.confidencePrompt"), t("learningScience.confidenceGuess")].join(
@@ -58,11 +102,27 @@ export function ConfidenceChips({
           selected={value === "sure"}
           onPress={() => onChange(value === "sure" ? null : "sure")}
         />
-      </>
+      </Animated.View>
     );
   }
   return (
-    <View style={styles.actions}>
+    <Animated.View
+      testID={["confidence", "chips"].join("-")}
+      style={[
+        styles.actions,
+        {
+          opacity: entrance,
+          transform: [
+            {
+              translateY: entrance.interpolate({
+                inputRange: [0, 1],
+                outputRange: [reducedMotion ? 0 : ANSWER_CHOREOGRAPHY.confidenceRiseDp, 0],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
       <Text style={styles.caption}>{t("learningScience.confidencePrompt")}</Text>
       <View style={styles.rowActions}>
         <Chip
@@ -78,7 +138,7 @@ export function ConfidenceChips({
           onPress={() => onChange(value === "sure" ? null : "sure")}
         />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

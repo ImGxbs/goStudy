@@ -5,8 +5,8 @@
  * theory opens at its source. Source, license and attribution
  * are always visible — nothing is copied into the app.
  */
-import { useState } from "react";
-import { Linking, Modal, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Linking, Modal, StyleSheet, View } from "react-native";
 import { Text } from "../app-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -24,7 +24,9 @@ import {
   removeCachedOpenResource,
 } from "../../services/open-resource-cache";
 import { useUiStore } from "../../store/ui-store";
-import { useTheme, useTypography } from "../../theme-context";
+import { useReducedMotion } from "../../motion";
+import { resolveSheetMotion } from "../../motion-logic";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
 import { CallChip, LOADING_STATUS } from "../quick-motion";
@@ -56,6 +58,43 @@ export function OpenResourcesPanel({
   const [playing, setPlaying] = useState<{ resource: OpenResource; uri: string } | null>(null);
   const [webLoading, setWebLoading] = useState(true);
   const [webFailed, setWebFailed] = useState(false);
+  // Pilot P3 unification: this full-screen WebView player stays a
+  // Modal (a sheet shell would steal the sim's vertical gestures
+  // and shrink it), but its motion is the sheet voice now — theme
+  // curve/durations, short rise + fade, reduced = crossfade —
+  // instead of the native Modal slide, which ignored the theme
+  // and reduced motion entirely.
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const playerProgress = useRef(new Animated.Value(0)).current;
+  const playerMotion = resolveSheetMotion(theme.motion, {
+    reducedMotion,
+    lowEnd,
+  });
+  const closePlayer = () => {
+    Animated.timing(playerProgress, {
+      toValue: 0,
+      duration: playerMotion.exitMs,
+      easing: Easing.bezier(...playerMotion.exitCurve),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setPlaying(null);
+    });
+  };
+  useEffect(() => {
+    if (!playing) return;
+    playerProgress.setValue(0);
+    const animation = Animated.timing(playerProgress, {
+      toValue: 1,
+      duration: playerMotion.enterMs,
+      easing: Easing.bezier(...playerMotion.enterCurve),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Enter once per open; theme flips mid-play must not replay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing]);
 
   if (resources.length === 0) return null;
 
@@ -217,17 +256,28 @@ export function OpenResourcesPanel({
         );
       })}
 
-      <Modal
-        visible={playing !== null}
-        animationType="slide"
-        onRequestClose={() => setPlaying(null)}
-      >
-        <View style={styles.modal}>
+      <Modal visible={playing !== null} animationType="none" onRequestClose={closePlayer}>
+        <Animated.View
+          style={[
+            styles.modal,
+            {
+              opacity: playerProgress,
+              transform: [
+                {
+                  translateY: playerProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [playerMotion.riseDp, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           <View style={styles.modalBar}>
             <Text style={styles.modalTitle} numberOfLines={1}>
               {playing?.resource.title[locale === "en-US" ? "en-US" : "pt-BR"]}
             </Text>
-            <Chip label={t("openResources.close")} icon="close" onPress={() => setPlaying(null)} />
+            <Chip label={t("openResources.close")} icon="close" onPress={closePlayer} />
           </View>
           {playing && !webFailed ? (
             <WebView
@@ -268,7 +318,7 @@ export function OpenResourcesPanel({
               })}
             </Text>
           ) : null}
-        </View>
+        </Animated.View>
       </Modal>
     </View>
   );

@@ -14,6 +14,7 @@ describe("resolveSettings (Stage 3 precedence)", () => {
       feedbackSoundEnabled: false,
       lowEndMode: "auto",
       wifiOnlyFills: false,
+      glassIntensity: "balanced",
     });
   });
 
@@ -31,6 +32,7 @@ describe("resolveSettings (Stage 3 precedence)", () => {
       feedbackSoundEnabled: false,
       lowEndMode: "auto",
       wifiOnlyFills: false,
+      glassIntensity: "balanced",
     });
   });
 
@@ -48,6 +50,7 @@ describe("resolveSettings (Stage 3 precedence)", () => {
       feedbackSoundEnabled: false,
       lowEndMode: "auto",
       wifiOnlyFills: false,
+      glassIntensity: "balanced",
     });
   });
 
@@ -65,6 +68,7 @@ describe("resolveSettings (Stage 3 precedence)", () => {
       feedbackSoundEnabled: false,
       lowEndMode: "auto",
       wifiOnlyFills: false,
+      glassIntensity: "balanced",
     });
   });
 
@@ -100,6 +104,14 @@ describe("resolveSettings (Stage 3 precedence)", () => {
       "auto",
     );
     expect(resolveSettings({ wifiOnlyFills: "yes" }, {}).wifiOnlyFills).toBe(false);
+  });
+
+  it("resolves glass intensity, profile over device, invalid falls through", () => {
+    expect(
+      resolveSettings({ glassIntensity: "clear" }, { glassIntensity: "opaque" }).glassIntensity,
+    ).toBe("clear");
+    expect(resolveSettings({}, { glassIntensity: "opaque" }).glassIntensity).toBe("opaque");
+    expect(resolveSettings({ glassIntensity: "vivid" }, {}).glassIntensity).toBe("balanced");
   });
 
   it("keeps an unknown theme id for forward compatibility", () => {

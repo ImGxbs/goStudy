@@ -30,15 +30,20 @@ import {
   effectiveDurationMs,
   effectiveEntranceOffset,
   effectivePressScale,
+  entranceBatchDecision,
   hapticTokenFor,
   resolveCascadeEntrance,
   resolveFlipMotion,
   resolveMotion,
+  resolvePressHierarchy,
   staggerDelayMs,
   tabSceneRanges,
   type HapticToken,
   type LegacyHapticKind,
+  type PressHierarchy,
 } from "./motion-logic";
+
+export type { PressHierarchy };
 import { resolveCelebration } from "./celebration-logic";
 import {
   ANSWER_CHOREOGRAPHY,
@@ -140,6 +145,8 @@ export interface PressMotion {
     x: Animated.Value;
     y: Animated.Value;
     opacity: Animated.Value;
+    /** Bloom expansion (Pilot P1 primary); 1 = legacy static glow. */
+    scale: Animated.Value;
     enabled: boolean;
   };
 }
@@ -154,10 +161,20 @@ export interface PressMotion {
  * <PressGlow>. Spread `handlers` on the Pressable and `style` on
  * the animated surface inside it. Interruptible: a new press
  * retargets the same values, never queues.
+ *
+ * Pilot P1 `hierarchy` voices the press by rank (theme tokens):
+ * primary = gel press (full deviation + depth + bloom expanding
+ * at the touch point + press-spring rebound), secondary = half
+ * strength, no bloom, gentle release, answer = flat timing in
+ * and out under 200ms, no bounce (alternatives + Responder).
+ * Callers that pass no hierarchy keep the exact legacy behavior
+ * (island included — Gabriel: island stays as it is). Reduced
+ * motion is fade only at every rank: scale 1, no depth/bloom.
  */
 export function usePressMotion(options?: {
   scale?: number;
   kind?: PressKind;
+  hierarchy?: PressHierarchy | undefined;
   haptic?: HapticKind | undefined;
 }): PressMotion {
   const theme = useTheme();
@@ -168,19 +185,31 @@ export function usePressMotion(options?: {
   const glowX = useRef(new Animated.Value(0)).current;
   const glowY = useRef(new Animated.Value(0)).current;
   const glowOpacity = useRef(new Animated.Value(0)).current;
-  const glowEnabled = pressGlowEnabled({ reducedMotion: reduced, lowEnd });
+  const glowScale = useRef(new Animated.Value(1)).current;
   const pressMotion = resolveMotion(theme.motion, "press", { reducedMotion: reduced, lowEnd });
-  const targetScale = effectivePressScale(
-    options?.scale ?? pressScaleFor(options?.kind ?? "card", false),
-    reduced,
-  );
-  const depth = reduced ? 0 : theme.motion.press.translateY;
+  const baseScale = options?.scale ?? pressScaleFor(options?.kind ?? "card", false);
+  const ranked = options?.hierarchy
+    ? resolvePressHierarchy(theme.motion, {
+        hierarchy: options.hierarchy,
+        baseScale,
+        reducedMotion: reduced,
+        lowEnd,
+      })
+    : null;
+  // Ranked surfaces bloom only at primary rank; legacy surfaces
+  // keep the finger glow exactly as before.
+  const glowEnabled = ranked ? ranked.bloom : pressGlowEnabled({ reducedMotion: reduced, lowEnd });
+  const targetScale = ranked ? ranked.scale : effectivePressScale(baseScale, reduced);
+  const depth = ranked ? ranked.depthDp : reduced ? 0 : theme.motion.press.translateY;
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, targetScale] });
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, depth] });
-  const opacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.92] });
+  const opacity = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, ranked ? ranked.opacityFloor : 0.92],
+  });
   return {
     style: { opacity, transform: [{ scale }, { translateY }] },
-    glow: { x: glowX, y: glowY, opacity: glowOpacity, enabled: glowEnabled },
+    glow: { x: glowX, y: glowY, opacity: glowOpacity, scale: glowScale, enabled: glowEnabled },
     handlers: {
       onPressIn: (event) => {
         if (options?.haptic) haptics(options.haptic);
@@ -191,6 +220,17 @@ export function usePressMotion(options?: {
             glowX.setValue(locationX);
             glowY.setValue(locationY);
           }
+          if (ranked) {
+            // Pilot P1 bloom: light expands from the touch point
+            // while the surface gels down (transform/opacity only).
+            glowScale.setValue(0.35);
+            Animated.timing(glowScale, {
+              toValue: 1,
+              duration: 180,
+              easing: bezier(theme.motion.curve.decelerate),
+              useNativeDriver: true,
+            }).start();
+          }
           Animated.timing(glowOpacity, {
             toValue: PRESS_GLOW.peakOpacity,
             duration: PRESS_GLOW.upMs,
@@ -200,7 +240,7 @@ export function usePressMotion(options?: {
         }
         Animated.timing(progress, {
           toValue: 1,
-          duration: pressMotion.durationMs,
+          duration: ranked ? ranked.pressInMs : pressMotion.durationMs,
           easing: bezier(pressMotion.curve),
           useNativeDriver: true,
         }).start();
@@ -216,6 +256,17 @@ export function usePressMotion(options?: {
             useNativeDriver: true,
           }).start();
         }
+        if (ranked && ranked.release === "timing") {
+          // Answer rank (and ranked low-end/reduced): flat timing
+          // settle, no bounce — in + out stays under 200ms.
+          Animated.timing(progress, {
+            toValue: 0,
+            duration: ranked.releaseMs,
+            easing: bezier(theme.motion.curve.decelerate),
+            useNativeDriver: true,
+          }).start();
+          return;
+        }
         // Constrained tier: short timing return instead of spring
         // physics on every card (frame-budget protection).
         if (lowEnd) {
@@ -229,7 +280,7 @@ export function usePressMotion(options?: {
         }
         Animated.spring(progress, {
           toValue: 0,
-          ...springConfig(pressMotion.spring),
+          ...springConfig(ranked ? ranked.releaseSpring : pressMotion.spring),
         }).start();
       },
     },
@@ -260,6 +311,9 @@ export function PressGlow({ press, color }: { press: PressMotion; color: ColorVa
         transform: [
           { translateX: Animated.subtract(press.glow.x, size / 2) },
           { translateY: Animated.subtract(press.glow.y, size / 2) },
+          // Pilot P1 bloom expansion around the touch point;
+          // legacy glow keeps scale 1 (discs unchanged).
+          { scale: press.glow.scale },
         ],
       }}
     />
@@ -293,20 +347,38 @@ function nextEntranceIndex(): number {
  * cascade inside it: stacking stagger on top of the surface settle
  * made screen changes feel dry and slow. Suppressed entrances render
  * settled immediately; the surface transition is the one motion.
+ *
+ * Pilot P1 entry discipline: the provider also names the surface
+ * (`onceKey`, e.g. tab + section). The cascade batch plays once
+ * per surface per session; revisiting renders settled instead of
+ * re-staggering every visit. Surfaces without a key (sheets,
+ * isolated trees) keep the previous behavior.
  */
-const EntranceCascadeContext = createContext(false);
+interface EntranceCascadeState {
+  suppressed: boolean;
+  onceKey?: string | undefined;
+}
+
+const EntranceCascadeContext = createContext<EntranceCascadeState>({ suppressed: false });
 
 export function EntranceCascadeProvider({
   suppressed,
+  onceKey,
   children,
 }: {
   suppressed: boolean;
+  onceKey?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <EntranceCascadeContext.Provider value={suppressed}>{children}</EntranceCascadeContext.Provider>
+    <EntranceCascadeContext.Provider value={{ suppressed, onceKey }}>
+      {children}
+    </EntranceCascadeContext.Provider>
   );
 }
+
+/** Surfaces whose entrance cascade already played this session. */
+const entranceSurfacesPlayed = new Map<string, number>();
 
 interface EntranceProps {
   children: ReactNode;
@@ -322,26 +394,54 @@ interface EntranceProps {
   essential?: boolean | undefined;
   /** False renders settled (gesture already claimed elsewhere). */
   animate?: boolean | undefined;
+  /**
+   * Content-swap entrance (a new question replacing the old):
+   * exempt from the Pilot P1 once-per-surface discipline, which
+   * targets repeated screen-visit stagger, not new content.
+   */
+  repeat?: boolean | undefined;
   style?: StyleProp<ViewStyle> | undefined;
 }
 
-/** M3 fade-through/rise entrance with stagger; hero gets scale-in. */
+/**
+ * Short spring entrance with stagger (Pilot P1); hero gets
+ * scale-in. The cascade plays once per surface per session —
+ * revisits render settled. Reduced motion: 80ms fade only, no
+ * rise/scale/spring. Low-end: settled (essential shortens).
+ */
 export function Entrance({
   children,
   index,
   hero = false,
   essential = false,
   animate = true,
+  repeat = false,
   style,
 }: EntranceProps) {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const cascadeSuppressed = useContext(EntranceCascadeContext);
+  const cascade = useContext(EntranceCascadeContext);
   // Slice 3 M9: entrance cascades are heavy animation; low-end
   // renders settled immediately — unless the entrance itself is
   // the meaning (essential), which low-end only shortens.
-  const suppressed = !animate || (!essential && (cascadeSuppressed || lowEnd));
+  const [suppressed] = useState(() => {
+    if (!animate) return true;
+    if (essential) return false;
+    if (cascade.suppressed || lowEnd) return true;
+    if (repeat || !cascade.onceKey) return false;
+    // Pilot P1: first batch on this surface plays; later mounts
+    // on an already-played surface (revisits, late async rows)
+    // render settled instead of re-staggering.
+    const now = Date.now();
+    if (entranceBatchDecision(entranceSurfacesPlayed.get(cascade.onceKey), now) === "settled") {
+      return true;
+    }
+    if (!entranceSurfacesPlayed.has(cascade.onceKey)) {
+      entranceSurfacesPlayed.set(cascade.onceKey, now);
+    }
+    return false;
+  });
   const progress = useRef(new Animated.Value(suppressed ? 1 : 0)).current;
   const [mountIndex] = useState(() => index ?? (suppressed ? 0 : nextEntranceIndex()));
   useEffect(() => {
@@ -352,21 +452,34 @@ export function Entrance({
       theme.motion.maxStaggeredEntrances,
       reduced,
     );
-    const entranceMotion = resolveMotion(theme.motion, hero ? "card" : "entrance", {
-      reducedMotion: reduced,
-      lowEnd,
-    });
-    const animation = Animated.timing(progress, {
+    if (reduced || (essential && lowEnd)) {
+      // Reduced: fade only. Essential welcome on a weak phone:
+      // 240ms entrance capped at 200ms (resolveCelebration
+      // low-end rule), never settled dry, no spring physics.
+      const entranceMotion = resolveMotion(theme.motion, hero ? "card" : "entrance", {
+        reducedMotion: reduced,
+        lowEnd,
+      });
+      const animation = Animated.timing(progress, {
+        toValue: 1,
+        duration:
+          essential && lowEnd && !reduced
+            ? resolveCelebration("welcome", { reducedMotion: false, lowEnd: true }).durationMs
+            : entranceMotion.durationMs,
+        delay: essential ? 0 : delay,
+        easing: bezier(entranceMotion.curve),
+        useNativeDriver: true,
+      });
+      animation.start();
+      return () => animation.stop();
+    }
+    // Pilot P1: short spring settle (theme entrance.spring) with
+    // the capped stagger as its delay — quick arrival, one soft
+    // gel overshoot on transform; opacity clamps below.
+    const animation = Animated.spring(progress, {
       toValue: 1,
-      // Essential welcome on a weak phone: 240ms entrance capped at
-      // 200ms (resolveCelebration low-end rule), never settled dry.
-      duration:
-        essential && lowEnd && !reduced
-          ? resolveCelebration("welcome", { reducedMotion: false, lowEnd: true }).durationMs
-          : entranceMotion.durationMs,
       delay: essential ? 0 : delay,
-      easing: bezier(entranceMotion.curve),
-      useNativeDriver: true,
+      ...springConfig(theme.motion.entrance.spring),
     });
     animation.start();
     return () => animation.stop();
@@ -378,8 +491,13 @@ export function Entrance({
     inputRange: [0, 1],
     outputRange: [hero && !reduced ? theme.motion.entrance.heroScaleFrom : 1, 1],
   });
+  const opacity = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
   return (
-    <Animated.View style={[style, { opacity: progress, transform: [{ translateY }, { scale }] }]}>
+    <Animated.View style={[style, { opacity, transform: [{ translateY }, { scale }] }]}>
       {children}
     </Animated.View>
   );
@@ -387,15 +505,16 @@ export function Entrance({
 
 interface FeedbackPulseProps {
   /**
-   * Change this value to replay. "correct" bounces (feedback
-   * intent), "wrong" shakes gently, "pop" is the selection spring,
+   * Change this value to replay. "correct" settles (feedback
+   * intent), "wrong" is a calm opacity settle with an amber seal
+   * (Pilot P4: no shake anywhere in the answer session), "pop"
+   * is the selection spring,
    * "celebration" is the reserved-ceiling spring (marco maior /
    * complete booklet). Pilot C B "day-close" is the N2 close:
    * 450ms timing settle at the feedback deviation, once per day.
    * Pilot A banner signals: "banner-correct" only fades (150ms,
    * delayed 60ms behind the option gesture — no simultaneous pop)
-   * and "banner-wrong" stays static with an amber seal (the shake
-   * belongs to the option alone, never two elements at once).
+   * and "banner-wrong" stays static with an amber seal.
    */
   signal:
     | "correct"
@@ -418,7 +537,7 @@ interface FeedbackPulseProps {
 
 /**
  * Feedback moment by intent (theory item 10). Reduced motion keeps
- * the meaning statically: shake -> warning border overlay,
+ * the meaning statically: wrong -> warning border overlay,
  * correct/pop/celebration -> static seal (children already carry
  * icon+text), with only a short opacity settle. Low-end is NOT
  * reduced (Pilot A): it keeps the meaning with a cheaper, shorter
@@ -438,13 +557,17 @@ export function FeedbackPulse({
   const lowEnd = useLowEndMode();
   const haptics = useHaptics();
   const scale = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
   // Banner signals mount at their fade start so the first frame
   // never flashes fully opaque before the effect runs.
   const opacity = useRef(
     new Animated.Value(signal === "banner-correct" ? 0 : signal === "banner-wrong" ? 0.55 : 1),
   ).current;
   const first = useRef(true);
+  // Identity of the gesture already played: a reduced/low-end
+  // toggle mid-gesture settles the values instead of replaying
+  // (or leaving scale/opacity stuck where the cleanup stopped
+  // the animation).
+  const playedRef = useRef<string | null>(null);
   const intent =
     signal === "wrong" || signal === "banner-wrong"
       ? "shake"
@@ -458,7 +581,29 @@ export function FeedbackPulse({
     lowEnd,
   });
   useEffect(() => {
-    if (!signal) return;
+    if (!signal) {
+      // Signal cleared mid-gesture: never leave scale/opacity
+      // stuck at the interrupted value.
+      playedRef.current = null;
+      scale.setValue(1);
+      opacity.setValue(1);
+      return undefined;
+    }
+    const identity = [signal, String(signalKey ?? "")].join(":");
+    if (playedRef.current === identity) {
+      // Same gesture, only reduced/low-end changed: the cleanup
+      // stopped the running animation, so settle both values
+      // instead of replaying or sticking mid-gesture.
+      scale.setValue(1);
+      opacity.setValue(1);
+      return undefined;
+    }
+    playedRef.current = identity;
+    // Every new gesture starts from rest on BOTH values: a
+    // scale gesture interrupted by an opacity-only signal (or
+    // vice versa) must not inherit the stuck half.
+    scale.setValue(1);
+    opacity.setValue(1);
     if (first.current) {
       first.current = false;
       // A signal present on first mount is a real event (the banner
@@ -467,7 +612,7 @@ export function FeedbackPulse({
     if (haptic && feedbackMotion.haptic) haptics(feedbackMotion.haptic);
     if (signal === "banner-wrong") {
       // Static banner: amber seal (overlay below) + icon/text carry
-      // the meaning; only a brief opacity settle, never a 2nd shake.
+      // the meaning; only a brief opacity settle (Pilot P4).
       opacity.setValue(0.55);
       const fade = Animated.timing(opacity, {
         toValue: 1,
@@ -506,22 +651,18 @@ export function FeedbackPulse({
       return () => fade.stop();
     }
     if (signal === "wrong") {
-      // Damped shake: offsets decay (4,-4,2,-1,0) over the 200ms
-      // shake token — a nudge, not a punishment. Transform-only on
-      // the native driver, so low-end keeps it (meaning preserved).
-      const shake = Animated.sequence([
-        ...(delayMs > 0 ? [Animated.delay(delayMs)] : []),
-        ...ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
-          Animated.timing(translateX, {
-            toValue,
-            duration: feedbackMotion.durationMs / ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
-            easing: bezier(feedbackMotion.curve),
-            useNativeDriver: true,
-          }),
-        ),
-      ]);
-      shake.start();
-      return () => shake.stop();
+      // Pilot P4 calm error: opacity settle + amber seal below,
+      // never a shake. Same grammar as banner-wrong.
+      opacity.setValue(0.55);
+      const fade = Animated.timing(opacity, {
+        toValue: 1,
+        duration: ANSWER_CHOREOGRAPHY.bannerFadeMs,
+        delay: delayMs,
+        easing: bezier(feedbackMotion.curve),
+        useNativeDriver: true,
+      });
+      fade.start();
+      return () => fade.stop();
     }
     // With a stagger delay the element rests at full size first;
     // the squash lands when the pop actually starts.
@@ -597,11 +738,13 @@ export function FeedbackPulse({
     bounce.start();
     return () => bounce.stop();
     // feedbackMotion/theme are re-derived each render; the signal
-    // identity is what replays the gesture.
-  }, [signal, signalKey]);
-  const showAmberSeal = signal === "banner-wrong" || (reduced && signal === "wrong");
+    // identity is what replays the gesture. Reduced/low-end are
+    // deps only so a mid-gesture toggle settles (guard above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signal, signalKey, reduced, lowEnd]);
+  const showAmberSeal = signal === "banner-wrong" || signal === "wrong";
   return (
-    <Animated.View style={[style, { opacity, transform: [{ scale }, { translateX }] }]}>
+    <Animated.View style={[style, { opacity, transform: [{ scale }] }]}>
       {children}
       {showAmberSeal ? (
         <Animated.View
@@ -835,26 +978,22 @@ export function FadeThrough({ swapKey, children, style }: FadeThroughProps) {
 }
 
 /**
- * Tab scene interpolator (smooth-transition pass): overlapping
- * crossfade + short direction-aware slide + subtle scale, driven by
- * React Navigation's per-scene progress. Replaces the stock "shift"
+ * Tab scene interpolator (Pilot P2): overlapping crossfade only —
+ * content fades in place, never slides; the droplet indicator is
+ * the only traveller between tabs. Replaces the stock "shift"
  * preset (150ms, both scenes half-transparent mid-way = dry dip).
  * Ranges are pure logic in motion-logic (unit-tested for the
- * no-alpha-dip property); the previous scene stays attached and
- * opaque underneath while the incoming scene settles on top.
+ * no-alpha-dip and no-travel properties); the previous scene stays
+ * attached and opaque underneath while the incoming scene fades
+ * in on top. Reduced motion: plain short crossfade.
  */
-export function tabSceneStyleInterpolator(
-  slideDistance: number,
-  scaleFrom: number,
-  reducedMotion: boolean,
-) {
-  const ranges = tabSceneRanges(slideDistance, scaleFrom, reducedMotion);
+export function tabSceneStyleInterpolator(reducedMotion: boolean) {
+  const ranges = tabSceneRanges(reducedMotion);
   // Clamp is load-bearing: progress is the tab-index distance, so
   // a scene two tabs away sits at ±2, outside the ±1 ranges.
-  // Unclamped extrapolation drove opacity negative (and slide/
-  // scale past their ends), letting the frozen Praticar scene —
-  // setup summary bar included — show through on distant tabs
-  // (Gabriel, 2026-12-28).
+  // Unclamped extrapolation drove opacity negative, letting the
+  // frozen Praticar scene — setup summary bar included — show
+  // through on distant tabs (Gabriel, 2026-12-28).
   return ({ current }: { current: { progress: Animated.Value } }) => ({
     sceneStyle: {
       opacity: current.progress.interpolate({
@@ -862,22 +1001,6 @@ export function tabSceneStyleInterpolator(
         outputRange: ranges.opacity,
         extrapolate: "clamp",
       }),
-      transform: [
-        {
-          translateX: current.progress.interpolate({
-            inputRange: ranges.inputRange,
-            outputRange: ranges.translateX,
-            extrapolate: "clamp",
-          }),
-        },
-        {
-          scale: current.progress.interpolate({
-            inputRange: ranges.inputRange,
-            outputRange: ranges.scale,
-            extrapolate: "clamp",
-          }),
-        },
-      ],
     },
   });
 }

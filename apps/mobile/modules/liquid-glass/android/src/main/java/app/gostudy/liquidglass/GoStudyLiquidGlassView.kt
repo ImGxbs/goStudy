@@ -111,11 +111,12 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-  private var observedTree: ViewTreeObserver? = null
-  private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-    BackdropCaptureCoordinator.captureIfNeeded(rootView)
-    true
-  }
+  // RenderEffect/uniform cache: the AGSL chain is rebuilt only
+  // when a prop or the geometry actually changes, never per frame.
+  private var lastEffectKey: Long? = null
+  // Recording cache: skip re-recording the backdrop bitmap into
+  // the RenderNode when snapshot + source/dest rects are identical.
+  private var lastRecordedKey: Long? = null
 
   init {
     setWillNotDraw(false)
@@ -123,53 +124,69 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   fun setCornerRadiusDp(radius: Float) {
-    cornerRadiusDp = radius.coerceAtLeast(0f)
+    val next = radius.coerceAtLeast(0f)
+    if (next == cornerRadiusDp) return
+    cornerRadiusDp = next
     effectDirty = true
     invalidate()
   }
 
   fun setTopCornerRadiusDp(radius: Float?) {
-    topCornerRadiusDp = radius?.coerceAtLeast(0f)
+    val next = radius?.coerceAtLeast(0f)
+    if (next == topCornerRadiusDp) return
+    topCornerRadiusDp = next
     effectDirty = true
     invalidate()
   }
 
   fun setBottomCornerRadiusDp(radius: Float?) {
-    bottomCornerRadiusDp = radius?.coerceAtLeast(0f)
+    val next = radius?.coerceAtLeast(0f)
+    if (next == bottomCornerRadiusDp) return
+    bottomCornerRadiusDp = next
     effectDirty = true
     invalidate()
   }
 
   fun setTintColor(color: String) {
-    tintColor = try {
+    val next = try {
       Color.parseColor(color)
     } catch (_: IllegalArgumentException) {
       tintColor
     }
+    if (next == tintColor) return
+    tintColor = next
     effectDirty = true
     invalidate()
   }
 
   fun setDark(value: Boolean) {
-    dark = value
+    val next = value
+    if (next == dark) return
+    dark = next
     effectDirty = true
     invalidate()
   }
 
   fun setRefraction(value: Float) {
-    refraction = value.coerceIn(0f, 2f)
+    val next = value.coerceIn(0f, 2f)
+    if (next == refraction) return
+    refraction = next
     effectDirty = true
     invalidate()
   }
 
   fun setBlurRadiusDp(value: Float) {
-    blurRadiusDp = value.coerceIn(0f, 32f)
+    val next = value.coerceIn(0f, 32f)
+    if (next == blurRadiusDp) return
+    blurRadiusDp = next
     effectDirty = true
     invalidate()
   }
 
   fun setRimWidthDp(value: Float?) {
-    rimWidthDp = value?.coerceIn(0.5f, 6f)
+    val next = value?.coerceIn(0.5f, 6f)
+    if (next == rimWidthDp) return
+    rimWidthDp = next
     effectDirty = true
     invalidate()
   }
@@ -182,24 +199,27 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     attachedRoot = rootView
+    // One preDraw + scroll listener per window root, owned by the
+    // coordinator — not one per glass view.
     BackdropCaptureCoordinator.register(this)
-    val tree = viewTreeObserver
-    if (tree.isAlive) {
-      observedTree = tree
-      tree.addOnPreDrawListener(preDrawListener)
-    }
     invalidate()
   }
 
   override fun onDetachedFromWindow() {
-    observedTree?.let { tree ->
-      if (tree.isAlive) tree.removeOnPreDrawListener(preDrawListener)
-    }
-    observedTree = null
     BackdropCaptureCoordinator.unregister(this)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       (renderNode as? RenderNode)?.discardDisplayList()
     }
+    // The display list is gone, so the recording/effect caches
+    // must not claim it still exists: on reattach with the same
+    // snapshot version and rects (static screen, dirty-check
+    // skipping recapture) the node would draw nothing and the
+    // surface would stay flat tint until content moved (QA
+    // 2027-01-01).
+    lastRecordedKey = null
+    lastEffectKey = null
+    lastBlurOnly = null
+    effectDirty = true
     super.onDetachedFromWindow()
   }
 
@@ -378,18 +398,27 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       (intersection.bottom - desired.top).toFloat(),
     )
 
-    val recording = node.beginRecording(nodeWidth, nodeHeight)
-    try {
-      recording.drawBitmap(snapshot.bitmap, source, destination, bitmapPaint)
-    } finally {
-      node.endRecording()
+    val recordedKey = snapshot.version * 1_000_003L +
+      source.hashCode() * 31L + destination.hashCode() +
+      nodeWidth * 131L + nodeHeight * 137L
+    if (recordedKey != lastRecordedKey) {
+      val recording = node.beginRecording(nodeWidth, nodeHeight)
+      try {
+        recording.drawBitmap(snapshot.bitmap, source, destination, bitmapPaint)
+      } finally {
+        node.endRecording()
+      }
+      lastRecordedKey = recordedKey
     }
 
-    if (effectDirty || blurOnly != lastBlurOnly ||
-        (!blurOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-      ) {
-      // Shader uniforms include current geometry, so refresh the
-      // effect on API 33+; blur-only API 31-32 only needs prop edits.
+    // Cache the RenderEffect + shader uniforms: rebuild only when
+    // a prop changed (effectDirty), the blur-only tier flipped, or
+    // the geometry the uniforms encode actually moved. Previously
+    // API 33+ rebuilt the whole AGSL chain every single frame.
+    val effectKey = nodeWidth.toLong() * 1_000_003L + nodeHeight * 31L +
+      topRadiusPx.toBits() + bottomRadiusPx.toBits() * 7L +
+      (if (blurOnly) 1L else 0L)
+    if (effectDirty || blurOnly != lastBlurOnly || effectKey != lastEffectKey) {
       node.setRenderEffect(
         if (blurOnly || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
           // Moving sheet (or Android 12 tier): blur only. The AGSL
@@ -403,6 +432,7 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
       )
       effectDirty = false
       lastBlurOnly = blurOnly
+      lastEffectKey = effectKey
     }
 
     val save = canvas.save()
@@ -441,9 +471,12 @@ class GoStudyLiquidGlassView(context: Context, appContext: AppContext) :
     shader.setFloatUniform("glassSize", width.toFloat(), height.toFloat())
     shader.setFloatUniform("radiusTop", topRadiusPx)
     shader.setFloatUniform("radiusBottom", bottomRadiusPx)
-    shader.setFloatUniform("bevel", min(dp(20f), min(width, height) / 2f))
+    // Proportional bevel: min(20dp, height * 0.35) — small
+    // controls keep a tight rim band instead of a full-pill lens.
+    shader.setFloatUniform("bevel", min(dp(20f), height * 0.35f))
     shader.setFloatUniform("refractionPx", dp(14f) * refraction)
-    shader.setFloatUniform("dispersionPx", dp(2.2f) * refraction)
+    // Dispersion contained at the rim: <= 1.4dp, never a rainbow edge.
+    shader.setFloatUniform("dispersionPx", min(dp(1.4f), dp(1.4f) * refraction))
     shader.setFloatUniform(
       "tint",
       Color.red(tintColor) / 255f,
@@ -602,7 +635,16 @@ internal object BackdropCaptureCoordinator {
     var captureCostEmaMs = 0.0
     var expensiveFrames = 0
     var degraded = false
-    var retryScheduled = false
+    // Dirty-check (A): capture only when content actually changed
+    // (scroll signal, glass bounds moved, or a slow idle refresh).
+    // The old retry-invalidate rescheduled a frame whenever the
+    // throttle skipped, and the post-capture subtree invalidation
+    // fed the next preDraw — together a self-perpetuating ~60fps
+    // capture loop on a completely static screen.
+    var contentDirty = true
+    var lastUnion: Rect? = null
+    var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+    var scrollListener: ViewTreeObserver.OnScrollChangedListener? = null
     // Frozen drawer backdrop: captured while moving (veil still
     // fading / sheet not at rest), so one recapture is owed when
     // the sheet settles. Set on movement, cleared by a settled
@@ -622,16 +664,42 @@ internal object BackdropCaptureCoordinator {
 
   fun register(view: GoStudyLiquidGlassView) {
     views.add(view)
+    val root = view.attachedRoot ?: return
+    val state = states.getOrPut(root) { RootState() }
+    state.contentDirty = true
+    // Exactly one preDraw + one scroll listener per window root,
+    // however many glass surfaces share it.
+    if (state.preDrawListener == null && root.viewTreeObserver.isAlive) {
+      val preDraw = ViewTreeObserver.OnPreDrawListener {
+        captureIfNeeded(root)
+        true
+      }
+      val scroll = ViewTreeObserver.OnScrollChangedListener {
+        // Real content movement: the backdrop under the glass is
+        // stale and the next preDraw may recapture (throttled).
+        state.contentDirty = true
+      }
+      state.preDrawListener = preDraw
+      state.scrollListener = scroll
+      root.viewTreeObserver.addOnPreDrawListener(preDraw)
+      root.viewTreeObserver.addOnScrollChangedListener(scroll)
+    }
   }
 
   fun unregister(view: GoStudyLiquidGlassView) {
     views.remove(view)
     val root = view.attachedRoot ?: return
     view.attachedRoot = null
-    // Last glass view of a window (drawer closed): free its
-    // backdrop bitmap instead of holding a modal-sized capture.
+    // Last glass view of a window (drawer closed): drop the root
+    // listeners and free its backdrop bitmap instead of holding a
+    // modal-sized capture.
     if (views.none { it.attachedRoot === root }) {
-      states.remove(root)?.bitmap?.recycle()
+      val state = states.remove(root)
+      if (root.viewTreeObserver.isAlive) {
+        state?.preDrawListener?.let { root.viewTreeObserver.removeOnPreDrawListener(it) }
+        state?.scrollListener?.let { root.viewTreeObserver.removeOnScrollChangedListener(it) }
+      }
+      state?.bitmap?.recycle()
     }
   }
 
@@ -765,30 +833,39 @@ internal object BackdropCaptureCoordinator {
         return
       }
     } else {
+      // Adaptive interval: 30fps backdrop for small controls (the
+      // blur hides it), slower when capture itself is expensive.
       val minIntervalMs = when {
-        state.captureCostEmaMs > 10.0 -> 33L
-        else -> 16L
+        state.captureCostEmaMs > 10.0 -> 66L
+        state.captureCostEmaMs > 6.0 -> 50L
+        else -> 33L
       }
       val elapsed = now - state.lastCaptureAtMs
       if (state.lastCaptureAtMs != 0L && elapsed < minIntervalMs) {
-        if (!state.retryScheduled) {
-          state.retryScheduled = true
-          root.postDelayed(
-            {
-              state.retryScheduled = false
-              root.invalidate()
-            },
-            minIntervalMs - elapsed,
-          )
-        }
+        // No retry-invalidate: a real scroll/animation frame will
+        // bring the next preDraw; scheduling one ourselves was
+        // half of the self-perpetuating capture loop.
+        return
+      }
+      // Dirty-check: same glass union, no scroll since the last
+      // capture and still fresh — this preDraw is our own
+      // post-capture invalidation, not new content. Skip without
+      // scheduling anything; a slow idle refresh (250ms) still
+      // catches non-scroll motion (timers, media) behind glass.
+      if (!state.contentDirty && state.lastUnion == requested &&
+        state.lastCaptureAtMs != 0L && elapsed < IDLE_REFRESH_MS
+      ) {
         return
       }
     }
 
+    // Small controls capture at 0.35: the backdrop is blurred and
+    // refracted, full resolution was pure cost. Expensive roots
+    // step down further.
     var scale = when {
-      state.captureCostEmaMs > 14.0 -> 0.25f
-      state.captureCostEmaMs > 8.0 -> 0.35f
-      else -> 0.5f
+      state.captureCostEmaMs > 14.0 -> 0.2f
+      state.captureCostEmaMs > 8.0 -> 0.25f
+      else -> 0.35f
     }
     if (largeSurface) scale = frozenScale
     val bitmapWidth = max(1, ceil(requested.width() * scale).toInt())
@@ -818,6 +895,8 @@ internal object BackdropCaptureCoordinator {
       state.captureScale = scale
       state.version += 1
       state.lastCaptureAtMs = now
+      state.contentDirty = false
+      state.lastUnion = Rect(requested)
       if (!anyLargeMoving) state.frozenRecaptureOwed = false
     } catch (_: RuntimeException) {
       // A backdrop failure must never take navigation down with it.
@@ -859,6 +938,8 @@ internal object BackdropCaptureCoordinator {
   // restore the full AGSL lens.
   private const val SETTLE_MS = 140L
   private const val SETTLED_REFRESH_MS = 2_000L
+  // Non-scroll motion behind small glass refreshes at most 4x/s.
+  private const val IDLE_REFRESH_MS = 250L
 
   private fun obtainBitmap(state: RootState, width: Int, height: Int): Bitmap {
     val existing = state.bitmap

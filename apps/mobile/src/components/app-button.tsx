@@ -95,13 +95,19 @@ export const AppButton = memo(function AppButton({
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const [pressed, setPressed] = useState(false);
   const narrow = compact || (measuredWidth > 0 && measuredWidth < 168);
-  // Sessão viva universal press token: pills compress to 0.94 with
-  // a finger-following glow on the glass surface.
+  const effective: ButtonVariant = selected ? "primary" : variant;
+  // Pilot P1 press by hierarchy: primary/cta (and prominent
+  // glass) get the gel press with bloom at the touch point;
+  // tonal/secondary/ghost/danger press at half strength, no
+  // bloom. Pill base scale stays 0.94 at full deviation.
   const press = usePressMotion({
     kind: "pill",
+    hierarchy:
+      effective === "primary" || effective === "cta" || glass === "prominent"
+        ? "primary"
+        : "secondary",
     haptic: variant === "primary" || variant === "cta" ? "light" : undefined,
   });
-  const effective: ButtonVariant = selected ? "primary" : variant;
   const palette = {
     primary: {
       bg: theme.colors.filledButton,
@@ -266,6 +272,7 @@ export const AppButton = memo(function AppButton({
           intensityScale={0.8}
           material={glassActive ? FUNCTIONAL_GLASS : undefined}
           nativeLiquidGlass={glassActive}
+          lensRole={glass === "prominent" ? "primary" : "other"}
         >
           {effective === "primary" && !disabled && theme.effects.brandGradientEnabled ? (
             <>

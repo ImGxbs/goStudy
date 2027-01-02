@@ -493,6 +493,8 @@ export const META_KEYS = {
   // with the profile preferences like the settings above.
   deviceLowEndMode: "device_setting_low_end_mode",
   deviceWifiOnlyFills: "device_setting_wifi_only_fills",
+  // Liquid Glass intensity device fallback, dual-written like above.
+  deviceGlassIntensity: "device_setting_glass_intensity",
   // Stage 6 AI provider/model device fallback (never the API key).
   deviceAiProvider: "device_setting_ai_provider",
   deviceAiModelGemini: "device_setting_ai_model_gemini",

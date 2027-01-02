@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 
-import { Entrance, FeedbackPulse, usePressMotion } from "../motion";
+import { Entrance, FeedbackPulse, PressGlow, usePressMotion } from "../motion";
 
 import type { AreaTokens } from "@study-platform/theme";
 
@@ -89,7 +89,12 @@ export const HeroCard = memo(function HeroCard({
 }: HeroCardProps) {
   const theme = useTheme();
   const typography = useTypography();
-  const press = usePressMotion({ scale: theme.motion.press.heroScale, haptic: "light" });
+  // Pilot P1: hero is primary rank — gel press + bloom.
+  const press = usePressMotion({
+    scale: theme.motion.press.heroScale,
+    hierarchy: "primary",
+    haptic: "light",
+  });
   // Emphasis budget: the hero claims the screen's vivid slot; if a
   // higher/equal hero already owns it, this renders neutral + tint
   // with neutral text tokens (never white-on-neutral).
@@ -263,6 +268,10 @@ export const HeroCard = memo(function HeroCard({
       gradient={gradient}
       style={styles.card}
     >
+      {/* Pilot P1 bloom at the touch point (primary rank). */}
+      {onPress ? (
+        <PressGlow press={press} color={vivid ? area.onContainer : theme.colors.onSurface} />
+      ) : null}
       <View style={styles.content}>
         <View style={styles.topRow}>
           {badgeRow ? null : <GlassIconTile area={area} icon={icon} />}

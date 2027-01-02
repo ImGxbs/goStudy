@@ -1,35 +1,31 @@
 /**
  * Primeira vitória alternative (animation package E4, pilot
  * approved by Gabriel): the hand-rendered first-session option
- * gets the SAME press + selection pop as main practice's
- * OptionRow — `usePressMotion({ kind: "pill", haptic:
- * "selection" })` (press pill, selection haptic on touch) and
- * the pre-attempt selection pop (+selection-token deviation,
- * spring `pop` via resolveMotion) — instead of swapping
- * color/border in one dry frame. Minimal route chosen over
- * swapping in the whole OptionRow: this card keeps its exact
- * approved geometry (56dp, letter, seals, labels), so zero
- * pixels change at rest; only the finger now gets an answer.
+ * gets the SAME flat answer-rank press as main practice's
+ * OptionRow — `usePressMotion({ kind: "pill", hierarchy:
+ * "answer", haptic: "selection" })`, timing in/out under
+ * 200ms with no bounce (Pilot P4: answering is a sanctuary,
+ * selection has no pop spring anywhere). Minimal route chosen
+ * over swapping in the whole OptionRow: this card keeps its
+ * exact approved geometry (56dp, letter, seals, labels), so
+ * zero pixels change at rest; only the finger gets an answer.
  *
- * Answer-hidden rule untouched: press/pop respond to the
+ * Answer-hidden rule untouched: the press responds to the
  * finger, never to content. `showCorrect`/`showWrong` are
- * computed by the session only after `result !== null`, and
- * the pop only fires pre-attempt (`disabled` = result shown).
+ * computed by the session only after `result !== null`.
  *
  * Reduced motion vs weak phone stay separate, exactly as
  * OptionRow: reduced = no sink (effectivePressScale -> 1,
- * opacity fade capped at 80ms by usePressMotion) and no pop,
- * selection carried by border/background + radio state;
- * low-end = press stays, pop drops, return is the short
- * timing inside usePressMotion instead of the spring.
+ * opacity fade capped at 80ms by usePressMotion), selection
+ * carried by border/background + radio state; low-end = the
+ * same flat timing press stays.
  */
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useMemo } from "react";
 import { Animated, Pressable, StyleSheet } from "react-native";
 import { Text } from "../app-text";
 
-import { usePressMotion, useReducedMotion } from "../../motion";
-import { resolveMotion } from "../../motion-logic";
-import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
+import { usePressMotion } from "../../motion";
+import { useTheme, useTypography } from "../../theme-context";
 import { Icon } from "../icon";
 import { RichText } from "../rich-text";
 
@@ -42,7 +38,7 @@ export interface FirstWinOptionProps {
   /** Post-attempt only: the session passes these solely with a result. */
   showCorrect: boolean;
   showWrong: boolean;
-  /** True once the attempt is graded (result shown): no press/haptic/pop. */
+  /** True once the attempt is graded (result shown): no press/haptic. */
   disabled: boolean;
   onPress: () => void;
   accessibilityLabel: string;
@@ -62,33 +58,9 @@ export const FirstWinOption = memo(function FirstWinOption({
 }: FirstWinOptionProps) {
   const theme = useTheme();
   const typography = useTypography();
-  const reduced = useReducedMotion();
-  const lowEnd = useLowEndMode();
-  // Identical call to main practice's OptionRow (shared.tsx).
-  const press = usePressMotion({ kind: "pill", haptic: "selection" });
-  const pop = useRef(new Animated.Value(1)).current;
-  const wasSelected = useRef(selected);
-  useEffect(() => {
-    // Selection pop, pre-attempt only — same guard shape as
-    // OptionRow (`!feedback` there, `!disabled` here): reduced
-    // keeps the static border/background, low-end drops the
-    // spring but keeps the press.
-    if (selected && !wasSelected.current && !disabled && !reduced && !lowEnd) {
-      const selectionMotion = resolveMotion(theme.motion, "selection", {
-        reducedMotion: reduced,
-      });
-      pop.setValue(1 + selectionMotion.maxScaleDeviation);
-      const animation = Animated.spring(pop, {
-        toValue: 1,
-        ...selectionMotion.spring,
-        useNativeDriver: true,
-      });
-      animation.start();
-      wasSelected.current = selected;
-      return () => animation.stop();
-    }
-    wasSelected.current = selected;
-  }, [disabled, lowEnd, pop, reduced, selected, theme]);
+  // Identical call to main practice's OptionRow (shared.tsx):
+  // flat answer-rank press, no selection pop (Pilot P4).
+  const press = usePressMotion({ kind: "pill", hierarchy: "answer", haptic: "selection" });
 
   const local = useMemo(
     () =>
@@ -145,7 +117,7 @@ export const FirstWinOption = memo(function FirstWinOption({
           showCorrect ? local.optionCorrect : null,
           showWrong ? local.optionWrong : null,
           {
-            transform: [...press.style.transform, { scale: pop }],
+            transform: press.style.transform,
             opacity: press.style.opacity,
           },
         ]}

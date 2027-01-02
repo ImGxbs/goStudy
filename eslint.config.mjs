@@ -362,6 +362,11 @@ export default tseslint.config(
             "flashcard-close",
             "flashcard-previous",
             "flashcard-flip",
+            "flashcard-flip-back",
+            "flashcard-flip-inline",
+            "flashcard-grade-",
+            "flashcard-stack-peek-1",
+            "flashcard-stack-peek-2",
             "flashcard-next",
             "profile-import-password",
             // Progresso A+C hero testIDs.

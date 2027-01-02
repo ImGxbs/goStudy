@@ -5,8 +5,6 @@ import { getTheme } from "@study-platform/theme";
 import {
   ANSWER_CHOREOGRAPHY,
   FEEDBACK_EARCONS,
-  errorShakeMs,
-  islandJellyScaleX,
   islandTintOpacity,
   isMilestoneSession,
   masteryName,
@@ -15,6 +13,7 @@ import {
   pressScaleFor,
   questionSwapBlockDelayMs,
   questionSwapDirection,
+  resolveAnswerFeedbackMotion,
   resolveQuestionSwapMotion,
   shouldPlayFeedbackSound,
   skeletonShouldShow,
@@ -50,21 +49,35 @@ describe("sessão viva logic", () => {
     expect(pressGlowEnabled({ reducedMotion: false, lowEnd: true })).toBe(false);
   });
 
-  it("correct is one <=300ms gesture; error shakes 200ms on the option", () => {
-    // Pilot A: banner fade ends inside the feedback gesture.
+  it("Pilot P4 calm feedback: one settle, no shake/bounce/glow constants", () => {
+    // Banner fade ends inside the feedback gesture.
     expect(
       ANSWER_CHOREOGRAPHY.bannerDelayMs + ANSWER_CHOREOGRAPHY.bannerFadeMs,
     ).toBeLessThanOrEqual(300);
-    expect(errorShakeMs()).toBe(200);
-    expect(ANSWER_CHOREOGRAPHY.errorShakeOffsets).toEqual([4, -4, 2, -1, 0]);
-    expect(ANSWER_CHOREOGRAPHY.revealPulseMs).toBe(240);
+    expect(ANSWER_CHOREOGRAPHY.feedbackSettleMs).toBe(180);
+    expect(ANSWER_CHOREOGRAPHY.feedbackSettleFrom).toBe(0.995);
+    expect(ANSWER_CHOREOGRAPHY.confidenceFadeMs).toBeLessThanOrEqual(200);
+    expect(ANSWER_CHOREOGRAPHY.resolutionRevealMs).toBeLessThanOrEqual(450);
     expect(ANSWER_CHOREOGRAPHY.achievementMedalDelayMs).toBe(60);
-    // Damped shake: offsets decay, never grow.
-    const offsets = ANSWER_CHOREOGRAPHY.errorShakeOffsets.map(Math.abs);
-    for (let i = 1; i < offsets.length; i += 1) {
-      expect(offsets[i]!).toBeLessThanOrEqual(offsets[i - 1]!);
-    }
-    expect(offsets[offsets.length - 1]).toBe(0);
+    // The shake/reveal-pulse vocabulary is retired, not hidden.
+    expect(ANSWER_CHOREOGRAPHY).not.toHaveProperty("errorShakeOffsets");
+    expect(ANSWER_CHOREOGRAPHY).not.toHaveProperty("revealPulseMs");
+    expect(resolveAnswerFeedbackMotion({ reducedMotion: false })).toEqual({
+      mode: "settle",
+      durationMs: 180,
+      settleFrom: 0.995,
+    });
+    expect(resolveAnswerFeedbackMotion({ reducedMotion: false, lowEnd: true })).toEqual({
+      mode: "settle",
+      durationMs: 140,
+      settleFrom: 0.995,
+    });
+    // Reduced motion: pure crossfade, row static, seal speaks.
+    expect(resolveAnswerFeedbackMotion({ reducedMotion: true, lowEnd: true })).toEqual({
+      mode: "fade",
+      durationMs: 80,
+      settleFrom: 1,
+    });
   });
 
   it("question swap direction is the sign of the index change, jumps included", () => {
@@ -78,45 +91,45 @@ describe("sessão viva logic", () => {
     expect(questionSwapDirection(Number.NaN, 1)).toBe(0);
   });
 
-  it("Pilot A1 swap: exact per-theme voice advancing", () => {
+  it("Pilot P4 swap: ~180ms fade + minimal displacement, per-theme curve", () => {
     const gostudy = swap("initial-dark");
     expect(gostudy).toMatchObject({
       family: "gostudy",
       variant: "full",
-      enterMs: 280,
-      exitMs: 160,
+      enterMs: 180,
+      exitMs: 120,
       enterCurveName: "oneUi",
       exitCurveName: "accelerate",
-      enterTranslateX: 28,
-      exitTranslateX: -20,
-      enterRotateDeg: 0.7,
-      exitRotateDeg: -0.85,
+      enterTranslateX: 8,
+      exitTranslateX: -6,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
       enterScaleFrom: 1,
-      staggerMs: 30,
+      staggerMs: 0,
       showExitOverlay: true,
-      safetyMs: 240,
-      maxTotalMs: 310,
+      safetyMs: 200,
+      maxTotalMs: 180,
     });
     expect(gostudy.enterCurve).toEqual([0.22, 0.25, 0, 1]);
     expect(gostudy.exitCurve).toEqual([0.3, 0, 0.8, 0.15]);
     // One UI speaks with the goStudy voice.
-    expect(swap("one-ui-dark")).toMatchObject({ family: "one-ui", enterMs: 280, staggerMs: 30 });
-    expect(swap("one-ui-light")).toMatchObject({ family: "one-ui", enterTranslateX: 28 });
+    expect(swap("one-ui-dark")).toMatchObject({ family: "one-ui", enterMs: 180, staggerMs: 0 });
+    expect(swap("one-ui-light")).toMatchObject({ family: "one-ui", enterTranslateX: 8 });
 
     const glass = swap("liquid-glass");
     expect(glass).toMatchObject({
       family: "liquid-glass",
-      enterMs: 300,
-      exitMs: 180,
+      enterMs: 180,
+      exitMs: 120,
       enterCurveName: "sheet",
-      enterTranslateX: 24,
-      exitTranslateX: -20,
-      enterRotateDeg: 0.5,
-      exitRotateDeg: -0.6,
-      enterScaleFrom: 0.985,
-      staggerMs: 20,
-      safetyMs: 260,
-      maxTotalMs: 320,
+      enterTranslateX: 8,
+      exitTranslateX: -6,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
+      enterScaleFrom: 0.995,
+      staggerMs: 0,
+      safetyMs: 200,
+      maxTotalMs: 180,
     });
     // The Apple sheet curve comes from the theme token, not a copy.
     expect(glass.enterCurve).toEqual([0.32, 0.72, 0, 1]);
@@ -126,23 +139,23 @@ describe("sessão viva logic", () => {
         direction: 1,
         reducedMotion: false,
       }),
-    ).toMatchObject({ family: "liquid-glass", enterMs: 300, enterRotateDeg: 0.5 });
+    ).toMatchObject({ family: "liquid-glass", enterMs: 180, enterRotateDeg: 0 });
 
     const material = swap("material-dark");
     expect(material).toMatchObject({
       family: "material",
-      enterMs: 300,
-      exitMs: 200,
+      enterMs: 180,
+      exitMs: 120,
       enterCurveName: "decelerate",
       exitCurveName: "accelerate",
-      enterTranslateX: 24,
-      exitTranslateX: -20,
+      enterTranslateX: 8,
+      exitTranslateX: -6,
       enterRotateDeg: 0,
       exitRotateDeg: 0,
-      enterScaleFrom: 0.99,
-      staggerMs: 20,
-      safetyMs: 280,
-      maxTotalMs: 320,
+      enterScaleFrom: 0.995,
+      staggerMs: 0,
+      safetyMs: 200,
+      maxTotalMs: 180,
     });
     // Emphasized-decelerate in, emphasized-accelerate out.
     expect(material.enterCurve).toEqual([0.05, 0.7, 0.1, 1]);
@@ -152,24 +165,24 @@ describe("sessão viva logic", () => {
     const minimalist = swap("minimalist-dark");
     expect(minimalist).toMatchObject({
       family: "minimalist",
-      enterMs: 220,
-      exitMs: 140,
+      enterMs: 160,
+      exitMs: 110,
       enterCurveName: "standard",
       exitCurveName: "standard",
-      enterTranslateX: 12,
-      exitTranslateX: -10,
+      enterTranslateX: 6,
+      exitTranslateX: -4,
       enterRotateDeg: 0,
       exitRotateDeg: 0,
       enterScaleFrom: 1,
       staggerMs: 0,
-      safetyMs: 220,
-      maxTotalMs: 220,
+      safetyMs: 190,
+      maxTotalMs: 160,
     });
     expect(minimalist.enterCurve).toEqual([0.2, 0, 0, 1]);
-    expect(swap("minimalist-light")).toMatchObject({ family: "minimalist", enterMs: 220 });
+    expect(swap("minimalist-light")).toMatchObject({ family: "minimalist", enterMs: 160 });
   });
 
-  it("Pilot A1 swap: going back mirrors travel and rotation; Material/Minimalist never rotate", () => {
+  it("Pilot P4 swap: going back mirrors the minimal travel; no theme rotates", () => {
     for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
       const forward = swap(themeId, { direction: 1 });
       const back = swap(themeId, { direction: -1 });
@@ -188,7 +201,7 @@ describe("sessão viva logic", () => {
     }
   });
 
-  it("Pilot A1 swap: reduced motion is an 80ms fade, no overlay/travel/rotation/cascade", () => {
+  it("Pilot P4 swap: reduced motion is an 80ms crossfade, no overlay/travel", () => {
     for (const themeId of ["initial-dark", "liquid-glass", "material-dark", "minimalist-dark"]) {
       // Priority: reduced beats heavy and low-end combined.
       const reduced = swap(themeId, { reducedMotion: true, heavy: true, lowEnd: true });
@@ -209,7 +222,7 @@ describe("sessão viva logic", () => {
     }
   });
 
-  it("Pilot A1 swap: heavy question fades 140ms on the theme curve, figure never duplicates", () => {
+  it("Pilot P4 swap: heavy question fades 140ms on the theme curve, figure never duplicates", () => {
     const heavy = swap("liquid-glass", { heavy: true, lowEnd: true });
     expect(heavy).toMatchObject({
       variant: "heavy",
@@ -230,60 +243,52 @@ describe("sessão viva logic", () => {
     expect(swap("material-dark", { heavy: true }).enterCurveName).toBe("decelerate");
   });
 
-  it("Pilot A1 swap: low-end is shorter but directional, never a dry cut", () => {
+  it("Pilot P4 swap: low-end is shorter but directional, never a dry cut", () => {
     const lowEnd = swap("initial-dark", { lowEnd: true });
     expect(lowEnd).toMatchObject({
       variant: "low-end",
-      enterMs: 170,
-      exitMs: 110,
+      enterMs: 160,
+      exitMs: 100,
       enterCurveName: "oneUi",
-      enterTranslateX: 12,
-      exitTranslateX: -12,
-      enterRotateDeg: 0.4,
-      exitRotateDeg: -0.4,
+      enterTranslateX: 6,
+      exitTranslateX: -6,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
       staggerMs: 0,
       showExitOverlay: true,
-      safetyMs: 190,
-      maxTotalMs: 170,
+      safetyMs: 180,
+      maxTotalMs: 160,
     });
-    // Mirrored going back, theme scale kept, rotation stays 0
-    // where the theme never rotates, travel cap does not grow
-    // Minimalist's smaller exit.
+    // Mirrored going back, theme scale kept, travel cap does not
+    // grow Minimalist's smaller exit.
     expect(swap("initial-dark", { lowEnd: true, direction: -1 })).toMatchObject({
-      enterTranslateX: -12,
-      exitTranslateX: 12,
-      enterRotateDeg: -0.4,
-      exitRotateDeg: 0.4,
+      enterTranslateX: -6,
+      exitTranslateX: 6,
+      enterRotateDeg: 0,
+      exitRotateDeg: 0,
     });
     expect(swap("liquid-glass", { lowEnd: true })).toMatchObject({
-      enterScaleFrom: 0.985,
-      enterRotateDeg: 0.4,
+      enterScaleFrom: 0.995,
+      enterRotateDeg: 0,
     });
     expect(swap("material-dark", { lowEnd: true })).toMatchObject({
-      enterScaleFrom: 0.99,
+      enterScaleFrom: 0.995,
       enterRotateDeg: 0,
       exitRotateDeg: 0,
     });
     expect(swap("minimalist-dark", { lowEnd: true })).toMatchObject({
-      enterTranslateX: 12,
-      exitTranslateX: -10,
+      enterTranslateX: 6,
+      exitTranslateX: -4,
       enterRotateDeg: 0,
     });
   });
 
-  it("Pilot A1 swap: cascade blocks get a real delay, capped at 2 blocks", () => {
+  it("swap block delay helper stays capped at 2 blocks (P4 stagger is 0)", () => {
     expect(questionSwapBlockDelayMs(0, 30)).toBe(0);
     expect(questionSwapBlockDelayMs(1, 30)).toBe(30);
     expect(questionSwapBlockDelayMs(2, 30)).toBe(30);
     expect(questionSwapBlockDelayMs(1, 0)).toBe(0);
     expect(questionSwapBlockDelayMs(Number.NaN, 30)).toBe(0);
-  });
-
-  it("island jelly stretches mid-flight and settles on a tab", () => {
-    expect(islandJellyScaleX(1, false)).toBe(1);
-    expect(islandJellyScaleX(1.5, false)).toBeCloseTo(1.18);
-    expect(islandJellyScaleX(1.5, true)).toBe(1);
-    expect(islandJellyScaleX(Number.NaN, false)).toBe(1);
   });
 
   it("adaptive tint stays translucent and never opaque-ifies", () => {

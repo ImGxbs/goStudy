@@ -165,14 +165,12 @@ describe("native glass single-border regression (APK 0.3 double border)", () => 
 
   it("native stroke yields to the AGSL shader rim on API 33+", () => {
     expect(kotlin).toContain("var shaderOwnsRim = false");
-    expect(kotlin).toContain(
-      "shaderOwnsRim = covered != null && !blurOnly &&",
-    );
+    expect(kotlin).toContain("shaderOwnsRim = covered != null && !blurOnly &&");
     expect(kotlin).toContain("if (!shaderOwnsRim) {");
   });
 
   it("island wrapper strips RN borders and fallback rim in native mode", () => {
-    expect(glassSurface).toContain("const flatStyle = StyleSheet.flatten(style);");
+    expect(glassSurface).toContain("const flatStyle = StyleSheet.flatten(effectiveStyle);");
     expect(glassSurface).toContain("borderWidth: 0,");
     expect(glassSurface).toContain("borderTopWidth: 0,");
     expect(glassSurface).toContain("borderBottomWidth: 0,");
@@ -258,14 +256,21 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     expect(sheet).toContain("withAlpha(theme.colors.sheetSurface, 0.92)");
     const layout = readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
     expect(layout).toContain("<GlassSheetHostProvider>");
-    for (const file of ["practice/practice-modes.tsx", "practice/past-exams.tsx"]) {
+    for (const file of ["practice/past-exams.tsx"]) {
       const source = readFileSync(join(process.cwd(), "src/components", file), "utf8");
       expect(source).toContain("<GlassSheet");
-      expect(source).toContain('glass="prominent"');
-      expect(source).toMatch(/glass\s+onPress/);
       // No hand-rolled translucent drawer shell left behind.
       expect(source).not.toContain("surfaceContainerLow }}");
     }
+    const pastExams = readFileSync(
+      join(process.cwd(), "src/components/practice/past-exams.tsx"),
+      "utf8",
+    );
+    expect(pastExams).toContain('glass="prominent"');
+    // Inside-sheet downgrade: sheet buttons render tint+rim, no
+    // glass-on-glass lens (disciplined glass, 2027-01-01).
+    expect(glassSurface).toContain("InsideGlassContext");
+    expect(glassSurface).toContain("const downgraded =");
     const appButton = readFileSync(join(process.cwd(), "src/components/app-button.tsx"), "utf8");
     expect(appButton).toContain("nativeLiquidGlass={glassActive}");
     const iconButton = readFileSync(join(process.cwd(), "src/components/icon-button.tsx"), "utf8");
@@ -283,12 +288,15 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     expect(kotlin).toContain("private class RootState");
     expect(kotlin).toContain("fun snapshot(root: View?)");
     expect(kotlin).toContain("fun isDegraded(root: View?)");
-    expect(kotlin).toContain("states.remove(root)?.bitmap?.recycle()");
+    expect(kotlin).toContain("state?.bitmap?.recycle()");
     // Large drawer shells capture rarely/at lower scale; their
     // backdrop (dimmed app content) is static while open, and
     // their cost must never degrade the shared root/island.
-    expect(kotlin).toContain("largeSurface -> 350L");
-    expect(kotlin).toContain("if (largeSurface) scale = min(scale, 0.25f)");
+    // Frozen drawer backdrop: full strip at FROZEN_SCALE, cheap
+    // material in motion, settled recapture owed (blur A+B).
+    expect(kotlin).toContain("FROZEN_SCALE = 0.25f");
+    expect(kotlin).toContain("if (largeSurface) scale = frozenScale");
+    expect(kotlin).toContain("frozenRecaptureOwed");
     expect(kotlin).toContain("!largeSurface && state.captureCostEmaMs > 20.0");
     expect(kotlin).toContain("rimWidthPx");
     // Drawer radius is top-only in clip, rim and shader SDF.
@@ -310,7 +318,9 @@ describe("One UI frosted blur A+B (2027-01-01)", () => {
     expect(kotlin).toContain("val blurOnly = cheapMaterial || isFrosted()");
     expect(kotlin).toContain("FROZEN_FROSTED_SCALE = 0.15f");
     const surface = readFileSync(join(process.cwd(), "src/components/glass-surface.tsx"), "utf8");
-    expect(surface).toContain("blurRadius={effects.frostedBlur ? 12 : glassBlurRadius}");
+    expect(surface).toContain(
+      "blurRadius={effects.frostedBlur ? 12 : glassBlurRadius * intensity.blurScale}",
+    );
   });
 });
 
@@ -324,5 +334,21 @@ describe("withAlpha (sheet fallback legibility)", () => {
     expect(withAlpha("@android:color/system_neutral1_900", 0.92)).toBe(
       "@android:color/system_neutral1_900",
     );
+  });
+});
+
+describe("lens budget registration loop (Maximum update depth, 2027-01-01)", () => {
+  it("keeps stable actions separate from the changing allowed set", () => {
+    const surface = readFileSync(join(process.cwd(), "src/components/glass-surface.tsx"), "utf8");
+    expect(surface).toContain("LensBudgetActionsContext");
+    expect(surface).toContain("LensBudgetAllowedContext");
+    // The registering effect must depend only on stable actions,
+    // never on an object recreated when `allowed` changes.
+    expect(surface).toContain("}, [actions, candidate, lensId, role]);");
+    expect(surface).not.toContain("LensBudgetContext");
+    // Actions identity must stay stable: stable callbacks, and
+    // `allowed` never enters the actions memo.
+    expect(surface).toContain("const actions = useMemo(() => ({ register, unregister }), [register, unregister]);");
+    expect(surface).not.toContain("[register, unregister, allowed]");
   });
 });

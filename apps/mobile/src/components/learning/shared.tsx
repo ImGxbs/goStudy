@@ -26,9 +26,8 @@ import {
 import { expandedOriginLabel, questionOriginKey } from "../../services/discovery-logic";
 
 import { usePressMotion, useReducedMotion } from "../../motion";
-import { resolveMotion } from "../../motion-logic";
-import { DrawnCheck, GlowSweep } from "../../session/session-viva";
-import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
+import { DrawnCheck } from "../../session/session-viva";
+import { resolveAnswerFeedbackMotion } from "../../session/session-viva-logic";
 import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import {
   radioAccessibilityState,
@@ -261,11 +260,11 @@ interface OptionRowProps {
   /** Grow to share a row (true/false side by side). */
   flex?: boolean;
   /**
-   * Sessão viva post-attempt choreography. ONLY set after the
+   * Pilot P4 post-attempt choreography. ONLY set after the
    * attempt is recorded — never pre-attempt (answers stay hidden):
-   * correct = drawn check + bounce + green glow sweep; wrong =
-   * damped shake + soft amber; reveal = the correct alternative
-   * pulses exactly once after a miss.
+   * correct/reveal = soft green outline + drawn check + seal;
+   * wrong = contained amber + seal. All three share one calm
+   * timing settle — no shake, no bounce, no glow, no confetti.
    */
   feedback?: OptionFeedbackState;
   /** Distinguishes repeated feedback on the same row. */
@@ -318,96 +317,67 @@ export const OptionRow = memo(function OptionRow({
   // seal/border; low-end keeps the meaning with cheaper timing
   // (no spring, shorter reveal) instead of losing it.
   const reduced = reducedMotion;
-  const press = usePressMotion({ kind: "pill", haptic: "selection" });
-  const pop = useRef(new Animated.Value(1)).current;
-  const shakeX = useRef(new Animated.Value(0)).current;
-  const wasSelected = useRef(selected);
-  const previousFeedback = useRef<OptionFeedbackState>(null);
+  // Pilot P1+P4: alternatives press flat (<200ms, no bounce);
+  // post-attempt feedback settles calmly below.
+  const press = usePressMotion({ kind: "pill", hierarchy: "answer", haptic: "selection" });
+  const settle = useRef(new Animated.Value(1)).current;
+  const feedbackFade = useRef(new Animated.Value(1)).current;
+  // Identity of the feedback gesture already played. Theme /
+  // reduced / low-end changes re-run the effect and its cleanup
+  // stops the running animation; without this guard the row
+  // stayed stuck at the interrupted settle value forever.
+  const playedFeedback = useRef<string | null>(null);
   useEffect(() => {
-    if (selected && !wasSelected.current && !feedback && !reduced && !lowEnd) {
-      pop.setValue(
-        1 + resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).maxScaleDeviation,
-      );
-      const animation = Animated.spring(pop, {
-        toValue: 1,
-        ...resolveMotion(theme.motion, "selection", { reducedMotion: reduced }).spring,
-        useNativeDriver: true,
-      });
-      animation.start();
-      wasSelected.current = selected;
-      return () => animation.stop();
+    if (!feedback) {
+      playedFeedback.current = null;
+      settle.setValue(1);
+      feedbackFade.setValue(1);
+      return undefined;
     }
-    wasSelected.current = selected;
-  }, [feedback, lowEnd, pop, reduced, selected, theme]);
-  useEffect(() => {
-    if (!feedback || previousFeedback.current === feedback || reduced) {
-      previousFeedback.current = feedback;
-      return;
+    const identity = [feedback, String(feedbackKey ?? "")].join(":");
+    if (playedFeedback.current === identity) {
+      // Same feedback, only theme/reduced/low-end changed:
+      // settle to rest, never replay, never stick mid-gesture.
+      settle.setValue(1);
+      feedbackFade.setValue(1);
+      return undefined;
     }
-    previousFeedback.current = feedback;
+    playedFeedback.current = identity;
+    // Pilot P4: one calm settle for correct/reveal/wrong alike
+    // (timing, decelerate, no overshoot). Reduced motion is a
+    // real 80ms crossfade (feedbackFade below), no scale, with
+    // seal/check/border speaking. Selection itself has no pop —
+    // the flat answer press-in (<200ms) is the whole gesture.
+    const motion = resolveAnswerFeedbackMotion({ reducedMotion: reduced, lowEnd });
     const decelerate = Easing.bezier(
       theme.motion.curve.decelerate[0],
       theme.motion.curve.decelerate[1],
       theme.motion.curve.decelerate[2],
       theme.motion.curve.decelerate[3],
     );
-    if (feedback === "wrong") {
-      // The one shake: option only, 200ms token (5 x 40ms).
-      const animation = Animated.sequence(
-        ANSWER_CHOREOGRAPHY.errorShakeOffsets.map((toValue) =>
-          Animated.timing(shakeX, {
-            toValue,
-            duration:
-              resolveMotion(theme.motion, "shake", { reducedMotion: reduced }).durationMs /
-              ANSWER_CHOREOGRAPHY.errorShakeOffsets.length,
-            easing: decelerate,
-            useNativeDriver: true,
-          }),
-        ),
-      );
+    if (motion.mode === "fade") {
+      settle.setValue(1);
+      feedbackFade.setValue(0.55);
+      const animation = Animated.timing(feedbackFade, {
+        toValue: 1,
+        duration: motion.durationMs,
+        easing: decelerate,
+        useNativeDriver: true,
+      });
       animation.start();
       return () => animation.stop();
     }
-    const feedbackMotion = resolveMotion(theme.motion, "feedback", {
-      reducedMotion: reduced,
+    feedbackFade.setValue(1);
+    settle.setValue(motion.settleFrom);
+    const animation = Animated.timing(settle, {
+      toValue: 1,
+      duration: motion.durationMs,
+      easing: decelerate,
+      useNativeDriver: true,
     });
-    pop.setValue(
-      feedback === "correct" ? 1 - feedbackMotion.maxScaleDeviation / (lowEnd ? 2 : 1) : 1,
-    );
-    const animation =
-      feedback === "correct"
-        ? lowEnd
-          ? Animated.timing(pop, {
-              toValue: 1,
-              duration: 200,
-              easing: decelerate,
-              useNativeDriver: true,
-            })
-          : Animated.spring(pop, {
-              toValue: 1,
-              ...feedbackMotion.spring,
-              useNativeDriver: true,
-            })
-        : // Reveal: 240ms pulse, decelerate on BOTH halves (the old
-          // ease-in return started slow exactly where it should
-          // settle). Low-end shortens to 160ms.
-          Animated.sequence([
-            Animated.timing(pop, {
-              toValue: ANSWER_CHOREOGRAPHY.revealPulseTo,
-              duration: (lowEnd ? 160 : ANSWER_CHOREOGRAPHY.revealPulseMs) / 2,
-              easing: decelerate,
-              useNativeDriver: true,
-            }),
-            Animated.timing(pop, {
-              toValue: 1,
-              duration: (lowEnd ? 160 : ANSWER_CHOREOGRAPHY.revealPulseMs) / 2,
-              easing: decelerate,
-              useNativeDriver: true,
-            }),
-          ]);
     animation.start();
     return () => animation.stop();
-  }, [feedback, feedbackKey, lowEnd, pop, reduced, shakeX, theme]);
+  }, [feedback, feedbackFade, feedbackKey, lowEnd, reduced, settle, theme]);
   const palette =
     feedback === "correct" || feedback === "reveal"
       ? {
@@ -468,15 +438,14 @@ export const OptionRow = memo(function OptionRow({
           {
             backgroundColor: palette.bg,
             borderColor: palette.border,
-            transform: [...press.style.transform, { scale: pop }, { translateX: shakeX }],
-            opacity: press.style.opacity,
+            transform: [...press.style.transform, { scale: settle }],
+            // Press fade and the reduced-motion feedback
+            // crossfade compose; both rest at 1.
+            opacity: Animated.multiply(press.style.opacity, feedbackFade),
           },
           flex ? optionStyles.flex : null,
         ]}
       >
-        {feedback === "correct" ? (
-          <GlowSweep color={theme.colors.success} signalKey={feedbackKey} />
-        ) : null}
         <View
           style={[
             optionStyles.badge,

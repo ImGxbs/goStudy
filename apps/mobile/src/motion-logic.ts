@@ -90,6 +90,21 @@ export interface ResolvedSheetMotion {
   shellOpacityFraction: number;
   /** Rise distance; 0 under reduced motion (fade only). */
   riseDp: number;
+  /**
+   * Pilot P3 origin morph: "spring" (interruptible morphSpring,
+   * settle in the 300-420ms band) when the caller supplied an
+   * origin rect, "timing" on low-end (same morph geometry,
+   * decelerate timing — transform-only stays cheap), "none"
+   * without an origin or under reduced motion (Pilot A rise /
+   * crossfade, exactly as before).
+   */
+  morphMode: "spring" | "timing" | "none";
+  /** Theme morph spring; only meaningful when morphMode is spring. */
+  morphSpring: SpringTokens;
+  /** Low-end morph timing duration (inside the 300-420 band). */
+  morphMs: number;
+  /** Low-end morph return duration (leaving faster). */
+  morphExitMs: number;
 }
 
 /**
@@ -103,10 +118,12 @@ export interface ResolvedSheetMotion {
  */
 export function resolveSheetMotion(
   motion: MotionTokens,
-  options: { reducedMotion: boolean; lowEnd?: boolean },
+  options: { reducedMotion: boolean; lowEnd?: boolean; hasOrigin?: boolean },
 ): ResolvedSheetMotion {
   const sheet = motion.sheet;
   if (options.reducedMotion) {
+    // Pilot P3 reduced: crossfade only — no morph, no slide,
+    // even with an origin (the pilot's reduced section).
     return {
       enterMs: sheet.reducedMs,
       exitMs: sheet.reducedMs,
@@ -115,6 +132,10 @@ export function resolveSheetMotion(
       backdropFraction: 1,
       shellOpacityFraction: 1,
       riseDp: 0,
+      morphMode: "none",
+      morphSpring: sheet.morphSpring,
+      morphMs: sheet.reducedMs,
+      morphExitMs: sheet.reducedMs,
     };
   }
   const enterMs = options.lowEnd ? Math.min(sheet.enterMs, sheet.lowEndMs) : sheet.enterMs;
@@ -128,6 +149,10 @@ export function resolveSheetMotion(
     backdropFraction: fraction(sheet.backdropMs),
     shellOpacityFraction: fraction(sheet.shellOpacityMs),
     riseDp: sheet.riseDp,
+    morphMode: options.hasOrigin ? (options.lowEnd ? "timing" : "spring") : "none",
+    morphSpring: sheet.morphSpring,
+    morphMs: 300,
+    morphExitMs: 260,
   };
 }
 
@@ -283,6 +308,104 @@ export function effectiveEntranceOffset(offset: number, reducedMotion: boolean):
   return reducedMotion ? 0 : offset;
 }
 
+/* Pilot P1: entry discipline + press by hierarchy ----------------
+ * Entry: a short spring settle, and the stagger cascade plays
+ * once per surface per session — revisiting a hub/section renders
+ * settled (the screen transition carries the motion) instead of
+ * re-cascading every visit. Press: primary = gel press with a
+ * bloom at the touch point, secondary = half-strength, answer
+ * (alternatives) = flat timing under 200ms with no bounce.
+ * Pilot P4 adds responder: the Responder pill above the island
+ * gels subtly (half-ish deviation/depth, gentle release, bloom
+ * where the theme voices it) while alternatives stay flat.
+ * Reduced motion is fade only everywhere: no scale, no depth,
+ * no bloom, durations capped at the 80ms house fade.
+ */
+
+export type PressHierarchy = "primary" | "secondary" | "responder" | "answer";
+
+export interface ResolvedPressHierarchy {
+  hierarchy: PressHierarchy;
+  /** Scale while fully pressed (1 under reduced motion). */
+  scale: number;
+  /** Depth-collapse shift while pressed (0 reduced/answer). */
+  depthDp: number;
+  /** Opacity while fully pressed. */
+  opacityFloor: number;
+  /** Bloom at the touch point (primary only, never reduced/low-end). */
+  bloom: boolean;
+  pressInMs: number;
+  /** Release mode: spring rebound vs flat timing settle. */
+  release: "spring" | "timing";
+  /** Spring for a spring release (press primary, gentle secondary). */
+  releaseSpring: SpringTokens;
+  /** Timing release duration (answer; also the low-end fallback). */
+  releaseMs: number;
+  /** pressIn + release for timing releases; null for springs. */
+  totalMs: number | null;
+}
+
+/**
+ * Resolve a press hierarchy rank against the theme tokens and
+ * device constraints. `baseScale` is the surface's own press
+ * scale (kind token or explicit); the rank scales its deviation
+ * from 1, so Material's near-invisible 0.99 stays near-invisible
+ * at every rank. Low-end keeps the rank's scale/depth (cheap
+ * native-driver transform) but drops the bloom and settles by
+ * timing instead of spring physics — it is not reduced motion.
+ */
+export function resolvePressHierarchy(
+  motion: MotionTokens,
+  options: {
+    hierarchy: PressHierarchy;
+    baseScale: number;
+    reducedMotion: boolean;
+    lowEnd?: boolean;
+  },
+): ResolvedPressHierarchy {
+  const token = motion.press.hierarchy[options.hierarchy];
+  const reduced = options.reducedMotion;
+  const lowEnd = options.lowEnd ?? false;
+  const base = Number.isFinite(options.baseScale) ? options.baseScale : 1;
+  const release: "spring" | "timing" = reduced || lowEnd ? "timing" : token.release;
+  const pressInMs = effectiveDurationMs(token.pressInMs, reduced);
+  const releaseMs =
+    token.release === "timing"
+      ? effectiveDurationMs(token.releaseMs, reduced)
+      : effectiveDurationMs(motion.intent.press.durationMs, reduced);
+  return {
+    hierarchy: options.hierarchy,
+    scale: reduced ? 1 : 1 - (1 - base) * token.deviationScale,
+    depthDp: reduced ? 0 : motion.press.translateY * token.depthScale,
+    opacityFloor: token.opacityFloor,
+    bloom: token.bloom && !reduced && !lowEnd,
+    pressInMs,
+    release,
+    releaseSpring: options.hierarchy === "primary" ? motion.spring.press : motion.spring.gentle,
+    releaseMs,
+    totalMs: release === "timing" ? pressInMs + releaseMs : null,
+  };
+}
+
+/**
+ * Entrance cascade once-per-surface decision (Pilot P1): the
+ * first cascade batch on a surface plays; siblings mounting
+ * inside the batch window belong to that same batch and play
+ * too; anything mounting later on an already-played surface
+ * renders settled, so revisits never re-stagger. A surface that
+ * never played (undefined) always plays.
+ */
+export const ENTRANCE_BATCH_WINDOW_MS = 600;
+
+export function entranceBatchDecision(
+  playedAtMs: number | undefined,
+  nowMs: number,
+): "play" | "settled" {
+  if (playedAtMs === undefined || !Number.isFinite(playedAtMs)) return "play";
+  if (!Number.isFinite(nowMs)) return "settled";
+  return nowMs - playedAtMs < ENTRANCE_BATCH_WINDOW_MS ? "play" : "settled";
+}
+
 /**
  * Direction of a shared-axis transition between two ordered stops
  * (tabs, hub <-> section): +1 forward/lateral-right, -1 back.
@@ -314,21 +437,21 @@ export interface TabSceneRanges {
 /**
  * Interpolation ranges for a tab scene, driven by React Navigation's
  * per-scene progress (-1 = tab before the active one, 0 = active,
- * +1 = tab after). The stock "shift" preset fades both scenes fully
- * over 150ms, so mid-transition both are half-transparent over black
- * (a visible dip = the dry cut Gabriel reported). Here opacity
- * reaches 1 well before the scene settles and only leaves 1 late on
- * the way out, so the incoming scene (rendered on top) overlaps an
- * outgoing scene that is still essentially opaque: combined alpha
- * never dips, the slide is short, and a subtle scale adds One UI
- * depth. Direction is automatic from the progress sign (tab order).
- * Reduced motion: no travel/scale, plain short crossfade.
+ * +1 = tab after). Pilot P2: content fades, it never slides — the
+ * droplet indicator is the only thing that travels between tabs
+ * (frequency gate: tabs change tens of times a day, so the scene
+ * itself stays put). The stock "shift" preset fades both scenes
+ * fully over 150ms, so mid-transition both are half-transparent
+ * over black (a visible dip = the dry cut Gabriel reported). Here
+ * opacity reaches 1 well before the scene settles and only leaves
+ * 1 late on the way out, so the incoming scene (rendered on top)
+ * overlaps an outgoing scene that is still essentially opaque:
+ * combined alpha never dips, and there is no translate/scale at
+ * all. Reduced motion: the same fade, plain and short (the layout
+ * caps it at the 80ms house ceiling); low-end keeps the overlap
+ * fade — opacity is the cheap part — only shorter.
  */
-export function tabSceneRanges(
-  slideDistance: number,
-  scaleFrom: number,
-  reducedMotion: boolean,
-): TabSceneRanges {
+export function tabSceneRanges(reducedMotion: boolean): TabSceneRanges {
   if (reducedMotion) {
     return {
       inputRange: [-1, 0, 1],
@@ -337,13 +460,11 @@ export function tabSceneRanges(
       scale: [1, 1, 1],
     };
   }
-  const distance = Math.max(0, slideDistance);
-  const scale = Math.min(1, Math.max(0.9, scaleFrom));
   return {
     inputRange: [-1, -0.4, 0, 0.4, 1],
     opacity: [0, 1, 1, 1, 0],
-    translateX: [-distance, -distance * 0.4, 0, distance * 0.4, distance],
-    scale: [scale, 1, 1, 1, scale],
+    translateX: [0, 0, 0, 0, 0],
+    scale: [1, 1, 1, 1, 1],
   };
 }
 

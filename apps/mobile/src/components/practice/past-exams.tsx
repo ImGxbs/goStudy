@@ -48,7 +48,7 @@ import { AppButton } from "../app-button";
 import { Card } from "../card";
 import { Chip } from "../chip";
 import { EMPTY_STATE_ART, EmptyState } from "../empty-state";
-import { GlassSheet } from "../glass-sheet";
+import { GlassSheet, useSheetOrigin } from "../glass-sheet";
 import { SectionBack } from "../hub";
 import { Icon } from "../icon";
 import { IconButton } from "../icon-button";
@@ -115,6 +115,14 @@ export function PastExamsSection({
   const [startingId, setStartingId] = useState<string | null>(null);
   const [startFailed, setStartFailed] = useState(false);
   const [details, setDetails] = useState<PastExamCatalogEntry | null>(null);
+  // Pilot P3: the details sheet morphs from the exam card that
+  // opened it and returns to it on dismiss.
+  const detailsOrigin = useSheetOrigin();
+  // Last shown details: content survives the exit morph after
+  // `details` clears (visible=false drives the return; unmounting
+  // on close would dry-cut it).
+  const [sheetDetails, setSheetDetails] = useState<PastExamCatalogEntry | null>(null);
+  const rowNodesRef = useRef(new Map<string, unknown>());
   const [resume, setResume] = useState<ResumeInfo | null>(null);
   // First-exam invite waits for the resume check so it never
   // flashes for someone with a session to continue.
@@ -466,57 +474,72 @@ export function PastExamsSection({
       .join(" · ");
     const rowStatus = `● ${statusLabel(status)}`;
     return (
-      <Card key={entry.id} accessibilityLabel={entry.title}>
-        <View style={local.row}>
-          <Pressable
-            style={local.rowMain}
-            accessibilityRole="button"
-            accessibilityLabel={rowLabel}
-            disabled={startingId !== null}
-            onPress={() => void openEntry(entry, status)}
-          >
-            <Text style={local.rowTitle}>{showBoard ? entry.title : edition || entry.title}</Text>
-            <Text style={local.rowMeta}>{rowMeta}</Text>
-            <Text style={[local.status, { color: statusColor(status) }]}>{rowStatus}</Text>
-          </Pressable>
-          <IconButton
-            icon="information-outline"
-            label={t("practice.pastExams.details", { title: entry.title })}
-            onPress={() => setDetails(entry)}
-          />
-          <Pressable
-            style={local.play}
-            accessibilityRole="button"
-            accessibilityLabel={t("practice.pastExams.start")}
-            accessibilityState={{ busy, disabled: startingId !== null }}
-            disabled={startingId !== null}
-            onPress={() => void openEntry(entry, status)}
-          >
-            {busy ? (
-              <BusyRing
-                label={t("practice.pastExams.start")}
-                color={theme.colors.onPrimary}
-                trackColor={theme.colors.primaryContainer}
-              />
-            ) : (
-              <Icon name="play" size={24} color={theme.colors.onPrimary} />
-            )}
-          </Pressable>
-        </View>
-      </Card>
+      <View
+        key={entry.id}
+        ref={(node) => {
+          if (node) rowNodesRef.current.set(entry.id, node);
+          else rowNodesRef.current.delete(entry.id);
+        }}
+      >
+        <Card accessibilityLabel={entry.title}>
+          <View style={local.row}>
+            <Pressable
+              style={local.rowMain}
+              accessibilityRole="button"
+              accessibilityLabel={rowLabel}
+              disabled={startingId !== null}
+              onPress={() => void openEntry(entry, status)}
+            >
+              <Text style={local.rowTitle}>{showBoard ? entry.title : edition || entry.title}</Text>
+              <Text style={local.rowMeta}>{rowMeta}</Text>
+              <Text style={[local.status, { color: statusColor(status) }]}>{rowStatus}</Text>
+            </Pressable>
+            <IconButton
+              icon="information-outline"
+              label={t("practice.pastExams.details", { title: entry.title })}
+              onPress={() => {
+                // Measure the card first: the sheet is born from it.
+                void detailsOrigin.capture(rowNodesRef.current.get(entry.id)).then(() => {
+                  setSheetDetails(entry);
+                  setDetails(entry);
+                });
+              }}
+            />
+            <Pressable
+              style={local.play}
+              accessibilityRole="button"
+              accessibilityLabel={t("practice.pastExams.start")}
+              accessibilityState={{ busy, disabled: startingId !== null }}
+              disabled={startingId !== null}
+              onPress={() => void openEntry(entry, status)}
+            >
+              {busy ? (
+                <BusyRing
+                  label={t("practice.pastExams.start")}
+                  color={theme.colors.onPrimary}
+                  trackColor={theme.colors.primaryContainer}
+                />
+              ) : (
+                <Icon name="play" size={24} color={theme.colors.onPrimary} />
+              )}
+            </Pressable>
+          </View>
+        </Card>
+      </View>
     );
   };
 
-  const detailsSheet = details ? (
+  const detailsSheet = sheetDetails ? (
     <GlassSheet
-      visible
+      visible={details !== null}
       onClose={() => setDetails(null)}
       closeLabel={t("practice.close")}
       bodyDraggable
+      origin={detailsOrigin.origin}
     >
       <View style={local.sheetHeader}>
         <Text style={[styles.heading, { flex: 1, minWidth: 0 }]} accessibilityRole="header">
-          {details.title}
+          {sheetDetails.title}
         </Text>
         <IconButton
           icon="close"
@@ -528,27 +551,28 @@ export function PastExamsSection({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Chip
           label={
-            details.complete
+            sheetDetails.complete
               ? t("practice.pastExams.completeBadge")
               : t("practice.pastExams.partialBadge")
           }
-          icon={details.complete ? "check-circle" : "alert-circle-outline"}
-          tone={details.complete ? "success" : "warning"}
+          icon={sheetDetails.complete ? "check-circle" : "alert-circle-outline"}
+          tone={sheetDetails.complete ? "success" : "warning"}
           size="small"
         />
         <Chip
           label={t("practice.pastExams.coverage", {
-            available: details.available,
-            expected: details.expected ?? details.available + details.missingNumbers.length,
-            percent: formatPercent(details.coverage, locale),
+            available: sheetDetails.available,
+            expected:
+              sheetDetails.expected ?? sheetDetails.available + sheetDetails.missingNumbers.length,
+            percent: formatPercent(sheetDetails.coverage, locale),
           })}
           icon="format-list-numbered"
           size="small"
         />
-        {details.annulledNumbers.length > 0 ? (
+        {sheetDetails.annulledNumbers.length > 0 ? (
           <Chip
             label={t("practice.pastExams.annulledBadge", {
-              count: details.annulledNumbers.length,
+              count: sheetDetails.annulledNumbers.length,
             })}
             icon="alert-circle-outline"
             tone="warning"
@@ -557,14 +581,14 @@ export function PastExamsSection({
         ) : null}
         <Chip
           label={t(
-            pastExamTimeLimitSeconds(details).kind === "official"
+            pastExamTimeLimitSeconds(sheetDetails).kind === "official"
               ? "practice.pastExams.timeOfficial"
-              : pastExamTimeLimitSeconds(details).kind === "proportional"
+              : pastExamTimeLimitSeconds(sheetDetails).kind === "proportional"
                 ? "practice.pastExams.timeProportional"
                 : "practice.pastExams.timeTraining",
             {
               duration: formatPastExamDuration(
-                Math.round(pastExamTimeLimitSeconds(details).seconds / 60),
+                Math.round(pastExamTimeLimitSeconds(sheetDetails).seconds / 60),
               ),
             },
           )}
@@ -572,26 +596,26 @@ export function PastExamsSection({
           size="small"
         />
       </View>
-      {details.annulledNumbers.length > 0 ? (
+      {sheetDetails.annulledNumbers.length > 0 ? (
         <MetaLine
           parts={[
             t("practice.pastExams.annulledBody", {
-              numbers: details.annulledNumbers.join(", "),
+              numbers: sheetDetails.annulledNumbers.join(", "),
             }),
           ]}
         />
       ) : null}
       <MetaLine
         parts={[
-          details.complete
+          sheetDetails.complete
             ? t("practice.pastExams.completeBody")
             : t("practice.pastExams.partialBody", {
-                missing: details.missingNumbers.length,
-                numbers: details.missingNumbers.slice(0, 8).join(", "),
+                missing: sheetDetails.missingNumbers.length,
+                numbers: sheetDetails.missingNumbers.slice(0, 8).join(", "),
                 more:
-                  details.missingNumbers.length > 8
+                  sheetDetails.missingNumbers.length > 8
                     ? t("practice.pastExams.missingMore", {
-                        count: details.missingNumbers.length - 8,
+                        count: sheetDetails.missingNumbers.length - 8,
                       })
                     : "",
               }),
@@ -599,24 +623,24 @@ export function PastExamsSection({
       />
       <AppButton
         label={
-          startingId === details.id
+          startingId === sheetDetails.id
             ? t("practice.pastExams.preparing")
             : t("practice.pastExams.start")
         }
         icon="play"
         variant="primary"
         glass="prominent"
-        busy={startingId === details.id}
+        busy={startingId === sheetDetails.id}
         disabled={startingId !== null}
-        onPress={() => void start(details)}
+        onPress={() => void start(sheetDetails)}
       />
-      {details.sourceUrl ? (
+      {sheetDetails.sourceUrl ? (
         <AppButton
           label={t("practice.pastExams.officialSource")}
           icon="open-in-new"
           variant="ghost"
           compact
-          onPress={() => void Linking.openURL(details.sourceUrl!).catch(() => undefined)}
+          onPress={() => void Linking.openURL(sheetDetails.sourceUrl!).catch(() => undefined)}
         />
       ) : null}
     </GlassSheet>

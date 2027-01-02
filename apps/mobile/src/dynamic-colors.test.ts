@@ -74,11 +74,12 @@ describe("dynamic system colors", () => {
 });
 
 describe("reduce transparency", () => {
-  it("solidifies Liquid Glass surfaces and disables blur/ambient", () => {
+  it("solidifies Liquid Glass surfaces, disables blur, keeps ambient identity", () => {
     const solid = applyReduceTransparency(liquidGlassTheme, true);
     expect(solid.effects.translucent).toBe(false);
     expect(solid.effects.blurIntensity).toBe(0);
-    expect(solid.effects.ambientColors).toEqual([]);
+    expect(solid.effects.ambientColors).toEqual(liquidGlassTheme.effects.ambientColors);
+    expect(solid.effects.ambientOpacity).toBe(liquidGlassTheme.effects.ambientOpacity);
     expect(solid.colors.islandSurface).not.toContain("rgba");
     expect(solid.colors.surface).not.toContain("rgba");
   });

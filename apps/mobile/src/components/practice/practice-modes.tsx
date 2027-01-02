@@ -24,6 +24,8 @@ import { formatPercent } from "@study-platform/i18n";
 import { goStudyBrand, type AreaTokens } from "@study-platform/theme";
 
 import { resultCelebration } from "../../celebration-logic";
+import { CelebrationHero } from "../celebration-p6";
+import { celebrationP6Eligible } from "../celebration-p6-logic";
 import {
   AnimatedResultCount,
   ResultDeltaEntrance,
@@ -248,6 +250,12 @@ interface SessionResult {
   questions: Question[];
   attempts: Record<string, Attempt | null>;
   timeUsedSeconds: number;
+  /**
+   * Pilot P6 honest hero clock: capped at the time limit, and
+   * null when a non-paused resume without a limit makes the
+   * wall clock span time away (no invented stat).
+   */
+  heroTimeSeconds?: number | null;
   /**
    * Slice 1: composition/provenance notices (official vs similar
    * vs AI fill, bank-first, Fixação relaxation) are read once on
@@ -2301,10 +2309,9 @@ function SessionView({
       // opening stretch; later figures load on demand when
       // their question opens, as designed.
       void prefetchQuestionImages(
-        session.questions.slice(0, 12).flatMap((q) => [
-          q.prompt,
-          ...(q.type === "multiple_choice" ? q.payload.options : []),
-        ]),
+        session.questions
+          .slice(0, 12)
+          .flatMap((q) => [q.prompt, ...(q.type === "multiple_choice" ? q.payload.options : [])]),
         { limit: 12 },
       );
     }, 1500);
@@ -2496,6 +2503,10 @@ function SessionView({
       questions: session.questions,
       attempts: finalAttempts,
       timeUsedSeconds,
+      heroTimeSeconds:
+        resume && !resume.paused && session.timeLimitSeconds === null
+          ? null
+          : Math.min(timeUsedSeconds, session.timeLimitSeconds ?? timeUsedSeconds),
       composition: session.composition,
       vestibulinho: session.vestibulinho,
       bankFirst: session.bankFirst,
@@ -2506,7 +2517,15 @@ function SessionView({
       streak,
       dailyAlreadyDone,
     });
-  }, [failSave, onFinish, repairSessions, repairedIds, selection.predictedCorrect, session]);
+  }, [
+    failSave,
+    onFinish,
+    repairSessions,
+    repairedIds,
+    resume,
+    selection.predictedCorrect,
+    session,
+  ]);
 
   // Countdown (Desafie-se / Simulado): auto-finish at zero. While
   // paused (Now Bar) the clock freezes; resume shifts startedAt by
@@ -3384,6 +3403,17 @@ function ResultView({
         t("practice.modes.resultTime", { time: formatClock(result.timeUsedSeconds) });
   const [visibleCount, setVisibleCount] = useState(5);
   const [reviewWrongOnly, setReviewWrongOnly] = useState(false);
+  // Pilot P6: finishing a simulado / complete booklet lands on
+  // the hero celebration first; score/explanations below exist
+  // only after the deliberate "Ver resultado" tap. "Revisar
+  // depois" leaves (result already recorded). Partial booklets
+  // and the other modes keep their proportional gestures.
+  const [heroDone, setHeroDone] = useState(false);
+  const heroEligible = celebrationP6Eligible({
+    mode: result.mode,
+    pastExamComplete: result.pastExam ? result.pastExam.complete : null,
+    total: result.questions.length,
+  });
   // Sessão viva result: honest skill delta (pre-session ladder
   // evidence + this session), per-area hits, next step, milestone.
   const deltas = skillDeltas(modesData.ladderMasteryBySubject, results);
@@ -3408,11 +3438,17 @@ function ResultView({
   // static notice below; closing the daily questions first time
   // today is the 450ms day-close, a repeat stays static. This
   // screen only exists after the result was recorded.
-  const celebration = resultCelebration({
-    pastExam: result.pastExam ? (result.pastExam.complete ? "complete" : "partial") : null,
-    milestone,
-    dailyFirstClose: result.mode === "daily" && result.streak !== null && !result.dailyAlreadyDone,
-  });
+  // One gesture per moment: when the P6 hero owns the completion,
+  // the 520ms banner does not stack a second celebration after
+  // "Ver resultado".
+  const celebration = heroEligible
+    ? null
+    : resultCelebration({
+        pastExam: result.pastExam ? (result.pastExam.complete ? "complete" : "partial") : null,
+        milestone,
+        dailyFirstClose:
+          result.mode === "daily" && result.streak !== null && !result.dailyAlreadyDone,
+      });
   const celebrationText =
     celebration?.reason === "exam-complete"
       ? milestone
@@ -3485,6 +3521,32 @@ function ResultView({
     onBack();
     return true;
   });
+
+  if (heroEligible && !heroDone) {
+    const answeredCount = result.questions.filter(
+      (question) => result.attempts[question.id],
+    ).length;
+    const annulledCount = result.questions.filter((question) =>
+      isAnnulledQuestion(question),
+    ).length;
+    return (
+      <View style={styles.sections}>
+        <CelebrationHero
+          title={result.pastExam?.title ?? t("practice.modes.simuladoTitle")}
+          answered={answeredCount}
+          total={result.questions.length}
+          blank={Math.max(0, result.questions.length - answeredCount - annulledCount)}
+          timeLabel={
+            result.heroTimeSeconds === null
+              ? null
+              : formatClock(result.heroTimeSeconds ?? result.timeUsedSeconds)
+          }
+          onSeeResult={() => setHeroDone(true)}
+          onReviewLater={onBack}
+        />
+      </View>
+    );
+  }
 
   return (
     <View

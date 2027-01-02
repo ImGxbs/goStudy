@@ -41,7 +41,9 @@ export function Card({
   decorativeIcon,
 }: CardProps) {
   const theme = useTheme();
-  const press = usePressMotion();
+  // Pilot P1: generic cards are secondary rank (half-strength
+  // press, no bloom); heroes/features carry the gel press.
+  const press = usePressMotion({ hierarchy: "secondary" });
   const resolvedArea =
     area ??
     (backgroundColor

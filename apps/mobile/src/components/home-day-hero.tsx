@@ -24,7 +24,7 @@ import {
   HOME_DAY_STEP_CASCADE_LOW_END_MS,
   HOME_DAY_STEP_CASCADE_MS,
 } from "../home/home-day-logic";
-import { Entrance, usePressMotion, useReducedMotion } from "../motion";
+import { Entrance, PressGlow, usePressMotion, useReducedMotion } from "../motion";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { GradientSurface, useEmphasisClaim } from "./gradient-surface";
 import { Icon, type IconName } from "./icon";
@@ -104,7 +104,12 @@ export const HomeDayHero = memo(function HomeDayHero({
   const typography = useTypography();
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
-  const press = usePressMotion({ scale: theme.motion.press.heroScale, haptic: "light" });
+  // Pilot P1: the hero CTA is primary rank — gel press + bloom.
+  const press = usePressMotion({
+    scale: theme.motion.press.heroScale,
+    hierarchy: "primary",
+    haptic: "light",
+  });
   const vivid = useEmphasisClaim("hero");
   const area = theme.areas.practice;
   const roles = typeRoles(typography);
@@ -286,6 +291,7 @@ export const HomeDayHero = memo(function HomeDayHero({
           paddingHorizontal: 20,
           borderRadius: theme.shape.button,
           backgroundColor: vivid ? theme.colors.ctaSurface : theme.colors.filledButton,
+          overflow: "hidden",
         },
         ctaText: {
           color: vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton,
@@ -653,6 +659,10 @@ export const HomeDayHero = memo(function HomeDayHero({
             accessibilityLabel={accessibilityLabel}
           >
             <Animated.View style={[styles.cta, press.style]}>
+              <PressGlow
+                press={press}
+                color={vivid ? theme.colors.onCtaSurface : theme.colors.onFilledButton}
+              />
               <Icon
                 name="play"
                 size={18}
@@ -705,7 +715,7 @@ export const HomeNowCard = memo(function HomeNowCard({
 }: HomeNowCardProps) {
   const theme = useTheme();
   const typography = useTypography();
-  const press = usePressMotion({ haptic: "light" });
+  const press = usePressMotion({ hierarchy: "secondary", haptic: "light" });
   const styles = useMemo(
     () =>
       StyleSheet.create({

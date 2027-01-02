@@ -16,13 +16,15 @@ import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
 import { goStudyBrand } from "@study-platform/theme";
 
-import { usePressMotion } from "../motion";
+import { PressGlow, usePressMotion } from "../motion";
 import { staticNativeColor } from "../native-color";
+import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme } from "../theme-context";
 import { Text } from "./app-text";
 import { BusyRing } from "./quick-motion";
 import { glassTintToArgbHex, shouldUseNativeLiquidGlass } from "./glass-logic";
-import { GlassBlurBoundary } from "./glass-surface";
+import { applyGlassIntensityToTint, GLASS_INTENSITY_PARAMS } from "./glass-ambient-logic";
+import { GlassBlurBoundary, useLensBudget } from "./glass-surface";
 import { isNativeLiquidGlassAvailable, NativeLiquidGlassView } from "./native-liquid-glass";
 
 export const AnswerPill = memo(function AnswerPill({
@@ -47,7 +49,28 @@ export const AnswerPill = memo(function AnswerPill({
 }) {
   const theme = useTheme();
   const lowEnd = useLowEndMode();
-  const press = usePressMotion({ kind: "pill", haptic: "light" });
+  // Intensity + lens budget: Responder is the primary lens above
+  // the island; Opaco renders tint+rim, budget excess blur-only.
+  const glassIntensity = useUiStore((state) => state.glassIntensity);
+  const intensity = theme.effects.translucent
+    ? GLASS_INTENSITY_PARAMS[glassIntensity]
+    : GLASS_INTENSITY_PARAMS.balanced;
+  const pillTint =
+    theme.effects.translucent && !disabled
+      ? applyGlassIntensityToTint(theme.colors.filledButton, glassIntensity, theme.dark)
+      : theme.colors.filledButton;
+  // Pilot P4: Responder gels subtly above the island (half-ish
+  // deviation/depth, gentle release, bloom where the theme
+  // voices it; Material ripple / Minimalist flat instead).
+  // The base scale is the THEME's press scale (Material 0.99
+  // stays near-invisible, goStudy 0.97), not the fixed pill
+  // token — the responder rank scales that deviation.
+  // Alternatives keep the flat answer rank; position unchanged.
+  const press = usePressMotion({
+    scale: theme.motion.press.scale,
+    hierarchy: "responder",
+    haptic: "light",
+  });
   const gradient = theme.effects.brandGradientEnabled && !disabled;
   const fg = disabled ? theme.colors.onSurfaceMuted : theme.colors.onFilledButton;
   // Native AGSL glass only in a native build; Expo Go/low-end keep
@@ -55,8 +78,12 @@ export const AnswerPill = memo(function AnswerPill({
   // ABOVE the childless native backdrop layer (children inside the
   // custom ExpoView never painted on device); the native capture
   // hides this whole pill wrapper, so no ghost text either.
+  const lensAllowed = useLensBudget(
+    "primary",
+    theme.effects.translucent && !disabled && intensity.lens,
+  );
   const useNativeLiquidGlass = shouldUseNativeLiquidGlass({
-    optIn: true,
+    optIn: intensity.lens,
     translucent: theme.effects.translucent && !disabled,
     platform: Platform.OS,
     platformVersion: Platform.Version,
@@ -120,7 +147,7 @@ export const AnswerPill = memo(function AnswerPill({
               ? "transparent"
               : disabled
                 ? theme.colors.surfaceContainerHighest
-                : theme.colors.filledButton,
+                : pillTint,
             // Liquid Glass fallback: translucent tinted-glass pill
             // edged with the glass hairline (transparent elsewhere,
             // so the print pill is byte-identical). Native AGSL
@@ -162,7 +189,7 @@ export const AnswerPill = memo(function AnswerPill({
                   pillStyles.nativeGlass,
                   {
                     borderRadius: theme.shape.button,
-                    backgroundColor: theme.colors.filledButton,
+                    backgroundColor: pillTint,
                     // Outer pill drops its border in native mode
                     // (shader rim); if the native view fails, this
                     // fallback carries the hairline instead.
@@ -178,18 +205,17 @@ export const AnswerPill = memo(function AnswerPill({
             <>
               <NativeLiquidGlassView
                 cornerRadius={theme.shape.button}
-                tintColor={glassTintToArgbHex(
-                  staticNativeColor(theme.colors.filledButton, "#e0005ad2", theme.dark),
-                )}
+                tintColor={glassTintToArgbHex(staticNativeColor(pillTint, "#e0005ad2", theme.dark))}
                 dark={theme.dark}
-                refraction={0.85}
-                blurRadius={4}
+                refraction={lensAllowed ? 0.85 * intensity.refractionScale : 0}
+                blurRadius={4 * intensity.blurScale}
                 pointerEvents="none"
                 style={StyleSheet.absoluteFill}
               />
               <View
                 style={[pillStyles.nativeForeground, compact ? { paddingHorizontal: 8 } : null]}
               >
+                <PressGlow press={press} color={fg} />
                 {content}
               </View>
             </>
@@ -212,6 +238,7 @@ export const AnswerPill = memo(function AnswerPill({
                 }}
               />
             ) : null}
+            <PressGlow press={press} color={fg} />
             {content}
           </>
         )}

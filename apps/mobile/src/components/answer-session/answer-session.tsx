@@ -13,6 +13,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   findNodeHandle,
   Pressable,
   ScrollView,
@@ -26,7 +28,9 @@ import { isAnnulledQuestion, type Attempt, type Question } from "@study-platform
 
 import { buildDistractorFeedback } from "../../learning-loops/distractor-feedback-logic";
 import { commentaryText } from "../../refinement/refinement2a-logic";
-import { useTheme, useTypography } from "../../theme-context";
+import { useReducedMotion } from "../../motion";
+import { ANSWER_CHOREOGRAPHY } from "../../session/session-viva-logic";
+import { useLowEndMode, useTheme, useTypography } from "../../theme-context";
 import { AppButton } from "../app-button";
 import { Chip } from "../chip";
 import { GlassSheet } from "../glass-sheet";
@@ -415,7 +419,7 @@ export function FeedbackCascade({
           onPress={() => setResolutionOpen((value) => !value)}
         />
       ) : null}
-      {resolutionOpen ? <View style={styles.actions}>{children}</View> : null}
+      {resolutionOpen ? <ResolutionReveal>{children}</ResolutionReveal> : null}
       {actions && actions.length > 0 ? (
         <View style={cascadeStyles.actionRow}>
           {actions.map((action) => (
@@ -431,6 +435,62 @@ export function FeedbackCascade({
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Pilot P4 step-by-step reveal: the short explanation is already
+ * visible above; tapping "Ver passo a passo" reveals the full
+ * resolution by fade + a small rise (theme curve voice: Liquid
+ * Glass sheet, decelerate elsewhere). Reduced motion is a pure
+ * 80ms crossfade — no rise, no animated expansion. Layout is
+ * instant (transform/opacity only, native driver), so a tall
+ * resolution never janks a JS-driver height animation and
+ * Próxima stays tappable from frame zero.
+ */
+function ResolutionReveal({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const lowEnd = useLowEndMode();
+  const styles = useLearningStyles();
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const curve = theme.id.startsWith("liquid-glass")
+      ? theme.motion.curve.sheet
+      : theme.motion.curve.decelerate;
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: reducedMotion ? 80 : lowEnd ? 160 : ANSWER_CHOREOGRAPHY.resolutionRevealMs,
+      easing: Easing.bezier(curve[0], curve[1], curve[2], curve[3]),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+    // Reveal runs once on mount (the tap); tokens don't replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progress]);
+  return (
+    <Animated.View
+      style={[
+        styles.actions,
+        {
+          opacity: progress,
+          transform: [
+            {
+              translateY: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [
+                  reducedMotion || lowEnd ? 0 : ANSWER_CHOREOGRAPHY.resolutionRiseDp,
+                  0,
+                ],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 

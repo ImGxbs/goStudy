@@ -967,7 +967,7 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
           </Entrance>
         ) : step === "questions" ? (
           currentQuestion ? (
-            <Entrance key={currentQuestion.id}>
+            <Entrance key={currentQuestion.id} repeat>
               <View style={styles.sections}>
                 <View style={local.topRow}>
                   <View
@@ -1038,8 +1038,12 @@ export function FirstWinSession({ preview }: { preview: boolean }) {
                   />
                 ) : null}
                 {result ? (
+                  /* Pilot P4 calm settle, same banner grammar as
+                     the main session: correct fades in behind
+                     the option gesture, wrong settles with the
+                     amber seal — no correct/pop spring bounce. */
                   <FeedbackPulse
-                    signal={result.correct ? "correct" : "pop"}
+                    signal={result.correct ? "banner-correct" : "banner-wrong"}
                     signalKey={currentQuestion.id}
                   >
                     <View style={styles.actions}>

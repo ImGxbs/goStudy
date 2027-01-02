@@ -26,6 +26,19 @@
  * low-end short timing flights, reduced motion an 80ms fade
  * (never the old instant swap).
  *
+ * Pilot P5 (reviewMotion, flashcards review only — the Home
+ * carousel keeps the exact C1 behavior above): expand ~450ms
+ * under a focus veil with the island dematerializing (sheet
+ * presence, one glass), attempt pause with the answer hidden,
+ * an intentional full-width "Virar cartão" (tapping the card no
+ * longer flips), true perspective flip ~450ms with light edge
+ * + darkening at profile and no bounce/dip, grade buttons
+ * cascading in with intervals, graded exit capped at a slight
+ * rotation while the next card is born from the pile front-only.
+ * Reduced motion is a pure crossfade in all of it, including
+ * next/previous/grade swaps. Decisions in
+ * flashcard-p5-motion-logic; voices per theme, times shared.
+ *
  * Motion: native-driver transform/opacity only, sampled by the UI
  * thread at the display refresh rate (60/90/120/144Hz identical
  * feel). Interruptible: grabbing the card mid-throw cancels the
@@ -88,6 +101,9 @@ import {
   type OriginFlightTransform,
 } from "./carousel-motion-logic";
 import { FLASHCARD_NAV_FLEX } from "./expanded-flashcard-controls-logic";
+import { resolveFlashcardP5Motion } from "./flashcard-p5-motion-logic";
+import { P5GradeCascadeItem } from "./flashcard-p5-motion";
+import { acquireSheetPresence } from "../sheet-presence";
 import { SupportDiagramView } from "./support-diagram";
 import { flashcardSupportDiagramId } from "./support-diagram-surfaces-logic";
 import { SubjectBadge } from "../subject-badge";
@@ -127,6 +143,12 @@ export interface ExpandedFlashcardProps {
    * settled since the tap). Null/unusable fades at center.
    */
   onMeasureOriginRect?: (() => Promise<CarouselOriginRect | null>) | undefined;
+  /**
+   * Pilot P5 review motion (flashcards review surface only).
+   * Off (Home carousel, runners) keeps the previous behavior
+   * exactly; on applies the approved P5 gesture described above.
+   */
+  reviewMotion?: boolean | undefined;
 }
 
 type ExpandedPhase = "closed" | "opening" | "open" | "closing";
@@ -160,6 +182,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   primaryAction,
   originRect,
   onMeasureOriginRect,
+  reviewMotion = false,
 }: ExpandedFlashcardProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -170,14 +193,49 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   // Motion tokens by intent (theory item 10): card throw/return,
   // flip (reduced = crossfade), entrance settle.
   const cardMotion = resolveMotion(theme.motion, "card", { reducedMotion: reduced, lowEnd });
+  // Pilot P5 decisions (review only); null keeps C1/B behavior.
+  const p5 = useMemo(
+    () =>
+      reviewMotion ? resolveFlashcardP5Motion(theme.id, { reducedMotion: reduced, lowEnd }) : null,
+    [lowEnd, reduced, reviewMotion, theme.id],
+  );
   // Pilot B: one continuous flip on the theme's own flip curve.
-  const flipMotion = resolveFlipMotion(theme.motion, { reducedMotion: reduced, lowEnd });
+  // P5 stretches it to ~450ms, drops the scale dip (no bounce)
+  // and crossfades purely under reduced motion.
+  const baseFlipMotion = resolveFlipMotion(theme.motion, { reducedMotion: reduced, lowEnd });
+  const flipMotion = p5
+    ? {
+        durationMs: p5.flipMs,
+        curve: theme.motion.curve[p5.flipCurve],
+        dipScale: 1,
+        crossfade: p5.flipCrossfade,
+      }
+    : baseFlipMotion;
   // Front C1: open/close voice per theme (spring or timing),
   // degraded for low-end / reduced motion in the logic module.
-  const flightMotion = resolveExpandedFlightMotion(theme.id, {
+  // P5 expansion is a ~450ms timing on the theme voice curve
+  // (never a spring overshoot on the review card).
+  const baseFlightMotion = resolveExpandedFlightMotion(theme.id, {
     reducedMotion: reduced,
     lowEnd,
   });
+  const flightMotion = p5
+    ? {
+        ...baseFlightMotion,
+        open: {
+          kind: "timing" as const,
+          durationMs: p5.expandMs,
+          curve: p5.expandCurve,
+          nominalMs: p5.expandMs,
+        },
+        close: {
+          kind: "timing" as const,
+          durationMs: p5.closeMs,
+          curve: p5.closeCurve,
+          nominalMs: p5.closeMs,
+        },
+      }
+    : baseFlightMotion;
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [index, setIndex] = useState(initialIndex);
@@ -203,6 +261,8 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   const dragY = useRef(new Animated.Value(0)).current;
   /** 0 = pile at rest, 1 = card underneath fully risen to the top. */
   const lift = useRef(new Animated.Value(0)).current;
+  /** P5 reduced-motion swap crossfade (next/previous/grade). */
+  const swapFade = useRef(new Animated.Value(1)).current;
   const flipping = useRef(false);
   /** Flip destination: 0 = front, 1 = back (progress value rests there). */
   const flipTarget = useRef<0 | 1>(initialRevealed ? 1 : 0);
@@ -236,6 +296,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     dragX.stopAnimation();
     dragY.stopAnimation();
     lift.stopAnimation();
+    swapFade.stopAnimation();
   };
 
   const resetStack = () => {
@@ -277,6 +338,42 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     });
     return () => progress.removeListener(id);
   }, [progress]);
+
+  // Pilot P5: while the review card is expanded the island
+  // dematerializes under the focus veil (sheet presence — the
+  // expanded card is the only live glass, no glass-on-glass).
+  // Released on close/unmount so it rematerializes during the
+  // return. Timing rides a ref so theme/reduced changes while
+  // open never churn the presence count.
+  const p5PresenceRef = useRef({
+    enterMs: 450,
+    exitMs: 320,
+    enterCurve: theme.motion.curve.decelerate,
+    exitCurve: theme.motion.curve.accelerate,
+  });
+  if (p5) {
+    p5PresenceRef.current = {
+      enterMs: p5.expandMs,
+      exitMs: p5.closeMs,
+      enterCurve: theme.motion.curve[p5.expandCurve],
+      exitCurve: theme.motion.curve[p5.closeCurve],
+    };
+  }
+  const p5PresenceReleaseRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!reviewMotion || !visible) return undefined;
+    const release = acquireSheetPresence(p5PresenceRef.current);
+    p5PresenceReleaseRef.current = release;
+    return () => {
+      release();
+      // A close interrupted by resumeOpen re-acquired presence
+      // into the ref; that second acquire must also leave on
+      // forced close/unmount, or the island stays dematerialized
+      // for the rest of the session. Release is idempotent.
+      p5PresenceReleaseRef.current?.();
+      p5PresenceReleaseRef.current = null;
+    };
+  }, [reviewMotion, visible]);
 
   const cardWidth = Math.min(windowWidth - theme.spacing.md * 2, 520);
   // Height budget: card + controls + safe-area padding must fit the
@@ -409,6 +506,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
    */
   const requestClose = () => {
     if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
+    // Island rematerializes during the return, not after it.
+    p5PresenceReleaseRef.current?.();
+    p5PresenceReleaseRef.current = null;
     // A close wins over a running flip/stack move: rest flat.
     cancelFlip(flipTarget.current);
     stopStackAnimations();
@@ -444,6 +544,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     if (phaseRef.current === "closing") {
       closeTokenRef.current += 1;
       setPhaseBoth("opening");
+      if (reviewMotion && !p5PresenceReleaseRef.current) {
+        p5PresenceReleaseRef.current = acquireSheetPresence(p5PresenceRef.current);
+      }
     }
     if (phaseRef.current !== "opening") return;
     // Opening has not started yet (waiting for first layout):
@@ -473,6 +576,11 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     if (phaseRef.current !== "closed") return;
     stopStackAnimations();
     resetStack();
+    swapFade.setValue(1);
+    // A grade interrupted by closing must not poison this
+    // opening: its completion is generation-guarded, and the
+    // new opening starts ungraded and interactive.
+    grading.current = false;
     setTransitioning(false);
     const startIndex = Math.min(Math.max(initialIndex, 0), Math.max(cards.length - 1, 0));
     initialIndexRef.current = startIndex;
@@ -527,14 +635,63 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
    */
   const throwOff = (direction: -1 | 1, after: () => void, beforeSwap?: () => Promise<void>) => {
     if (reduced) {
+      // One swap at a time, exactly like the throw path:
+      // without transitioning, rapid Next/Previous taps and a
+      // flip could all race the same 80ms crossfade. The
+      // generation guard keeps a close (or a reopened card)
+      // from being hijacked by this swap landing late; whoever
+      // invalidated it owns grading/transitioning from there.
+      cancelFlip(flipTarget.current);
+      stopStackAnimations();
+      setTransitioning(true);
+      const gen = generation.current;
       void (async () => {
-        try {
-          await beforeSwap?.();
-        } catch {
-          grading.current = false;
+        if (!p5) {
+          try {
+            await beforeSwap?.();
+          } catch {
+            if (generation.current === gen) {
+              grading.current = false;
+              setTransitioning(false);
+            }
+            return;
+          }
+          if (generation.current !== gen) return;
+          after();
           return;
         }
+        // Pilot P5 reduced: pure crossfade — fade the graded
+        // card out while the grade records, swap front-only,
+        // fade the next card in. No travel, rotation or scale.
+        const fadeOut = new Promise<void>((resolve) => {
+          Animated.timing(swapFade, {
+            toValue: 0,
+            duration: p5.exitMs,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }).start(() => resolve());
+        });
+        try {
+          await Promise.all([fadeOut, beforeSwap?.() ?? Promise.resolve()]);
+        } catch {
+          if (generation.current !== gen) return;
+          grading.current = false;
+          setTransitioning(false);
+          Animated.timing(swapFade, {
+            toValue: 1,
+            duration: p5.exitMs,
+            useNativeDriver: true,
+          }).start();
+          return;
+        }
+        if (generation.current !== gen) return;
         after();
+        Animated.timing(swapFade, {
+          toValue: 1,
+          duration: p5.nextBornMs,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start();
       })();
       return;
     }
@@ -545,17 +702,21 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     setTransitioning(true);
     const gen = generation.current;
     haptics("selection");
+    // P5 graded exit: ~420ms decelerate with the rotation
+    // capped slight (dragRotate below); the card underneath
+    // rises from the pile in the same gesture, front only.
+    const exitMs = p5 ? p5.exitMs : cardMotion.durationMs;
     const thrown = new Promise<void>((resolve) => {
       Animated.parallel([
         Animated.timing(dragX, {
           toValue: direction * throwDistance,
-          duration: cardMotion.durationMs,
+          duration: exitMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(dragY, {
           toValue: 44,
-          duration: cardMotion.durationMs,
+          duration: exitMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -599,7 +760,33 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     if (grading.current || transitioning || index <= 0) return;
     const target = index - 1;
     if (reduced) {
-      settleOn(target);
+      if (!p5) {
+        settleOn(target);
+        return;
+      }
+      // P5 reduced: crossfade to the previous card, front only.
+      // Transitioning + generation guard, as in throwOff: rapid
+      // taps cannot race the fade and a close cannot be undone
+      // by this swap landing after it.
+      cancelFlip(flipTarget.current);
+      stopStackAnimations();
+      setTransitioning(true);
+      const gen = generation.current;
+      Animated.timing(swapFade, {
+        toValue: 0,
+        duration: p5.exitMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished || generation.current !== gen) return;
+        settleOn(target);
+        Animated.timing(swapFade, {
+          toValue: 1,
+          duration: p5.nextBornMs,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start();
+      });
       return;
     }
     stopStackAnimations();
@@ -746,7 +933,10 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
     canDrag: () => false,
   });
   handlersRef.current = {
-    canDrag: () => !grading.current,
+    // Grabbing mid-throw interrupts it (full motion), but a
+    // reduced crossfade has no travel to hand to the finger:
+    // grabbing it would strand the card at partial opacity.
+    canDrag: () => !grading.current && !(reduced && transitioning),
     onGrant: () => {
       // Grabbing during opening/closing retargets the flight
       // back to open; the drag then wins as usual.
@@ -821,7 +1011,9 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: "rgba(0,0,0,0.9)",
+          // P5 focus veil: alpha by theme voice (Liquid Glass
+          // lighter so the ambient stays alive behind it).
+          backgroundColor: p5 ? `rgba(0,0,0,${p5.veilAlpha})` : "rgba(0,0,0,0.9)",
         },
         backdropPress: {
           position: "absolute",
@@ -945,7 +1137,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
         },
         gradeItem: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
       }),
-    [area, cardHeight, cardWidth, insets.bottom, insets.top, theme, typography],
+    [area, cardHeight, cardWidth, insets.bottom, insets.top, p5, theme, typography],
   );
   // Rendered through the closing flight/fade even though the
   // parent still holds visible=true; phase closed is the only
@@ -979,7 +1171,19 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
   });
   const flipOpacity = flip.interpolate({
     inputRange: [0, 0.5, 1],
-    outputRange: flipMotion.crossfade ? [1, 0.25, 1] : [1, 1, 1],
+    // P5 reduced is a pure crossfade (through zero at profile,
+    // where the face swaps); legacy keeps its 0.25 floor.
+    outputRange: flipMotion.crossfade ? [1, p5 ? 0 : 0.25, 1] : [1, 1, 1],
+  });
+  // P5 turn shading: darkening + light edge peak edge-on and
+  // are zero on both faces (resting text never dimmed).
+  const flipDarken = flip.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, p5?.darkenPeak ?? 0, 0],
+  });
+  const flipLightEdge = flip.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, p5?.lightEdgePeak ?? 0, 0],
   });
   const flipScale = flip.interpolate({
     inputRange: [0, 0.5, 1],
@@ -1035,12 +1239,16 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
       : [];
   const topCardOpacity = !flightState.started
     ? 0
-    : flight
-      ? flipOpacity
-      : Animated.multiply(progressClamped, flipOpacity);
+    : Animated.multiply(
+        flight ? flipOpacity : Animated.multiply(progressClamped, flipOpacity),
+        swapFade,
+      );
   const dragRotate = dragX.interpolate({
     inputRange: [-260, 0, 260],
-    outputRange: [`${stackDragRotation(-260)}deg`, "0deg", `${stackDragRotation(260)}deg`],
+    // P5: slight rotation only, drag and graded exit alike.
+    outputRange: p5
+      ? [`${-p5.exitRotationDeg}deg`, "0deg", `${p5.exitRotationDeg}deg`]
+      : [`${stackDragRotation(-260)}deg`, "0deg", `${stackDragRotation(260)}deg`],
     extrapolate: "clamp",
   });
 
@@ -1203,7 +1411,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                   {
                     opacity: topCardOpacity,
                     transform: [
-                      { perspective: 900 },
+                      { perspective: p5 ? p5.perspective : 900 },
                       { translateX: dragX },
                       { translateY: dragY },
                       { rotate: dragRotate },
@@ -1218,7 +1426,14 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                 element itself, so deck label, card text, hint and the
                 close button stay individually reachable. Flipping is
                 also on the labeled nav button below. */}
-                <Pressable testID="flashcard-expanded-card" onPress={toggleFlip} accessible={false}>
+                <Pressable
+                  testID="flashcard-expanded-card"
+                  // P5: flipping is intentional — only the labeled
+                  // "Virar cartão" button turns the card, never a
+                  // stray tap during the attempt pause.
+                  onPress={reviewMotion ? undefined : toggleFlip}
+                  accessible={false}
+                >
                   <GradientSurface
                     area={area}
                     decorativeIcon="cards-outline"
@@ -1282,20 +1497,111 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                         {backDiagramId ? <SupportDiagramView diagramId={backDiagramId} /> : null}
                       </ScrollView>
                       <View style={styles.hintRow}>
-                        <Icon name="gesture-tap" size={20} color={area.onContainerMuted} />
-                        <Text style={styles.hint}>{t("declutter.flashcardTapHint")}</Text>
+                        <Icon
+                          name={reviewMotion && !revealed ? "lightbulb-outline" : "gesture-tap"}
+                          size={20}
+                          color={area.onContainerMuted}
+                        />
+                        <Text style={styles.hint}>
+                          {t(
+                            reviewMotion
+                              ? revealed
+                                ? "declutter.flashcardGradeHint"
+                                : "declutter.flashcardAttemptHint"
+                              : "declutter.flashcardTapHint",
+                          )}
+                        </Text>
                       </View>
                     </View>
+                    {p5 ? (
+                      <>
+                        {/* Turn shading + Liquid rim: decorative,
+                            opacity-only, zero at rest. The card
+                            stays an opaque neutral surface — rim
+                            light, never glass-on-glass. */}
+                        <Animated.View
+                          pointerEvents="none"
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                          style={[
+                            StyleSheet.absoluteFill,
+                            { backgroundColor: "#000000", opacity: flipDarken },
+                          ]}
+                        />
+                        <Animated.View
+                          pointerEvents="none"
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            bottom: 0,
+                            left: "50%",
+                            width: 3,
+                            marginLeft: -1.5,
+                            backgroundColor: "#FFFFFF",
+                            opacity: flipLightEdge,
+                          }}
+                        />
+                        {p5.family === "liquidGlass" ? (
+                          <View
+                            pointerEvents="none"
+                            accessibilityElementsHidden
+                            importantForAccessibility="no-hide-descendants"
+                            style={[
+                              StyleSheet.absoluteFill,
+                              {
+                                borderRadius: theme.shape.card,
+                                borderWidth: theme.effects.glassBorderWidth,
+                                borderColor: area.glassBorder,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
                   </GradientSurface>
                 </Pressable>
               </Animated.View>
             </Animated.View>
 
-            <Animated.View style={[styles.controls, { opacity: controlsOpacity }]}>
-              {onGrade && revealed ? (
+            {/* P5: controls fade with the flight; while they are
+                invisible (opening/closing) they must be inert
+                for touch and TalkBack alike — a grade or flip
+                landing mid-flight races the expansion/return.
+                Legacy (Home carousel) keeps its exact behavior. */}
+            <Animated.View
+              style={[styles.controls, { opacity: controlsOpacity }]}
+              pointerEvents={!reviewMotion || phase === "open" ? "auto" : "none"}
+              accessibilityElementsHidden={reviewMotion && phase !== "open"}
+              importantForAccessibility={
+                !reviewMotion || phase === "open" ? "auto" : "no-hide-descendants"
+              }
+            >
+              {reviewMotion && onGrade && !revealed ? (
+                /* P5 attempt pause: one intentional, full-width
+                   "Virar cartão" where the grades will cascade —
+                   same reserved height, so revealing never shifts
+                   the card. Answer stays hidden until this tap. */
+                <View
+                  style={{
+                    minHeight: 56 * 2 + theme.spacing.sm,
+                    justifyContent: "center",
+                  }}
+                >
+                  <AppButton
+                    testID="flashcard-flip"
+                    label={t("declutter.flashcardFlip")}
+                    icon="swap-horizontal"
+                    variant="primary"
+                    disabled={transitioning}
+                    onPress={toggleFlip}
+                  />
+                </View>
+              ) : onGrade && revealed ? (
                 <View style={styles.gradeGrid}>
-                  {GRADES.map((grade, gradeIndex) => (
-                    <View key={grade} style={styles.gradeItem}>
+                  {GRADES.map((grade, gradeIndex) => {
+                    const button = (
                       <AppButton
                         testID={"flashcard-grade-" + grade}
                         label={gradeLabels?.[gradeIndex] ?? t(GRADE_KEYS[grade])}
@@ -1326,8 +1632,26 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                           );
                         }}
                       />
-                    </View>
-                  ))}
+                    );
+                    // P5: grades cascade in (keyed by card so the
+                    // next card's grades cascade again after its
+                    // flip); legacy renders them settled at once.
+                    return p5 ? (
+                      <P5GradeCascadeItem
+                        key={[index, card.id, grade].join("-")}
+                        index={gradeIndex}
+                        motion={p5}
+                        baseDelayMs={p5.flipCrossfade ? 0 : 160}
+                        style={styles.gradeItem}
+                      >
+                        {button}
+                      </P5GradeCascadeItem>
+                    ) : (
+                      <View key={grade} style={styles.gradeItem}>
+                        {button}
+                      </View>
+                    );
+                  })}
                 </View>
               ) : primaryAction ? (
                 <View>
@@ -1352,7 +1676,7 @@ export const ExpandedFlashcard = memo(function ExpandedFlashcard({
                 </View>
                 <View style={styles.navFlip}>
                   <AppButton
-                    testID="flashcard-flip"
+                    testID={reviewMotion ? "flashcard-flip-back" : "flashcard-flip"}
                     label={t("declutter.flashcardFlipShort")}
                     accessibilityLabel={t("declutter.flashcardFlip")}
                     icon="swap-horizontal"

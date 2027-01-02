@@ -7,6 +7,7 @@ import {
   effectiveDurationMs,
   effectiveEntranceOffset,
   effectivePressScale,
+  entranceBatchDecision,
   parseMotionSeen,
   pruneMotionSeen,
   resolveCascadeEntrance,
@@ -21,6 +22,7 @@ import {
   hapticTokenFor,
   motionFrequencyViolations,
   resolveMotion,
+  resolvePressHierarchy,
   resolveSheetMotion,
   staggerDelayMs,
   tabSceneRanges,
@@ -60,8 +62,8 @@ describe("motion logic", () => {
     expect(sectionTransitionDirection("hub", "hub")).toBe(1);
   });
 
-  it("tab scenes overlap without an alpha dip (no dry cut)", () => {
-    const ranges = tabSceneRanges(30, 0.985, false);
+  it("tab scenes fade in place without an alpha dip (Pilot P2)", () => {
+    const ranges = tabSceneRanges(false);
     // Incoming scene is fully opaque well before it settles, and the
     // outgoing scene stays opaque until late: at any mirrored pair
     // of progress values the combined alpha stays near 1.
@@ -86,16 +88,15 @@ describe("motion logic", () => {
       const combined = opacityAt(incoming) + (1 - opacityAt(incoming)) * opacityAt(outgoing);
       expect(combined).toBeGreaterThan(0.95);
     }
-    // Direction-aware short slide + subtle depth scale, settled at 0.
-    expect(ranges.translateX[0]).toBe(-30);
-    expect(ranges.translateX[4]).toBe(30);
-    expect(ranges.translateX[2]).toBe(0);
-    expect(ranges.scale[2]).toBe(1);
+    // P2 frequency gate: content never slides or scales between
+    // tabs — only the droplet indicator travels.
+    expect(ranges.translateX).toEqual([0, 0, 0, 0, 0]);
+    expect(ranges.scale).toEqual([1, 1, 1, 1, 1]);
     expect(ranges.opacity[2]).toBe(1);
   });
 
   it("reduced motion tab scenes only crossfade, no travel", () => {
-    const ranges = tabSceneRanges(30, 0.985, true);
+    const ranges = tabSceneRanges(true);
     expect(ranges.translateX).toEqual([0, 0, 0]);
     expect(ranges.scale).toEqual([1, 1, 1]);
     expect(ranges.opacity).toEqual([0, 1, 0]);
@@ -392,5 +393,177 @@ describe("motion intent tokens (theory item 10)", () => {
     expect(hapticTokenFor("success")).toBe("success");
     expect(hapticTokenFor("warning")).toBe("warning");
     expect(hapticTokenFor("error")).toBe("warning");
+  });
+});
+
+describe("Pilot P1 entry discipline + press by hierarchy", () => {
+  const byId = new Map(themes.map((theme) => [theme.id, theme]));
+
+  it("primary is the gel press: full deviation, depth, bloom, spring rebound", () => {
+    const motion = byId.get("initial-dark")!.motion;
+    const primary = resolvePressHierarchy(motion, {
+      hierarchy: "primary",
+      baseScale: 0.94,
+      reducedMotion: false,
+    });
+    expect(primary.scale).toBeCloseTo(0.94);
+    expect(primary.depthDp).toBe(2);
+    expect(primary.bloom).toBe(true);
+    expect(primary.release).toBe("spring");
+    expect(primary.releaseSpring).toBe(motion.spring.press);
+    expect(primary.totalMs).toBeNull();
+  });
+
+  it("secondary presses at half strength, no bloom, gentle release", () => {
+    const motion = byId.get("initial-dark")!.motion;
+    const secondary = resolvePressHierarchy(motion, {
+      hierarchy: "secondary",
+      baseScale: 0.97,
+      reducedMotion: false,
+    });
+    expect(secondary.scale).toBeCloseTo(0.985);
+    expect(secondary.depthDp).toBe(1);
+    expect(secondary.bloom).toBe(false);
+    expect(secondary.releaseSpring).toBe(motion.spring.gentle);
+    expect(secondary.opacityFloor).toBeGreaterThan(0.92);
+  });
+
+  it("answer presses flat under 200ms with no bounce in every theme", () => {
+    for (const theme of themes) {
+      const answer = resolvePressHierarchy(theme.motion, {
+        hierarchy: "answer",
+        baseScale: 0.94,
+        reducedMotion: false,
+      });
+      expect(answer.release, theme.id).toBe("timing");
+      expect(answer.bloom, theme.id).toBe(false);
+      expect(answer.depthDp, theme.id).toBe(0);
+      expect(answer.totalMs, theme.id).not.toBeNull();
+      expect(answer.totalMs!, theme.id).toBeLessThan(200);
+      expect(answer.scale, theme.id).toBeGreaterThan(0.97);
+    }
+  });
+
+  it("Pilot P4 responder gels subtly above the island, voiced per theme", () => {
+    const responder = (id: string) =>
+      resolvePressHierarchy(byId.get(id)!.motion, {
+        hierarchy: "responder",
+        baseScale: 0.94,
+        reducedMotion: false,
+      });
+    // goStudy/One UI/Liquid Glass: half-ish gel + bloom, gentle release.
+    for (const id of ["initial-dark", "one-ui-dark", "liquid-glass"]) {
+      const rank = responder(id);
+      expect(rank.scale, id).toBeCloseTo(1 - 0.06 * 0.55);
+      expect(rank.depthDp, id).toBe(1);
+      expect(rank.bloom, id).toBe(true);
+      expect(rank.release, id).toBe("spring");
+      expect(rank.releaseSpring, id).toBe(byId.get(id)!.motion.spring.gentle);
+      // Subtler than primary, deeper than the flat answer rank.
+      expect(rank.scale, id).toBeGreaterThan(0.94);
+    }
+    // Material: gel without bloom (ripple is the touch light).
+    expect(responder("material-dark").bloom).toBe(false);
+    expect(responder("material-dark").release).toBe("spring");
+    // Minimalist: contained flat timing, no bloom/depth.
+    const minimalist = responder("minimalist-dark");
+    expect(minimalist.bloom).toBe(false);
+    expect(minimalist.depthDp).toBe(0);
+    expect(minimalist.release).toBe("timing");
+    expect(minimalist.totalMs).toBeLessThan(220);
+    // Low-end keeps the gel, drops bloom/spring (not reduced).
+    const lowEnd = resolvePressHierarchy(byId.get("liquid-glass")!.motion, {
+      hierarchy: "responder",
+      baseScale: 0.94,
+      reducedMotion: false,
+      lowEnd: true,
+    });
+    expect(lowEnd.bloom).toBe(false);
+    expect(lowEnd.release).toBe("timing");
+    expect(lowEnd.scale).toBeLessThan(1);
+  });
+
+  it("reduced motion is fade only at every rank; low-end drops bloom/spring", () => {
+    for (const theme of themes) {
+      for (const hierarchy of ["primary", "secondary", "responder", "answer"] as const) {
+        const reduced = resolvePressHierarchy(theme.motion, {
+          hierarchy,
+          baseScale: 0.94,
+          reducedMotion: true,
+        });
+        expect(reduced.scale, `${theme.id}/${hierarchy}`).toBe(1);
+        expect(reduced.depthDp, `${theme.id}/${hierarchy}`).toBe(0);
+        expect(reduced.bloom, `${theme.id}/${hierarchy}`).toBe(false);
+        expect(reduced.release, `${theme.id}/${hierarchy}`).toBe("timing");
+        expect(reduced.pressInMs, `${theme.id}/${hierarchy}`).toBeLessThanOrEqual(80);
+        expect(reduced.releaseMs, `${theme.id}/${hierarchy}`).toBeLessThanOrEqual(80);
+      }
+      const lowEnd = resolvePressHierarchy(theme.motion, {
+        hierarchy: "primary",
+        baseScale: 0.94,
+        reducedMotion: false,
+        lowEnd: true,
+      });
+      expect(lowEnd.bloom, theme.id).toBe(false);
+      expect(lowEnd.release, theme.id).toBe("timing");
+      // Low-end is not reduced: the sink itself stays.
+      expect(lowEnd.scale, theme.id).toBeLessThan(1);
+    }
+  });
+
+  it("theme voices: Material/Minimalist no bloom, Liquid Glass blooms", () => {
+    const primary = (id: string) =>
+      resolvePressHierarchy(byId.get(id)!.motion, {
+        hierarchy: "primary",
+        baseScale: 0.94,
+        reducedMotion: false,
+      });
+    expect(primary("liquid-glass").bloom).toBe(true);
+    expect(primary("material-dark").bloom).toBe(false);
+    expect(primary("minimalist-dark").bloom).toBe(false);
+    // Minimalist primary is contained (60% deviation).
+    expect(primary("minimalist-dark").scale).toBeCloseTo(1 - 0.06 * 0.6);
+    // Material deviation stays near-invisible at its own base.
+    const material = resolvePressHierarchy(byId.get("material-dark")!.motion, {
+      hierarchy: "primary",
+      baseScale: byId.get("material-dark")!.motion.press.scale,
+      reducedMotion: false,
+    });
+    expect(material.scale).toBeCloseTo(0.99);
+  });
+
+  it("no One UI curve leak in press/transition outside One UI voices", () => {
+    const oneUi = byId.get("initial-dark")!.motion.curve.oneUi;
+    for (const id of ["liquid-glass", "material-dark", "minimalist-dark"]) {
+      const motion = byId.get(id)!.motion;
+      expect(motion.curve[motion.intent.press.curve], id).not.toEqual(oneUi);
+      expect(motion.curve[motion.intent.transition.curve], id).not.toEqual(oneUi);
+      expect(motion.intent.press.curve, id).not.toBe("oneUi");
+      expect(motion.intent.transition.curve, id).not.toBe("oneUi");
+    }
+    // One UI themes keep their own interpolator.
+    expect(byId.get("one-ui-dark")!.motion.intent.press.curve).toBe("oneUi");
+    expect(byId.get("one-ui-dark")!.motion.intent.transition.curve).toBe("oneUi");
+  });
+
+  it("entrance spring is short and voiced per theme", () => {
+    for (const theme of themes) {
+      const spring = theme.motion.entrance.spring;
+      const zeta = spring.damping / (2 * Math.sqrt(spring.stiffness * spring.mass));
+      // Settles quickly with at most one soft overshoot.
+      expect(zeta, theme.id).toBeGreaterThan(0.65);
+      expect(zeta, theme.id).toBeLessThan(0.9);
+      expect(spring.stiffness, theme.id).toBeGreaterThanOrEqual(300);
+    }
+  });
+
+  it("cascade plays once per surface: batch siblings play, revisits settle", () => {
+    expect(entranceBatchDecision(undefined, 1000)).toBe("play");
+    // Siblings mounting inside the batch window belong to it.
+    expect(entranceBatchDecision(1000, 1000)).toBe("play");
+    expect(entranceBatchDecision(1000, 1599)).toBe("play");
+    // A revisit (or late async mount) renders settled.
+    expect(entranceBatchDecision(1000, 1600)).toBe("settled");
+    expect(entranceBatchDecision(1000, 60_000)).toBe("settled");
   });
 });

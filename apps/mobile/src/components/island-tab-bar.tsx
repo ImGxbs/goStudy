@@ -8,17 +8,16 @@ import { formatPercent } from "@study-platform/i18n";
 
 import { PressGlow, useHaptics, usePressMotion, useReducedMotion } from "../motion";
 import { resolveMotion } from "../motion-logic";
-import {
-  ISLAND_FADE_THROUGH_PX,
-  islandJellyScaleX,
-  islandTintOpacity,
-} from "../session/session-viva-logic";
+import { islandTintOpacity } from "../session/session-viva-logic";
 import { formatClock } from "../services/learning-logic";
 import { useUiStore } from "../store/ui-store";
 import { useLowEndMode, useTheme, useTypography } from "../theme-context";
 import { keyboardChromeStyle, useKeyboardChromePhase } from "../ux/keyboard-chrome";
 import { islandKeyboardTravelDp } from "../ux/keyboard-chrome-logic";
+import { ISLAND_LENS, selectedCapsuleColor, type AmbientFamily } from "./glass-ambient-logic";
 import { GlassSurface, shadowStyle } from "./glass-surface";
+import { islandDematerialize } from "./sheet-morph-logic";
+import { sheetPresenceAnim, useSheetPresenceOpen } from "./sheet-presence";
 import { Icon, type IconName } from "./icon";
 import {
   ISLAND_NOW_BAR_GROUPS,
@@ -27,6 +26,7 @@ import {
   islandRestHeight,
   islandReverseScale,
   islandTransitionFraction,
+  resolveIslandIndicator,
   resolveIslandMotion,
   scaleIslandMotion,
   type IslandMotionSpec,
@@ -59,6 +59,14 @@ const TAB_AREAS: Record<string, "home" | "study" | "practice" | "planning"> = {
   study: "study",
   practice: "practice",
   progress: "planning",
+};
+
+/** Ambient hue family per tab (Liquid Glass identity). */
+const TAB_AMBIENT: Record<string, AmbientFamily> = {
+  index: "home",
+  study: "study",
+  practice: "practice",
+  progress: "progress",
 };
 
 export interface IslandTabBarProps {
@@ -100,42 +108,29 @@ const IslandTab = memo(function IslandTab({
   const reducedMotion = useReducedMotion();
   const lowEnd = useLowEndMode();
   const press = usePressMotion({ kind: "pill", haptic: "selection" });
-  const pop = useRef(new Animated.Value(1)).current;
   const fadeThrough = useRef(new Animated.Value(1)).current;
   const wasFocused = useRef(focused);
   useEffect(() => {
-    if (focused && !wasFocused.current && !reducedMotion) {
+    if (focused && !wasFocused.current) {
+      // Pilot P2: tab content fades in place — no 8px shift, no
+      // icon pop; the droplet capsule carries the travel. Reduced
+      // motion keeps the same fade at the 80ms house ceiling (it
+      // used to cut instantly); low-end shortens it. The selected
+      // colour/weight already switched, so meaning never waits on
+      // the fade.
       fadeThrough.setValue(0);
-      const animations: Animated.CompositeAnimation[] = [
-        // Sessão viva: content fade-through with an 8px shift.
-        Animated.timing(fadeThrough, {
-          toValue: 1,
-          duration: theme.motion.transition.fadeThroughMs,
-          useNativeDriver: true,
-        }),
-      ];
-      // Pilot A2: reduced motion and low-end are separate. A weak
-      // phone keeps the fade-through travel and only drops the
-      // spring pop; reduced motion drops both (instant segment).
-      if (!lowEnd) {
-        pop.setValue(
-          1 - resolveMotion(theme.motion, "selection", { reducedMotion }).maxScaleDeviation,
-        );
-        animations.push(
-          Animated.spring(pop, {
-            toValue: 1,
-            ...resolveMotion(theme.motion, "selection", { reducedMotion }).spring,
-            useNativeDriver: true,
-          }),
-        );
-      }
-      const animation = Animated.parallel(animations);
+      const animation = Animated.timing(fadeThrough, {
+        toValue: 1,
+        duration: reducedMotion ? 80 : lowEnd ? 160 : theme.motion.transition.fadeThroughMs,
+        easing: Easing.bezier(...theme.motion.curve.decelerate),
+        useNativeDriver: true,
+      });
       animation.start();
       wasFocused.current = focused;
       return () => animation.stop();
     }
     wasFocused.current = focused;
-  }, [fadeThrough, focused, lowEnd, pop, reducedMotion, theme]);
+  }, [fadeThrough, focused, lowEnd, reducedMotion, theme]);
   // Active indicator is the full segment covering icon + label
   // in every theme (Gabriel, 2026-12-24): Material keeps its
   // wide tonal island concept and larger glyph, but the label
@@ -199,24 +194,20 @@ const IslandTab = memo(function IslandTab({
         <Animated.View
           style={{
             alignItems: "center",
-            opacity: fadeThrough.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
-            transform: [
-              {
-                translateY: fadeThrough.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [reducedMotion ? 0 : ISLAND_FADE_THROUGH_PX, 0],
-                }),
-              },
-            ],
+            // Fade only (P2): gentler floor under reduced motion.
+            opacity: fadeThrough.interpolate({
+              inputRange: [0, 1],
+              outputRange: [reducedMotion ? 0.55 : 0.35, 1],
+            }),
           }}
         >
-          <Animated.View style={[styles.iconSlot, { transform: [{ scale: pop }] }]}>
+          <View style={styles.iconSlot}>
             <Icon
               name={focused ? icons.activeIcon : icons.icon}
               size={theme.components.navigationIconSize}
               color={color}
             />
-          </Animated.View>
+          </View>
           {/* M11: no truncation at large font scales; the tab grows. */}
           <Text style={[styles.label, { color: labelColor }]}>{label}</Text>
         </Animated.View>
@@ -595,7 +586,7 @@ interface TabsLayerProps extends IslandTabBarProps {
 /**
  * The 4-tab island content as an overlaid layer inside the single
  * shell. Always mounted (even during a session, at opacity 0) so its
- * measured height stays current for the return morph and the sliding
+ * measured height stays current for the return morph and the droplet
  * indicator already sits on the active tab when the tabs come back —
  * no re-slide, no replay.
  */
@@ -614,45 +605,143 @@ const TabsLayer = memo(function TabsLayer({
   const lowEnd = useLowEndMode();
   const haptics = useHaptics();
   const [barWidth, setBarWidth] = useState(0);
-  const indicator = useRef(new Animated.Value(state.index)).current;
+  // Pilot P2 droplet: the capsule's two edges in tab units. The
+  // leading edge springs to the destination first; the trailing
+  // edge waits a beat and follows on a softer spring, so the
+  // capsule stretches mid-flight and settles flat (spec + tuning
+  // in island-motion-logic). Transform-only, native driver, and a
+  // new tap retargets both springs from wherever they are.
+  const [edges] = useState(() => ({
+    left: new Animated.Value(state.index),
+    right: new Animated.Value(state.index + 1),
+    capsuleOpacity: new Animated.Value(1),
+    ghostOpacity: new Animated.Value(0),
+  }));
+  const [ghostIndex, setGhostIndex] = useState<number | null>(null);
+  const previousIndexRef = useRef(state.index);
+  const indicatorSpec = useMemo(
+    () => resolveIslandIndicator({ themeId: theme.id, reducedMotion, lowEnd }),
+    [theme.id, reducedMotion, lowEnd],
+  );
   useEffect(() => {
-    if (reducedMotion) {
-      indicator.setValue(state.index);
-      return;
+    const target = state.index;
+    const previous = previousIndexRef.current;
+    previousIndexRef.current = target;
+    if (indicatorSpec.mode === "crossfade") {
+      // Reduced motion: no travel, no stretch — the capsule
+      // crossfades from the old tab to the new one (ghost layer
+      // below) while the content fades; the selected label/icon
+      // colour already carries the meaning.
+      edges.left.setValue(target);
+      edges.right.setValue(target + 1);
+      if (previous === target) {
+        // Theme/constraint flip mid-crossfade: land settled, no
+        // ghost capsule left frozen half-visible.
+        edges.capsuleOpacity.setValue(1);
+        edges.ghostOpacity.setValue(0);
+        setGhostIndex(null);
+        return;
+      }
+      setGhostIndex(previous);
+      edges.capsuleOpacity.setValue(0);
+      edges.ghostOpacity.setValue(1);
+      const animation = Animated.parallel([
+        Animated.timing(edges.capsuleOpacity, {
+          toValue: 1,
+          duration: indicatorSpec.crossfadeMs,
+          easing: Easing.bezier(...theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        }),
+        Animated.timing(edges.ghostOpacity, {
+          toValue: 0,
+          duration: indicatorSpec.crossfadeMs,
+          easing: Easing.bezier(...theme.motion.curve.decelerate),
+          useNativeDriver: true,
+        }),
+      ]);
+      animation.start(({ finished }) => {
+        if (finished) setGhostIndex(null);
+      });
+      return () => animation.stop();
     }
-    // Low-end keeps the slide as a short timing (no spring, no
-    // jelly); reduced motion is the instant segment above.
-    const animation = lowEnd
-      ? Animated.timing(indicator, {
-          toValue: state.index,
-          duration: 220,
-          easing: Easing.bezier(...theme.motion.curve.standard),
+    edges.capsuleOpacity.setValue(1);
+    edges.ghostOpacity.setValue(0);
+    setGhostIndex(null);
+    if (indicatorSpec.mode === "timing") {
+      // Low-end / Minimalist: rigid slide, both edges together —
+      // shorter and simpler, never erased.
+      const easing = Easing.bezier(...theme.motion.curve[indicatorSpec.timingCurveName]);
+      const animation = Animated.parallel([
+        Animated.timing(edges.left, {
+          toValue: target,
+          duration: indicatorSpec.timingMs,
+          easing,
           useNativeDriver: true,
-        })
-      : Animated.spring(indicator, {
-          toValue: state.index,
-          ...resolveMotion(theme.motion, "transition", { reducedMotion }).spring,
+        }),
+        Animated.timing(edges.right, {
+          toValue: target + 1,
+          duration: indicatorSpec.timingMs,
+          easing,
           useNativeDriver: true,
-        });
+        }),
+      ]);
+      animation.start();
+      return () => animation.stop();
+    }
+    const movingRight = target >= previous;
+    const lead = movingRight ? edges.right : edges.left;
+    const tail = movingRight ? edges.left : edges.right;
+    const leadTarget = movingRight ? target + 1 : target;
+    const tailTarget = movingRight ? target : target + 1;
+    const animation = Animated.parallel([
+      Animated.spring(lead, {
+        toValue: leadTarget,
+        ...indicatorSpec.leadSpring,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.delay(indicatorSpec.tailDelayMs),
+        Animated.spring(tail, {
+          toValue: tailTarget,
+          ...indicatorSpec.tailSpring,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
     animation.start();
     return () => animation.stop();
-  }, [indicator, lowEnd, reducedMotion, state.index, theme]);
+  }, [edges, indicatorSpec, state.index, theme]);
   // Island inset per theme token (print 5, Material 6...).
   const padding = theme.components.islandPadding;
+  // Selected capsule: tinted glass in the area family hue in
+  // Liquid Glass (AA matrix in glass-ambient-logic tests); every
+  // other theme keeps its islandSelected token byte-identical.
+  const capsuleColorFor = (routeName: string) =>
+    theme.effects.translucent
+      ? selectedCapsuleColor(TAB_AMBIENT[routeName] ?? "home", theme.dark)
+      : theme.colors.islandSelected;
+  const activeRouteName = state.routes[state.index]?.name ?? "index";
+  const selectedColor = capsuleColorFor(activeRouteName);
+  const ghostRouteName = ghostIndex !== null ? (state.routes[ghostIndex]?.name ?? "index") : null;
   const tabWidth = barWidth > 0 ? (barWidth - padding * 2) / state.routes.length : 0;
-  // Jelly: scaleX peaks mid-flight between tabs (pure logic in
-  // session-viva-logic, sampled here via interpolation ranges).
-  const jellyOff = reducedMotion || lowEnd;
-  const jellyInput: number[] = [];
-  const jellyOutput: number[] = [];
-  for (let index = 0; index < state.routes.length; index += 1) {
-    jellyInput.push(index);
-    jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index, jellyOff));
-    if (index < state.routes.length - 1) {
-      jellyInput.push(index + 0.5);
-      jellyOutput.push(theme.components.expressive ? 1 : islandJellyScaleX(index + 0.5, jellyOff));
-    }
-  }
+  // Droplet geometry from the two edges: translateX follows the
+  // left edge, scaleX is the width in tab units (base width = one
+  // tab, origin at the left edge), scaleY squashes as it stretches
+  // (ranges mirror islandDropletSquashY in island-motion-logic).
+  const dropletTransform = useMemo(() => {
+    const widthTabs = Animated.subtract(edges.right, edges.left);
+    return [
+      { translateX: Animated.multiply(edges.left, tabWidth) },
+      { scaleX: widthTabs },
+      {
+        scaleY: widthTabs.interpolate({
+          inputRange: [0.92, 1, 1.6],
+          outputRange: [1 + (1 - indicatorSpec.squashY) * 0.4, 1, indicatorSpec.squashY],
+          extrapolate: "clamp",
+        }),
+      },
+    ];
+  }, [edges, indicatorSpec.squashY, tabWidth]);
   return (
     <Animated.View
       pointerEvents={active ? "none" : "auto"}
@@ -671,6 +760,23 @@ const TabsLayer = memo(function TabsLayer({
         }}
         style={{ flexDirection: "row", padding, position: "relative" }}
       >
+        {tabWidth > 0 && ghostIndex !== null && ghostRouteName !== null ? (
+          // Reduced-motion crossfade: the old capsule fades out in
+          // place (its own family hue) while the new one fades in.
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: padding,
+              bottom: padding,
+              left: padding + ghostIndex * tabWidth,
+              width: tabWidth,
+              borderRadius: Math.max(0, theme.shape.island - padding),
+              backgroundColor: capsuleColorFor(ghostRouteName),
+              opacity: edges.ghostOpacity,
+            }}
+          />
+        ) : null}
         {tabWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
@@ -680,26 +786,14 @@ const TabsLayer = memo(function TabsLayer({
               bottom: padding,
               left: padding,
               width: tabWidth,
-              borderRadius: theme.shape.full,
-              backgroundColor: theme.colors.islandSelected,
-              transform: [
-                {
-                  translateX: indicator.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, tabWidth],
-                  }),
-                },
-                {
-                  scaleX:
-                    jellyInput.length > 1
-                      ? indicator.interpolate({
-                          inputRange: jellyInput,
-                          outputRange: jellyOutput,
-                          extrapolate: "clamp",
-                        })
-                      : 1,
-                },
-              ],
+              // Concentric with the island shell (999 - inset stays capsule).
+              borderRadius: Math.max(0, theme.shape.island - padding),
+              backgroundColor: selectedColor,
+              opacity: edges.capsuleOpacity,
+              // Droplet scales from its left edge (translateX already
+              // carries that edge's position).
+              transformOrigin: "0% 50%",
+              transform: dropletTransform,
             }}
           />
         ) : null}
@@ -747,11 +841,14 @@ type IslandPhase = "tabs" | "entering" | "nowbar" | "exiting";
 
 /**
  * Floating pill "island" bottom menu (Gabriel's One UI reference):
- * detached from screen edges, icon + visible label per tab. Sessão
- * viva: the selected indicator slides with a spring + jelly stretch
- * (widest mid-flight), tab content fade-throughs with an 8px shift,
- * a whisper of the current area's accent tints the glass (never
- * opaque — transparency is intended).
+ * detached from screen edges, icon + visible label per tab. Pilot
+ * P2: the selected capsule travels as an elastic droplet (front
+ * edge first, elastic tail, squash mid-flight, settle on arrival),
+ * tab content fades without sliding, reduced motion crossfades
+ * only, and the island stays full on scroll — it never minimises,
+ * the Responder keeps its place above it. A whisper of the current
+ * area's accent tints the glass (never opaque — transparency is
+ * intended).
  *
  * Pilot A2: during a timed session the island morphs into the Now
  * Bar and back in ONE GlassSurface shell that never remounts (the
@@ -782,6 +879,40 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
   const keyboardPhase = useKeyboardChromePhase();
   const keyboardHidden = keyboardPhase === "hidden";
   const keyboardVisible = keyboardPhase === "visible";
+  // Pilot P3: while a sheet is open the island dematerializes
+  // under the veil (fade + slight shrink/sink; reduced motion
+  // crossfades only) and rematerializes during the sheet's
+  // return. While gone it is untappable, out of the TalkBack
+  // tree, and its lens leaves the budget (cheap material). The
+  // Responder button above the island deliberately does not
+  // dematerialize, so the sheet's lens is not the only live one.
+  const sheetOpen = useSheetPresenceOpen();
+  const dematerializeStyle = useMemo(() => {
+    const at = (presence: number) => islandDematerialize(presence, reducedMotion);
+    return {
+      opacity: sheetPresenceAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [at(0).opacity, at(1).opacity],
+        extrapolate: "clamp" as const,
+      }),
+      transform: [
+        {
+          scale: sheetPresenceAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [at(0).scale, at(1).scale],
+            extrapolate: "clamp" as const,
+          }),
+        },
+        {
+          translateY: sheetPresenceAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [at(0).translateY, at(1).translateY],
+            extrapolate: "clamp" as const,
+          }),
+        },
+      ],
+    };
+  }, [reducedMotion]);
   const spec = useMemo(
     () => resolveIslandMotion({ themeId: theme.id, reducedMotion, lowEnd }),
     [theme.id, reducedMotion, lowEnd],
@@ -1236,65 +1367,74 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Isl
       }}
     >
       <Animated.View
-        style={[{ flex: 1 }, chromeStyle]}
-        pointerEvents={keyboardVisible ? "auto" : "none"}
-        accessibilityElementsHidden={keyboardHidden}
-        importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
+        style={[{ flex: 1 }, dematerializeStyle]}
+        pointerEvents={sheetOpen ? "none" : "auto"}
+        accessibilityElementsHidden={sheetOpen}
+        importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
       >
-        <GlassSurface
-          nativeLiquidGlass
-          style={{
-            flex: 1,
-            backgroundColor: theme.colors.islandSurface,
-            borderRadius: theme.shape.island,
-            borderCurve: "circular",
-            borderWidth: theme.components.navigationBorderWidth,
-            borderColor: theme.colors.islandBorder,
-            overflow: "hidden",
-            ...shadowStyle(theme, theme.elevation.level3),
-          }}
-          intensityScale={1.35}
-          accessibilityRole="tablist"
+        <Animated.View
+          style={[{ flex: 1 }, chromeStyle]}
+          pointerEvents={keyboardVisible ? "auto" : "none"}
+          accessibilityElementsHidden={keyboardHidden}
+          importantForAccessibility={keyboardHidden ? "no-hide-descendants" : "auto"}
         >
-          {/* Adaptive tint behind the glass: current area accent at a
-            whisper opacity so vivid cards passing underneath never
-            fight the labels. The glass stays translucent. Print
-            island is solid: no tint overlay outside the translucent
-            glass theme (also one less layer). */}
-          {theme.effects.translucent ? (
-            <Animated.View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                top: 0,
-                bottom: 0,
-                backgroundColor: tintColor,
-                opacity: values.tintOpacity,
-              }}
-            />
-          ) : null}
-          <TabsLayer
-            state={state}
-            descriptors={descriptors}
-            emitter={emitter}
-            navigateToTab={navigateToTab}
-            active={active}
-            opacity={values.tabsOpacity}
-            translateY={values.tabsTranslateY}
-            onMeasure={handleTabsMeasure}
-          />
-          {active || phase !== "tabs" ? (
-            <NowBarLayer
+          <GlassSurface
+            nativeLiquidGlass
+            lensRole={ISLAND_LENS}
+            cheapMaterial={sheetOpen}
+            style={{
+              flex: 1,
+              backgroundColor: theme.colors.islandSurface,
+              borderRadius: theme.shape.island,
+              borderCurve: "circular",
+              borderWidth: theme.components.navigationBorderWidth,
+              borderColor: theme.colors.islandBorder,
+              overflow: "hidden",
+              ...shadowStyle(theme, theme.elevation.level3),
+            }}
+            intensityScale={1.35}
+            accessibilityRole="tablist"
+          >
+            {/* Adaptive tint behind the glass: current area accent at a
+              whisper opacity so vivid cards passing underneath never
+              fight the labels. The glass stays translucent. Print
+              island is solid: no tint overlay outside the translucent
+              glass theme (also one less layer). */}
+            {theme.effects.translucent ? (
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  backgroundColor: tintColor,
+                  opacity: values.tintOpacity,
+                }}
+              />
+            ) : null}
+            <TabsLayer
+              state={state}
+              descriptors={descriptors}
+              emitter={emitter}
+              navigateToTab={navigateToTab}
               active={active}
-              spec={spec}
-              groups={values.groups}
-              buttonScale={values.buttonScale}
-              onMeasure={handleNowBarMeasure}
+              opacity={values.tabsOpacity}
+              translateY={values.tabsTranslateY}
+              onMeasure={handleTabsMeasure}
             />
-          ) : null}
-        </GlassSurface>
+            {active || phase !== "tabs" ? (
+              <NowBarLayer
+                active={active}
+                spec={spec}
+                groups={values.groups}
+                buttonScale={values.buttonScale}
+                onMeasure={handleNowBarMeasure}
+              />
+            ) : null}
+          </GlassSurface>
+        </Animated.View>
       </Animated.View>
     </Animated.View>
   );

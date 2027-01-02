@@ -61,7 +61,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // over whichever theme is active (identity hues kept for accents).
   const highContrast = useUiStore((state) => state.highContrast);
   // HIG Reduce Transparency: Liquid Glass solidifies (opaque
-  // surfaces, no blur/ambient) instead of bypassing the setting
+  // surfaces, no blur/refraction; ambient identity intact)
+  // instead of bypassing the setting
   // with custom opacity. iOS-only signal; false elsewhere.
   const [reduceTransparency, setReduceTransparency] = useState(false);
   useEffect(() => {

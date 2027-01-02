@@ -97,7 +97,10 @@ export function applyDynamicColors(
 /**
  * Reduce Transparency (iOS accessibility; HIG: glass becomes
  * frosted/solid, never bypass with custom opacity): translucent
- * themes resolve to opaque surfaces, no blur, no ambient. Same
+ * themes resolve to opaque surfaces, no blur, no refraction —
+ * the Opaco intensity. The colorful ambient identity stays
+ * intact behind the solid glass (Gabriel, sketch 12: reduzir
+ * transparência = opaco sem refração, ambient intacto). Same
  * geometry and hierarchy — only the material solidifies.
  */
 export function applyReduceTransparency(theme: Theme, reduceTransparency: boolean): Theme {
@@ -144,8 +147,7 @@ export function applyReduceTransparency(theme: Theme, reduceTransparency: boolea
       ...theme.effects,
       translucent: false,
       blurIntensity: 0,
-      ambientColors: [],
-      ambientOpacity: 0,
+      // ambientColors/ambientOpacity intentionally kept: identity.
     },
   };
 }

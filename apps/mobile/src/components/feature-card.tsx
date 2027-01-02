@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./app-text";
 import { SafeLinearGradient as LinearGradient } from "./safe-linear-gradient";
 
-import { usePressMotion } from "../motion";
+import { PressGlow, usePressMotion } from "../motion";
 
 import type { AreaTokens } from "@study-platform/theme";
 
@@ -68,7 +68,8 @@ export const FeatureCard = memo(function FeatureCard({
   const theme = useTheme();
   const typography = useTypography();
   const lowEnd = useLowEndMode();
-  const press = usePressMotion({ haptic: "light" });
+  // Pilot P1: feature cards are primary rank — gel + bloom.
+  const press = usePressMotion({ hierarchy: "primary", haptic: "light" });
   const vividClaim = useEmphasisClaim(variant === "vivid" ? "feature" : null);
   const row = variant === "row";
   const compact = variant === "compact" || (!row && !vividClaim);
@@ -183,8 +184,15 @@ export const FeatureCard = memo(function FeatureCard({
       ) : null}
     </View>
   );
+  const bloom = onPress ? (
+    <PressGlow
+      press={press}
+      color={vividClaim && !row && !compact ? area.onContainer : theme.colors.onSurface}
+    />
+  ) : null;
   const content = row ? (
     <GlassSurface style={styles.rowSurface}>
+      {bloom}
       {theme.effects.gradientEnabled ? (
         // Print / Liquid Glass tinted tile.
         <LinearGradient
@@ -226,6 +234,7 @@ export const FeatureCard = memo(function FeatureCard({
     </GlassSurface>
   ) : compact ? (
     <GlassSurface style={styles.compactSurface}>
+      {bloom}
       <View style={styles.content}>
         <View style={styles.compactTop}>
           <View
@@ -262,6 +271,7 @@ export const FeatureCard = memo(function FeatureCard({
     </GlassSurface>
   ) : (
     <GradientSurface area={area} decorativeIcon={icon} style={styles.card} vivid={vividClaim}>
+      {bloom}
       <View style={styles.content}>
         <GlassIconTile area={area} icon={icon} />
         {texts}
@@ -301,7 +311,7 @@ export const DoneRow = memo(function DoneRow({ icon, title, meta, onPress }: Don
   const theme = useTheme();
   const typography = useTypography();
   const roles = typeRoles(typography);
-  const press = usePressMotion({ haptic: "selection" });
+  const press = usePressMotion({ hierarchy: "secondary", haptic: "selection" });
   const styles = StyleSheet.create({
     surface: {
       minHeight: 64,

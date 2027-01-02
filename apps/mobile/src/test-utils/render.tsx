@@ -10,8 +10,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 const i18n = initI18n();
 
-export async function renderWithProviders(ui: ReactElement): Promise<RenderResult> {
-  return render(
+function wrap(ui: ReactElement): ReactElement {
+  return (
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -19,6 +19,26 @@ export async function renderWithProviders(ui: ReactElement): Promise<RenderResul
       }}
     >
       <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+}
+
+export interface RenderWithProvidersResult extends RenderResult {
+  /**
+   * Rerender inside the SAME provider tree. Plain `rerender`
+   * replaces the root element, dropping SafeArea/i18n and
+   * remounting the whole subtree — useless for interrupt /
+   * prop-change tests that must keep component identity.
+   */
+  rerenderWithProviders: (ui: ReactElement) => Promise<void>;
+}
+
+export async function renderWithProviders(ui: ReactElement): Promise<RenderWithProvidersResult> {
+  const result = await render(wrap(ui));
+  return {
+    ...result,
+    rerenderWithProviders: async (next: ReactElement) => {
+      await result.rerender(wrap(next));
+    },
+  };
 }

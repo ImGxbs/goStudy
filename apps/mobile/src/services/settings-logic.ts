@@ -12,7 +12,10 @@ import { clampFontScale, DEFAULT_FONT_SCALE, PREFERENCE_KEYS } from "@study-plat
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@study-platform/i18n";
 import { DEFAULT_THEME } from "@study-platform/theme";
 
+import { isGlassIntensity, type GlassIntensity } from "../components/glass-ambient-logic";
 import { isLowEndMode, type LowEndMode } from "./device-profile-logic";
+
+export type { GlassIntensity };
 
 export interface AppSettings {
   locale: Locale;
@@ -28,6 +31,8 @@ export interface AppSettings {
   lowEndMode: LowEndMode;
   /** Slice 3 data saver: automatic network fills only on Wi-Fi. */
   wifiOnlyFills: boolean;
+  /** Liquid Glass intensity: Claro/Equilibrado/Opaco, glass only. */
+  glassIntensity: GlassIntensity;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -39,6 +44,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   feedbackSoundEnabled: false,
   lowEndMode: "auto",
   wifiOnlyFills: false,
+  glassIntensity: "balanced",
 };
 
 /** i18n label key per offered font scale option. */
@@ -65,6 +71,10 @@ function validBoolean(value: unknown): boolean | null {
   if (value === "true") return true;
   if (value === "false") return false;
   return null;
+}
+
+function validGlassIntensity(value: unknown): GlassIntensity | null {
+  return isGlassIntensity(value) ? value : null;
 }
 
 function validLowEndMode(value: unknown): LowEndMode | null {
@@ -119,5 +129,9 @@ export function resolveSettings(
       validBoolean(profilePrefs[PREFERENCE_KEYS.wifiOnlyFills]) ??
       validBoolean(deviceSettings[PREFERENCE_KEYS.wifiOnlyFills]) ??
       DEFAULT_SETTINGS.wifiOnlyFills,
+    glassIntensity:
+      validGlassIntensity(profilePrefs[PREFERENCE_KEYS.glassIntensity]) ??
+      validGlassIntensity(deviceSettings[PREFERENCE_KEYS.glassIntensity]) ??
+      DEFAULT_SETTINGS.glassIntensity,
   };
 }

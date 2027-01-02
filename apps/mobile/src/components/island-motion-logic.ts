@@ -325,3 +325,175 @@ export function scaleIslandMotion(spec: IslandMotionSpec, factor: number): Islan
     tintMs: duration(spec.tintMs),
   };
 }
+
+/* Pilot P2 — droplet indicator -------------------------------------
+ * The selected capsule travels between tabs as an elastic droplet:
+ * the leading edge shoots to the destination first, the trailing
+ * edge hesitates a beat and follows on a softer spring, stretching
+ * the capsule mid-flight and settling flat on arrival ("a frente
+ * chega antes, a cauda acompanha e assenta"). The component keeps
+ * two Animated values — the capsule's left and right edges in tab
+ * units — and derives translateX/scaleX/scaleY from them, so the
+ * whole droplet is transform-only on the native driver and a new
+ * tap retargets both springs mid-flight (interruptible, never
+ * queued). Tab content crossfades without sliding (motion-logic
+ * tabSceneRanges); the island never minimises on scroll and the
+ * Responder keeps its place above it (Gabriel over Apple).
+ *
+ * Springs were tuned by simulating the step response: adjacent-tab
+ * stretch ~1.55x (Liquid Glass), ~1.45x (base/One UI 9.0), ~1.5x
+ * but faster and flatter (Material spatialFast leading,
+ * spatialDefault trailing — Google's own pair); the leading edge
+ * reaches 90% in ~85-115ms and the tail settles within 2% of a tab
+ * in ~210-235ms, inside the <300ms common-UI ceiling. Minimalist
+ * stays flat (timing, no stretch); low-end keeps a short rigid
+ * timing slide; reduced motion is a crossfade only — no travel,
+ * no stretch, the selected label/icon colour carries the meaning.
+ */
+
+export interface IslandSpringTokens {
+  damping: number;
+  stiffness: number;
+  mass: number;
+}
+
+export interface IslandIndicatorSpec {
+  family: IslandThemeFamily;
+  /** droplet = two-edge springs; timing = rigid slide; crossfade = reduced. */
+  mode: "droplet" | "timing" | "crossfade";
+  /** Leading-edge spring (front arrives first). */
+  leadSpring: IslandSpringTokens;
+  /** Trailing-edge spring (elastic tail). */
+  tailSpring: IslandSpringTokens;
+  /** Beat the tail waits before following; 0 outside droplet mode. */
+  tailDelayMs: number;
+  /** Vertical squash at full stretch; 1 = no squash. */
+  squashY: number;
+  /** Rigid-slide duration in timing mode. */
+  timingMs: number;
+  /** Theme curve for the timing slide. */
+  timingCurveName: IslandCurveName;
+  /** Reduced-motion crossfade window (house 80ms ceiling). */
+  crossfadeMs: number;
+}
+
+const INDICATOR_TABLE: Record<
+  IslandThemeFamily,
+  {
+    mode: "droplet" | "timing";
+    leadSpring: IslandSpringTokens;
+    tailSpring: IslandSpringTokens;
+    tailDelayMs: number;
+    squashY: number;
+    timingMs: number;
+    timingCurveName: IslandCurveName;
+  }
+> = {
+  // Print (initial-dark) and One UI 9.0: clear droplet, contained
+  // squash — Samsung's capsule stays recognisable while it travels.
+  base: {
+    mode: "droplet",
+    leadSpring: { damping: 36, stiffness: 600, mass: 1 },
+    tailSpring: { damping: 33, stiffness: 400, mass: 1 },
+    tailDelayMs: 35,
+    squashY: 0.95,
+    timingMs: 220,
+    timingCurveName: "oneUi",
+  },
+  // Liquid Glass ambient: the most elastic voice — fastest front,
+  // longest stretch, deepest squash, like Apple's tab droplet.
+  "liquid-glass": {
+    mode: "droplet",
+    leadSpring: { damping: 38, stiffness: 800, mass: 1 },
+    tailSpring: { damping: 34, stiffness: 460, mass: 1 },
+    tailDelayMs: 35,
+    squashY: 0.93,
+    timingMs: 220,
+    timingCurveName: "sheet",
+  },
+  // Material 3 Expressive: Google's spatial pair (spatialFast leads,
+  // spatialDefault trails) — snappier tempo, near-flat squash; the
+  // wide tonal island finally travels instead of cutting.
+  material: {
+    mode: "droplet",
+    leadSpring: { damping: 33.94, stiffness: 800, mass: 1 },
+    tailSpring: { damping: 31.19, stiffness: 380, mass: 1 },
+    tailDelayMs: 20,
+    squashY: 0.97,
+    timingMs: 220,
+    timingCurveName: "emphasized",
+  },
+  // Minimalist: flat stays flat — a short rigid timing slide, no
+  // stretch, no squash.
+  minimalist: {
+    mode: "timing",
+    leadSpring: { damping: 30, stiffness: 320, mass: 1 },
+    tailSpring: { damping: 30, stiffness: 320, mass: 1 },
+    tailDelayMs: 0,
+    squashY: 1,
+    timingMs: 180,
+    timingCurveName: "standard",
+  },
+};
+
+/**
+ * Resolve the indicator spec for a theme under device constraints.
+ * Reduced motion wins over low-end; low-end keeps the travel as a
+ * short rigid timing slide (220ms, the pre-P2 low-end behaviour) —
+ * it simplifies the droplet, it does not erase the motion.
+ */
+export function resolveIslandIndicator(options: {
+  themeId: string;
+  reducedMotion: boolean;
+  lowEnd: boolean;
+}): IslandIndicatorSpec {
+  const family = islandThemeFamily(options.themeId);
+  const base = INDICATOR_TABLE[family];
+  if (options.reducedMotion) {
+    return {
+      family,
+      mode: "crossfade",
+      leadSpring: base.leadSpring,
+      tailSpring: base.tailSpring,
+      tailDelayMs: 0,
+      squashY: 1,
+      timingMs: 0,
+      timingCurveName: base.timingCurveName,
+      crossfadeMs: 80,
+    };
+  }
+  if (options.lowEnd) {
+    return {
+      family,
+      mode: "timing",
+      leadSpring: base.leadSpring,
+      tailSpring: base.tailSpring,
+      tailDelayMs: 0,
+      squashY: 1,
+      timingMs: 220,
+      timingCurveName: "standard",
+      crossfadeMs: 80,
+    };
+  }
+  return { family, ...base, crossfadeMs: 80 };
+}
+
+/**
+ * Droplet vertical squash for a capsule width in tab units: flat
+ * (1) at rest width, squashing toward `squashY` as the capsule
+ * stretches to ~1.6 tabs, with a slight bulge if a reversal
+ * compresses it below rest width before it settles. Pure mirror of
+ * the component's interpolation ranges, for unit tests.
+ */
+export function islandDropletSquashY(widthTabs: number, squashY: number): number {
+  if (!Number.isFinite(widthTabs) || !Number.isFinite(squashY)) return 1;
+  const squash = Math.min(1, Math.max(0.85, squashY));
+  if (widthTabs <= 0.92) return 1 + (1 - squash) * 0.4;
+  if (widthTabs < 1) {
+    const t = (widthTabs - 0.92) / 0.08;
+    return 1 + (1 - squash) * 0.4 * (1 - t);
+  }
+  if (widthTabs >= 1.6) return squash;
+  const t = (widthTabs - 1) / 0.6;
+  return 1 - (1 - squash) * t;
+}

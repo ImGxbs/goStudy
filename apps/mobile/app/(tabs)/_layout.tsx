@@ -16,25 +16,31 @@ import { useKeyboardChromeController } from "../../src/ux/keyboard-chrome";
  * bar (UI pass, Gabriel's One UI
  * reference). Hierarchy never changes with theme.
  *
- * Smooth-transition pass: tab switches use a custom overlapping
- * crossfade + short direction-aware slide + subtle scale (One UI
- * depth, M3 shared-axis X) over the motion-token duration with the
- * One UI curve, instead of the stock "shift" preset whose 150ms
- * full crossfade dipped both scenes to half-transparent over black
- * (the dry cut Gabriel reported). The previous scene stays attached
- * underneath during the transition; rapid tab tapping retargets the
- * same animated values, so it never queues or glitches. Reduced
- * motion: short plain crossfade, no travel.
+ * Pilot P2: tab switches crossfade in place — content fades, it
+ * never slides; only the island's droplet indicator travels. The
+ * custom overlapping crossfade runs over the motion-token duration
+ * with the theme curve, instead of the stock "shift" preset whose
+ * 150ms full crossfade dipped both scenes to half-transparent over
+ * black (the dry cut Gabriel reported). The previous scene stays
+ * attached underneath during the transition; rapid tab tapping
+ * retargets the same animated values, so it never queues or
+ * glitches. Reduced motion: short plain crossfade at the 80ms
+ * house ceiling. Low-end keeps the overlap fade, only shorter —
+ * it is not reduced motion. The island never minimises on scroll.
  */
 export default function TabsLayout() {
   const { t } = useTranslation();
   const theme = useTheme();
   const reduced = useReducedMotion();
   const lowEnd = useLowEndMode();
-  // Refresh-tier: constrained (low-end/weak 60Hz) gets a short
-  // crossfade only — no slide/scale overdraw; capable panels keep
-  // the full One UI travel sampled at native refresh rate.
-  const constrained = reduced || lowEnd;
+  // P2 fade duration per constraint: reduced motion caps at the
+  // 80ms house ceiling; low-end keeps the overlap fade at 180ms
+  // (opacity-only, no overdraw); capable panels use the token.
+  const tabFadeMs = reduced
+    ? effectiveDurationMs(theme.motion.transition.tabMs, true)
+    : lowEnd
+      ? Math.min(theme.motion.transition.tabMs, 180)
+      : theme.motion.transition.tabMs;
   // R2.4 total focus: island hidden, overlay above the (still
   // mounted) screens so exiting restores the exact previous UI.
   const focusMode = useUiStore((state) => state.focusMode);
@@ -56,7 +62,6 @@ export default function TabsLayout() {
     tabBarLabel: t(labelKey),
     tabBarAccessibilityLabel: t(labelKey),
   });
-  const { transition } = theme.motion;
   return (
     <>
       <Tabs
@@ -72,19 +77,15 @@ export default function TabsLayout() {
           // visible tab at 120Hz (Gabriel reported lag).
           freezeOnBlur: true,
           animation: "shift",
-          sceneStyleInterpolator: tabSceneStyleInterpolator(
-            transition.tabSlideDistance,
-            transition.scaleFrom,
-            constrained,
-          ),
+          sceneStyleInterpolator: tabSceneStyleInterpolator(reduced),
           transitionSpec: {
             animation: "timing",
             config: {
-              duration: effectiveDurationMs(transition.tabMs, constrained),
-              easing: Easing.bezier(...theme.motion.curve.oneUi),
+              duration: tabFadeMs,
+              easing: Easing.bezier(...theme.motion.curve[theme.motion.intent.transition.curve]),
             },
           },
-          // The transition moves scenes sideways and crossfades them;
+          // The transition crossfades scenes in place (P2);
           // without an explicit scene background the layer underneath
           // is React Navigation's default light theme, which flashed
           // white between tabs. Pin every scene (and the tab-bar
