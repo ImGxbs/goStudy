@@ -19,6 +19,7 @@ import { logBestEffortFailure } from "./diagnostics-service";
 import {
   isOtaUrlConfigured,
   otaAutoCheckDecision,
+  otaRestartAvailable,
   otaUnavailableStatus,
   resolveAvailableUpdateId,
   type OtaStatus,
@@ -34,6 +35,8 @@ export interface OtaSnapshot {
   currentUpdateId: string | null;
   runtimeVersion: string | null;
   isEmbeddedLaunch: boolean;
+  /** Downloaded patch waiting: Reiniciar agora can apply it. */
+  restartAvailable: boolean;
 }
 
 interface OtaState {
@@ -43,6 +46,8 @@ interface OtaState {
   /** Discovered patch not yet downloaded; persisted so the
    * offer survives a restart inside the throttle window. */
   availableUpdateId: string | null;
+  /** Runtime the pending patch was downloaded under. */
+  pendingRuntimeVersion: string | null;
 }
 
 const EMPTY_STATE: OtaState = {
@@ -50,6 +55,7 @@ const EMPTY_STATE: OtaState = {
   pendingUpdateId: null,
   dismissedUpdateId: null,
   availableUpdateId: null,
+  pendingRuntimeVersion: null,
 };
 
 let status: OtaStatus = "idle";
@@ -66,8 +72,12 @@ let peekedThisLaunch = false;
 let queue: Promise<unknown> = Promise.resolve();
 let peekQueued: Promise<OtaSnapshot> | null = null;
 
+let queueBusy = 0;
 function enqueue(op: () => Promise<OtaSnapshot>): Promise<OtaSnapshot> {
-  const run = queue.then(op, op);
+  queueBusy += 1;
+  const run = queue.then(op, op).finally(() => {
+    queueBusy -= 1;
+  });
   queue = run.catch(() => undefined);
   return run;
 }
@@ -98,6 +108,8 @@ function loadState(): OtaState {
       pendingUpdateId: typeof raw.pendingUpdateId === "string" ? raw.pendingUpdateId : null,
       dismissedUpdateId: typeof raw.dismissedUpdateId === "string" ? raw.dismissedUpdateId : null,
       availableUpdateId: typeof raw.availableUpdateId === "string" ? raw.availableUpdateId : null,
+      pendingRuntimeVersion:
+        typeof raw.pendingRuntimeVersion === "string" ? raw.pendingRuntimeVersion : null,
     };
   } catch {
     return EMPTY_STATE;
@@ -135,6 +147,17 @@ export function loadOtaSnapshot(): OtaSnapshot {
     currentUpdateId: Updates.updateId,
     runtimeVersion: Updates.runtimeVersion,
     isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+    restartAvailable: otaRestartAvailable({
+      pendingUpdateId: state.pendingUpdateId,
+      currentUpdateId: Updates.updateId,
+      isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+      unavailable:
+        otaUnavailableStatus({ isExpoGo: isExpoGo(), enabled: Updates.isEnabled }) !== null,
+      isEmergencyLaunch: Updates.isEmergencyLaunch,
+      dismissedUpdateId: state.dismissedUpdateId,
+      pendingRuntimeVersion: state.pendingRuntimeVersion,
+      runtimeVersion: Updates.runtimeVersion,
+    }),
   };
 }
 
@@ -161,6 +184,7 @@ async function runPeek(): Promise<OtaSnapshot> {
       saveState({
         ...loadState(),
         pendingUpdateId: "rollback-embedded",
+        pendingRuntimeVersion: Updates.runtimeVersion,
         dismissedUpdateId: null,
         availableUpdateId: null,
       });
@@ -214,6 +238,7 @@ async function fetchOtaUpdateInner(): Promise<OtaSnapshot> {
       saveState({
         ...loadState(),
         pendingUpdateId: fetched.manifest?.id ?? availableUpdateId ?? "new",
+        pendingRuntimeVersion: Updates.runtimeVersion,
         dismissedUpdateId: null,
         availableUpdateId: null,
       });
@@ -286,4 +311,48 @@ export async function checkOtaNow(): Promise<OtaSnapshot> {
     return loadOtaSnapshot();
   }
   return enqueue(runCheck);
+}
+
+/**
+ * Reiniciar agora (Gabriel, 2027-01-01): reload into the
+ * downloaded patch immediately instead of close-and-open twice.
+ * Serialized on the same queue so it never races a check/fetch.
+ * QA: reloadAsync RESOLVES right before posting the reload —
+ * resolve means success ("restarting", keep the button busy;
+ * the process is about to die), never failure. Only a reject
+ * is "failed"; no waiting patch / unavailable is "unavailable".
+ * Either way the patch still applies on next launch.
+ */
+export type OtaRestartResult = "restarting" | "unavailable" | "failed";
+
+export function restartOtaNow(): Promise<OtaRestartResult> {
+  // QA: never queue a restart behind a slow peek/check/fetch —
+  // it would fire after the user walked away and started
+  // studying. Busy queue = refuse now; the user retries.
+  if (queueBusy > 0) return Promise.resolve("failed");
+  queueBusy += 1;
+  const run = queue.then(async (): Promise<OtaRestartResult> => {
+    const unavailable = otaUnavailableStatus({
+      isExpoGo: isExpoGo(),
+      enabled: Updates.isEnabled,
+    });
+    if (unavailable || !loadOtaSnapshot().restartAvailable) {
+      if (unavailable) status = unavailable;
+      notify();
+      return "unavailable";
+    }
+    try {
+      await Updates.reloadAsync();
+      return "restarting";
+    } catch (error) {
+      logBestEffortFailure("ota_restart_failed", error);
+      status = "error";
+      notify();
+      return "failed";
+    }
+  }).finally(() => {
+    queueBusy -= 1;
+  });
+  queue = run.catch(() => undefined);
+  return run;
 }

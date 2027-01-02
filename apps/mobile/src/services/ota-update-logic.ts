@@ -89,6 +89,45 @@ export function otaAutoCheckDecision(input: OtaAutoCheckInput): OtaStatus | "run
  * re-offers the patch already running or already downloaded
  * for next launch.
  */
+/**
+ * Restart-now (Gabriel, 2027-01-01): offer reload only when a
+ * downloaded patch is genuinely waiting — never for the patch
+ * already running (pending state survives the restart that
+ * applied it) nor for a rollback already on the embedded bundle.
+ */
+export function otaRestartAvailable(input: {
+  pendingUpdateId: string | null;
+  currentUpdateId: string | null;
+  isEmbeddedLaunch: boolean;
+  /** Expo Go / updates disabled natively: reload would reject. */
+  unavailable?: boolean;
+  /** Patch broke on launch and fell back to embedded: never
+   * offer restarting into the same crashing patch. */
+  isEmergencyLaunch?: boolean;
+  /** User dismissed this pending patch (Agora não). */
+  dismissedUpdateId?: string | null;
+  /** Runtime the patch was downloaded under vs current runtime:
+   * a new APK installed over the old one must not resurrect a
+   * pending patch from the previous era. Legacy pending state
+   * without a recorded runtime is accepted (same-era patch). */
+  pendingRuntimeVersion?: string | null;
+  runtimeVersion?: string | null;
+}): boolean {
+  if (!input.pendingUpdateId) return false;
+  if (input.unavailable || input.isEmergencyLaunch) return false;
+  if (input.pendingUpdateId === input.currentUpdateId) return false;
+  if (input.pendingUpdateId === input.dismissedUpdateId) return false;
+  if (input.pendingUpdateId === "rollback-embedded" && input.isEmbeddedLaunch) return false;
+  if (
+    input.pendingRuntimeVersion &&
+    input.runtimeVersion &&
+    input.pendingRuntimeVersion !== input.runtimeVersion
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function resolveAvailableUpdateId(input: {
   persistedId: string | null;
   currentUpdateId: string | null;

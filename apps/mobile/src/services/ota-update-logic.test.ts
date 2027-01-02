@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isOtaUrlConfigured,
   otaAutoCheckDecision,
+  otaRestartAvailable,
   resolveAvailableUpdateId,
 } from "./ota-update-logic";
 
@@ -88,5 +89,49 @@ describe("resolveAvailableUpdateId (persisted discovery)", () => {
     expect(
       resolveAvailableUpdateId({ persistedId: null, currentUpdateId: null, pendingUpdateId: null }),
     ).toBeNull();
+  });
+});
+
+describe("otaRestartAvailable (Reiniciar agora)", () => {
+  it("offers restart only for a downloaded patch still waiting", () => {
+    expect(
+      otaRestartAvailable({ pendingUpdateId: "ota-2", currentUpdateId: "ota-1", isEmbeddedLaunch: false }),
+    ).toBe(true);
+    expect(
+      otaRestartAvailable({ pendingUpdateId: null, currentUpdateId: "ota-1", isEmbeddedLaunch: false }),
+    ).toBe(false);
+  });
+  it("never offers restart for the patch already running after it applied", () => {
+    expect(
+      otaRestartAvailable({ pendingUpdateId: "ota-2", currentUpdateId: "ota-2", isEmbeddedLaunch: false }),
+    ).toBe(false);
+    expect(
+      otaRestartAvailable({
+        pendingUpdateId: "rollback-embedded",
+        currentUpdateId: null,
+        isEmbeddedLaunch: true,
+      }),
+    ).toBe(false);
+    expect(
+      otaRestartAvailable({
+        pendingUpdateId: "rollback-embedded",
+        currentUpdateId: "ota-2",
+        isEmbeddedLaunch: false,
+      }),
+    ).toBe(true);
+  });
+  it("gates unavailable, emergency launch, dismissed and previous-era pending", () => {
+    const waiting = { pendingUpdateId: "ota-2", currentUpdateId: "ota-1", isEmbeddedLaunch: false };
+    expect(otaRestartAvailable({ ...waiting, unavailable: true })).toBe(false);
+    expect(otaRestartAvailable({ ...waiting, isEmergencyLaunch: true })).toBe(false);
+    expect(otaRestartAvailable({ ...waiting, dismissedUpdateId: "ota-2" })).toBe(false);
+    expect(
+      otaRestartAvailable({ ...waiting, pendingRuntimeVersion: "old", runtimeVersion: "new" }),
+    ).toBe(false);
+    expect(
+      otaRestartAvailable({ ...waiting, pendingRuntimeVersion: "same", runtimeVersion: "same" }),
+    ).toBe(true);
+    // Legacy pending without recorded runtime still offers restart.
+    expect(otaRestartAvailable({ ...waiting, pendingRuntimeVersion: null, runtimeVersion: "new" })).toBe(true);
   });
 });

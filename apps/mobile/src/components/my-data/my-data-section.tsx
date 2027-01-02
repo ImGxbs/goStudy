@@ -49,6 +49,7 @@ import { logBestEffortFailure } from "../../services/diagnostics-service";
 import {
   checkOtaNow,
   loadOtaSnapshot,
+  restartOtaNow,
   subscribeOta,
   type OtaSnapshot,
 } from "../../services/ota-update-service";
@@ -82,6 +83,7 @@ const HERO_EMPHASIS = "hero" as const;
 const CLEAR_ALL_TEST_ID = "my-data-clear-all-cache";
 const CHECK_TEST_ID = "my-data-check-updates";
 const OTA_CHECK_TEST_ID = "my-data-check-ota";
+const OTA_RESTART_TEST_ID = "my-data-restart-ota";
 const BACK_TEST_ID = "my-data-back";
 const WIFI_TEST_ID = "my-data-wifi-adjust";
 const RISK_TEST_ID = "my-data-risk-zone";
@@ -110,6 +112,7 @@ export function MyDataSection() {
   const [checking, setChecking] = useState(false);
   const [ota, setOta] = useState<OtaSnapshot>(() => loadOtaSnapshot());
   const [otaChecking, setOtaChecking] = useState(false);
+  const [otaRestarting, setOtaRestarting] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
   const [riskOpen, setRiskOpen] = useState(false);
   const [clearedOnce, setClearedOnce] = useState(false);
@@ -235,7 +238,7 @@ export function MyDataSection() {
   };
 
   const otaStatusKey =
-    ota.pendingUpdateId && ota.pendingUpdateId !== ota.dismissedUpdateId
+    ota.restartAvailable && ota.pendingUpdateId !== ota.dismissedUpdateId
       ? "contentPack.otaReady"
       : ota.status === "checking"
         ? "contentPack.otaChecking"
@@ -475,6 +478,7 @@ export function MyDataSection() {
               icon="refresh"
               variant="tonal"
               busy={otaChecking}
+              disabled={otaRestarting}
               testID={OTA_CHECK_TEST_ID}
               accessibilityHint={t("contentPack.otaTitle")}
               onPress={runOtaCheck}
@@ -483,6 +487,30 @@ export function MyDataSection() {
               <Text style={styles.heroState} accessibilityLiveRegion="polite">
                 {t(otaStatusKey)}
               </Text>
+            ) : null}
+            {ota.restartAvailable ? (
+              <AppButton
+                label={t("contentPack.otaRestartNow")}
+                icon="refresh"
+                variant="cta"
+                busy={otaRestarting}
+                disabled={otaChecking}
+                testID={OTA_RESTART_TEST_ID}
+                onPress={() => {
+                  setOtaRestarting(true);
+                  void restartOtaNow()
+                    .then((result) => {
+                      if (result !== "restarting" && mounted.current) {
+                        setOtaRestarting(false);
+                        setOta(loadOtaSnapshot());
+                      }
+                    })
+                    .catch((error) => {
+                      logBestEffortFailure("my_data_ota_restart_failed", error);
+                      if (mounted.current) setOtaRestarting(false);
+                    });
+                }}
+              />
             ) : null}
           </>
         )}

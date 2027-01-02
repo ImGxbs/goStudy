@@ -161,6 +161,7 @@ type SheetRegistry = {
   set: (id: string, node: ReactNode | null) => void;
 };
 
+const SHEET_MORPH_CONTENT_TEST_ID = "sheet-morph-content";
 const SheetHostContext = createContext<SheetRegistry | null>(null);
 
 /**
@@ -272,6 +273,7 @@ export function GlassSheet({
   closeLabel,
   style,
   bodyDraggable,
+  closeBlocked,
   scrollOffsetRef,
   origin,
   recaptureOrigin,
@@ -301,6 +303,13 @@ export function GlassSheet({
    * exclusive with scrollOffsetRef in practice.
    */
   bodyDraggable?: boolean | undefined;
+  /**
+   * QA Reiniciar agora: while true, EVERY close path (veil,
+   * drag, Android back, accessibility close) is refused inside
+   * closeFromCurrent — a guarded onClose callback alone cannot
+   * stop the exit animation the overlay commits itself.
+   */
+  closeBlocked?: boolean | undefined;
   /**
    * Caller-registered internal scroll offset (onScroll writes
    * contentOffset.y here): the body drags only while it is <= 0.
@@ -394,6 +403,7 @@ export function GlassSheet({
       closeLabel={closeLabel}
       style={style}
       bodyDraggable={bodyDraggable}
+      closeBlocked={closeBlocked}
       scrollOffsetRef={scrollOffsetRef}
       origin={origin}
       recaptureOrigin={recaptureOrigin}
@@ -437,6 +447,7 @@ function SheetOverlay({
   closeLabel,
   style,
   bodyDraggable,
+  closeBlocked,
   scrollOffsetRef,
   origin,
   recaptureOrigin,
@@ -450,6 +461,7 @@ function SheetOverlay({
   closeLabel: string;
   style?: ViewStyle | undefined;
   bodyDraggable?: boolean | undefined;
+  closeBlocked?: boolean | undefined;
   scrollOffsetRef?: { readonly current: number } | undefined;
   origin?: SheetOriginRect | null | undefined;
   recaptureOrigin?: (() => Promise<SheetOriginRect | null>) | undefined;
@@ -653,7 +665,10 @@ function SheetOverlay({
    * host if the caller unmounts in response. Reduced motion fades
    * 80ms instead of travelling — never a dry cut.
    */
+  const closeBlockedRef = useRef(false);
+  closeBlockedRef.current = closeBlocked === true;
   const closeFromCurrent = (vy: number) => {
+    if (closeBlockedRef.current) return;
     if (exitingRef.current) return;
     committedRef.current = true;
     retainRef.current = true;
@@ -1119,7 +1134,7 @@ function SheetOverlay({
         vy,
         sheetHeightDp: heightRef.current,
       });
-      if (decision === "close") closeFromCurrent(vy);
+      if (decision === "close" && !closeBlockedRef.current) closeFromCurrent(vy);
       else returnToRest(vy);
     },
   };
@@ -1467,7 +1482,7 @@ function SheetOverlay({
             // must NOT get flex: 1 — flexBasis: 0 collapses the
             // sheet to a sliver on device (2027-01-01 video).
             <Animated.View
-              testID="sheet-morph-content"
+              testID={SHEET_MORPH_CONTENT_TEST_ID}
               style={{
                 ...sheetMorphContentLayout(style?.height),
                 gap: 14,

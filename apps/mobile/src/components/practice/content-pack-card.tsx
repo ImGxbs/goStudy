@@ -25,6 +25,7 @@ import {
   checkOtaNow,
   dismissOtaNotice,
   loadOtaSnapshot,
+  restartOtaNow,
   subscribeOta,
   type OtaSnapshot,
 } from "../../services/ota-update-service";
@@ -43,6 +44,7 @@ export function ContentPackCard() {
   const [busy, setBusy] = useState(false);
   const [ota, setOta] = useState<OtaSnapshot>(() => loadOtaSnapshot());
   const [otaBusy, setOtaBusy] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const mounted = useRef(true);
 
   const refresh = useCallback(() => {
@@ -200,7 +202,7 @@ export function ContentPackCard() {
       ) : null}
       <View style={styles.divider} />
       <SectionHeader icon={REFRESH_ICON} title={t("contentPack.otaTitle")} />
-      {ota.pendingUpdateId && ota.pendingUpdateId !== ota.dismissedUpdateId ? (
+      {ota.restartAvailable && ota.pendingUpdateId !== ota.dismissedUpdateId ? (
         <View style={styles.group}>
           <Text style={styles.body} accessibilityLiveRegion="polite">
             {t("contentPack.otaReady")}
@@ -208,8 +210,31 @@ export function ContentPackCard() {
           <View style={styles.actions}>
             <View style={styles.action}>
               <AppButton
+                label={t("contentPack.otaRestartNow")}
+                icon={REFRESH_ICON}
+                variant="cta"
+                busy={restarting}
+                disabled={otaBusy}
+                onPress={() => {
+                  setRestarting(true);
+                  void restartOtaNow()
+                    .then((result) => {
+                      if (result !== "restarting" && mounted.current) {
+                        setRestarting(false);
+                        setOta(loadOtaSnapshot());
+                      }
+                    })
+                    .catch(() => {
+                      if (mounted.current) setRestarting(false);
+                    });
+                }}
+              />
+            </View>
+            <View style={styles.action}>
+              <AppButton
                 label={t("contentPack.otaDismiss")}
                 variant="ghost"
+                disabled={restarting}
                 onPress={() => {
                   dismissOtaNotice();
                   setOta(loadOtaSnapshot());
@@ -231,6 +256,7 @@ export function ContentPackCard() {
             icon={REFRESH_ICON}
             variant="tonal"
             busy={otaBusy}
+            disabled={restarting}
             onPress={() => {
               setOtaBusy(true);
               void checkOtaNow()

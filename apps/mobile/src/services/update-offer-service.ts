@@ -44,6 +44,8 @@ export interface UpdateOfferSnapshot {
   progress: number | null;
   downloadedBytes: number;
   totalBytes: number;
+  /** OTA patch downloaded and waiting: offer Reiniciar agora. */
+  restartAvailable: boolean;
 }
 
 let offer: UpdateOffer | null = null;
@@ -157,6 +159,7 @@ export function loadUpdateOfferSnapshot(onHome = true): UpdateOfferSnapshot {
     progress,
     downloadedBytes,
     totalBytes,
+    restartAvailable: loadOtaSnapshot().restartAvailable,
   };
 }
 

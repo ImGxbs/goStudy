@@ -25,6 +25,7 @@ import {
   subscribeUpdateOffer,
   type UpdateOfferSnapshot,
 } from "../services/update-offer-service";
+import { restartOtaNow } from "../services/ota-update-service";
 import { useTheme, useTypography } from "../theme-context";
 import { AppButton } from "./app-button";
 import { GlassSheet } from "./glass-sheet";
@@ -42,11 +43,14 @@ export function UpdateOffer() {
   const typography = useTypography();
   const [snapshot, setSnapshot] = useState<UpdateOfferSnapshot>(() => loadUpdateOfferSnapshot());
   const [sheetClosed, setSheetClosed] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [restartFailed, setRestartFailed] = useState(false);
 
   useEffect(() => subscribeUpdateOffer(() => setSnapshot(loadUpdateOfferSnapshot())), []);
   useFocusEffect(
     useCallback(() => {
       setSheetClosed(false);
+      setRestartFailed(false);
       void peekUpdateOffer().then(setSnapshot);
     }, []),
   );
@@ -197,10 +201,12 @@ export function UpdateOffer() {
       <GlassSheet
         visible={showSheet}
         onClose={() => {
+          if (restarting) return;
           if (!downloading && decision === "sheet") snoozeUpdateOffer();
           setSheetClosed(true);
         }}
         closeLabel={t("updateOffer.later")}
+        closeBlocked={restarting}
         bodyDraggable
       >
         <View>
@@ -264,18 +270,55 @@ export function UpdateOffer() {
               </View>
             </>
           ) : phase === "done" ? (
-            <View style={styles.actions}>
-              <View style={styles.action}>
-                <AppButton
-                  label={t("updateOffer.doneAction")}
-                  variant="cta"
-                  onPress={() => {
-                    setSheetClosed(true);
-                    acknowledgeUpdateOfferDone();
-                  }}
-                />
+            <>
+              {restartFailed ? (
+                <Text style={styles.body} accessibilityLiveRegion="polite">
+                  {t("updateOffer.restartError")}
+                </Text>
+              ) : null}
+              {snapshot.restartAvailable ? (
+                <View style={styles.actions}>
+                  <View style={styles.action}>
+                    <AppButton
+                      label={t("updateOffer.restartNow")}
+                      icon="refresh"
+                      variant="cta"
+                      busy={restarting}
+                      onPress={() => {
+                        setRestarting(true);
+                        setRestartFailed(false);
+                        void restartOtaNow()
+                          .then((result) => {
+                            // "restarting" = reload posted; stay busy
+                            // until the process dies, never flash error.
+                            if (result !== "restarting") {
+                              setRestartFailed(true);
+                              setRestarting(false);
+                            }
+                          })
+                          .catch(() => {
+                            setRestartFailed(true);
+                            setRestarting(false);
+                          });
+                      }}
+                    />
+                  </View>
+                </View>
+              ) : null}
+              <View style={styles.actions}>
+                <View style={styles.action}>
+                  <AppButton
+                    label={t("updateOffer.doneAction")}
+                    variant={snapshot.restartAvailable ? "secondary" : "cta"}
+                    disabled={restarting}
+                    onPress={() => {
+                      setSheetClosed(true);
+                      acknowledgeUpdateOfferDone();
+                    }}
+                  />
+                </View>
               </View>
-            </View>
+            </>
           ) : (
             <>
               <View style={styles.actions}>

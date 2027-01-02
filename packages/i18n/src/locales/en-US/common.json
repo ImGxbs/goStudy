@@ -3720,6 +3720,7 @@
     "otaTitle": "App patches",
     "otaReady": "A patch was downloaded and applies next time the app opens.",
     "otaDismiss": "Not now",
+    "otaRestartNow": "Restart now",
     "otaCheck": "Check for patches",
     "otaChecking": "Checking for patches…",
     "otaDownloading": "Downloading patch… keep studying.",
@@ -5688,6 +5689,8 @@
     "doneTitle": "Update ready",
     "doneBody": "Bank installed. The app fix applies on next launch.",
     "doneAction": "Continue",
+    "restartNow": "Restart now",
+    "restartError": "Could not restart now; the fix applies on next launch.",
     "errorBody": "Could not download now; the current app keeps working. Try again whenever you like."
   }
 }

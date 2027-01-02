@@ -3720,6 +3720,7 @@
     "otaTitle": "Correções do app",
     "otaReady": "Uma correção foi baixada e entra na próxima abertura do app.",
     "otaDismiss": "Agora não",
+    "otaRestartNow": "Reiniciar agora",
     "otaCheck": "Verificar correções",
     "otaChecking": "Verificando correções…",
     "otaDownloading": "Baixando correção… pode continuar estudando.",
@@ -5688,6 +5689,8 @@
     "doneTitle": "Atualização pronta",
     "doneBody": "Banco instalado. Correção do app entra na próxima abertura.",
     "doneAction": "Continuar",
+    "restartNow": "Reiniciar agora",
+    "restartError": "Não deu para reiniciar agora; a correção entra na próxima abertura.",
     "errorBody": "Não deu para baixar agora; o app atual continua funcionando. Tente de novo quando quiser."
   }
 }
