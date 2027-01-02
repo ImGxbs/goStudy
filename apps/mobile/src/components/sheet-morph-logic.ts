@@ -44,8 +44,10 @@ export const SHEET_MORPH_REST_SPEED = 0.2;
 export const SHEET_MORPH_VEIL_EXIT_MS = 200;
 /** Never scale(0): the morph floor keeps a visible sliver. */
 export const SHEET_MORPH_MIN_SCALE = 0.05;
-/** Content fades in over this progress window (shell leads). */
-export const SHEET_MORPH_CONTENT_FADE: readonly [number, number] = [0.45, 0.8];
+/** Content fades in over this progress window (shell leads).
+    Late on purpose (fix A): at 0.45 scaleY is still ~0.6 and
+    squashed text read on device; by 0.7 the shell is near rest. */
+export const SHEET_MORPH_CONTENT_FADE: readonly [number, number] = [0.7, 0.95];
 /** Island dematerialize: fade + slight shrink + sink (pilot). */
 export const ISLAND_DEMATERIALIZE_SCALE = 0.95;
 export const ISLAND_DEMATERIALIZE_SINK_DP = 8;

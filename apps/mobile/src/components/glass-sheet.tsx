@@ -1233,11 +1233,14 @@ function SheetOverlay({
     internalScrolling: expandedHold && internalScrolling,
   });
   const cheapTint = cheapMaterial && (theme.effects.translucent || theme.effects.frostedBlur);
-  const backgroundColor =
-    atmosphereTint ??
-    (noBackdropBlur || cheapTint
-      ? withAlpha(theme.colors.sheetSurface, 0.92)
-      : theme.colors.sheetSurface);
+  // Fix A: cheap wins over the atmosphere tint too — expanded
+  // sheets morph/scroll with a fully opaque tint so the native
+  // backdrop sampled at unscaled bounds stays invisible until
+  // the sheet settles and the glass lights.
+  const backgroundColor = cheapTint
+    ? withAlpha(atmosphereTint ?? theme.colors.sheetSurface, 1)
+    : (atmosphereTint ??
+      (noBackdropBlur ? withAlpha(theme.colors.sheetSurface, 0.92) : theme.colors.sheetSurface));
 
   // Backdrop/shell opacity may complete before the rise settles
   // (Liquid Glass token: backdrop 180ms, shell 200ms of the 260ms

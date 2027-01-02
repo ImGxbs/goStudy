@@ -518,8 +518,25 @@ export function GlassSurface({
   // applyGlassIntensityToTint. Only functional translucent glass;
   // content surfaces and other themes keep their exact tokens.
   const flatStyleInput = StyleSheet.flatten(style);
-  const effectiveStyle: ViewStyle | undefined =
-    functional && effects.translucent && typeof flatStyleInput?.backgroundColor === "string"
+  // Fix A (morph glitch, device video 2027-01-01): while cheap
+  // (morph/drag/return/internal scroll) the tint is FULLY opaque.
+  // The native backdrop bounds ignore the morph scale, so the
+  // captured backdrop samples below the visual sheet and the
+  // wrong-sampled region showed through the 0.92 tint as a white
+  // flash. Alpha 1 paints over it; glass lights on settle, as
+  // "barato no gesto" always promised. Bypasses intensity (Claro
+  // would cap alpha at 0.97 and leak the bad sample again).
+  const cheapOpaque =
+    cheapMaterial &&
+    functional &&
+    (effects.translucent || effects.frostedBlur) &&
+    typeof flatStyleInput?.backgroundColor === "string";
+  const effectiveStyle: ViewStyle | undefined = cheapOpaque
+    ? {
+        ...flatStyleInput,
+        backgroundColor: withAlpha(flatStyleInput.backgroundColor as string, 1),
+      }
+    : functional && effects.translucent && typeof flatStyleInput?.backgroundColor === "string"
       ? {
           ...flatStyleInput,
           backgroundColor: applyGlassIntensityToTint(

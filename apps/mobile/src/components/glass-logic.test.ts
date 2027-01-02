@@ -254,6 +254,11 @@ describe("Apple layer criterion (glass only on floating functional layer)", () =
     expect(sheet).toContain("glassBlurRadius={16}");
     expect(sheet).toContain("glassRimWidth={2}");
     expect(sheet).toContain("withAlpha(theme.colors.sheetSurface, 0.92)");
+    // Fix A: cheap (morph/drag/scroll) tint fully opaque, wins
+    // over atmosphere; surface bypasses intensity while cheap.
+    expect(sheet).toContain("withAlpha(atmosphereTint ?? theme.colors.sheetSurface, 1)");
+    const surface = readFileSync(join(process.cwd(), "src/components/glass-surface.tsx"), "utf8");
+    expect(surface).toContain("withAlpha(flatStyleInput.backgroundColor as string, 1)");
     const layout = readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
     expect(layout).toContain("<GlassSheetHostProvider>");
     for (const file of ["practice/past-exams.tsx"]) {
